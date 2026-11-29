@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -26,6 +26,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            gh pr comment "$PR_NUMBER" --body "AI PR review skipped: GEMINI_API_KEY is not available in this workflow context (for example, on an external fork pull request)."
+            exit 0
+          fi
+
           git diff "origin/${BASE_REF}...HEAD" > pr.diff
           head -c 50000 pr.diff > trimmed.diff
 
@@ -34,14 +39,15 @@ jobs:
           jq -n --arg p "$PROMPT" --rawfile d trimmed.diff \
             '{contents: [{parts: [{text: ($p + "\n\n```diff\n" + $d + "\n```")}]}]}' > payload.json
 
-          MODELS=("gemini-3.8-flash" "gemini-3.5-flash-lite" "gemini-4-hydrogen")
+          MODELS=("gemini-3.8-flash" "gemini-3.5-flash-lite" "gemini-3.1-flash-lite")
           REVIEW=""
           LAST_ERR="Empty response or rate limit hit on free tier."
 
           for model in "${MODELS[@]}"; do
             for attempt in 1 2 3; do
               RESP=$(curl -sS -X POST \
-                "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}" \
+                "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent" \
+                -H "x-goog-api-key: ${GEMINI_API_KEY}" \
                 -H "Content-Type: application/json" \
                 -d @payload.json)
 
