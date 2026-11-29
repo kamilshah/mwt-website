@@ -1,0 +1,50 @@
+name: AI PR Description
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull request number to update'
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  describe-pr:
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate AI PR description
+        env:
+          BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+          PR_BODY_PATH: .tmp/pr-body.md
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
+        run: node scripts/ai-pr-body.mjs
+
+      - name: Update pull request body
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: gh pr edit "$PR_NUMBER" --body-file .tmp/pr-body.md
