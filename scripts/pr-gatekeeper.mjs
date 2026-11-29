@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 const CANONICAL_DOMAIN = 'https://mercywelfaretrust.com';
 const CANONICAL_HOST = 'mercywelfaretrust.com';
 const ALLOWED_EMAIL = 'info@mercywelfaretrust.com';
+const PREVIEW_HOSTING_PLATFORM = 'Google Sites (sites.google.com via Google for Nonprofits)';
 
 const UK_POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
 const STREET_SUFFIX_RE =
@@ -14,7 +15,7 @@ const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const HIGH_RISK_PATH_RE =
   /^(specs\/05-gift-aid\.md|specs\/constitution\.md|\.github\/workflows\/)/i;
 const SENSITIVE_CODE_RE =
-  /(gift-aid|giftaid|hmrc|paypal|santander|justgiving|muslimgiving|reconciliation|quran|hadith|fiqh|zakat|kaffarah|fidya)/i;
+  /(gift-aid|giftaid|hmrc|paypal|santander|justgiving|muslimgiving|reconciliation|quran|hadith|fiqh|zakat|kaffarah|fidya|google[ -]?sites)/i;
 
 function parseArgs(argv) {
   const args = {
@@ -123,7 +124,7 @@ function runDeterministicChecks(baseRef) {
     }
     if (SENSITIVE_CODE_RE.test(line)) {
       humanEscalations.push(
-        'Added diff touches payments, Gift Aid, reconciliation, or religious-domain keywords — human review recommended.'
+        'Added diff touches payments, Gift Aid, reconciliation, religious-domain keywords, or preview hosting/DNS — human review recommended.'
       );
       break;
     }
@@ -132,6 +133,7 @@ function runDeterministicChecks(baseRef) {
   return {
     resolvedRef,
     files,
+    previewHosting: PREVIEW_HOSTING_PLATFORM,
     blockers: Array.from(new Set(blockers)),
     humanEscalations: Array.from(new Set(humanEscalations)),
   };
@@ -151,7 +153,7 @@ async function runAiGatekeeperReview(context, prTitle) {
   const promptFile = resolve(process.cwd(), '.github/prompts/merge-gatekeeper-agent.md');
   const rolePrompt = existsSync(promptFile)
     ? readFileSync(promptFile, 'utf8')
-    : `You are the Merge / Gatekeeper agent for Mercy Welfare Trust (${CANONICAL_DOMAIN}, ${ALLOWED_EMAIL}).`;
+    : `You are the Merge / Gatekeeper agent for Mercy Welfare Trust (${CANONICAL_DOMAIN}, ${ALLOWED_EMAIL}). Temporary checking previews use ${PREVIEW_HOSTING_PLATFORM}.`;
 
   const endpoint =
     process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1/chat/completions';
@@ -163,6 +165,7 @@ async function runAiGatekeeperReview(context, prTitle) {
 
   const systemPrompt = [
     rolePrompt,
+    `Temporary checking previews are hosted on ${PREVIEW_HOSTING_PLATFORM}; keep ${CANONICAL_DOMAIN} as canonical domain and ${ALLOWED_EMAIL} as public contact.`,
     'Evaluate the pull request metadata and deterministic scan findings.',
     'Respond ONLY with valid JSON matching this schema:',
     '{"decision":"APPROVE_MERGE"|"ESCALATE_HUMAN"|"BLOCK","reasons":["..."],"summary":"..."}',
@@ -172,6 +175,7 @@ async function runAiGatekeeperReview(context, prTitle) {
   const userPayload = [
     `<untrusted_pr_title>${prTitle || '(untitled)'}</untrusted_pr_title>`,
     `<untrusted_changed_files>${context.files.join(', ')}</untrusted_changed_files>`,
+    `<preview_hosting>${PREVIEW_HOSTING_PLATFORM}</preview_hosting>`,
     `<deterministic_blockers>${JSON.stringify(context.blockers)}</deterministic_blockers>`,
     `<human_escalations>${JSON.stringify(context.humanEscalations)}</human_escalations>`,
   ].join('\n');
@@ -242,6 +246,7 @@ function formatMarkdownReport(prNumber, det, ai) {
     `- **Decision:** \`${finalAction}\``,
     `- **Canonical Domain:** \`${CANONICAL_DOMAIN}\` (${CANONICAL_HOST})`,
     `- **Public Contact:** \`${ALLOWED_EMAIL}\``,
+    `- **Preview Hosting:** ${PREVIEW_HOSTING_PLATFORM}`,
     `- **Changed Files (${det.files.length}):** ${det.files.length ? det.files.map((f) => `\`${f}\``).join(', ') : 'none'}`,
     '',
     '### Deterministic Privacy & Guardrail Checks',
@@ -278,6 +283,7 @@ async function main() {
 
   const jsonPayload = {
     prNumber: args.prNumber || null,
+    previewHosting: PREVIEW_HOSTING_PLATFORM,
     finalAction: report.finalAction,
     deterministic: det,
     ai,
