@@ -1,46 +1,53 @@
 # Existing Website Content Reference: mercywelfaretrust.com
 
-> Source snapshot compiled from public pages of `https://mercywelfaretrust.com/` and UK Charity Commission records for **Mercy Welfare Trust** (UK Registered Charity No. 1147907).
-> **Site Privacy Rule:** Do not publish any UK street address or postcode in site or app files; use `info@mercywelfaretrust.com` as the public contact email.
+> Compiled from crawled pages of `https://mercywelfaretrust.com/` (UK Registered Charity No. 1147907).
+> **Privacy Rule:** Do not publish any UK street address or postcode in site or app files; use `info@mercywelfaretrust.com` as the public contact email.
 
-## 1. Charity Identity, Mission & Governance
-- **Charity Name:** Mercy Welfare Trust ("Helping Humanity")
-- **Registration:** UK-registered charity, Charity No. 1147907 (standard registration recorded 02 July 2012; constitution adopted 01 July 2011 and amended in February/March 2025)
-- **Prior / Working Names:** Previously registered under IHSAN GLOBAL RELIEF (working name IGR)
-- **Mission:** Provide essential support to vulnerable communities through food distribution, healthcare, education, and emergency relief, combining short-term relief with sustainable development programmes
-- **Charitable Objects & Focus:** Relief of poverty, sickness, and distress; education/training; overseas aid/famine relief; accommodation/housing; and general charitable purposes supporting children/young people and vulnerable families
-- **Public Contact:** `info@mercywelfaretrust.com` (public contact email)
+## 1. Brand, Mission & Identity
+- **Brand / Tagline:** Mercy Welfare Trust ("Helping Humanity" / "Serving the poor")
+- **Registration:** UK Registered Charity No. 1147907, active since 2011
+- **Mission:** Provide essential support to vulnerable communities through food distribution, healthcare, education, and emergency relief, combining short-term aid with sustainable development in impoverished regions to bring hope, dignity, and lasting change.
+- **Footer Notice:** `© 2026 Mercy Welfare Trust UK Registered Charity: 1147907`
 
-## 2. Donation Channels & Policies
-- **Donate Online:** Supports projects providing food, education, and emergency relief for vulnerable families and communities worldwide, forwarding donors to PayPal to process payments
-- **Bank Transfer:** Direct bank transfer option (`Our Bank Account Details` / `Donate via Bank Transfer`) to support charity projects
-- **Gift Aid:** Gift Aid declaration (`Giftaid Declaration` / `Gift Aid Form`) allowing eligible UK taxpayers to boost donations
-- **100% Donation Policy (`/100-donation-policy`):** Commits to executing donations toward charitable causes while covering administration and overhead costs separately through Gift Aid and general/admin funds, and reserves the right to direct excess campaign funds where most needed
+## 2. Ways to Donate & Giving Channels
+- **Donate Online (`/donate`, `/donate-2`):**
+  - Supports food, education, and emergency relief for vulnerable families and communities worldwide (including needy children and orphans).
+  - Routes donors through product/fund selection and basket checkout to **PayPal** to complete payment.
+  - Donation items visible on `/donate-2` (showing 1–9 of 14 results): `Ahlul Bayth Fund`, `Education Fund`, `Fidya (£7/day)`, `General Donation`, `Interest Money`, `Kaffarah (£7/day)`, `Lillah`, `Madinah Project`, and `Orphans / Needy Children Fund` (with pagination and sorting options: popularity, latest, price low to high, price high to low).
+- **Bank Transfer (`/bank-transfer`):**
+  - Supports one-off bank transfers or monthly standing orders via **Santander UK Plc** (Account name: `Mercy Welfare Trust`, Sort code: `09-01-28`, Account no: `94984715`), instructing donors to enter the chosen project in the payment reference and contact the charity for a receipt.
+- **Gift Aid (`/gift-aid-form` and `/bank-transfer`):**
+  - Reclaims an extra **25p per £1** donated from UK Income Tax and/or Capital Gains Tax (example: £20 becomes £25).
+  - Covers donations made **four years prior** to the current year and future donations until cancelled, requiring a UK taxpayer declaration, personal/contact/address details required for HMRC taxpayer verification, and notice of cancellation, address/name changes, or insufficient tax liability. Higher/additional-rate taxpayers can claim extra relief via Self-Assessment or HMRC tax code adjustment.
 
-## 3. Programmes, Funds & Giving Categories
+## 3. Giving Categories, Funds & Programmes
 - **Ahlul Bayt Fund (`/ahlul-bayth-fund`):**
-  - Dedicated fund supporting Syed families in extreme hardship, noting that Syed families cannot receive Zakat or regular Sadaqah
-  - Featured medical and living-support cases:
-    - **Syed Mateen Hussain Shah and His Mother** (Sarota village, Azad Kashmir — essential medicines and daily living support)
-    - **Syed Imran Hussain Shah** (medical attention, stability, and social/living support)
-    - **Syed Nisaar Hussain Shah** (medical care and quality-of-life support)
-    - **Syed Israar Hussain Shah** (medical care and well-being support)
-- **Counselling and Psychotherapy:** Mental and emotional well-being support addressing work, family, or relationship pressures as well as anxiety, depression, grief, and feeling overwhelmed
-- **Giving Categories in Navigation:** `Zakat`, `Sadaqah`, `Fidiyah`, `Ahlul Bayt Fund`, `Kaffarah`, `Lillah`, and `Madinah Project`
+  - Dedicated fund for **Syed** families (descendants of the Prophet Muhammad ﷺ / PBUH) facing extreme hardship, noting that Ahlul Bayt / Syed families are forbidden from receiving Zakat or regular Sadaqah.
+  - Supports one-off gifts or monthly standing orders (referencing `"Ahlul Bayth Fund"`), with monthly support aimed at identified families in countries such as Pakistan, India, and Algeria.
+  - Featured individual cases:
+    - **Syed Mateen Hussain Shah and His Mother** (Sarota village, Azad Kashmir): Syed Mateen has polio and his mother is bedridden after a stroke; needs essential medicines and day-to-day living support.
+    - **Syed Imran Hussain Shah** (same region): Severe mental health challenges causing him to wander/get lost and preventing marriage/social support; needs medical care and stability.
+    - **Syed Nisaar Hussain Shah** (Sandaar, Azad Kashmir): Severe back condition preventing standing straight and a past broken nose affecting work and basic needs; needs medical and living support.
+    - **Syed Israar Hussain Shah** (40, Sandaar, Azad Kashmir): Polio-like symptoms and severe weakness preventing leaving home or working; needs medical care and support.
+- **Zakat (`/zakat`):**
+  - Obligatory (*fardh*) annual charity (2.5% of qualifying wealth held for a full lunar year above the *nisab* threshold: 87.48g gold or 612.36g silver; notes a March 2022 silver-standard figure of ~£379.66).
+  - Highlighted themes: spiritual cleansing, a test and blessing from Allah, poverty alleviation and equity, blessings/protection (*barakah*), pathway to *Jannah*, and communal solidarity.
+- **Sadaqah (`/sadaqah`):**
+  - Voluntary charity in any amount or form at any time, referencing Qur'an 9:103 and 2:261 and historical examples of Abu Bakr As-Siddiq (RA) and Umar ibn al-Khattab (RA).
+- **Fidiyah (`/fidiyah`):**
+  - Compensatory charity when unable to fast in Ramadan with no expectation of making up fasts later (chronic illness, old age, permanent disability/medical condition), equal to feeding a poor person two meals per missed fast.
+  - Page text states a typical rate of **£6 per day** (£180 for 30 days), while `/donate-2` lists `Fidya (£7/day)`—flag this rate discrepancy during content normalization for `specs/02-content-migration.md`.
+- **Kaffarah (`/kaffarah`):**
+  - Expiation/atonement for serious religious violations such as deliberately breaking a Ramadan fast without a valid excuse; outlines the Hanafi sequence (feeding ten poor people two meals each, clothing ten poor people, or fasting three consecutive days if unable to provide material means), with `/donate-2` also listing `Kaffarah (£7/day)`.
+- **Counselling and Psychotherapy (Homepage spotlight):**
+  - Mental and emotional well-being support for stress related to work, family, or relationships, as well as anxiety, depression, grief, and feeling overwhelmed.
+- **Additional Navigation / Product Items:** `Lillah`, `Madinah Project`, `Education Fund`, `General Donation`, `Interest Money`, and `Orphans / Needy Children Fund`.
 
-## 4. Testimonials & Community Impact
-- **The Gambia:** Benefactor/community testimonial highlights Mercy Welfare Trust helping build a mosque and providing daily essentials during Ramadan
+## 4. Testimonials
+- **Abdoulie (The Gambia):** Notes Mercy Welfare Trust helped their community in The Gambia by building a mosque and providing daily essentials during Ramadan.
+- **Aminah:** Notes receiving food for herself and her children during the peak of COVID-19 as a widow facing rising costs.
 
-## 5. Privacy Policy & HMRC Rules (`/privacy-policy-2`)
-- **Data Collected via Forms:** Name, telephone number, email address, and residential address submitted through Donation and Contact Us forms
-- **Technical & Cookie Data:** IP address, MAC address, visited web pages, login/logout records, and cookies/tracking technologies for security, preference management, and usage analysis
-- **Third-Party Sharing & HMRC:**
-  - Shares required payment details (such as name and email address) with PayPal over a secure channel when online donations are submitted
-  - Shares minimum required donor information with HMRC to claim Gift Aid on eligible donations
-  - Does not share personal data with third parties without consent except as required for payment processing, HMRC Gift Aid claims, or legal obligations
-- **Storage & Access Controls:** Data is stored on `1-and-1.co.uk` servers (which may be located outside the EU), Google Applications, and office computers kept locked and password-protected with trained staff, trustees, and volunteers
-- **Retention & Data Rights:** Personal data is generally deleted when a user leaves, while Gift Aid donor records (name, telephone number, email address) are retained for **4 years** from the last donation to support HMRC Gift Aid claims. Data privacy requests or complaints are directed to `info@mercywelfaretrust.com`
-
-## 6. Navigation & Footer Structure
-- **Navigation / Action Links:** `About Us`, `contact us`, `Donate Online`, `Our Bank Account Details`, `Giftaid Declaration` / `Gift Aid Form`, `100% Donation Policy`, `Our Projects`, `Zakat`, `Sadaqah`, `Fidiyah`, `Ahlul Bayt Fund`, `Kaffarah`, `Lillah`, `Madinah Project`, `Home`, and `Donate Now`
-- **Footer Copyright:** `© 2026 Mercy Welfare Trust`
+## 5. Navigation & Contact Structure
+- **Primary / Menu Links:** `Home`, `Donate Now`, `Donate Online`, `Donate via Bank Transfer`, `Gift Aid Form`, `Our Projects`, `Zakat`, `Sadaqah`, `Fidiyah`, `Ahlul Bayth Fund`, `Kaffarah`, `Lillah`, `Madinah Project`, `Contact Us`.
+- **Footer Links:** `100% Donation Policy`, `Privacy Policy`, and `Sitemap` (on homepage).
+- **Homepage Contact Form Fields:** Title, Name, Email Address, Phone, Address, City, Post Code, Country, Subject, Message, plus security prompt (`The capital of UK?`).
