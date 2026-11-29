@@ -1,18 +1,19 @@
 # Site Architecture Specification: mercywelfaretrust.com (Next.js)
 
 > Architectural specification derived from `specs/00-existing-site-content.md` for **Mercy Welfare Trust** (UK Registered Charity No. 1147907).
-> **Non-Negotiable Privacy & Contact Rules:**
+> **Non-Negotiable Privacy, Domain & Contact Rules:**
 >
 > - **Zero UK Street Addresses or Postcodes:** Never publish or hardcode any UK street address or UK postcode in Next.js pages, components, metadata, structured data, headless CMS/Markdown files, Google Drive assets, or repository specs/tests.
+> - **Canonical Domain:** Use `mercywelfaretrust.com` (`https://mercywelfaretrust.com`) as the canonical domain for public web links, metadata, canonicals, sitemaps, structured data, and redirects.
 > - **Public Contact Email Only:** Use `info@mercywelfaretrust.com` as the sole public contact email address across the application.
 
 ## 1. Platform Baseline & Rendering Strategy
 
-- **Framework & Runtime:** Next.js App Router on the Next.js 16 LTS release line with React and Node.js LTS, enforcing strict privacy guardrails in CI alongside CSpell and workflow checks.
+- **Framework & Runtime:** Next.js App Router on the Next.js 16 LTS release line with React and Node.js LTS, enforcing strict privacy and domain guardrails in CI alongside CSpell and workflow checks.
 - **Rendering Model:**
   - **Static / Cached Content Pages:** Informational, policy, giving-guide, fund, and archive pages (`/`, `/about-us`, `/our-projects`, `/zakat`, `/sadaqah`, `/fidiyah`, `/ahlul-bayth-fund`, `/kaffarah`, `/lillah`, `/100-donation-policy`, `/privacy-policy`, `/donate`, `/bank-transfer`, `/gift-aid-form`, `/counselling-and-psychotherapy`, and `/product/*` / `/product-category/*` equivalents) render as static or cached server components with on-demand revalidation when campaign content or CMS records publish.
   - **Dynamic / Interactive Boundaries:** Donation basket/selection state, contact form validation/submission, and Gift Aid declaration flows isolate client interactivity inside focused Client Components (`'use client'`) or server-validated endpoints/actions so static routes remain fast, accessible, and cacheable.
-- **Image & Asset Policy:** Configure `next/image` with explicit `qualities` and `localPatterns` (if query strings are used) and avoid unverified remote image hosts by keeping assets local or explicitly allow-listed after privacy and optimization checks.
+- **Image & Asset Policy:** Configure `next.image` with explicit `qualities` and `localPatterns` (if query strings are used) and avoid unverified remote image hosts by keeping assets local or explicitly allow-listed after privacy and optimization checks.
 
 ## 2. Role Workflows & Editorial Operations
 
@@ -31,7 +32,7 @@
 ### IT Director (GitHub, AI-First SDD & Infrastructure)
 
 - **Spec-Driven AI Generation:** Maintain `specs/` as the authoritative contract so AI coding agents generate Next.js App Router pages, metadata, JSON-LD, and tests that satisfy CI privacy, CSpell, and build verification.
-- **DNS & Hosting:** Manage domain DNS records in IONOS while hosting the Next.js App Router application on a platform supporting automatic preview deployments per branch/pull request and fast production delivery.
+- **DNS & Hosting:** Manage `mercywelfaretrust.com` DNS records in IONOS while hosting the Next.js App Router application on a platform supporting automatic preview deployments per branch/pull request and fast production delivery.
 - **Google for Nonprofits & Microsoft 365:** Keep public contact routing on `info@mercywelfaretrust.com` via Google for Nonprofits, use Google Drive for shared campaign media intake, and leverage Microsoft 365 for Nonprofits / Google Workspace for internal staff and volunteer collaboration.
 
 ### Volunteers (AI Markdown Drafts + Google Drive Media Pipeline)
@@ -44,10 +45,10 @@
 
 ### Primary Navigation & Core Routes
 
-- `/` — Homepage ("Helping Humanity" tagline, charity overview since 2011, giving channels summary, featured campaigns/funds including Ahlul Bayt / Ahlul Bayth Fund, Counselling and Psychotherapy, and 100% Zakat & Sadaqah guarantee, community testimonials from Abdoulie and Aminah, contact inquiry section, and footer with `© 2026 Mercy Welfare Trust UK Registered Charity: 1147907` and `info@mercywelfaretrust.com`).
+- `/` — Homepage ("Helping Humanity" tagline, charity overview since 2011, giving channels summary, featured campaigns/funds including Ahlul Bayt / Ahlul Bayth Fund, Counselling and Psychotherapy, and 100% Zakat & Sadaqah guarantee, community testimonials from Abdoulie and Aminah, contact inquiry section, and footer with `© 2026 Mercy Welfare Trust UK Registered Charity: 1147907`, `mercywelfaretrust.com`, and `info@mercywelfaretrust.com`).
 - `/about-us` — Mission, grassroots partnerships, humanitarian & development focus areas, and UK Registered Charity No. 1147907 identity.
 - `/our-projects` — Overview of active campaigns, funds, and regional initiatives.
-- `/contact-us` — Public inquiry route using `info@mercywelfaretrust.com` and an accessible contact form (avoiding static UK street addresses/postcodes).
+- `/contact-us` — Public inquiry route using `info@mercywelfaretrust.com` and `mercywelfaretrust.com` with an accessible contact form (avoiding static UK street addresses/postcodes).
 
 ### Giving Channels & Gift Aid Routes
 
@@ -69,24 +70,24 @@
 ### Policy, Canonical & Redirect Routes
 
 - `/100-donation-policy` — 100% beneficiary allocation guarantee, general fund / Gift Aid admin funding, and excess-fund reallocation policy.
-- `/privacy-policy` — Canonical privacy policy covering data collection, PayPal and HMRC disclosures, storage/processor notes, 4-year Gift Aid retention, user rights, and `info@mercywelfaretrust.com` contact point.
-- **Canonical Redirects (`308`):** Permanently redirect legacy and duplicate paths (`/privacy-policy-2`, `/contact-us/privacy-policy` -> `/privacy-policy`, `/donate-2` -> `/donate`) and handle legacy WordPress query parameters (`?p=...`, `?kubio-preview=...`) with explicit canonical URLs or redirects so indexation and ad landing pages never split authority.
+- `/privacy-policy` — Canonical privacy policy covering data collection, PayPal and HMRC disclosures, storage/processor notes, 4-year Gift Aid retention, user rights, `mercywelfaretrust.com`, and `info@mercywelfaretrust.com` contact point.
+- **Canonical Redirects (`308`):** Permanently redirect legacy and duplicate paths (`/privacy-policy-2`, `/contact-us/privacy-policy` -> `/privacy-policy`, `/donate-2` -> `/donate`) onto `https://mercywelfaretrust.com/...` and handle legacy WordPress query parameters (`?p=...`, `?kubio-preview=...`) with explicit `https://mercywelfaretrust.com` canonical URLs or redirects so indexation and ad landing pages never split authority.
 
 ### Technical SEO Architecture
 
-- **Metadata & Canonicals:** Configure `metadataBase` and a title template in `app/layout.tsx`, and export route-specific metadata via `generateMetadata` on content and dynamic routes with unique titles, meta descriptions, Open Graph tags, and explicit `alternates.canonical` URLs.
-- **Sitemap & Robots:** Implement `app/sitemap.ts` (generating canonical URLs and `lastModified` dates from static routes and campaign/CMS records) and `app/robots.ts` (allowing public pages, referencing `sitemap.xml`, and setting `noindex` / disallow rules on internal or preview paths).
-- **Structured Data (JSON-LD):** Render server-side JSON-LD `<script type="application/ld+json">` nodes (escaping `<` as `\u003c`) for `NGO` / `Organization` (Mercy Welfare Trust, UK Registered Charity No. 1147907, `info@mercywelfaretrust.com`, and website URL—with no UK street address or postcode) and `BreadcrumbList` on subpages, matching visible page content.
+- **Metadata & Canonicals:** Set `metadataBase` to `new URL("https://mercywelfaretrust.com")` and define a title template in `app/layout.tsx`, and export route-specific metadata via `generateMetadata` on content and dynamic routes with unique titles, meta descriptions, Open Graph URLs, and explicit `alternates.canonical` URLs under `https://mercywelfaretrust.com`.
+- **Sitemap & Robots:** Implement `app/sitemap.ts` (generating canonical `https://mercywelfaretrust.com/...` URLs and `lastModified` dates from static routes and campaign/CMS records) and `app/robots.ts` (allowing public pages, pointing to `https://mercywelfaretrust.com/sitemap.xml`, and setting `noindex` / disallow rules on internal or preview paths).
+- **Structured Data (JSON-LD):** Render server-side JSON-LD `<script type="application/ld+json">` nodes (escaping `<` as `\u003c`) for `NGO` / `Organization` (Mercy Welfare Trust, UK Registered Charity No. 1147907, `url: "https://mercywelfaretrust.com"`, `email: "info@mercywelfaretrust.com"`—with no UK street address or postcode) and `BreadcrumbList` on subpages using `https://mercywelfaretrust.com` URLs, matching visible page content.
 
 ## 4. Google Ad Grants Landing Page & Conversion Tracking Requirements
 
 - **Landing Page Quality & Mission Alignment:**
-  - Every Google Ad Grants ad destination must resolve to a fast, mobile-friendly, indexable page (`200` status, no `noindex`, no login wall, no broken links) directly matching the ad's message and keyword intent.
+  - Every Google Ad Grants ad destination must resolve under `https://mercywelfaretrust.com` to a fast, mobile-friendly, indexable page (`200` status, no `noindex`, no login wall, no broken links) directly matching the ad's message and keyword intent.
   - Provide substantial, original mission and programme copy on dedicated pages (`/zakat`, `/sadaqah`, `/fidiyah`, `/lillah`, `/ahlul-bayth-fund`, `/counselling-and-psychotherapy`, `/our-projects`, `/donate`) rather than thin placeholder or duplicate pages.
   - Clearly state how funds support charitable activities and include a clear link to `/100-donation-policy` and `/privacy-policy`.
 - **Conversion Tracking & Analytics:**
   - Support consent-aware Google Analytics 4 (GA4) and Google Ads conversion tracking via server/client configuration so meaningful actions can be measured and imported into Google Ads:
-    - Completed donation / checkout confirmation (e.g., `/donate/thank-you` or verified donation confirmation event).
+    - Completed donation / checkout confirmation (e.g., `https://mercywelfaretrust.com/donate/thank-you` or verified donation confirmation event).
     - Completed Gift Aid declaration submission.
     - Submitted contact or support inquiry (`info@mercywelfaretrust.com` inquiry flow).
   - Gate analytics/ad tags behind user consent controls consistent with `/privacy-policy` and avoid sending PII (names, emails, Gift Aid addresses) or UK street addresses/postcodes in analytics event parameters.
@@ -95,10 +96,10 @@
 
 ```text
 app/
-├── layout.tsx                        # Root layout, fonts, metadataBase, JSON-LD, header & footer
+├── layout.tsx                        # Root layout, fonts, metadataBase (mercywelfaretrust.com), JSON-LD, header & footer
 ├── globals.css                       # Design tokens & base styles
-├── sitemap.ts                        # Dynamic XML sitemap from routes & campaign/CMS records
-├── robots.ts                         # Robots rules & sitemap declaration
+├── sitemap.ts                        # Dynamic XML sitemap on mercywelfaretrust.com
+├── robots.ts                         # Robots rules & mercywelfaretrust.com sitemap declaration
 ├── page.tsx                          # Homepage
 ├── about-us/page.tsx
 ├── our-projects/page.tsx
@@ -122,7 +123,7 @@ app/
 components/
 ├── layout/
 │   ├── SiteHeader.tsx
-│   └── SiteFooter.tsx                # Charity registration, info@mercywelfaretrust.com, policy links
+│   └── SiteFooter.tsx                # Charity registration, mercywelfaretrust.com, info@mercywelfaretrust.com, policy links
 ├── seo/
 │   └── JsonLd.tsx                    # Safe server JSON-LD emitter for Organization/NGO & breadcrumbs
 ├── donation/
@@ -143,9 +144,9 @@ lib/
 ├── content/
 │   └── catalog.ts                    # Normalized content & fund/product definitions from specs/00
 ├── seo/
-│   └── metadata.ts                   # Shared metadata & canonical URL builders
+│   └── metadata.ts                   # Shared metadata & mercywelfaretrust.com canonical URL builders
 └── privacy/
-    └── guardrails.ts                 # Shared UK postcode & street-address detection helpers
+    └── guardrails.ts                 # Shared UK postcode, street-address & domain/email detection helpers
 
 ## 6. Privacy, Security & Compliance Guardrails
 - **Address & Postcode Prohibition:** Enforce automated checks across `app/`, `components/`, `content/`, `lib/`, `specs/`, `tests/`, and Google Drive/CMS media ingestion to block UK postcodes and numbered street/gardens/road address strings so no UK office or residential address is ever published in the codebase or rendered pages.
