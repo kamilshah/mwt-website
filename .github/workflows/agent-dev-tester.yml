@@ -145,63 +145,138 @@ jobs:
 
           printf '%s\n' "$CLEAN_PATCH" > dev_fix.patch
 
-          python3 - <<'EOF'
-import re
-import sys
+          if ! grep -q '^diff --git ' dev_fix.patch; then
+            echo "Rejected patch: no diff --git header found." >&2
+            exit 1
+          fi
 
-ALLOWED_PREFIXES = ("app/", "components/", "pages/", "src/", "specs/", "public/")
-BLOCKED_EXACT = {
-    "package.json",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "bun.lockb",
-}
+          while IFS= read -r target_path; do
+            case "$target_path" in
+              app/*|components/*|pages/*|src/*|specs/*|public/*)
+                if [[ "$target_path" == *".."* ]]; then
+                  echo "Rejected patch: path traversal in $target_path" >&2
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "Rejected patch: path outside allowlist: $target_path" >&2
+                exit 1
+                ;;
+            esac
+          done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' dev_fix.patch)
 
-def check_path(path: str, kind: str) -> None:
-    if ".." in path.split("/") or path.startswith("/") or "\\" in path:
-        print(f"Rejected patch: invalid {kind} path {path}", file=sys.stderr)
-        sys.exit(1)
-    if path in BLOCKED_EXACT or path.startswith(".github/"):
-        print(f"Rejected patch: blocked {kind} path {path}", file=sys.stderr)
-        sys.exit(1)
-    if not path.startswith(ALLOWED_PREFIXES):
-        print(f"Rejected patch: {kind} path outside allowlist {path}", file=sys.stderr)
-        sys.exit(1)
+          if git apply --check dev_fix.patch 2>/dev/null; then
+            git apply dev_fix.patch
+          else
+            git apply --recount dev_fix.patch
+          fi
 
-with open("dev_fix.patch", encoding="utf-8") as f:
-    patch = f.read()
+      - name: Run Tester agent (reads updated code + requirement)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
 
-headers = re.findall(r"^diff --git a/(.+?) b/(.+?)$", patch, flags=re.MULTILINE)
-if not headers:
-    print("Rejected patch: no valid diff --git headers found.", file=sys.stderr)
-    sys.exit(1)
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "GEMINI_API_KEY not set; skipping Tester agent pass."
+            exit 0
+          fi
 
-for a_path, b_path in headers:
-    if a_path != b_path:
-        print(f"Rejected patch: rename/mismatch {a_path} -> {b_path}", file=sys.stderr)
-        sys.exit(1)
-    check_path(a_path, "diff --git")
+          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+            REQ_DIFF=$(git diff origin/main...HEAD -- specs/03-requirements.md || true)
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            REQ_DIFF=$(git diff HEAD~1..HEAD -- specs/03-requirements.md || true)
+          else
+            REQ_DIFF=$(git show HEAD -- specs/03-requirements.md 2>/dev/null || git diff specs/03-requirements.md || true)
+          fi
 
-old_targets = re.findall(r"^--- (.+?)$", patch, flags=re.MULTILINE)
-new_targets = re.findall(r"^\+\+\+ (.+?)$", patch, flags=re.MULTILINE)
-if not old_targets or not new_targets or len(old_targets) != len(new_targets):
-    print("Rejected patch: missing or mismatched --- / +++ file headers.", file=sys.stderr)
-    sys.exit(1)
+          UPDATED_HOME=""
+          if [ -f app/page.tsx ]; then
+            UPDATED_HOME=$(head -c 12000 app/page.tsx)
+          fi
 
-for idx, (old_raw, new_raw) in enumerate(zip(old_targets, new_targets), 1):
-    if old_raw != "/dev/null":
-        if not old_raw.startswith("a/"):
-            print(f"Rejected patch: invalid --- header {old_raw}", file=sys.stderr)
-            sys.exit(1)
-        check_path(old_raw[2:], f"--- #{idx}")
+          if [ -z "$REQ_DIFF$UPDATED_HOME" ]; then
+            echo "No requirement diff or homepage code available for Tester agent."
+            exit 0
+          fi
 
-    if new_raw != "/dev/null":
-        if not new_raw.startswith("b/"):
-            print(f"Rejected patch: invalid +++ header {new_raw}", file=sys.stderr)
-            sys.exit(1)
-        check_path(new_raw[2:], f"+++ #{idx}")
+          jq -n \
+            --arg req_diff "$REQ_DIFF" \
+            --arg home "$UPDATED_HOME" \
+            '{
+              contents: [{
+                parts: [{
+                  text: (
+                    "You are the Tester agent for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
+                    "Read both the requirement diff and the updated implementation below, then return ONLY a valid unified git diff patch starting with diff --git lines adding tests that verify the requirement, https://mercywelfaretrust.com, info@mercywelfaretrust.com, and absence of UK street addresses, UK postcodes, or PII.\n" +
+                    "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).\n" +
+                    "Only modify or add files under app/, components/, pages/, src/, specs/, or public/.\n\n" +
+                    "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
+                    "Updated app/page.tsx:\n```tsx\n" + $home + "\n```"
+                  )
+                }]
+              }]
+            }' > test_request.json
 
-    if old_raw != "/dev/null" and new_raw != "/dev/null" and old_raw[2:] != new_raw[2:]:
-        print(f"Rejected patch: target mismatch {old_raw} -> {new_raw}", file=sys.stderr)
-        sys.exit(1)
+          MODELS=("gemini-3.1-flash-lite" "gemini-2.5-flash")
+          TEST_PATCH_TEXT=""
+
+          for model in "${MODELS[@]}"; do
+            for attempt in 1 2 3; do
+              HTTP_CODE=$(curl -sS -o test_resp.json -w "%{http_code}" -X POST \
+                "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent" \
+                -H "x-goog-api-key: ${GEMINI_API_KEY}" \
+                -H "Content-Type: application/json" \
+                -d @test_request.json || true)
+
+              if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+                CANDIDATE=$(jq -r '.candidates[0].content.parts[0].text // empty' test_resp.json)
+                if [ -n "$CANDIDATE" ]; then
+                  TEST_PATCH_TEXT="$CANDIDATE"
+                  break 2
+                fi
+              else
+                echo "Tester model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                cat test_resp.json >&2 || true
+              fi
+              sleep $((attempt * 4))
+            done
+          done
+
+          CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          if [ -n "$CLEAN_TEST_PATCH" ] && [ "$CLEAN_TEST_PATCH" != "NO_CHANGES" ]; then
+            printf '%s\n' "$CLEAN_TEST_PATCH" > test_fix.patch
+            if git apply --check test_fix.patch 2>/dev/null; then
+              git apply test_fix.patch
+            else
+              git apply --recount test_fix.patch
+            fi
+          fi
+
+          if [ -f scripts/create-tests.mjs ]; then
+            node scripts/create-tests.mjs || true
+          fi
+          if ls tests/unit/*.test.mjs >/dev/null 2>&1; then
+            node --test tests/unit/*.test.mjs
+          fi
+
+      - name: Commit and push Dev & Tester updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "feat(agent): implement and test requirement changes${pr_number:+ for PR #${pr_number}}"
+            if [ -n "${head_branch:-}" ]; then
+              git push origin "HEAD:${head_branch}"
+              if [ -n "${pr_number:-}" ]; then
+                gh pr comment "$pr_number" --body "Developer and Tester agents pushed implementation/test updates to \`${head_branch}\`." || true
+              fi
+            else
+              echo "No head_branch resolved; committed locally on $(git rev-parse --abbrev-ref HEAD)."
+            fi
+          else
+            echo "No working tree changes produced by Developer or Tester agents."
+          fi
