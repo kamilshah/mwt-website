@@ -74,3 +74,12 @@ Format: **ID – As a [role], I want [capability], so that [benefit].** Acceptan
   - Given the site is running for Mercy Welfare Trust on https://mercywelfaretrust.com
   - When a visitor opens /hello-world
   - Then the page renders Mercy Welfare Trust and info@mercywelfaretrust.com with no UK street address or postcode
+
+### REQ-PREV-001 – Temporary checking preview on Google Sites
+- **Story:** As a reviewer or maintainer, I want temporary checking previews hosted on Google Sites (`sites.google.com` via Google for Nonprofits) while keeping `https://mercywelfaretrust.com` as the canonical domain and `info@mercywelfaretrust.com` as the sole public contact, so that we can verify content and layout without exposing UK street addresses, UK postcodes, or PII.
+- **Priority:** Should
+- **Acceptance criteria:**
+  - Given a temporary checking preview is published on Google Sites via Google for Nonprofits
+  - When a reviewer checks the preview content
+  - Then the preview reflects Mercy Welfare Trust and `info@mercywelfaretrust.com` without altering `https://mercywelfaretrust.com` canonical status unexpectedly
+  - And the preview contains no UK street address, UK postcode, or personal data (PII)
