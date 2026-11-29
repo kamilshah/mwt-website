@@ -34,16 +34,30 @@ jobs:
           jq -n --arg p "$PROMPT" --rawfile d trimmed.diff \
             '{contents: [{parts: [{text: ($p + "\n\n```diff\n" + $d + "\n```")}]}]}' > payload.json
 
-          RESP=$(curl -sS -X POST \
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${GEMINI_API_KEY}" \
-            -H "Content-Type: application/json" \
-            -d @payload.json)
+          MODELS=("gemini-3.8-flash" "gemini-3.5-flash-lite" "gemini-4-hydrogen")
+          REVIEW=""
+          LAST_ERR="Empty response or rate limit hit on free tier."
 
-          REVIEW=$(echo "$RESP" | jq -r '.candidates[0].content.parts[0].text // empty')
+          for model in "${MODELS[@]}"; do
+            for attempt in 1 2 3; do
+              RESP=$(curl -sS -X POST \
+                "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}" \
+                -H "Content-Type: application/json" \
+                -d @payload.json)
+
+              CANDIDATE_TEXT=$(echo "$RESP" | jq -r '.candidates[0].content.parts[0].text // empty')
+              if [ -n "$CANDIDATE_TEXT" ]; then
+                REVIEW="$CANDIDATE_TEXT"
+                break 2
+              fi
+
+              LAST_ERR=$(echo "$RESP" | jq -r '.error.message // "Empty response or rate limit hit on free tier."')
+              sleep $((attempt * 5))
+            done
+          done
 
           if [ -z "$REVIEW" ]; then
-            ERR_MSG=$(echo "$RESP" | jq -r '.error.message // "Empty response or rate limit hit on free tier."')
-            REVIEW="AI PR review could not run automatically: ${ERR_MSG}"
+            REVIEW="AI PR review could not run automatically: ${LAST_ERR}"
           fi
 
           gh pr comment "$PR_NUMBER" --body "$REVIEW"
