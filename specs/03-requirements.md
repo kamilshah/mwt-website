@@ -50,3 +50,19 @@ Format: **ID – As a [role], I want [capability], so that [benefit].** Acceptan
 ## 5. Traceability
 | Requirement | Spec section | Test ID |
 |---|---|---|
+
+### REQ-HW-001 – Hello World status page
+- **Story:** As a visitor, I want to load /hello-world on https://mercywelfaretrust.com, so that I can verify the v1 agent pipeline.
+- **Priority:** Must
+- **Acceptance criteria:**
+  - Given the site is running for Mercy Welfare Trust on https://mercywelfaretrust.com
+  - When a visitor opens /hello-world
+  - Then the page renders Mercy Welfare Trust and info@mercywelfaretrust.com with no UK street address or postcode
+
+### REQ-HW-001 – Hello World status page
+- **Story:** As a visitor, I want to load /hello-world on https://mercywelfaretrust.com, so that I can verify the v1 agent pipeline.
+- **Priority:** Must
+- **Acceptance criteria:**
+  - Given the site is running for Mercy Welfare Trust on https://mercywelfaretrust.com
+  - When a visitor opens /hello-world
+  - Then the page renders Mercy Welfare Trust and info@mercywelfaretrust.com with no UK street address or postcode
