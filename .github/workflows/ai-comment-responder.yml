@@ -23,7 +23,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Checkout PR head branch
+      - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
@@ -43,11 +43,12 @@ jobs:
             exit 0
           fi
 
-          PR_JSON=$(gh pr view "$PR_NUMBER" --json headRefName,baseRefName,title,body)
+          PR_JSON=$(gh pr view "$PR_NUMBER" --json headRefName,baseRefName,isCrossRepository)
           HEAD_BRANCH=$(printf '%s' "$PR_JSON" | jq -r '.headRefName')
           BASE_BRANCH=$(printf '%s' "$PR_JSON" | jq -r '.baseRefName')
+          IS_CROSS_REPO=$(printf '%s' "$PR_JSON" | jq -r '.isCrossRepository')
 
-          git checkout "$HEAD_BRANCH"
+          gh pr checkout "$PR_NUMBER"
 
           TARGET_BASE="${BASE_BRANCH:-main}"
           git fetch origin "${TARGET_BASE}" --depth=1 || true
