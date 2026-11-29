@@ -1,0 +1,52 @@
+# Requirements
+
+| Field | Value |
+|---|---|
+| Status | Draft |
+| Owner | IT Director |
+| Reviewers | CEO, Treasurer |
+| Version | 0.1 |
+| Last updated | YYYY-MM-DD |
+| Depends on | constitution |
+
+> Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
+
+## 1. Roles
+Donor/visitor, CEO (approver), Treasurer, IT Director, Volunteer, Beneficiary/enquirer.
+
+## 2. Functional requirements (user stories)
+Format: **ID – As a [role], I want [capability], so that [benefit].** Acceptance criteria use Given/When/Then.
+
+### REQ-DON-001 – Donate to a chosen fund
+- **Story:** As a donor, I want to choose a fund and pay via PayPal, so that my gift reaches the right cause.
+- **Priority:** Must
+- **Acceptance criteria:**
+  - Given I am on `/donate`, when I select a fund and amount, then I am taken to PayPal with the fund recorded.
+  - Given payment completes, then I land on `/donate/thank-you`.
+- **Notes:**
+
+### REQ-GA-001 – Submit Gift Aid declaration
+- **Story / criteria:** _(to complete)_
+
+### REQ-CEO-001 – Preview before publish
+- **Story / criteria:** _(to complete)_
+
+### REQ-TRE-001 – Export reconciliation CSV by fund and channel
+- **Story / criteria:** _(to complete)_
+
+### REQ-VOL-001 – Submit campaign draft via Markdown + Drive
+- **Story / criteria:** _(to complete)_
+
+## 3. Non-functional requirements
+| ID | Category | Requirement | Measure |
+|---|---|---|---|
+| NFR-001 | Accessibility | WCAG 2.2 AA | axe + manual |
+| NFR-002 | Performance | | Lighthouse |
+| NFR-003 | Security | Headers, CSP | |
+| NFR-004 | Privacy | Consent-gated tags | |
+| NFR-005 | SEO / Ad Grants | Indexable landing pages | |
+
+## 4. Out of scope
+## 5. Traceability
+| Requirement | Spec section | Test ID |
+|---|---|---|
