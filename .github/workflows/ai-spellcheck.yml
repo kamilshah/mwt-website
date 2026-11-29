@@ -6,12 +6,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
   pull-requests: write
 
 jobs:
   spellcheck:
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -27,6 +28,26 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run AI dictionary sanity check
+        env:
+          BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
+        run: node scripts/ai-dictionary-sync.mjs
+
+      - name: Commit updated dictionary if changed
+        run: |
+          if git diff --quiet -- .cspell.json; then
+            echo "No changes to .cspell.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .cspell.json
+          git commit -m "chore(cspell): add AI-approved dictionary terms"
+          git push
 
       - name: Run AI spell-check agent
         env:
