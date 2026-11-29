@@ -5,6 +5,16 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'specs/03-requirements.md'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to run Developer and Tester pass on'
+        required: true
+        type: string
+      head_branch:
+        description: 'Branch name to checkout and push updates to'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,39 +22,67 @@ permissions:
 
 jobs:
   implement-and-test:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.head_branch || github.head_ref }}
           fetch-depth: 0
 
-      - name: Run Developer and Tester agent pass
+      - name: Resolve PR metadata and configure git
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_BRANCH: ${{ github.head_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || '' }}
+          INPUT_HEAD_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.head_branch || '' }}
+          PR_NUMBER_EVT: ${{ github.event.pull_request.number }}
+          HEAD_REF_EVT: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-
-          if [ -z "${GEMINI_API_KEY:-}" ]; then
-            echo "GEMINI_API_KEY not set; skipping autonomous Dev/Tester agent pass."
-            exit 0
-          fi
 
           git config user.name "mwt-agent-bot"
           git config user.email "info@mercywelfaretrust.com"
 
-          REQ_DIFF=$(git diff origin/main...HEAD -- specs/03-requirements.md || true)
-          if [ -z "$REQ_DIFF" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            PR_NUM="$INPUT_PR_NUMBER"
+            BRANCH_NAME="$INPUT_HEAD_BRANCH"
+          else
+            PR_NUM="$PR_NUMBER_EVT"
+            BRANCH_NAME="$HEAD_REF_EVT"
+          fi
+
+          if [ -z "$BRANCH_NAME" ] && [ -n "$PR_NUM" ]; then
+            BRANCH_NAME=$(gh pr view "$PR_NUM" --json headRefName --jq '.headRefName' 2>/dev/null || true)
+          fi
+
+          echo "pr_number=$PR_NUM" >> "$GITHUB_ENV"
+          echo "head_branch=$BRANCH_NAME" >> "$GITHUB_ENV"
+
+      - name: Run Developer agent (implements requirement)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "GEMINI_API_KEY not set; skipping Developer agent pass."
+            exit 0
+          fi
+
+          git fetch origin main --depth=1 2>/dev/null || true
+
+          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+            REQ_DIFF=$(git diff origin/main...HEAD -- specs/03-requirements.md || true)
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
             REQ_DIFF=$(git diff HEAD~1..HEAD -- specs/03-requirements.md || true)
+          else
+            REQ_DIFF=$(git show HEAD -- specs/03-requirements.md 2>/dev/null || git diff specs/03-requirements.md || true)
           fi
 
           if [ -z "$REQ_DIFF" ]; then
-            echo "No changes in specs/03-requirements.md; nothing for Dev/Tester to generate."
+            echo "No changes in specs/03-requirements.md; nothing for Developer agent to implement."
             exit 0
           fi
 
@@ -60,51 +98,52 @@ jobs:
               contents: [{
                 parts: [{
                   text: (
-                    "You are the Developer and Tester agents for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
+                    "You are the Developer agent for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
+                    "Write or update implementation code (such as app/page.tsx or components) to satisfy the requirement diff.\n" +
                     "Canonical domain: https://mercywelfaretrust.com | Contact email: info@mercywelfaretrust.com\n" +
                     "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits); do not alter production DNS away from https://mercywelfaretrust.com without human approval.\n" +
                     "Never include UK street addresses, UK postcodes, or PII.\n" +
                     "Only modify or add files under app/, components/, pages/, src/, specs/, or public/.\n" +
-                    "Return ONLY a valid unified git diff patch starting with diff --git lines that implements the requirement in specs/03-requirements.md and adds unit/page tests, or NO_CHANGES if already satisfied.\n\n" +
+                    "Return ONLY a valid unified git diff patch starting with diff --git lines that implements the feature code, or NO_CHANGES if already satisfied.\n\n" +
                     "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
                     "Current app/page.tsx:\n```tsx\n" + $home + "\n```"
                   )
                 }]
               }]
-            }' > agent_request.json
+            }' > dev_request.json
 
-          MODELS=("gemini-3.1-flash-lite" "gemini-3.8-flash")
+          MODELS=("gemini-3.1-flash-lite" "gemini-2.5-flash")
           PATCH_TEXT=""
 
           for model in "${MODELS[@]}"; do
             for attempt in 1 2 3; do
-              HTTP_CODE=$(curl -sS -o agent_resp.json -w "%{http_code}" -X POST \
+              HTTP_CODE=$(curl -sS -o dev_resp.json -w "%{http_code}" -X POST \
                 "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent" \
                 -H "x-goog-api-key: ${GEMINI_API_KEY}" \
                 -H "Content-Type: application/json" \
-                -d @agent_request.json)
+                -d @dev_request.json || true)
 
               if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
-                CANDIDATE=$(jq -r '.candidates[0].content.parts[0].text // empty' agent_resp.json)
+                CANDIDATE=$(jq -r '.candidates[0].content.parts[0].text // empty' dev_resp.json)
                 if [ -n "$CANDIDATE" ]; then
                   PATCH_TEXT="$CANDIDATE"
                   break 2
                 fi
               else
-                echo "Model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
-                cat agent_resp.json >&2 || true
+                echo "Developer model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                cat dev_resp.json >&2 || true
               fi
-              sleep $((attempt * 5))
+              sleep $((attempt * 4))
             done
           done
 
           CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
           if [ -z "$CLEAN_PATCH" ] || [ "$CLEAN_PATCH" = "NO_CHANGES" ]; then
-            echo "No additional Dev/Tester patch generated."
+            echo "No Developer implementation patch generated."
             exit 0
           fi
 
-          printf '%s\n' "$CLEAN_PATCH" > agent_fix.patch
+          printf '%s\n' "$CLEAN_PATCH" > dev_fix.patch
 
           python3 - <<'EOF'
 import re
@@ -130,7 +169,7 @@ def check_path(path: str, kind: str) -> None:
         print(f"Rejected patch: {kind} path outside allowlist {path}", file=sys.stderr)
         sys.exit(1)
 
-with open("agent_fix.patch", encoding="utf-8") as f:
+with open("dev_fix.patch", encoding="utf-8") as f:
     patch = f.read()
 
 headers = re.findall(r"^diff --git a/(.+?) b/(.+?)$", patch, flags=re.MULTILINE)

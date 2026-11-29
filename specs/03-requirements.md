@@ -93,3 +93,13 @@ Format: **ID – As a [role], I want [capability], so that [benefit].** Acceptan
   - Then the page renders Mercy Welfare Trust's name and mission overview
   - And the page displays `https://mercywelfaretrust.com` and `info@mercywelfaretrust.com`
   - And the page contains no UK street address, UK postcode, or personal data (PII)
+
+### REQ-HOME-001 – Simple homepage for Mercy Welfare Trust
+- **Story:** As a visitor, I want to load a clear, simple homepage at `/` on https://mercywelfaretrust.com, so that I can understand Mercy Welfare Trust's mission and find the official contact email (`info@mercywelfaretrust.com`).
+- **Priority:** Must
+- **Acceptance criteria:**
+  - Given the site is running for Mercy Welfare Trust on https://mercywelfaretrust.com
+  - When a visitor opens `/`
+  - Then the page renders Mercy Welfare Trust's name and mission overview
+  - And the page displays `https://mercywelfaretrust.com` and `info@mercywelfaretrust.com`
+  - And the page contains no UK street address, UK postcode, or personal data (PII)
