@@ -5,6 +5,16 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'specs/03-requirements.md'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to run Developer and Tester pass on'
+        required: true
+        type: string
+      head_branch:
+        description: 'Branch name to checkout and push updates to'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,21 +22,21 @@ permissions:
 
 jobs:
   implement-and-test:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.head_branch || github.head_ref }}
           fetch-depth: 0
 
       - name: Run Developer and Tester agent pass
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_BRANCH: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.head_branch || github.head_ref }}
         run: |
           set -euo pipefail
 
