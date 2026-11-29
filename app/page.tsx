@@ -1,19 +1,22 @@
 export default function HomePage() {
   return (
-    <main>
+    <main style={{ padding: '2rem', fontFamily: 'sans-serif' }}>
       <h1>Mercy Welfare Trust</h1>
       <p>
         Supporting charitable welfare initiatives with clarity, accountability, and
         care.
       </p>
-      <section aria-label="Official contact and domain">
-        <p>Canonical Domain: https://mercywelfaretrust.com</p>
-        <p>Contact: info@mercywelfaretrust.com</p>
-      </section>
-      <section aria-label="Temporary preview information">
+      <section aria-label="Official contact and domain" style={{ marginTop: '2rem' }}>
         <p>
-          Temporary checking preview hosting: Google Sites (sites.google.com via
-          Google for Nonprofits)
+          Canonical Domain: <a href="https://mercywelfaretrust.com">https://mercywelfaretrust.com</a>
+        </p>
+        <p>
+          Contact: <a href="mailto:info@mercywelfaretrust.com">info@mercywelfaretrust.com</a>
+        </p>
+      </section>
+      <section aria-label="Temporary preview information" style={{ marginTop: '2rem', fontSize: '0.8rem', color: '#666' }}>
+        <p>
+          Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).
         </p>
       </section>
     </main>
