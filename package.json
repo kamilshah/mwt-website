@@ -1,0 +1,23 @@
+{
+  "name": "mwt-website",
+  "version": "1.0.0",
+  "description": "Official website and AI SEO/Ads automation for Mercy Welfare Trust (UK Charity 1147907)",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com-mwt:kamilshah/mwt-website.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "cspell": "^10.5.2"
+  }
+}
