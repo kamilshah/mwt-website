@@ -1,0 +1,168 @@
+name: Autonomous Agent Loop (Dev & Tester)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'specs/03-requirements.md'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  implement-and-test:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Run Developer and Tester agent pass
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "GEMINI_API_KEY not set; skipping autonomous Dev/Tester agent pass."
+            exit 0
+          fi
+
+          git config user.name "mwt-agent-bot"
+          git config user.email "info@mercywelfaretrust.com"
+
+          REQ_DIFF=$(git diff origin/main...HEAD -- specs/03-requirements.md || true)
+          if [ -z "$REQ_DIFF" ]; then
+            REQ_DIFF=$(git diff HEAD~1..HEAD -- specs/03-requirements.md || true)
+          fi
+
+          if [ -z "$REQ_DIFF" ]; then
+            echo "No changes in specs/03-requirements.md; nothing for Dev/Tester to generate."
+            exit 0
+          fi
+
+          EXISTING_HOME=""
+          if [ -f app/page.tsx ]; then
+            EXISTING_HOME=$(head -c 12000 app/page.tsx)
+          fi
+
+          jq -n \
+            --arg req_diff "$REQ_DIFF" \
+            --arg home "$EXISTING_HOME" \
+            '{
+              contents: [{
+                parts: [{
+                  text: (
+                    "You are the Developer and Tester agents for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
+                    "Canonical domain: https://mercywelfaretrust.com | Contact email: info@mercywelfaretrust.com\n" +
+                    "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits); do not alter production DNS away from https://mercywelfaretrust.com without human approval.\n" +
+                    "Never include UK street addresses, UK postcodes, or PII.\n" +
+                    "Only modify or add files under app/, components/, pages/, src/, specs/, or public/.\n" +
+                    "Return ONLY a valid unified git diff patch starting with diff --git lines that implements the requirement in specs/03-requirements.md and adds unit/page tests, or NO_CHANGES if already satisfied.\n\n" +
+                    "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
+                    "Current app/page.tsx:\n```tsx\n" + $home + "\n```"
+                  )
+                }]
+              }]
+            }' > agent_request.json
+
+          MODELS=("gemini-3.1-flash-lite" "gemini-3.8-flash")
+          PATCH_TEXT=""
+
+          for model in "${MODELS[@]}"; do
+            for attempt in 1 2 3; do
+              HTTP_CODE=$(curl -sS -o agent_resp.json -w "%{http_code}" -X POST \
+                "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent" \
+                -H "x-goog-api-key: ${GEMINI_API_KEY}" \
+                -H "Content-Type: application/json" \
+                -d @agent_request.json)
+
+              if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+                CANDIDATE=$(jq -r '.candidates[0].content.parts[0].text // empty' agent_resp.json)
+                if [ -n "$CANDIDATE" ]; then
+                  PATCH_TEXT="$CANDIDATE"
+                  break 2
+                fi
+              else
+                echo "Model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                cat agent_resp.json >&2 || true
+              fi
+              sleep $((attempt * 5))
+            done
+          done
+
+          CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          if [ -z "$CLEAN_PATCH" ] || [ "$CLEAN_PATCH" = "NO_CHANGES" ]; then
+            echo "No additional Dev/Tester patch generated."
+            exit 0
+          fi
+
+          printf '%s\n' "$CLEAN_PATCH" > agent_fix.patch
+
+          python3 - <<'EOF'
+import re
+import sys
+
+ALLOWED_PREFIXES = ("app/", "components/", "pages/", "src/", "specs/", "public/")
+BLOCKED_EXACT = {
+    "package.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lockb",
+}
+
+def check_path(path: str, kind: str) -> None:
+    if ".." in path.split("/") or path.startswith("/") or "\\" in path:
+        print(f"Rejected patch: invalid {kind} path {path}", file=sys.stderr)
+        sys.exit(1)
+    if path in BLOCKED_EXACT or path.startswith(".github/"):
+        print(f"Rejected patch: blocked {kind} path {path}", file=sys.stderr)
+        sys.exit(1)
+    if not path.startswith(ALLOWED_PREFIXES):
+        print(f"Rejected patch: {kind} path outside allowlist {path}", file=sys.stderr)
+        sys.exit(1)
+
+with open("agent_fix.patch", encoding="utf-8") as f:
+    patch = f.read()
+
+headers = re.findall(r"^diff --git a/(.+?) b/(.+?)$", patch, flags=re.MULTILINE)
+if not headers:
+    print("Rejected patch: no valid diff --git headers found.", file=sys.stderr)
+    sys.exit(1)
+
+for a_path, b_path in headers:
+    if a_path != b_path:
+        print(f"Rejected patch: rename/mismatch {a_path} -> {b_path}", file=sys.stderr)
+        sys.exit(1)
+    check_path(a_path, "diff --git")
+
+old_targets = re.findall(r"^--- (.+?)$", patch, flags=re.MULTILINE)
+new_targets = re.findall(r"^\+\+\+ (.+?)$", patch, flags=re.MULTILINE)
+if not old_targets or not new_targets or len(old_targets) != len(new_targets):
+    print("Rejected patch: missing or mismatched --- / +++ file headers.", file=sys.stderr)
+    sys.exit(1)
+
+for idx, (old_raw, new_raw) in enumerate(zip(old_targets, new_targets), 1):
+    if old_raw != "/dev/null":
+        if not old_raw.startswith("a/"):
+            print(f"Rejected patch: invalid --- header {old_raw}", file=sys.stderr)
+            sys.exit(1)
+        check_path(old_raw[2:], f"--- #{idx}")
+
+    if new_raw != "/dev/null":
+        if not new_raw.startswith("b/"):
+            print(f"Rejected patch: invalid +++ header {new_raw}", file=sys.stderr)
+            sys.exit(1)
+        check_path(new_raw[2:], f"+++ #{idx}")
+
+    if old_raw != "/dev/null" and new_raw != "/dev/null" and old_raw[2:] != new_raw[2:]:
+        print(f"Rejected patch: target mismatch {old_raw} -> {new_raw}", file=sys.stderr)
+        sys.exit(1)
