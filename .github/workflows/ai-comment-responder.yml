@@ -122,6 +122,17 @@ BLOCKED_EXACT = {
     "bun.lockb",
 }
 
+def check_path(path: str, kind: str) -> None:
+    if ".." in path.split("/") or path.startswith("/") or "\\" in path:
+        print(f"Rejected patch: invalid {kind} path {path}", file=sys.stderr)
+        sys.exit(1)
+    if path in BLOCKED_EXACT or path.startswith(".github/"):
+        print(f"Rejected patch: blocked {kind} path {path}", file=sys.stderr)
+        sys.exit(1)
+    if not path.startswith(ALLOWED_PREFIXES):
+        print(f"Rejected patch: {kind} path outside allowlist {path}", file=sys.stderr)
+        sys.exit(1)
+
 with open("fix.patch", encoding="utf-8") as f:
     patch = f.read()
 
@@ -134,12 +145,27 @@ for a_path, b_path in headers:
     if a_path != b_path:
         print(f"Rejected patch: rename/mismatch {a_path} -> {b_path}", file=sys.stderr)
         sys.exit(1)
-    if ".." in a_path.split("/") or a_path.startswith("/") or "\\" in a_path:
-        print(f"Rejected patch: invalid path {a_path}", file=sys.stderr)
-        sys.exit(1)
-    if a_path in BLOCKED_EXACT or a_path.startswith(".github/"):
-        print(f"Rejected patch: blocked path {a_path}", file=sys.stderr)
-        sys.exit(1)
-    if not a_path.startswith(ALLOWED_PREFIXES):
-        print(f"Rejected patch: path outside allowlist {a_path}", file=sys.stderr)
+    check_path(a_path, "diff --git")
+
+old_targets = re.findall(r"^--- (.+?)$", patch, flags=re.MULTILINE)
+new_targets = re.findall(r"^\+\+\+ (.+?)$", patch, flags=re.MULTILINE)
+if not old_targets or not new_targets or len(old_targets) != len(new_targets):
+    print("Rejected patch: missing or mismatched --- / +++ file headers.", file=sys.stderr)
+    sys.exit(1)
+
+for idx, (old_raw, new_raw) in enumerate(zip(old_targets, new_targets), 1):
+    if old_raw != "/dev/null":
+        if not old_raw.startswith("a/"):
+            print(f"Rejected patch: invalid --- header {old_raw}", file=sys.stderr)
+            sys.exit(1)
+        check_path(old_raw[2:], f"--- #{idx}")
+
+    if new_raw != "/dev/null":
+        if not new_raw.startswith("b/"):
+            print(f"Rejected patch: invalid +++ header {new_raw}", file=sys.stderr)
+            sys.exit(1)
+        check_path(new_raw[2:], f"+++ #{idx}")
+
+    if old_raw != "/dev/null" and new_raw != "/dev/null" and old_raw[2:] != new_raw[2:]:
+        print(f"Rejected patch: target mismatch {old_raw} -> {new_raw}", file=sys.stderr)
         sys.exit(1)

@@ -28,10 +28,20 @@ jobs:
           TARGET_BASE="${BASE_REF:-main}"
           git fetch origin "${TARGET_BASE}" --depth=1 || true
 
-          if git rev-parse --verify "origin/${TARGET_BASE}" >/dev/null 2>&1; then
-            git diff "origin/${TARGET_BASE}...HEAD" -- . ':!.github/workflows' > site.diff
+          SCAN_PATHS=(app components pages src public)
+          EXISTING_PATHS=()
+          for p in "${SCAN_PATHS[@]}"; do
+            if [ -e "$p" ] || git rev-parse --verify "origin/${TARGET_BASE}:$p" >/dev/null 2>&1; then
+              EXISTING_PATHS+=("$p")
+            fi
+          done
+
+          if [ "${#EXISTING_PATHS[@]}" -eq 0 ]; then
+            : > site.diff
+          elif git rev-parse --verify "origin/${TARGET_BASE}" >/dev/null 2>&1; then
+            git diff "origin/${TARGET_BASE}...HEAD" -- "${EXISTING_PATHS[@]}" > site.diff
           else
-            git diff HEAD~1..HEAD -- . ':!.github/workflows' > site.diff || true
+            git diff HEAD~1..HEAD -- "${EXISTING_PATHS[@]}" > site.diff || true
           fi
 
           ADDED_LINES=$(grep -E '^\+[^+]' site.diff || true)
