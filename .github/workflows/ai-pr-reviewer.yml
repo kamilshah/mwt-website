@@ -31,6 +31,7 @@ jobs:
             exit 0
           fi
 
+          git fetch origin "${BASE_REF}"
           git diff "origin/${BASE_REF}...HEAD" > pr.diff
           head -c 50000 pr.diff > trimmed.diff
 

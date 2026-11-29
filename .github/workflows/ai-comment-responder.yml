@@ -13,6 +13,7 @@ jobs:
     if: >-
       github.event.issue.pull_request &&
       github.actor != 'github-actions[bot]' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
       contains(github.event.comment.body, '@mwt-fix')
     runs-on: ubuntu-latest
     steps:
