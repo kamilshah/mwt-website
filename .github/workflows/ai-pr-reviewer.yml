@@ -35,14 +35,18 @@ jobs:
           fi
 
           ADDED_LINES=$(grep -E '^\+[^+]' site.diff || true)
-          POSTCODE_HITS=$(printf '%s\n' "$ADDED_LINES" | grep -E '\b[A-Za-z]{1,2}[0-9][A-Za-z0-9]?[[:space:]]*[0-9][A-Za-z]{2}\b' || true)
+          POSTCODE_RE='(^|[^A-Za-z0-9])([A-PR-UWYZ][0-9]{1,2}|[A-PR-UWYZ][A-HK-Y][0-9]{1,2}|[A-PR-UWYZ][0-9][A-HJKSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])[[:space:]]+[0-9][ABD-HJLNP-UW-Z]{2}([^A-Za-z0-9]|$)'
+          POSTCODE_HITS=$(printf '%s\n' "$ADDED_LINES" | grep -E "$POSTCODE_RE" || true)
           ADDR_HITS=$(printf '%s\n' "$ADDED_LINES" | grep -iE '\b(street|road|lane|avenue|drive|close|way|place|court|terrace|house|flat|marlborough)\b' || true)
 
           printf 'Postcodes:\n%s\n\nAddress terms:\n%s\n' "${POSTCODE_HITS:-none}" "${ADDR_HITS:-none}" > addr_findings.txt
 
           if [ -n "$POSTCODE_HITS" ] || [ -n "$ADDR_HITS" ]; then
+            echo "Potential UK address or postcode detected in added site lines:"
+            cat addr_findings.txt
             echo "has_address_risk=true" >> "$GITHUB_OUTPUT"
           else
+            echo "No UK address or postcode pattern detected in added site lines."
             echo "has_address_risk=false" >> "$GITHUB_OUTPUT"
           fi
 
