@@ -23,20 +23,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '26'
+          cache: 'npm'
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
-            npm ci
-          elif [ -f yarn.lock ]; then
-            yarn install --frozen-lockfile
-          elif [ -f package.json ]; then
-            npm install
-          fi
+        run: npm ci
 
       - name: Run AI spell-check agent
         env:
-          BASE_REF: origin/${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
           SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
