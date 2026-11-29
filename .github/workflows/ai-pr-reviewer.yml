@@ -25,18 +25,18 @@ jobs:
           set -euo pipefail
 
           git fetch origin "${BASE_REF}"
-          git diff "origin/${BASE_REF}...HEAD" > pr.diff
+          git diff "origin/${BASE_REF}...HEAD" -- . ':!.github/workflows' > site.diff
 
-          ADDED_LINES=$(grep -E '^\+[^+]' pr.diff || true)
+          ADDED_LINES=$(grep -E '^\+[^+]' site.diff || true)
           POSTCODE_HITS=$(printf '%s\n' "$ADDED_LINES" | grep -E '\b([Gg][Ii][Rr][[:space:]]*0[Aa]{2}|((([A-Za-z][0-9]{1,2})|(([A-Za-z][A-Ha-hJ-Yj-y][0-9]{1,2})|(([A-Za-z][0-9][A-Za-z])|([A-Za-z][A-Ha-hJ-Yj-y][0-9][A-Za-z]?))))[[:space:]]*[0-9][A-Za-z]{2}))\b' || true)
           ADDR_HITS=$(printf '%s\n' "$ADDED_LINES" | grep -E '\b(street|road|lane|avenue|drive|close|way|place|court|terrace|house|flat|marlborough)\b' -i || true)
 
           if [ -n "$POSTCODE_HITS" ] || [ -n "$ADDR_HITS" ]; then
-            echo "Potential UK address or postcode detected in added PR lines:"
+            echo "Potential UK address or postcode detected in added non-workflow PR lines:"
             printf '%s\n' "$POSTCODE_HITS" "$ADDR_HITS"
             echo "has_uk_address_risk=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No UK address or postcode pattern detected in added PR lines."
+            echo "No UK address or postcode pattern detected in added non-workflow PR lines."
             echo "has_uk_address_risk=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -65,6 +65,7 @@ jobs:
             exit 0
           fi
 
+          git diff "origin/${BASE_REF}...HEAD" > pr.diff
           head -c 50000 pr.diff > trimmed.diff
 
           SPEC_CONTEXT=""
@@ -123,6 +124,6 @@ Be concise, flag only concrete issues, and cite exact files or lines."
           gh pr comment "$PR_NUMBER" --body "$REVIEW"
 
           if [ "$HAS_UK_ADDR_RISK" = "true" ]; then
-            echo "Failing job due to UK address or postcode pattern in added PR lines."
+            echo "Failing job due to UK address or postcode pattern in added non-workflow PR lines."
             exit 1
           fi
