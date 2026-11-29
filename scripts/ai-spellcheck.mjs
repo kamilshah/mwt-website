@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const UK_POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
+const UK_POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi;
 const STREET_SUFFIX_RE =
-  /\b\d+\s+[A-Za-z0-9'-]+\s+(street|st|road|rd|avenue|ave|lane|ln|drive|dr|close|cl|way|court|ct|place|pl|terrace|ter|hill|gardens|gdns)\b/i;
+  /\b\d+\s+[A-Za-z0-9'-]+\s+(street|st|road|rd|avenue|ave|lane|ln|drive|dr|close|cl|way|court|ct|place|pl|terrace|ter|hill|gardens|gdns)\b/gi;
 
 function sanitizePrivacy(text) {
   return text
@@ -37,7 +37,7 @@ function runCspell(files) {
   try {
     const stdout = execFileSync(
       'npx',
-      ['--yes', 'cspell', 'lint', '--no-progress', '--no-summary', ...files],
+      ['cspell', 'lint', '--no-progress', '--no-summary', '--', ...files],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
     );
     return { exitCode: 0, output: stdout };
