@@ -1,0 +1,49 @@
+name: Free AI PR Reviewer
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Review PR diff and post comment
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          git diff "origin/${BASE_REF}...HEAD" > pr.diff
+          head -c 50000 pr.diff > trimmed.diff
+
+          PROMPT="Review this pull request diff for Mercy Welfare Trust (UK Charity 1147907). Flag only concrete issues across: (1) Next.js build, security, or exposed secrets, (2) UK Gift Aid (+25%) wording or donation flow accuracy, and (3) SEO and Google Ad Grants landing page readiness (meta tags, Schema.org JSON-LD, broken links). Be concise and cite exact files or lines."
+
+          jq -n --arg p "$PROMPT" --rawfile d trimmed.diff \
+            '{contents: [{parts: [{text: ($p + "\n\n```diff\n" + $d + "\n```")}]}]}' > payload.json
+
+          RESP=$(curl -sS -X POST \
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${GEMINI_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d @payload.json)
+
+          REVIEW=$(echo "$RESP" | jq -r '.candidates[0].content.parts[0].text // empty')
+
+          if [ -z "$REVIEW" ]; then
+            ERR_MSG=$(echo "$RESP" | jq -r '.error.message // "Empty response or rate limit hit on free tier."')
+            REVIEW="AI PR review could not run automatically: ${ERR_MSG}"
+          fi
+
+          gh pr comment "$PR_NUMBER" --body "$REVIEW"
