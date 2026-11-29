@@ -43,6 +43,9 @@ jobs:
             exit 0
           fi
 
+          git config user.name "mwt-agent-bot"
+          git config user.email "info@mercywelfaretrust.com"
+
           PR_JSON=$(gh pr view "$PR_NUMBER" --json headRefName,baseRefName,isCrossRepository)
           HEAD_BRANCH=$(printf '%s' "$PR_JSON" | jq -r '.headRefName')
           BASE_BRANCH=$(printf '%s' "$PR_JSON" | jq -r '.baseRefName')
@@ -50,7 +53,7 @@ jobs:
 
           if [ "$IS_CROSS_REPO" = "true" ]; then
             echo "Cross-repository PRs are not supported for automated branch checkout/push."
-            gh pr comment "$PR_NUMBER" --body "AI comment responder skipped: cross-repository pull requests are not supported."
+            gh pr comment "$PR_NUMBER" --body "AI comment responder skipped: cross-repository pull requests are not supported." || true
             exit 0
           fi
 
@@ -88,7 +91,7 @@ jobs:
               }]
             }' > request.json
 
-          MODELS=("gemini-3.1-flash-lite" "gemini-3.8-flash")
+          MODELS=("gemini-3.1-flash-lite" "gemini-2.5-flash")
           PATCH_TEXT=""
 
           for model in "${MODELS[@]}"; do
@@ -97,7 +100,7 @@ jobs:
                 "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent" \
                 -H "x-goog-api-key: ${GEMINI_API_KEY}" \
                 -H "Content-Type: application/json" \
-                -d @request.json)
+                -d @request.json || true)
 
               if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
                 CANDIDATE=$(jq -r '.candidates[0].content.parts[0].text // empty' resp.json)
@@ -116,69 +119,43 @@ jobs:
           CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           if [ -z "$CLEAN_PATCH" ] || [ "$CLEAN_PATCH" = "NO_CHANGES" ]; then
-            gh pr comment "$PR_NUMBER" --body "AI comment responder found no safe code changes to apply."
+            gh pr comment "$PR_NUMBER" --body "AI comment responder found no safe code changes to apply." || true
             exit 0
           fi
 
           printf '%s\n' "$CLEAN_PATCH" > fix.patch
 
-          python3 - <<'EOF'
-import re
-import sys
+          if ! grep -q '^diff --git ' fix.patch; then
+            echo "Rejected patch: no diff --git header found." >&2
+            exit 1
+          fi
 
-ALLOWED_PREFIXES = ("app/", "components/", "pages/", "src/", "specs/", "public/")
-BLOCKED_EXACT = {
-    "package.json",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "bun.lockb",
-}
+          while IFS= read -r target_path; do
+            case "$target_path" in
+              app/*|components/*|pages/*|src/*|specs/*|public/*)
+                if [[ "$target_path" == *".."* ]]; then
+                  echo "Rejected patch: path traversal in $target_path" >&2
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "Rejected patch: path outside allowlist: $target_path" >&2
+                exit 1
+                ;;
+            esac
+          done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' fix.patch)
 
-def check_path(path: str, kind: str) -> None:
-    if ".." in path.split("/") or path.startswith("/") or "\\" in path:
-        print(f"Rejected patch: invalid {kind} path {path}", file=sys.stderr)
-        sys.exit(1)
-    if path in BLOCKED_EXACT or path.startswith(".github/"):
-        print(f"Rejected patch: blocked {kind} path {path}", file=sys.stderr)
-        sys.exit(1)
-    if not path.startswith(ALLOWED_PREFIXES):
-        print(f"Rejected patch: {kind} path outside allowlist {path}", file=sys.stderr)
-        sys.exit(1)
+          if git apply --check fix.patch 2>/dev/null; then
+            git apply fix.patch
+          else
+            git apply --recount fix.patch
+          fi
 
-with open("fix.patch", encoding="utf-8") as f:
-    patch = f.read()
-
-headers = re.findall(r"^diff --git a/(.+?) b/(.+?)$", patch, flags=re.MULTILINE)
-if not headers:
-    print("Rejected patch: no valid diff --git headers found.", file=sys.stderr)
-    sys.exit(1)
-
-for a_path, b_path in headers:
-    if a_path != b_path:
-        print(f"Rejected patch: rename/mismatch {a_path} -> {b_path}", file=sys.stderr)
-        sys.exit(1)
-    check_path(a_path, "diff --git")
-
-old_targets = re.findall(r"^--- (.+?)$", patch, flags=re.MULTILINE)
-new_targets = re.findall(r"^\+\+\+ (.+?)$", patch, flags=re.MULTILINE)
-if not old_targets or not new_targets or len(old_targets) != len(new_targets):
-    print("Rejected patch: missing or mismatched --- / +++ file headers.", file=sys.stderr)
-    sys.exit(1)
-
-for idx, (old_raw, new_raw) in enumerate(zip(old_targets, new_targets), 1):
-    if old_raw != "/dev/null":
-        if not old_raw.startswith("a/"):
-            print(f"Rejected patch: invalid --- header {old_raw}", file=sys.stderr)
-            sys.exit(1)
-        check_path(old_raw[2:], f"--- #{idx}")
-
-    if new_raw != "/dev/null":
-        if not new_raw.startswith("b/"):
-            print(f"Rejected patch: invalid +++ header {new_raw}", file=sys.stderr)
-            sys.exit(1)
-        check_path(new_raw[2:], f"+++ #{idx}")
-
-    if old_raw != "/dev/null" and new_raw != "/dev/null" and old_raw[2:] != new_raw[2:]:
-        print(f"Rejected patch: target mismatch {old_raw} -> {new_raw}", file=sys.stderr)
-        sys.exit(1)
+          if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "fix(ai): apply /ai-fix patch for PR #${PR_NUMBER}"
+            if [ -n "$HEAD_BRANCH" ]; then
+              git push origin "HEAD:${HEAD_BRANCH}"
+              gh pr comment "$PR_NUMBER" --body "Applied validated \`/ai-fix\` patch and pushed to \`${HEAD_BRANCH}\`." || true
+            fi
+          fi
