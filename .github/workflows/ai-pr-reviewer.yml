@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
 
           if [ -z "${GEMINI_API_KEY:-}" ]; then
-            gh pr comment "$PR_NUMBER" --body "AI PR review skipped: GEMINI_API_KEY is not available in this workflow context (for example, on an external fork pull request)."
+            echo "GEMINI_API_KEY not available; skipping PR review comment."
             exit 0
           fi
 
