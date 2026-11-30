@@ -31,6 +31,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Run cleanup preview unit tests
+        run: npm run test:cleanup
+
   build:
     needs: verify
     runs-on: ubuntu-latest
