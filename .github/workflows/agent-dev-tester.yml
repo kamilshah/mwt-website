@@ -207,7 +207,7 @@ jobs:
             git apply --recount dev_fix.patch
           fi
 
-          FEATURE_CHANGES=$(git status --porcelain \vert{} awk '{print$NF}' | grep -E '^(app|components|pages|src)/' | grep -Ev '(\.test\.|\.spec\.|/__tests__/)' || true)
+          FEATURE_CHANGES=$(git status --porcelain | awk '{print$NF}' | grep -E '^(app|components|pages|src)/' | grep -Ev '(\.test\.|\.spec\.|/__tests__/)' || true)
           if [ -z "$FEATURE_CHANGES" ]; then
             echo "Developer produced no non-test feature changes; skipping Tester agent to prevent test loop."
             echo "dev_changed_features=false" >> "$GITHUB_ENV"
