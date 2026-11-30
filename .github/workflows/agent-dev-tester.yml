@@ -128,7 +128,7 @@ jobs:
               }]
             }' > dev_request.json
 
-          MODELS=("gemini-3.5-flash-lite" "gemini-4-hydrogen")
+          MODELS=("gemini-3.5-flash-lite" "gemini-3.8-flash")
           PATCH_TEXT=""
 
           for model in "${MODELS[@]}"; do
@@ -274,7 +274,7 @@ jobs:
               }]
             }' > test_request.json
 
-          MODELS=("gemini-3.5-flash-lite" "gemini-4-hydrogen")
+          MODELS=("gemini-3.5-flash-lite" "gemini-3.8-flash")
           TEST_PATCH_TEXT=""
 
           for model in "${MODELS[@]}"; do
