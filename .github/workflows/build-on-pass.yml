@@ -26,7 +26,7 @@ jobs:
         run: npm ci
 
       - name: Spellcheck
-        run: npx cspell --no-progress "**/*"
+        run: npx cspell --config cspell.json --no-progress "**/*"
 
       - name: Run tests
         run: npm test

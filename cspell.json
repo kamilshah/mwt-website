@@ -1,0 +1,35 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "words": [
+    "abehmnprvwxy",
+    "cqoxl",
+    "fiqh",
+    "frontmatter",
+    "ftzh",
+    "gdrive",
+    "giftaid",
+    "gmex",
+    "hjlnp",
+    "hjkstuw",
+    "ionos",
+    "justgiving",
+    "kubio",
+    "lookback",
+    "muslimgiving",
+    "nonprofits",
+    "nosniff",
+    "oneline",
+    "priv",
+    "quot",
+    "uwyz",
+    "wcag",
+    "wrangler"
+  ],
+  "ignorePaths": [
+    "cspell.json",
+    "node_modules/**",
+    "dist/**",
+    ".git/**"
+  ]
+}
