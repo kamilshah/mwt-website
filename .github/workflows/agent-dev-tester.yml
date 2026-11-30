@@ -4,15 +4,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - 'specs/03-requirements.md'
+      - "specs/03-requirements.md"
   workflow_dispatch:
     inputs:
       pr_number:
-        description: 'PR number to run Developer and Tester pass on'
+        description: "PR number to run Developer and Tester pass on"
         required: true
         type: string
       head_branch:
-        description: 'Branch name to checkout and push updates to'
+        description: "Branch name to checkout and push updates to"
         required: true
         type: string
 
@@ -71,10 +71,12 @@ jobs:
             exit 0
           fi
 
-          git fetch origin main --depth=1 2>/dev/null || true
+          git fetch --unshallow origin 2>/dev/null || git fetch origin main --depth=50 2>/dev/null || true
 
-          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+          if git rev-parse --verify origin/main >/dev/null 2>&1 && git merge-base origin/main HEAD >/dev/null 2>&1; then
             REQ_DIFF=$(git diff origin/main...HEAD -- specs/03-requirements.md || true)
+          elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+            REQ_DIFF=$(git diff origin/main HEAD -- specs/03-requirements.md || true)
           elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
             REQ_DIFF=$(git diff HEAD~1..HEAD -- specs/03-requirements.md || true)
           else
@@ -112,7 +114,7 @@ jobs:
               }]
             }' > dev_request.json
 
-          MODELS=("gemini-3.1-flash-lite" "gemini-2.5-flash")
+          MODELS=("gemini-3.5-flash-lite" "gemini-4-hydrogen")
           PATCH_TEXT=""
 
           for model in "${MODELS[@]}"; do
@@ -165,6 +167,17 @@ jobs:
             esac
           done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' dev_fix.patch)
 
+          while IFS= read -r new_file; do
+            [ -z "$new_file" ] && continue
+            if [ -e "$new_file" ]; then
+              rm -f "$new_file"
+            fi
+          done < <(awk '
+            /^--- \/dev\/null$/ { is_new=1; next }
+            /^\+\+\+ b\// && is_new { sub(/^\+\+\+ b\//, ""); print; is_new=0; next }
+            /^diff --git / { is_new=0 }
+          ' dev_fix.patch)
+
           if git apply --check dev_fix.patch 2>/dev/null; then
             git apply dev_fix.patch
           else
@@ -182,8 +195,10 @@ jobs:
             exit 0
           fi
 
-          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+          if git rev-parse --verify origin/main >/dev/null 2>&1 && git merge-base origin/main HEAD >/dev/null 2>&1; then
             REQ_DIFF=$(git diff origin/main...HEAD -- specs/03-requirements.md || true)
+          elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+            REQ_DIFF=$(git diff origin/main HEAD -- specs/03-requirements.md || true)
           elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
             REQ_DIFF=$(git diff HEAD~1..HEAD -- specs/03-requirements.md || true)
           else
@@ -218,7 +233,7 @@ jobs:
               }]
             }' > test_request.json
 
-          MODELS=("gemini-3.1-flash-lite" "gemini-2.5-flash")
+          MODELS=("gemini-3.5-flash-lite" "gemini-4-hydrogen")
           TEST_PATCH_TEXT=""
 
           for model in "${MODELS[@]}"; do
@@ -246,6 +261,33 @@ jobs:
           CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
           if [ -n "$CLEAN_TEST_PATCH" ] && [ "$CLEAN_TEST_PATCH" != "NO_CHANGES" ]; then
             printf '%s\n' "$CLEAN_TEST_PATCH" > test_fix.patch
+
+            while IFS= read -r target_path; do
+              case "$target_path" in
+                app/*|components/*|pages/*|src/*|specs/*|public/*)
+                  if [[ "$target_path" == *".."* ]]; then
+                    echo "Rejected test patch: path traversal in $target_path" >&2
+                    exit 1
+                  fi
+                  ;;
+                *)
+                  echo "Rejected test patch: path outside allowlist: $target_path" >&2
+                  exit 1
+                  ;;
+              esac
+            done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' test_fix.patch)
+
+            while IFS= read -r new_file; do
+              [ -z "$new_file" ] && continue
+              if [ -e "$new_file" ]; then
+                rm -f "$new_file"
+              fi
+            done < <(awk '
+              /^--- \/dev\/null$/ { is_new=1; next }
+              /^\+\+\+ b\// && is_new { sub(/^\+\+\+ b\//, ""); print; is_new=0; next }
+              /^diff --git / { is_new=0 }
+            ' test_fix.patch)
+
             if git apply --check test_fix.patch 2>/dev/null; then
               git apply test_fix.patch
             else
@@ -265,6 +307,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+
+          rm -f dev_request.json dev_resp.json dev_fix.patch test_request.json test_resp.json test_fix.patch
 
           if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
             git add -A
