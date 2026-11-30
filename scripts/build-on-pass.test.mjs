@@ -48,4 +48,21 @@ describe("build-on-pass workflow configuration", () => {
       )
     );
   });
+
+  it("inspects dist and logs Wrangler errors before exiting", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    const inspectIndex = yaml.indexOf("ls -la dist");
+    const deployIndex = yaml.indexOf("wrangler pages deploy dist --project-name=mwt-website-preview");
+
+    assert.notEqual(inspectIndex, -1);
+    assert.notEqual(deployIndex, -1);
+    assert.ok(inspectIndex < deployIndex, "Expected 'ls -la dist' before 'wrangler pages deploy'");
+    assert.ok(yaml.includes('if [ "$DEPLOY_EXIT" -ne 0 ]; then'));
+    assert.ok(
+      yaml.includes(
+        "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview'"
+      )
+    );
+    assert.ok(yaml.includes('exit "$DEPLOY_EXIT"'));
+  });
 });

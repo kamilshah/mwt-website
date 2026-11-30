@@ -116,9 +116,34 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           echo "Deploying build version: $BUILD_VERSION"
+          echo "Inspecting dist directory before Wrangler deploy:"
+          ls -la dist
+
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "ERROR: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is empty." >&2
+            exit 1
+          fi
+
+          if [ ! -f dist/index.html ]; then
+            echo "ERROR: dist/index.html is missing after artifact extraction." >&2
+            exit 1
+          fi
+
+          set +e
           DEPLOY_OUTPUT=$(npx wrangler pages deploy dist --project-name=mwt-website-preview --branch="${{ github.head_ref }}" 2>&1)
+          DEPLOY_EXIT=$?
+          set -e
+
           echo "$DEPLOY_OUTPUT"
+          if [ "$DEPLOY_EXIT" -ne 0 ]; then
+            echo "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview' and branch '${{ github.head_ref }}'." >&2
+            exit "$DEPLOY_EXIT"
+          fi
+
           PREVIEW_URL=$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[a-zA-Z0-9.-]+\.pages\.dev' | head -n 1)
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "WARNING: No *.pages.dev URL matched in Wrangler output." >&2
+          fi
           echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
 
       - name: Post preview URL and version comment on PR
