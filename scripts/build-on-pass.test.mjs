@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it } from "node:test";
+
+const repoRoot = process.cwd();
+const workflowPath = path.join(repoRoot, ".github", "workflows", "build-on-pass.yml");
+
+describe("build-on-pass workflow configuration", () => {
+  it("generates BUILD_VERSION in the build job and exposes it as a job output", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    assert.match(yaml, /build:\s*\n(?:\s+.*\n)*?\s+needs:\s*verify\b/m);
+    assert.match(
+      yaml,
+      /outputs:\s*\n\s+build_version:\s*\$\{\{\s*steps\.version\.outputs\.build_version\s*\}\}/m
+    );
+    assert.ok(
+      yaml.includes('BUILD_VERSION="0.1.0+${{ github.run_number }}.${SHORT_SHA}"')
+    );
+    assert.ok(yaml.includes('echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"'));
+  });
+
+  it("passes BUILD_VERSION to deploy-preview-comment and includes it in the PR comment", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    assert.match(
+      yaml,
+      /deploy-preview-comment:\s*\n(?:\s+.*\n)*?\s+needs:\s*\[verify,\s*build\]/m
+    );
+    assert.match(
+      yaml,
+      /BUILD_VERSION:\s*\$\{\{\s*needs\.build\.outputs\.build_version\s*\}\}/
+    );
+    assert.ok(yaml.includes('gh pr comment "$PR_NUMBER" --body "Preview build \\`$BUILD_VERSION\\`'));
+  });
+
+  it("parses the Cloudflare Pages URL and posts it to the PR", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    assert.ok(yaml.includes("wrangler pages deploy dist --project-name=mwt-website-preview"));
+    assert.ok(
+      yaml.includes(
+        "PREVIEW_URL=$(printf '%s\\n' \"$DEPLOY_OUTPUT\" | grep -Eo 'https://[a-zA-Z0-9.-]+\\.pages\\.dev' | head -n 1)"
+      )
+    );
+    assert.ok(yaml.includes('echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"'));
+    assert.ok(
+      yaml.includes(
+        'gh pr comment "$PR_NUMBER" --body "Preview build \\`$BUILD_VERSION\\` deployed for \\`$BRANCH_NAME\\`: $PREVIEW_URL'
+      )
+    );
+  });
+
+  it("inspects dist and logs Wrangler errors before exiting", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    const inspectIndex = yaml.indexOf("ls -la dist");
+    const deployIndex = yaml.indexOf("wrangler pages deploy dist --project-name=mwt-website-preview");
+
+    assert.notEqual(inspectIndex, -1);
+    assert.notEqual(deployIndex, -1);
+    assert.ok(inspectIndex < deployIndex, "Expected 'ls -la dist' before 'wrangler pages deploy'");
+    assert.ok(yaml.includes('if [ "$DEPLOY_EXIT" -ne 0 ]; then'));
+    assert.ok(
+      yaml.includes(
+        "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview'"
+      )
+    );
+    assert.ok(yaml.includes('exit "$DEPLOY_EXIT"'));
+  });
+});

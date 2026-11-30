@@ -1,0 +1,160 @@
+name: Build on Pass
+
+on:
+  push:
+    branches:
+      - feat/impact-summary-note
+      - feat/local-and-drive-preview
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Spellcheck
+        run: npx cspell --config cspell.json --no-progress "**/*"
+
+      - name: Run tests
+        run: npm test
+
+      - name: Run cleanup preview unit tests
+        run: npm run test:cleanup
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      build_version: ${{ steps.version.outputs.build_version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Generate build version
+        id: version
+        run: |
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          BUILD_VERSION="0.1.0+${{ github.run_number }}.${SHORT_SHA}"
+          echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "BUILD_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
+          echo "Generated build version: $BUILD_VERSION"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build preview artifact
+        run: npm run build
+
+      - name: Write build version metadata
+        run: |
+          mkdir -p dist
+          printf '%s\n' "$BUILD_VERSION" > dist/BUILD_VERSION.txt
+
+      - name: Upload built artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mwt-preview-dist
+          path: dist/preview.zip
+
+  deploy-preview-comment:
+    if: github.event_name == 'pull_request'
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      BUILD_VERSION: ${{ needs.build.outputs.build_version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download built artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mwt-preview-dist
+          path: dist
+
+      - name: Extract preview archive if needed
+        run: |
+          if [ -f dist/preview.zip ] && [ ! -f dist/index.html ]; then
+            unzip -q -o dist/preview.zip -d dist
+          fi
+
+      - name: Deploy preview to Cloudflare Pages
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "Deploying build version: $BUILD_VERSION"
+          echo "Inspecting dist directory before Wrangler deploy:"
+          ls -la dist
+
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "ERROR: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is empty." >&2
+            exit 1
+          fi
+
+          if [ ! -f dist/index.html ]; then
+            echo "ERROR: dist/index.html is missing after artifact extraction." >&2
+            exit 1
+          fi
+
+          set +e
+          DEPLOY_OUTPUT=$(npx wrangler pages deploy dist --project-name=mwt-website-preview --branch="${{ github.head_ref }}" 2>&1)
+          DEPLOY_EXIT=$?
+          set -e
+
+          echo "$DEPLOY_OUTPUT"
+          if [ "$DEPLOY_EXIT" -ne 0 ]; then
+            echo "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview' and branch '${{ github.head_ref }}'." >&2
+            exit "$DEPLOY_EXIT"
+          fi
+
+          PREVIEW_URL=$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[a-zA-Z0-9.-]+\.pages\.dev' | head -n 1)
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "WARNING: No *.pages.dev URL matched in Wrangler output." >&2
+          fi
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Post preview URL and version comment on PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: |
+          if [ -n "$PREVIEW_URL" ]; then
+            gh pr comment "$PR_NUMBER" --body "Preview build \`$BUILD_VERSION\` deployed for \`$BRANCH_NAME\`: $PREVIEW_URL — Mercy Welfare Trust (https://mercywelfaretrust.com, info@mercywelfaretrust.com, UK Registered Charity 1147907)."
+          else
+            gh pr comment "$PR_NUMBER" --body "Preview build \`$BUILD_VERSION\` deployed to \`mwt-website-preview\` for \`$BRANCH_NAME\`, but no URL was parsed from Wrangler output — Mercy Welfare Trust (https://mercywelfaretrust.com, info@mercywelfaretrust.com, UK Registered Charity 1147907)."
+          fi
