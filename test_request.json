@@ -1,0 +1,11 @@
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "You are the Tester agent for Mercy Welfare Trust (UK Charity 1147907, Next.js).\nRead both the requirement diff and the updated implementation below, then return ONLY a valid unified git diff patch starting with diff --git lines adding tests that verify the requirement, https://mercywelfaretrust.com, info@mercywelfaretrust.com, and absence of UK street addresses, UK postcodes, or PII.\nTemporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).\nOnly modify or add files under app/, components/, pages/, src/, specs/, or public/.\n\nRequirements diff:\n```diff\n\n```\n\nUpdated app/page.tsx:\n```tsx\nexport default function HomePage() {\n  return (\n    <main style={{ padding: '2rem', fontFamily: 'sans-serif' }}>\n      <h1>Mercy Welfare Trust</h1>\n      <p>\n        Supporting charitable welfare initiatives with clarity, accountability, and\n        care.\n      </p>\n      <section aria-label=\"Official contact and domain\" style={{ marginTop: '2rem' }}>\n        <p>\n          Canonical Domain: <a href=\"https://mercywelfaretrust.com\">https://mercywelfaretrust.com</a>\n        </p>\n        <p>\n          Contact: <a href=\"mailto:info@mercywelfaretrust.com\">info@mercywelfaretrust.com</a>\n        </p>\n      </section>\n      <section aria-label=\"Temporary preview information\" style={{ marginTop: '2rem', fontSize: '0.8rem', color: '#666' }}>\n        <p>\n          Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).\n        </p>\n      </section>\n    </main>\n  );\n}\n```"
+        }
+      ]
+    }
+  ]
+}
