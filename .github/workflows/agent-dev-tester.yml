@@ -19,6 +19,11 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # lets the fallback step dispatch CI with `gh workflow run`
+
+concurrency:
+  group: agent-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: false
 
 jobs:
   implement-and-test:
@@ -30,6 +35,9 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.head_branch || github.head_ref }}
           fetch-depth: 0
+          # Optional: a GitHub App token or fine-grained PAT. With it, agent pushes trigger
+          # normal pull_request workflows. Without it, the fallback dispatch below is used.
+          token: ${{ secrets.AGENT_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Resolve PR metadata and configure git
         env:
@@ -60,7 +68,40 @@ jobs:
           echo "pr_number=$PR_NUM" >> "$GITHUB_ENV"
           echo "head_branch=$BRANCH_NAME" >> "$GITHUB_ENV"
 
+      - name: Loop guard (skip agent commits, cap rounds)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAX_AGENT_ROUNDS: "3"
+        run: |
+          set -euo pipefail
+
+          LAST_MSG=$(git log -1 --format=%s)
+          case "$LAST_MSG" in
+            *"[skip-agent]"*)
+              echo "Last commit was made by an agent; skipping to avoid a loop."
+              echo "agent_skip=true" >> "$GITHUB_ENV"
+              exit 0
+              ;;
+          esac
+
+          git fetch origin main --quiet 2>/dev/null || true
+          ROUNDS=0
+          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+            ROUNDS=$(git log origin/main..HEAD --grep='\[skip-agent\]' --format=%h | wc -l | tr -d ' ')
+          fi
+
+          if [ "$ROUNDS" -ge "$MAX_AGENT_ROUNDS" ]; then
+            echo "Agent round cap reached ($ROUNDS >= $MAX_AGENT_ROUNDS); escalating to a human."
+            echo "agent_skip=true" >> "$GITHUB_ENV"
+            if [ -n "${pr_number:-}" ]; then
+              gh label create needs-human --color B60205 --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
+              gh pr edit "$pr_number" --add-label needs-human >/dev/null || true
+              gh pr comment "$pr_number" --body "Developer/Tester agents stopped after ${ROUNDS} automated rounds. Please review manually." || true
+            fi
+          fi
+
       - name: Run Developer agent (implements requirement)
+        if: env.agent_skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -117,7 +158,7 @@ jobs:
                     "Canonical domain: https://mercywelfaretrust.com | Contact email: info@mercywelfaretrust.com\n" +
                     "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits); do not alter production DNS away from https://mercywelfaretrust.com without human approval.\n" +
                     "Never include UK street addresses, UK postcodes, or PII, but legitimate references to the UK or UK Registered Charity 1147907 are permitted.\n" +
-                    "Only modify or add files under app/, components/, pages/, src/, specs/, or public/.\n" +
+                    "Only modify or add files under app/, components/, pages/, src/, or public/. NEVER modify anything under specs/ or tests/.\n" +
                     "Return ONLY a valid unified git diff patch starting with diff --git lines that implements the feature code, or NO_CHANGES ONLY if the feature code is already implemented.\n\n" +
                     "Requirements diff (if any):\n```diff\n" + $req_diff + "\n```\n\n" +
                     "Full specs/03-requirements.md:\n```markdown\n" + $full_spec + "\n```\n\n" +
@@ -154,7 +195,7 @@ jobs:
             done
           done
 
-          CLEAN_PATCH=$(printf '\%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           case "$CLEAN_PATCH" in
             "" | "NO_CHANGES")
@@ -164,7 +205,7 @@ jobs:
               ;;
           esac
 
-          PATCH_ONLY=$(printf '\%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
+          PATCH_ONLY=$(printf '%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
 
           if [ -z "$PATCH_ONLY" ]; then
             echo "Developer returned non-patch response (treating as no code patch):"
@@ -177,7 +218,7 @@ jobs:
 
           while IFS= read -r target_path; do
             case "$target_path" in
-              app/*|components/*|pages/*|src/*|specs/*|public/*)
+              app/*|components/*|pages/*|src/*|public/*)
                 if [[ "$target_path" == *".."* ]]; then
                   echo "Rejected patch: path traversal in $target_path" >&2
                   exit 1
@@ -219,6 +260,7 @@ jobs:
           echo "dev_changed_features=true" >> "$GITHUB_ENV"
 
       - name: Run Tester agent (reads updated code + requirement)
+        if: env.agent_skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -266,7 +308,7 @@ jobs:
                     "Read both the requirement diff and the updated implementation below, then return ONLY a valid unified git diff patch starting with diff --git lines adding or updating test files that verify the requirement, https://mercywelfaretrust.com, info@mercywelfaretrust.com, and absence of UK street addresses, UK postcodes, or PII.\n" +
                     "Do NOT forbid the standalone word/token UK in tests—legitimate references to the UK or UK Registered Charity 1147907 are allowed. Target street words (such as street, road, avenue, lane, drive) and UK postcode formats instead.\n" +
                     "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).\n" +
-                    "IMPORTANT: Only create or modify test files under app/, components/, pages/, or src/ (for example under src/ or app/). DO NOT modify specs/03-requirements.md, and NEVER create files in top-level __tests__/ or tests/.\n\n" +
+                    "IMPORTANT: Only create or modify test files: node:test unit tests (.test.mjs) under tests/unit/, Playwright specs under tests/e2e/ (use the REQ-*/T-* IDs from specs/10-test-plan.md), or colocated *.test.ts(x) files. DO NOT modify application code or anything under specs/, and NEVER touch tests/workflow-guardrails.test.mjs.\n\n" +
                     "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
                     "Updated app/page.tsx:\n```tsx\n" + $home + "\n```"
                   )
@@ -299,14 +341,14 @@ jobs:
             done
           done
 
-          CLEAN_TEST_PATCH=$(printf '\%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           case "$CLEAN_TEST_PATCH" in
             "" | "NO_CHANGES")
               echo "No Tester patch generated."
               ;;
             *)
-              TEST_PATCH_ONLY=$(printf '\%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
+              TEST_PATCH_ONLY=$(printf '%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
               if [ -n "$TEST_PATCH_ONLY" ]; then
                 printf '%s\n' "$TEST_PATCH_ONLY" | awk '
                   /^diff --git / {
@@ -320,7 +362,7 @@ jobs:
                 else
                   while IFS= read -r target_path; do
                     case "$target_path" in
-                      app/*|components/*|pages/*|src/*|specs/*|public/*)
+                      tests/unit/*|tests/e2e/*|*.test.ts|*.test.tsx|*.spec.ts|*.spec.tsx)
                         if [[ "$target_path" == *".."* ]]; then
                           echo "Rejected test patch: path traversal in $target_path" >&2
                           exit 1
@@ -365,8 +407,10 @@ jobs:
           fi
 
       - name: Commit and push Dev & Tester updates
+        if: env.agent_skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AGENT_TOKEN: ${{ secrets.AGENT_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -374,9 +418,14 @@ jobs:
 
           if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
             git add -A
-            git commit -m "feat(agent): implement and test requirement changes${pr_number:+ for PR #${pr_number}}"
+            git commit -m "feat(agent): implement and test requirement changes${pr_number:+ for PR #${pr_number}} [skip-agent]"
             if [ -n "${head_branch:-}" ]; then
               git push origin "HEAD:${head_branch}"
+              # Pushes made with GITHUB_TOKEN do not trigger pull_request workflows,
+              # so dispatch CI explicitly unless an App/PAT token was used.
+              if [ -z "${AGENT_TOKEN:-}" ]; then
+                gh workflow run build-on-pass.yml --ref "$head_branch" || echo "WARNING: could not dispatch CI" >&2
+              fi
               if [ -n "${pr_number:-}" ]; then
                 gh pr comment "$pr_number" --body "Developer and Tester agents pushed implementation/test updates to \`${head_branch}\`." || true
               fi
@@ -385,4 +434,15 @@ jobs:
             fi
           else
             echo "No working tree changes produced by Developer or Tester agents."
+          fi
+
+      - name: Report agent failure
+        if: failure() && env.agent_skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${pr_number:-}" ]; then
+            gh label create needs-human --color B60205 --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
+            gh pr edit "$pr_number" --add-label needs-human >/dev/null || true
+            gh pr comment "$pr_number" --body "Developer/Tester agent run failed (see the workflow run log). Nothing was pushed. Needs human review." || true
           fi
