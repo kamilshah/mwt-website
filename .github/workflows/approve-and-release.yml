@@ -52,10 +52,8 @@ jobs:
             exit 1
           fi
 
-          {
-            echo "GDRIVE_ACCESS_TOKEN=${NEW_ACCESS_TOKEN}"
-            echo "::add-mask::${NEW_ACCESS_TOKEN}"
-          } >> "$GITHUB_ENV"
+          echo "::add-mask::${NEW_ACCESS_TOKEN}"
+          echo "GDRIVE_ACCESS_TOKEN=${NEW_ACCESS_TOKEN}" >> "$GITHUB_ENV"
 
       - name: Delete staged preview file from Google Drive
         env:
