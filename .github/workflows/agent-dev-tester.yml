@@ -132,25 +132,31 @@ jobs:
                   break 2
                 fi
               else
-                echo "Developer model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
+                echo "Developer model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
                 cat dev_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_PATCH=$(printf '\%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
-          if [ -z "$CLEAN_PATCH" ] \vert{}\vert{} [ "$CLEAN_PATCH" = "NO_CHANGES" ]; then
-            echo "No Developer implementation patch generated."
+          CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+
+          case "$CLEAN_PATCH" in
+            "" | "NO_CHANGES")
+              echo "No Developer implementation patch generated."
+              exit 0
+              ;;
+          esac
+
+          PATCH_ONLY=$(printf '%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
+
+          if [ -z "$PATCH_ONLY" ]; then
+            echo "Developer returned non-patch response (treating as no code patch):"
+            printf '%s\n' "$CLEAN_PATCH"
             exit 0
           fi
 
-          printf '%s\n' "$CLEAN_PATCH" > dev_fix.patch
-
-          if ! grep -q '^diff --git ' dev_fix.patch; then
-            echo "Rejected patch: no diff --git header found." >&2
-            exit 1
-          fi
+          printf '%s\n' "$PATCH_ONLY" > dev_fix.patch
 
           while IFS= read -r target_path; do
             case "$target_path" in
@@ -251,49 +257,61 @@ jobs:
                   break 2
                 fi
               else
-                echo "Tester model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
+                echo "Tester model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
                 cat test_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_TEST_PATCH=$(printf '\%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
-          if [ -n "$CLEAN_TEST_PATCH" ] && [ "$CLEAN_TEST_PATCH" != "NO_CHANGES" ]; then
-            printf '%s\n' "$CLEAN_TEST_PATCH" > test_fix.patch
+          CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
-            while IFS= read -r target_path; do
-              case "$target_path" in
-                app/*|components/*|pages/*|src/*|specs/*|public/*)
-                  if [[ "$target_path" == *".."* ]]; then
-                    echo "Rejected test patch: path traversal in $target_path" >&2
-                    exit 1
+          case "$CLEAN_TEST_PATCH" in
+            "" | "NO_CHANGES")
+              echo "No Tester patch generated."
+              ;;
+            *)
+              TEST_PATCH_ONLY=$(printf '%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
+              if [ -n "$TEST_PATCH_ONLY" ]; then
+                printf '%s\n' "$TEST_PATCH_ONLY" > test_fix.patch
+
+                while IFS= read -r target_path; do
+                  case "$target_path" in
+                    app/*|components/*|pages/*|src/*|specs/*|public/*)
+                      if [[ "$target_path" == *".."* ]]; then
+                        echo "Rejected test patch: path traversal in $target_path" >&2
+                        exit 1
+                      fi
+                      ;;
+                    *)
+                      echo "Rejected test patch: path outside allowlist: $target_path" >&2
+                      exit 1
+                      ;;
+                  esac
+                done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' test_fix.patch)
+
+                while IFS= read -r new_file; do
+                  [ -z "$new_file" ] && continue
+                  if [ -e "$new_file" ]; then
+                    rm -f "$new_file"
                   fi
-                  ;;
-                *)
-                  echo "Rejected test patch: path outside allowlist: $target_path" >&2
-                  exit 1
-                  ;;
-              esac
-            done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' test_fix.patch)
+                done < <(awk '
+                  /^--- \/dev\/null$/ { is_new=1; next }
+                  /^\+\+\+ b\// && is_new { sub(/^\+\+\+ b\//, ""); print; is_new=0; next }
+                  /^diff --git / { is_new=0 }
+                ' test_fix.patch)
 
-            while IFS= read -r new_file; do
-              [ -z "$new_file" ] && continue
-              if [ -e "$new_file" ]; then
-                rm -f "$new_file"
+                if git apply --check test_fix.patch 2>/dev/null; then
+                  git apply test_fix.patch
+                else
+                  git apply --recount test_fix.patch
+                fi
+              else
+                echo "Tester returned non-patch response (treating as no test patch):"
+                printf '%s\n' "$CLEAN_TEST_PATCH"
               fi
-            done < <(awk '
-              /^--- \/dev\/null$/ { is_new=1; next }
-              /^\+\+\+ b\// && is_new { sub(/^\+\+\+ b\//, ""); print; is_new=0; next }
-              /^diff --git / { is_new=0 }
-            ' test_fix.patch)
-
-            if git apply --check test_fix.patch 2>/dev/null; then
-              git apply test_fix.patch
-            else
-              git apply --recount test_fix.patch
-            fi
-          fi
+              ;;
+          esac
 
           if [ -f scripts/create-tests.mjs ]; then
             node scripts/create-tests.mjs || true
