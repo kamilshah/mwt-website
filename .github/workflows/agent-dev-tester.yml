@@ -83,11 +83,17 @@ jobs:
             REQ_DIFF=$(git show HEAD -- specs/03-requirements.md 2>/dev/null || git diff specs/03-requirements.md || true)
           fi
 
-          if [ -z "$REQ_DIFF" ]; then
-            echo "No changes in specs/03-requirements.md; nothing for Developer agent to implement."
+          FULL_SPEC=""
+          if [ -f specs/03-requirements.md ]; then
+            FULL_SPEC=$(head -c 24000 specs/03-requirements.md)
+          fi
+
+          if [ -z "$REQ_DIFF$FULL_SPEC" ]; then
+            echo "No requirements found in specs/03-requirements.md."
             exit 0
           fi
 
+          EXISTING_FILES=$(find app components pages src -maxdepth 3 -type f 2>/dev/null | head -n 60 || true)
           EXISTING_HOME=""
           if [ -f app/page.tsx ]; then
             EXISTING_HOME=$(head -c 12000 app/page.tsx)
@@ -95,19 +101,24 @@ jobs:
 
           jq -n \
             --arg req_diff "$REQ_DIFF" \
+            --arg full_spec "$FULL_SPEC" \
+            --arg files "$EXISTING_FILES" \
             --arg home "$EXISTING_HOME" \
             '{
               contents: [{
                 parts: [{
                   text: (
                     "You are the Developer agent for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
-                    "Write or update implementation code (such as app/page.tsx or components) to satisfy the requirement diff.\n" +
+                    "Implement missing feature code (such as app/page.tsx or components) required by the specification.\n" +
+                    "Do NOT only write tests—create or update real application feature files under app/, components/, pages/, or src/.\n" +
                     "Canonical domain: https://mercywelfaretrust.com | Contact email: info@mercywelfaretrust.com\n" +
                     "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits); do not alter production DNS away from https://mercywelfaretrust.com without human approval.\n" +
                     "Never include UK street addresses, UK postcodes, or PII.\n" +
                     "Only modify or add files under app/, components/, pages/, src/, specs/, or public/.\n" +
-                    "Return ONLY a valid unified git diff patch starting with diff --git lines that implements the feature code, or NO_CHANGES if already satisfied.\n\n" +
-                    "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
+                    "Return ONLY a valid unified git diff patch starting with diff --git lines that implements the feature code, or NO_CHANGES ONLY if the feature code is already implemented.\n\n" +
+                    "Requirements diff (if any):\n```diff\n" + $req_diff + "\n```\n\n" +
+                    "Full specs/03-requirements.md:\n```markdown\n" + $full_spec + "\n```\n\n" +
+                    "Existing app/components/pages/src files:\n```\n" + $files + "\n```\n\n" +
                     "Current app/page.tsx:\n```tsx\n" + $home + "\n```"
                   )
                 }]
@@ -129,26 +140,27 @@ jobs:
                 CANDIDATE=$(jq -r '.candidates[0].content.parts[0].text // empty' dev_resp.json)
                 if [ -n "$CANDIDATE" ]; then
                   PATCH_TEXT="$CANDIDATE"
+                  echo "Developer response received from ${model}."
                   break 2
                 fi
               else
-                echo "Developer model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
+                echo "Developer model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
                 cat dev_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_PATCH=$(printf '\%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           case "$CLEAN_PATCH" in
             "" | "NO_CHANGES")
-              echo "No Developer implementation patch generated."
+              echo "No Developer implementation patch generated ($CLEAN_PATCH)."
               exit 0
               ;;
           esac
 
-          PATCH_ONLY=$(printf '\%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
+          PATCH_ONLY=$(printf '%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
 
           if [ -z "$PATCH_ONLY" ]; then
             echo "Developer returned non-patch response (treating as no code patch):"
@@ -257,23 +269,22 @@ jobs:
                   break 2
                 fi
               else
-                echo "Tester model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
+                echo "Tester model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
                 cat test_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_TEST_PATCH=$(printf '\%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           case "$CLEAN_TEST_PATCH" in
             "" | "NO_CHANGES")
               echo "No Tester patch generated."
               ;;
             *)
-              TEST_PATCH_ONLY=$(printf '\%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
+              TEST_PATCH_ONLY=$(printf '%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
               if [ -n "$TEST_PATCH_ONLY" ]; then
-                # Drop any diff block targeting specs/03-requirements.md and trim trailing '+' lines
                 printf '%s\n' "$TEST_PATCH_ONLY" | awk '
                   /^diff --git / {
                     skip = ($0 ~ / b\/specs\/03-requirements\.md$/)
