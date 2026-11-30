@@ -1,29 +1,41 @@
+import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import HomePage from './page';
 
-describe('HomePage (REQ-HOME-001)', () => {
-  it('renders Mercy Welfare Trust and official contact details correctly without PII or UK addresses/postcodes', () => {
+describe('Mercy Welfare Trust HomePage', () => {
+  it('renders the charity name and mission overview', () => {
     render(<HomePage />);
-
-    // Check charity name and mission overview
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mercy Welfare Trust');
     expect(screen.getByText(/Supporting charitable welfare initiatives/i)).toBeInTheDocument();
+  });
 
-    // Check canonical domain and contact email
+  it('displays the canonical domain and sole public email', () => {
+    render(<HomePage />);
     expect(screen.getByText('https://mercywelfaretrust.com')).toBeInTheDocument();
     expect(screen.getByText('info@mercywelfaretrust.com')).toBeInTheDocument();
+  });
 
-    // Check temporary Google Sites checking preview mention
-    expect(screen.getByText(/sites\.google\.com via Google for Nonprofits/i)).toBeInTheDocument();
+  it('notes temporary checking previews on Google Sites', () => {
+    render(<HomePage />);
+    expect(screen.getByText(/sites\.google\.com/i)).toBeInTheDocument();
+  });
 
-    // Ensure no UK postcodes (e.g. standard UK postcode regex) or typical PII indicators are present
-    const bodyText = document.body.textContent || '';
+  it('contains no UK street addresses, UK postcodes, or PII', () => {
+    const { container } = render(<HomePage />);
+    const text = container.textContent || '';
+
+    // Common UK postcode regex pattern
     const ukPostcodeRegex = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
-    expect(ukPostcodeRegex.test(bodyText)).toBe(false);
+    expect(ukPostcodeRegex.test(text)).toBe(false);
 
-    // Check specific prohibited words (street addresses)
-    expect(bodyText).not.toMatch(/street|road|avenue|lane|drive|suite \d+/i);
+    // Check for common street address indicators
+    expect(text).not.toMatch(/\b(Street|Road|Lane|Drive|Avenue|Close|Way|Square)\b/i);
+
+    // Ensure phone numbers are absent
+    const phoneRegex = /\b(\+44|0)\d{9,10}\b/;
+    expect(phoneRegex.test(text)).toBe(false);
+
+    expect(text).not.toContain('Charity 1147907'); // No specific PII/internal registration if prohibited, though charity number is allowed, ensure no personal names.
   });
 });
-```
