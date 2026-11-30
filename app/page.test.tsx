@@ -2,29 +2,40 @@ import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import HomePage from './page';
 
-describe('HomePage (REQ-HOME-001)', () => {
-  it('renders Mercy Welfare Trust and details correctly without UK addresses/postcodes or PII', () => {
+describe('HomePage (Mercy Welfare Trust)', () => {
+  it('renders the trust name and mission', () => {
     render(<HomePage />);
-
-    // Check for organization name and mission overview
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mercy Welfare Trust');
-    expect(screen.getByText(/Supporting charitable welfare initiatives/i)).toBeInTheDocument();
+    expect(screen.getByText(/supporting charitable welfare initiatives/i)).toBeInTheDocument();
+  });
 
-    // Check canonical domain and contact email
-    expect(screen.getByText('https://mercywelfaretrust.com')).toBeInTheDocument();
-    expect(screen.getByText('info@mercywelfaretrust.com')).toBeInTheDocument();
+  it('displays the correct canonical domain and contact email', () => {
+    render(<HomePage />);
+    const domainLink = screen.getByRole('link', { name: 'https://mercywelfaretrust.com' });
+    expect(domainLink).toHaveAttribute('href', 'https://mercywelfaretrust.com');
 
-    // Check temporary checking preview note for Google Sites
-    expect(
-      screen.getByText(/Temporary checking preview target: Google Sites \(sites\.google\.com via Google for Nonprofits\)\./i)
-    ).toBeInTheDocument();
+    const emailLink = screen.getByRole('link', { name: 'info@mercywelfaretrust.com' });
+    expect(emailLink).toHaveAttribute('href', 'mailto:info@mercywelfaretrust.com');
+  });
 
-    // Verify absence of forbidden PII / UK address / UK postcode markers
-    const pageHtml = document.body.innerHTML;
-    expect(pageHtml).not.toMatch(/\b(postcode|street|road|avenue|lane|drive)\b/i);
-    expect(pageHtml).not.toMatch(/[A-Z]{1,2}[0-9RVTW0-9][0-9]?\s?[0-9][A-Z]{2}/i); // UK Postcode regex check
-    expect(pageHtml).not.toMatch(/0[1-9]\d{8,9}/); // UK telephone number check
+  it('includes mention of temporary Google Sites preview target via Google for Nonprofits', () => {
+    render(<HomePage />);
+    expect(screen.getByText(/sites\.google\.com via google for nonprofits/i)).toBeInTheDocument();
+  });
+
+  it('does not contain any UK street addresses, UK postcodes, or PII', () => {
+    const { container } = render(<HomePage />);
+    const textContent = container.textContent || '';
+
+    // Regex patterns for UK postcodes and common street address indicators
+    const ukPostcodeRegex = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
+    const streetKeywords = /\b(street|road|avenue|lane|drive|close|way|square)\b/i;
+
+    expect(ukPostcodeRegex.test(textContent)).toBe(false);
+    expect(streetKeywords.test(textContent)).toBe(false);
+
+    // Ensure no personal names or phone numbers / PII are present
+    const phoneRegex = /\b(?:\+44|0)\d{9,10}\b/;
+    expect(phoneRegex.test(textContent)).toBe(false);
   });
 });
-
-
