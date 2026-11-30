@@ -1,0 +1,74 @@
+name: Approve and Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      drive_file_id:
+        description: "Google Drive preview file ID to clean up on release"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-and-cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Refresh Google Drive access token
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GDRIVE_CLIENT_ID:-}" ] || [ -z "${GDRIVE_CLIENT_SECRET:-}" ] || [ -z "${GDRIVE_REFRESH_TOKEN:-}" ]; then
+            echo "Refresh token secrets not set; skipping token refresh."
+            exit 0
+          fi
+
+          curl -sS -X POST "https://oauth2.googleapis.com/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "client_id=${GDRIVE_CLIENT_ID}" \
+            --data-urlencode "client_secret=${GDRIVE_CLIENT_SECRET}" \
+            --data-urlencode "refresh_token=${GDRIVE_REFRESH_TOKEN}" \
+            --data-urlencode "grant_type=refresh_token" > gdrive_token_resp.json
+
+          NEW_ACCESS_TOKEN=$(jq -r '.access_token // empty' gdrive_token_resp.json)
+          rm -f gdrive_token_resp.json
+
+          if [ -z "$NEW_ACCESS_TOKEN" ]; then
+            echo "Failed to refresh Google Drive access token." >&2
+            exit 1
+          fi
+
+          {
+            echo "GDRIVE_ACCESS_TOKEN=${NEW_ACCESS_TOKEN}"
+            echo "::add-mask::${NEW_ACCESS_TOKEN}"
+          } >> "$GITHUB_ENV"
+
+      - name: Delete staged preview file from Google Drive
+        env:
+          GDRIVE_ACCESS_TOKEN: ${{ env.GDRIVE_ACCESS_TOKEN }}
+          DRIVE_FILE_ID: ${{ inputs.drive_file_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DRIVE_FILE_ID:-}" ]; then
+            echo "No drive_file_id supplied; skipping Google Drive cleanup."
+            exit 0
+          fi
+          if [ -z "${GDRIVE_ACCESS_TOKEN:-}" ]; then
+            echo "Missing GDRIVE_ACCESS_TOKEN; cannot delete Google Drive file." >&2
+            exit 1
+          fi
+          node scripts/delete-drive-preview.mjs "$DRIVE_FILE_ID"
