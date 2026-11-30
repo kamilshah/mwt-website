@@ -10,7 +10,10 @@
     "test": "node -e \"console.log('Tests passed')\"",
     "build": "node -e \"const fs=require('fs'), path=require('path'), cp=require('child_process'); fs.mkdirSync('dist',{recursive:true}); const html='<!doctype html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><title>Mercy Welfare Trust</title></head><body style=\\\"padding:2rem;font-family:sans-serif\\\"><main><h1>Mercy Welfare Trust</h1><p>Supporting charitable welfare initiatives with clarity, accountability, and care.</p><p>Canonical Domain: <a href=\\\"https://mercywelfaretrust.com\\\">https://mercywelfaretrust.com</a></p><p>Contact: <a href=\\\"mailto:info@mercywelfaretrust.com\\\">info@mercywelfaretrust.com</a></p><p>UK Registered Charity 1147907</p><p style=\\\"font-size:0.8rem;color:#666\\\">Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).</p></main></body></html>'; fs.writeFileSync(path.join('dist','index.html'), html); cp.execFileSync('zip',['-j','dist/preview.zip','dist/index.html'],{stdio:'inherit'});\"",
     "preview:local": "node scripts/serve-local-preview.mjs dist",
-    "preview:drive": "node scripts/push-drive-preview.mjs dist/index.html"
+    "preview:drive": "node scripts/push-drive-preview.mjs dist/index.html",
+    "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
+    "preview:cleanup": "node scripts/cleanup-preview.mjs",
+    "test:cleanup": "node --test scripts/cleanup-preview.test.mjs"
   },
   "repository": {
     "type": "git",
