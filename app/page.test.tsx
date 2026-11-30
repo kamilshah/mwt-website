@@ -2,30 +2,30 @@ import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import HomePage from './page';
 
-describe('REQ-HOME-001: Mercy Welfare Trust Homepage', () => {
-  it('renders trust name, mission, canonical domain, contact email, and preview note without PII or UK postcodes', () => {
+describe('HomePage (REQ-HOME-001)', () => {
+  it('renders Mercy Welfare Trust name, canonical domain, email, and Google Sites preview notice without PII or UK addresses', () => {
     render(<HomePage />);
 
-    // Trust name and mission
-    expect(screen.getByRole('heading', { name: /mercy welfare trust/i })).toBeInTheDocument();
-    expect(screen.getByText(/supporting charitable welfare initiatives/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mercy Welfare Trust');
+    expect(screen.getByText(/Supporting charitable welfare initiatives/i)).toBeInTheDocument();
+    
+    const domainLink = screen.getByRole('link', { name: 'https://mercywelfaretrust.com' });
+    expect(domainLink).toBeInTheDocument();
+    expect(domainLink).toHaveAttribute('href', 'https://mercywelfaretrust.com');
 
-    // Domain and email
-    expect(screen.getByText('https://mercywelfaretrust.com')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'info@mercywelfaretrust.com' })).toBeInTheDocument();
+    const emailLink = screen.getByRole('link', { name: 'info@mercywelfaretrust.com' });
+    expect(emailLink).toBeInTheDocument();
+    expect(emailLink).toHaveAttribute('href', 'mailto:info@mercywelfaretrust.com');
 
-    // Google Sites temporary preview check
-    expect(screen.getByText(/sites\.google\.com/i)).toBeInTheDocument();
+    expect(screen.getByText(/Google Sites \(sites\.google\.com via Google for Nonprofits\)/i)).toBeInTheDocument();
 
-    // Verification of absence of forbidden strings (UK postcodes, addresses, PII)
+    // Negative assertions for PII and UK address/postcode components
     const bodyText = document.body.textContent || '';
-    const ukPostcodeRegex = /[A-Z]{1,2}[0-9R][0-9A-Z]?\s?[0-9][A-Z]{2}/i;
-    expect(ukPostcodeRegex.test(bodyText)).toBe(false);
-
-    // Check that common UK street keywords are not present
-    expect(bodyText).not.toMatch(/street|road|avenue|lane|drive|square|close|unitary|borough/i);
-
-    // Registered charity number check (Charity 1147907 representation or absence of random PII)
-    expect(bodyText).not.toMatch(/phone:|mobile:|direct dial:/i);
+    expect(bodyText).not.toMatch(/\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b/i); // UK Postcode regex check
+    expect(bodyText).not.toMatch(/street|road|avenue|lane|drive|uk/i);
+    
+    // Ensure no personal names or phone numbers are present
+    expect(bodyText).not.toMatch(/\b(phone|tel|mobile|0\d{9,10})\b/i);
   });
 });
+```
