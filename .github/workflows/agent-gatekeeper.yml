@@ -1,0 +1,204 @@
+# Merge Gatekeeper
+#
+# Runs when any of the CI / review workflows below finishes. It only acts once ALL checks on
+# the PR head commit are complete, so the last workflow to finish makes the decision.
+#
+# Decisions are deterministic shell checks (no LLM): CI status, sensitive paths, UK postcodes /
+# street addresses, unexpected email addresses, and religious-copy terms in added lines.
+#   - Any trigger  -> label `needs-human`, post a comment, do not merge.
+#   - All clear    -> merge (squash) ONLY if repo variable GATEKEEPER_MERGE_ENABLED = "true";
+#                     otherwise comment that the PR is ready for a human to merge.
+#
+# Security: no PR code is checked out or executed here. This workflow runs in the default-branch
+# context with write permissions, so it only reads the PR through the GitHub API.
+#
+# To re-evaluate after an escalation: fix the issue (or push a new commit), then remove the
+# `needs-human` label and re-run the workflow, or push again.
+
+name: Merge Gatekeeper
+
+on:
+  workflow_run:
+    workflows:
+      - "Build on Pass"
+      - "Unit Tests"
+      - "Free AI PR Reviewer"
+      - "AI Spell Check"
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: gatekeeper-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch != 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate PR, then merge or escalate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          MERGE_ENABLED: ${{ vars.GATEKEEPER_MERGE_ENABLED }}
+          MAX_FILES: "40"
+        run: |
+          set -euo pipefail
+
+          # ---------- locate the PR ----------
+          PR_JSON=$(gh pr list --head "$HEAD_BRANCH" --state open \
+            --json number,headRefOid,isDraft,isCrossRepository,labels --jq '.[0] // empty')
+          if [ -z "$PR_JSON" ]; then
+            echo "No open PR for this branch; nothing to gate."
+            exit 0
+          fi
+
+          PR=$(jq -r '.number' <<<"$PR_JSON")
+          PR_SHA=$(jq -r '.headRefOid' <<<"$PR_JSON")
+
+          if [ "$(jq -r '.isCrossRepository' <<<"$PR_JSON")" = "true" ]; then
+            echo "Cross-repository PR; not handled by the gatekeeper."
+            exit 0
+          fi
+          if [ "$PR_SHA" != "$HEAD_SHA" ]; then
+            echo "Stale run: PR head has moved on; a newer run will decide."
+            exit 0
+          fi
+          if [ "$(jq -r '.isDraft' <<<"$PR_JSON")" = "true" ]; then
+            echo "Draft PR; skipping."
+            exit 0
+          fi
+          if gh pr view "$PR" --json comments \
+               --jq '.comments[] | select(.author.login == "github-actions") | .body' \
+             | grep -qF "<!-- agent-review sha:${HEAD_SHA} verdict:CHANGES_REQUESTED -->"; then
+            echo "Latest AI review requests changes; waiting for the fix agent or a human."
+            exit 0
+          fi
+          if jq -e '.labels[] | select(.name == "needs-human")' <<<"$PR_JSON" >/dev/null; then
+            echo "PR already carries needs-human; waiting for a human."
+            exit 0
+          fi
+
+          # ---------- helpers ----------
+          REASONS=()
+          add_reason() { REASONS+=("$1"); }
+
+          post_once() { # $1 = hidden marker, $2 = body
+            if gh pr view "$PR" --json comments --jq '.comments[].body' | grep -qF "$1"; then
+              return 0
+            fi
+            gh pr comment "$PR" --body "$1"$'\n'"$2"
+          }
+
+          escalate() {
+            gh label create needs-human --color B60205 \
+              --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
+            gh pr edit "$PR" --add-label needs-human >/dev/null
+            BODY=$(
+              printf '%s\n\n' "Merge Gatekeeper did not merge this PR and needs a human reviewer:"
+              printf -- '- %s\n' "${REASONS[@]}"
+              printf '\n%s\n' "Remove the \`needs-human\` label after resolving to let the gatekeeper re-evaluate."
+            )
+            post_once "<!-- gatekeeper:${HEAD_SHA}:escalated -->" "$BODY"
+            exit 0
+          }
+
+          # ---------- 1. CI status ----------
+          CHECKS=$(gh pr checks "$PR" --json name,bucket 2>/dev/null || true)
+          [ -n "$CHECKS" ] || CHECKS='[]'
+          TOTAL=$(jq 'length' <<<"$CHECKS")
+          PENDING=$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$CHECKS")
+          if [ "$TOTAL" -eq 0 ] || [ "$PENDING" -gt 0 ]; then
+            echo "Checks not finished ($PENDING pending of $TOTAL); the last workflow to finish will decide."
+            exit 0
+          fi
+          FAILED=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$CHECKS")
+          if [ -n "$FAILED" ]; then
+            add_reason "CI check(s) failing or cancelled: ${FAILED}"
+          fi
+
+          # ---------- 2. scope and sensitive paths ----------
+          gh pr view "$PR" --json files --jq '.files[].path' > files.txt
+          FILE_COUNT=$(wc -l < files.txt | tr -d ' ')
+          if [ "$FILE_COUNT" -gt "$MAX_FILES" ]; then
+            add_reason "Large change (${FILE_COUNT} files, limit ${MAX_FILES}); confirm it matches the assigned task."
+          fi
+
+          SENSITIVE_PATHS='^\.github/|^next\.config|^middleware\.|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
+          SENSITIVE=$(grep -Ei "$SENSITIVE_PATHS" files.txt | head -5 | paste -sd, - || true)
+          if [ -n "$SENSITIVE" ]; then
+            add_reason "Touches payments / Gift Aid / privacy / security / CI workflow paths: ${SENSITIVE}"
+          fi
+
+          # ---------- 3. content guardrails on ADDED lines ----------
+          if ! gh pr diff "$PR" > pr.diff 2>/dev/null; then
+            : > pr.diff
+            add_reason "Could not fetch the PR diff (possibly too large) so guardrail scans did not run."
+          fi
+
+          # file<TAB>added line; skips workflows (escalated by path above), lockfiles and SVGs
+          awk '
+            /^\+\+\+ / {
+              f = $0; sub(/^\+\+\+ (b\/)?/, "", f)
+              skip = (f ~ /^\.github\// || f ~ /(package-lock\.json|\.lock|\.svg)$/)
+              next
+            }
+            /^\+/ && !skip { print f "\t" substr($0, 2) }
+          ' pr.diff > added.tsv
+
+          # Only file names / counts are ever reported, never the matching lines (PII hygiene).
+          POSTCODE_RE='(^|[^A-Za-z0-9])([A-PR-UWYZ][0-9]{1,2}|[A-PR-UWYZ][A-HK-Y][0-9]{1,2}|[A-PR-UWYZ][0-9][A-HJKSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])[[:space:]]+[0-9][ABD-HJLNP-UW-Z]{2}([^A-Za-z0-9]|$)'
+          STREET_RE='[0-9]{1,4}[[:space:]]+([A-Za-z]+[[:space:]]+){1,2}(street|road|lane|avenue|drive|close|terrace|court|place)\b'
+
+          PC_FILES=$(grep -E "$POSTCODE_RE" added.tsv | cut -f1 | sort -u | paste -sd, - || true)
+          if [ -n "$PC_FILES" ]; then
+            add_reason "Possible UK postcode in added lines: ${PC_FILES}"
+          fi
+
+          ST_FILES=$(grep -iE "$STREET_RE" added.tsv | cut -f1 | sort -u | paste -sd, - || true)
+          if [ -n "$ST_FILES" ]; then
+            add_reason "Possible UK street address in added lines: ${ST_FILES}"
+          fi
+
+          BAD_EMAIL_COUNT=$(cut -f2- added.tsv \
+            | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' \
+            | grep -viE '^info@mercywelfaretrust\.com$|@users\.noreply\.github\.com$' \
+            | wc -l | tr -d ' ' || true)
+          if [ "${BAD_EMAIL_COUNT:-0}" -gt 0 ]; then
+            add_reason "${BAD_EMAIL_COUNT} email address(es) other than info@mercywelfaretrust.com in added lines."
+          fi
+
+          REL_FILES=$(grep -iE "zakat|zakah|kaffarah|fidya|hadith|qur'?an|fiqh" added.tsv \
+            | awk -F'\t' '$1 ~ /^(app|components|pages|src|public)\// { print $1 }' \
+            | sort -u | paste -sd, - || true)
+          if [ -n "$REL_FILES" ]; then
+            add_reason "Religious copy touched (needs scholarly review): ${REL_FILES}"
+          fi
+
+          # ---------- decide ----------
+          if [ "${#REASONS[@]}" -gt 0 ]; then
+            escalate
+          fi
+
+          if [ "$MERGE_ENABLED" != "true" ]; then
+            post_once "<!-- gatekeeper:${HEAD_SHA}:ready -->" \
+              "Merge Gatekeeper: all checks are green and no guardrail triggers fired. Auto-merge is off (set repository variable \`GATEKEEPER_MERGE_ENABLED=true\` to enable), so this is ready for a human to merge."
+            exit 0
+          fi
+
+          if gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"; then
+            echo "Merged PR #${PR}."
+          else
+            add_reason "Merge attempt failed (conflicts, branch protection, or the PR head changed)."
+            escalate
+          fi
