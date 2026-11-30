@@ -132,14 +132,14 @@ jobs:
                   break 2
                 fi
               else
-                echo "Developer model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                echo "Developer model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
                 cat dev_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_PATCH=$(printf '\%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           case "$CLEAN_PATCH" in
             "" | "NO_CHANGES")
@@ -148,7 +148,7 @@ jobs:
               ;;
           esac
 
-          PATCH_ONLY=$(printf '%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
+          PATCH_ONLY=$(printf '\%s\n' "$CLEAN_PATCH" | awk '/^diff --git /{found=1} found')
 
           if [ -z "$PATCH_ONLY" ]; then
             echo "Developer returned non-patch response (treating as no code patch):"
@@ -229,9 +229,9 @@ jobs:
                 parts: [{
                   text: (
                     "You are the Tester agent for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
-                    "Read both the requirement diff and the updated implementation below, then return ONLY a valid unified git diff patch starting with diff --git lines adding tests that verify the requirement, https://mercywelfaretrust.com, info@mercywelfaretrust.com, and absence of UK street addresses, UK postcodes, or PII.\n" +
+                    "Read both the requirement diff and the updated implementation below, then return ONLY a valid unified git diff patch starting with diff --git lines adding or updating test files that verify the requirement, https://mercywelfaretrust.com, info@mercywelfaretrust.com, and absence of UK street addresses, UK postcodes, or PII.\n" +
                     "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).\n" +
-                    "IMPORTANT: Only create or modify files under app/, components/, pages/, src/, specs/, or public/ (for example under src/ or app/). NEVER create files in top-level __tests__/ or tests/.\n\n" +
+                    "IMPORTANT: Only create or modify test files under app/, components/, pages/, or src/ (for example under src/ or app/). DO NOT modify specs/03-requirements.md, and NEVER create files in top-level __tests__/ or tests/.\n\n" +
                     "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
                     "Updated app/page.tsx:\n```tsx\n" + $home + "\n```"
                   )
@@ -257,54 +257,64 @@ jobs:
                   break 2
                 fi
               else
-                echo "Tester model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                echo "Tester model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
                 cat test_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_TEST_PATCH=$(printf '\%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
 
           case "$CLEAN_TEST_PATCH" in
             "" | "NO_CHANGES")
               echo "No Tester patch generated."
               ;;
             *)
-              TEST_PATCH_ONLY=$(printf '%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
+              TEST_PATCH_ONLY=$(printf '\%s\n' "$CLEAN_TEST_PATCH" | awk '/^diff --git /{found=1} found')
               if [ -n "$TEST_PATCH_ONLY" ]; then
-                printf '%s\n' "$TEST_PATCH_ONLY" > test_fix.patch
+                # Drop any diff block targeting specs/03-requirements.md and trim trailing '+' lines
+                printf '%s\n' "$TEST_PATCH_ONLY" | awk '
+                  /^diff --git / {
+                    skip = ($0 ~ / b\/specs\/03-requirements\.md$/)
+                  }
+                  !skip { print }
+                ' | sed -e :a -e '/^\+$/{$d;N;ba' -e '}' > test_fix.patch
 
-                while IFS= read -r target_path; do
-                  case "$target_path" in
-                    app/*|components/*|pages/*|src/*|specs/*|public/*)
-                      if [[ "$target_path" == *".."* ]]; then
-                        echo "Rejected test patch: path traversal in $target_path" >&2
-                        exit 1
-                      fi
-                      ;;
-                    *)
-                      echo "Rejected test patch: path outside allowlist: $target_path" >&2
-                      exit 1
-                      ;;
-                  esac
-                done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' test_fix.patch)
-
-                while IFS= read -r new_file; do
-                  [ -z "$new_file" ] && continue
-                  if [ -e "$new_file" ]; then
-                    rm -f "$new_file"
-                  fi
-                done < <(awk '
-                  /^--- \/dev\/null$/ { is_new=1; next }
-                  /^\+\+\+ b\// && is_new { sub(/^\+\+\+ b\//, ""); print; is_new=0; next }
-                  /^diff --git / { is_new=0 }
-                ' test_fix.patch)
-
-                if git apply --check test_fix.patch 2>/dev/null; then
-                  git apply test_fix.patch
+                if [ ! -s test_fix.patch ]; then
+                  echo "Tester patch only targeted specs/03-requirements.md; skipping."
                 else
-                  git apply --recount test_fix.patch
+                  while IFS= read -r target_path; do
+                    case "$target_path" in
+                      app/*|components/*|pages/*|src/*|specs/*|public/*)
+                        if [[ "$target_path" == *".."* ]]; then
+                          echo "Rejected test patch: path traversal in $target_path" >&2
+                          exit 1
+                        fi
+                        ;;
+                      *)
+                        echo "Rejected test patch: path outside allowlist: $target_path" >&2
+                        exit 1
+                        ;;
+                    esac
+                  done < <(sed -n 's|^diff --git a/[^ ]* b/\(.*\)$|\1|p' test_fix.patch)
+
+                  while IFS= read -r new_file; do
+                    [ -z "$new_file" ] && continue
+                    if [ -e "$new_file" ]; then
+                      rm -f "$new_file"
+                    fi
+                  done < <(awk '
+                    /^--- \/dev\/null$/ { is_new=1; next }
+                    /^\+\+\+ b\// && is_new { sub(/^\+\+\+ b\//, ""); print; is_new=0; next }
+                    /^diff --git / { is_new=0 }
+                  ' test_fix.patch)
+
+                  if git apply --check test_fix.patch 2>/dev/null; then
+                    git apply test_fix.patch
+                  else
+                    git apply --recount test_fix.patch
+                  fi
                 fi
               else
                 echo "Tester returned non-patch response (treating as no test patch):"
