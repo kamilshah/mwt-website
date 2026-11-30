@@ -132,15 +132,15 @@ jobs:
                   break 2
                 fi
               else
-                echo "Developer model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                echo "Developer model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
                 cat dev_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_PATCH=$(printf '%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
-          if [ -z "$CLEAN_PATCH" ] || [ "$CLEAN_PATCH" = "NO_CHANGES" ]; then
+          CLEAN_PATCH=$(printf '\%s\n' "$PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          if [ -z "$CLEAN_PATCH" ] \vert{}\vert{} [ "$CLEAN_PATCH" = "NO_CHANGES" ]; then
             echo "No Developer implementation patch generated."
             exit 0
           fi
@@ -225,7 +225,7 @@ jobs:
                     "You are the Tester agent for Mercy Welfare Trust (UK Charity 1147907, Next.js).\n" +
                     "Read both the requirement diff and the updated implementation below, then return ONLY a valid unified git diff patch starting with diff --git lines adding tests that verify the requirement, https://mercywelfaretrust.com, info@mercywelfaretrust.com, and absence of UK street addresses, UK postcodes, or PII.\n" +
                     "Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).\n" +
-                    "Only modify or add files under app/, components/, pages/, src/, specs/, or public/.\n\n" +
+                    "IMPORTANT: Only create or modify files under app/, components/, pages/, src/, specs/, or public/ (for example under src/ or app/). NEVER create files in top-level __tests__/ or tests/.\n\n" +
                     "Requirements diff:\n```diff\n" + $req_diff + "\n```\n\n" +
                     "Updated app/page.tsx:\n```tsx\n" + $home + "\n```"
                   )
@@ -251,14 +251,14 @@ jobs:
                   break 2
                 fi
               else
-                echo "Tester model ${model} attempt ${attempt} failed with HTTP ${HTTP_CODE}" >&2
+                echo "Tester model ${model} attempt ${attempt} failed with HTTP${HTTP_CODE}" >&2
                 cat test_resp.json >&2 || true
               fi
               sleep $((attempt * 4))
             done
           done
 
-          CLEAN_TEST_PATCH=$(printf '%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
+          CLEAN_TEST_PATCH=$(printf '\%s\n' "$TEST_PATCH_TEXT" | sed -e '/^```diff$/d' -e '/^```$/d')
           if [ -n "$CLEAN_TEST_PATCH" ] && [ "$CLEAN_TEST_PATCH" != "NO_CHANGES" ]; then
             printf '%s\n' "$CLEAN_TEST_PATCH" > test_fix.patch
 
