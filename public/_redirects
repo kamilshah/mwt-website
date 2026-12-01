@@ -10,6 +10,12 @@
 /contact-us/privacy-policy   /privacy-policy/         308
 /contact-us/privacy-policy/  /privacy-policy/         308
 
+# Short aliases for the canonical About and Contact pages (permanent)
+/about                       /about-us/               308
+/about/                      /about-us/               308
+/contact                     /contact-us/             308
+/contact/                    /contact-us/             308
+
 # Removed Qurbani items and old product slugs (permanent)
 /product/1-part-cow          /donate/                 308
 /product/1-part-cow/         /donate/                 308

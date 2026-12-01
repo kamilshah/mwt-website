@@ -6,7 +6,7 @@ import { scanPaths } from '../../scripts/privacy-scan.mjs';
 
 describe('privacy surface', () => {
   it('finds no postcode, street address or non-approved email in the repository', () => {
-    const findings = scanPaths(['app', 'components', 'content', 'lib', 'public', 'specs', 'tests']);
+    const findings = scanPaths(['app', 'components', 'content', 'functions', 'lib', 'public', 'specs', 'tests']);
     assert.deepEqual(findings, []);
   });
 });

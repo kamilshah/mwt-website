@@ -52,6 +52,18 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 - Zakat page March 2022 nisab £ figure (replace per §4).
 - Legacy hosting/processor wording in the old privacy policy (replace with the draft below once processors are confirmed).
 
+## 5b. Core pages (REQ-CORE-INFO-001)
+
+### Page: `/about-us` (alias `/about` redirects 308)
+- **H1:** About us; tagline "Serving the poor since 2011"
+- **Sources:** `00-existing-site-content.md` §1 (registration since 2011, mission, grassroots partnerships and local volunteers, 100% Donation Policy) and the PO copy direction for REQ-CORE-INFO-001.
+- **Sections:** Our story (UK Registered Charity No. 1147907, active since 2011; food distribution, healthcare, education and emergency relief; short-term aid with sustainable development) · How we deliver (local organisations, community leaders and volunteers; mobile medical clinics, meals, classrooms, vocational training, clean water, shelter, disaster response and families displaced by conflict) · Transparency (100% of donations to the chosen cause; admin costs met by the general fund and Gift Aid; links to `/100-donation-policy/` and `/gift-aid-form/`) · Get in touch (contact email, contact form, website).
+- **Not included:** countries, beneficiary stories or testimonials (personal data; consent `[TBD]`), any figures not in the specs.
+
+### Page: `/contact-us` (alias `/contact` redirects 308)
+- Contact form fields: Title (optional), Name, Email address, Subject, Message and a simple check ("What is twenty five plus three?", from the old site). No phone, address, city, postcode or country fields.
+- Validation runs in the browser with accessible errors (error summary plus messages on each field), and again on the server (`functions/api/contact.ts`, shared rules in `lib/contact/validate.ts`). A valid form is posted to `/api/contact`, which sends an internal email to info@mercywelfaretrust.com (via `CONTACT_TO_EMAIL`) using the HTML template in `lib/contact/emailTemplate.ts` (every field HTML-escaped, plain-text alternative, visitor as reply-to). Nothing is stored, and logs contain status codes only. If sending fails, the page offers the public email address.
+
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 
 Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.tsx` from the drafts below. Unconfirmed parts render visibly as "[… to be confirmed]" (`components/Tbd.tsx`) and must be resolved before production.
@@ -65,7 +77,7 @@ Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.t
 - **H1:** Privacy Policy
 - **Draft body:**
   - **Who we are:** Mercy Welfare Trust, UK Registered Charity No. 1147907, https://mercywelfaretrust.com. Contact for data requests, complaints and queries: info@mercywelfaretrust.com.
-  - **What we collect:** messages are sent from the visitor's own email app (the site's contact form only builds a `mailto:` link and stores nothing); we use the details people send us (for example name, email address and, for Gift Aid only, home address) to reply, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies: `[TBD]`.
+  - **What we collect:** the contact form sends title, name, email address, subject and message to our inbox through our email provider (`[TBD]`) so we can reply; the website does not store or log them. We use the details people send us (for example name, email address and, for Gift Aid only, home address) to reply, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies: `[TBD]`.
   - **Who we share it with:** our payment provider, to process your payment (`[TBD: provider, deferred]`); HMRC, the minimum needed to claim Gift Aid. We do not sell your data.
   - **Analytics:** only with your consent; no personal details are sent to analytics (`[TBD: analytics setup, deferred]`).
   - **Where it is stored:** `[TBD: hosting, form and Gift Aid storage processors]`.

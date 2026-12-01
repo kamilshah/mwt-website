@@ -22,7 +22,8 @@ export default function PrivacyPolicyPage() {
 
         <h2>What we collect</h2>
         <p>
-          When you contact us, your message is sent from your own email app; this website does not store what you type. We
+          When you use our contact form, your title, name, email address, subject and message are sent to our inbox through
+          our email provider (<Tbd>provider to be confirmed</Tbd>) so we can reply; this website does not store or log them. We
           use the details you send us (for example your name and email address and, for Gift Aid only, your home address) to
           reply to you, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies:{' '}
           <Tbd />.
