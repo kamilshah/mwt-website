@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import SiteFooter from '@/components/layout/SiteFooter';
 import SiteHeader from '@/components/layout/SiteHeader';
-import { SITE_URL } from '@/lib/site';
+import JsonLd, { organizationJsonLd } from '@/components/seo/JsonLd';
+import { LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_URL } from '@/lib/site';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -17,8 +18,11 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: 'Mercy Welfare Trust',
+    locale: 'en_GB',
     url: SITE_URL,
+    images: [{ url: LOGO_PATH, width: LOGO_WIDTH, height: LOGO_HEIGHT, alt: 'Mercy Welfare Trust logo' }],
   },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -28,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a className="skip-link" href="#main">
           Skip to content
         </a>
+        <JsonLd data={organizationJsonLd()} />
         <SiteHeader />
         {children}
         <SiteFooter />

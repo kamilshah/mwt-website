@@ -1,13 +1,13 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
+import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
-export const metadata: Metadata = {
-  title: { absolute: 'Mercy Welfare Trust | Helping Humanity' },
+export const metadata = pageMetadata({
+  title: 'Helping Humanity',
   description:
     'Mercy Welfare Trust (UK Registered Charity 1147907) supports vulnerable communities through food distribution, healthcare, education and emergency relief.',
-  alternates: { canonical: '/' },
-};
+  path: '/',
+});
 
 export default function HomePage() {
   return (
