@@ -173,3 +173,6 @@ next-env.d.ts
 
 # Generated responsive images (scripts/build-images.mjs)
 /public/img/
+
+# Lighthouse CI output
+/.lighthouseci/
