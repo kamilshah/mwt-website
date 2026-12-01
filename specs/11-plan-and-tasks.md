@@ -39,10 +39,16 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 |---|---|---|---|---|---|
 | T-001 | Scaffold Next.js app, CI, privacy guardrails | constitution | | | Todo |
 | T-002 | Layout, header, footer | 07 | T-001 | | Todo |
+| T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Todo |
+| T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Todo |
+| T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Todo |
+| T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Todo |
+| T-014 | PayPal checkout and donation records (later phase) | 03 REQ-PAY-001, 04 | T-010 | Treasurer, IT Director | Todo |
 
 ## 4. Risks and dependencies
 - **Email at IONOS:** if the info@mercywelfaretrust.com mailbox is part of the IONOS hosting package, downgrading or cancelling that package can delete it. Confirm where email is hosted before any DNS or package change. `[TBD]`
 - **Payment integrations:** payment providers may send notifications to, or return donors to, WordPress addresses. Update them before WordPress is removed.
+- **Google Drive access for the website (T-011):** the existing `GDRIVE_*` credentials in GitHub belong to the Drive Preview workflow. The website should use its own Google credentials limited to the files it creates (the `drive.file` scope), stored as Cloudflare secrets, so a leak cannot expose the rest of the Drive.
 - **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. `[TBD]` Treasurer decision.
 
 ## 5. Launch checklist and cutover plan

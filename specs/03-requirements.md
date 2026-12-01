@@ -77,3 +77,35 @@
   - Every page is served with a Content Security Policy (site plus Cloudflare Turnstile only), `nosniff`, Referrer-Policy, Permissions-Policy, `X-Frame-Options: DENY` and HSTS; `/admin/` has its own policy.
   - `*.pages.dev` previews and pre-launch hosts send `X-Robots-Tag: noindex`.
   - When Turnstile keys are configured, the contact function rejects submissions without a valid token (verified without sending the visitor's IP).
+
+## Proposed Requirements (draft – need Treasurer and CEO approval before build)
+These stories record the direction agreed on 2026-12-01. They involve personal data, so each needs approval, and the privacy policy must be updated before any of them goes live. When approved, REQ-DATA-001 replaces the "nothing is stored" criterion in REQ-CONTACT-001 and REQ-CORE-INFO-001.
+
+### REQ-DATA-001 – Contact queries log in Google Drive
+- **Story:** As a member of the team, I want every contact query saved to a spreadsheet in our Google Drive, so that queries are tracked and followed up even when the inbox is busy.
+- **Acceptance criteria (draft):**
+  - Each valid submission to `POST /api/contact` is still emailed to info@mercywelfaretrust.com **and** added as one row to a "Website queries" Google Sheet in a restricted Drive folder (date, title, name, email, subject, message, status).
+  - The website's Google access can create and update only the files it made (no access to the rest of the Drive). Credentials are Cloudflare secrets, never in the repository or CI output.
+  - If saving to Drive fails, the email is still sent, and the failure is logged as a status code only.
+  - Nothing typed appears in logs. Retention period for queries: `[TBD]`.
+
+### REQ-CONTACT-002 – Copy of the message to the sender
+- **Story:** As a visitor, I want a copy of the message I sent, so that I have a record of what I asked.
+- **Acceptance criteria (draft):**
+  - The form uses the email address the visitor already enters; a copy is sent only if they tick "Email me a copy".
+  - The copy repeats only what they typed (escaped), states that it came from the Mercy Welfare Trust website, and gives info@mercywelfaretrust.com for replies.
+  - Abuse protection: copies are sent only after the spam check (Turnstile) passes, and rate limiting is in place.
+
+### REQ-REPORT-001 – Weekly report to the accounts team
+- **Story:** As the accounts team, I want a weekly email summarising what came in through the website, so that we can process Gift Aid and contact donors without checking the spreadsheet every day.
+- **Acceptance criteria (draft):**
+  - Sent once a week (day `[TBD]`) only when there is something new; no email in an empty week.
+  - Contains counts and totals only (new queries, new Gift Aid declarations and, once checkout exists, donations by fund) and a link to the spreadsheet. No names, emails or addresses in the email.
+  - Runs inside Google (script attached to the spreadsheet), so the data never passes through GitHub or CI.
+  - Recipients: `[TBD]`, kept in a private setting inside the spreadsheet, never in the repository.
+
+### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
+- **Story:** `[TBD – to be written with the Treasurer]`. Must settle the open items in `05-gift-aid.md` §3–§7: fields, where declarations (including home address and postcode) are stored, encryption, who can access them, audit, retention (4 years after the last donation), deletion, HMRC claim export and cancellations.
+
+### REQ-PAY-001 – Online checkout (later phase)
+- **Story:** `[TBD – later phase]`. PayPal checkout on the website, with each completed donation recorded (fund, amount, date, Gift Aid yes/no) for REQ-REPORT-001. Follows `04-donation-and-payments.md`.
