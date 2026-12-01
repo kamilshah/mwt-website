@@ -37,7 +37,7 @@ Staff and volunteers edit pages in the website editor at `/admin/` (no coding). 
 | --- | --- | --- |
 | Build on Pass | PRs, `main` | Lint, types, tests, spell check, privacy scan, **one** build, then E2E tests, the quality report (Lighthouse, page weight vs `main`) and the Cloudflare Pages preview, all from that build |
 | Unit Tests | PRs | Fast guardrail tests |
-| AI PR Reviewer | PRs | Address scan plus evidence-based AI review (`scripts/ai-review.mjs`; Gemini by default, `AI_REVIEW_PROVIDER=claude` for Claude). Verdict: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN (adds the `needs-human` label) or NONE; advisory only |
+| AI PR Reviewer | PRs | Address scan plus evidence-based AI review (`scripts/ai-review.mjs`; Gemini by default, `AI_PROVIDER=claude` for Claude). Verdict: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN (adds the `needs-human` label) or NONE; advisory only |
 | AI Spell Check | PRs | Spelling report and suggested dictionary words (never pushes) |
 | AI PR Description | PRs | Adds an AI summary block to the PR body, keeping what you wrote |
 | Dev & Tester | Manual only (paused) | Writes feature code, then tests (Gemini by default); fixes failing tests in `fix-tests` mode; tests run in a job with no secrets before anything is pushed |
@@ -57,10 +57,9 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | GitHub variables | Turn on the Deploy Production workflow (`true`) and name the production Pages project (default `mwt-website`) |
 | `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Cloudflare Pages variables (the `GMAIL_*` values as secrets) | Contact form function `functions/api/contact.ts` sends through the Gmail API; setup in `docs/GMAIL-SETUP.md` |
 | `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |
-| `GEMINI_MODELS` | Variable (optional) | Dev & Tester Gemini model list (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
-| `AGENT_PROVIDER` | Variable (optional) | `claude` to run Dev & Tester on Claude instead of Gemini |
-| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Secret / variables (optional) | Only when `AGENT_PROVIDER=claude` |
-| `OPENAI_API_KEY` | Secret (optional) | Fallback for spell check / PR description when no Gemini key is set |
+| `GEMINI_MODELS` | Variable (optional) | Gemini models for every AI job, tried in order (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
+| `AI_PROVIDER` | Variable (optional) | `claude` to run the AI review and Dev & Tester on Claude instead of Gemini (`scripts/lib/ai-defaults.mjs`) |
+| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Secret / variables (optional) | Only when `AI_PROVIDER=claude` |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
 | `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |

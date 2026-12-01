@@ -38,9 +38,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
-          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           REPORT_PATH: .tmp/spellcheck-report.md
           STRICT_SPELLCHECK: "false"
         run: node scripts/ai-spellcheck.mjs
@@ -51,9 +49,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
-          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           DICT_REPORT_PATH: .tmp/dictionary-report.md
           WRITE_DICTIONARY: "false"
         run: node scripts/ai-dictionary-sync.mjs

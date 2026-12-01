@@ -105,15 +105,15 @@ jobs:
 
       - name: Review PR diff and post comment
         # T-031: scripts/ai-review.mjs asks the model (Gemini by default, or Claude when the repo
-        # variable AI_REVIEW_PROVIDER=claude) for structured findings that must quote the diff, then
+        # variable AI_PROVIDER=claude) for structured findings that must quote the diff, then
         # decides the verdict itself: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN or NONE. Advisory:
         # the verdict never fails this job; only the address scan does. A human still merges.
         env:
-          AI_REVIEW_PROVIDER: ${{ vars.AI_REVIEW_PROVIDER || 'gemini' }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || vars.AI_REVIEW_PROVIDER || 'gemini' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLAUDE_MODEL: ${{ vars.CLAUDE_REVIEW_MODEL }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || vars.CLAUDE_REVIEW_MODEL }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           BASE_REF: ${{ steps.pr.outputs.base_ref }}

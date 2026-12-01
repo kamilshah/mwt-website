@@ -4,7 +4,7 @@ name: Autonomous Agent Loop (Dev & Tester)
 # PAUSED: manual runs only (Actions -> Run workflow). It does not run on PRs that change
 # specs/03-requirements.md, nor after failed unit tests, until re-enabled.
 #
-# Provider: repo variable AGENT_PROVIDER = gemini (default) | claude (scripts/agent-generate.sh).
+# Provider: repo variable AI_PROVIDER = gemini (default) | claude (scripts/lib/ai-defaults.mjs, scripts/agent-generate.sh).
 #   generate  - develop mode: Developer, then Tester, return whole files as JSON, which are
 #               validated and written (provider API key, read-only token).
 #               fix mode (a PR's unit tests failed): no generation, the PR head is re-tested.
@@ -35,7 +35,7 @@ permissions:
 
 env:
   TEST_CMD: npm run typecheck && npm test && npm run privacy:scan
-  AGENT_PROVIDER: ${{ vars.AGENT_PROVIDER || 'gemini' }}
+  AI_PROVIDER: ${{ vars.AI_PROVIDER || vars.AGENT_PROVIDER || 'gemini' }}
 
 concurrency:
   group: agent-${{ github.event.pull_request.number || inputs.pr_number || github.event.workflow_run.head_branch }}
@@ -174,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           TMP="$RUNNER_TEMP"
-          KEY_VAR=GEMINI_API_KEY; [ "$AGENT_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
+          KEY_VAR=GEMINI_API_KEY; [ "$AI_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
           if [ -z "${!KEY_VAR:-}" ]; then
             echo "::warning::${KEY_VAR} secret is not set; skipping the Developer agent."
             exit 0
@@ -226,7 +226,7 @@ jobs:
         run: |
           set -euo pipefail
           TMP="$RUNNER_TEMP"
-          KEY_VAR=GEMINI_API_KEY; [ "$AGENT_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
+          KEY_VAR=GEMINI_API_KEY; [ "$AI_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
           if [ -z "${!KEY_VAR:-}" ]; then exit 0; fi
           if [ "$(git rev-list --count "${BASE_SHA}..HEAD")" -eq 0 ]; then
             echo "Developer made no changes; skipping Tester."; exit 0
@@ -409,7 +409,7 @@ jobs:
         run: |
           set -euo pipefail
           TMP="$RUNNER_TEMP"
-          KEY_VAR=GEMINI_API_KEY; [ "$AGENT_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
+          KEY_VAR=GEMINI_API_KEY; [ "$AI_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
           if [ -z "${!KEY_VAR:-}" ]; then
             echo "::error::${KEY_VAR} secret is not set; cannot fix the failing tests."
             exit 1
