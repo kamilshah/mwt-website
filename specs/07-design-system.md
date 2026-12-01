@@ -5,8 +5,8 @@
 | Status | Draft |
 | Owner | CEO / Designer |
 | Reviewers | IT Director |
-| Version | 0.1 |
-| Last updated | YYYY-MM-DD |
+| Version | 0.2 |
+| Last updated | 2026-12-01 |
 | Depends on | constitution |
 
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
@@ -15,17 +15,19 @@
 Tone: compassionate, transparent, dignified. Taglines: "Helping Humanity" (home), "Serving the poor" (inner pages).
 
 ## 2. Design tokens
+Define as CSS custom properties in `app/globals.css`; components use tokens, never raw colours.
+
 | Token | Value | Usage |
 |---|---|---|
-| color-primary | `#` | |
-| color-accent | `#` | |
-| color-text / background | | contrast ≥ 4.5:1 |
-| font-heading / font-body | | |
-| spacing scale | | |
-| radius / shadow | | |
+| color-primary | `#14532d` (dark green) | Header, primary buttons, headings, links (9.1:1 on white) |
+| color-accent | `#15803d` | Hover/active states, highlights, focus ring (5.0:1 on white) |
+| color-text / background | `#1f2937` on `#ffffff`; muted text `#4b5563`; tint surface `#f0fdf4` | contrast ≥ 4.5:1 (14.7:1, 7.6:1; primary on tint 8.7:1) |
+| font-heading / font-body | system UI font stack (`system-ui, sans-serif`) for both; no web-font download | Clean, fast, no third-party font host |
+| spacing scale | 4px base: 4, 8, 12, 16, 24, 32, 48, 64 | Margins, padding, gaps |
+| radius / shadow | radius 4px (inputs), 8px (cards, buttons); one subtle card shadow | Keep flat and clean |
 
 ## 3. Typography
-Scale, line-height, Arabic/RTL script handling and fonts.
+Scale: 16px body, 1.25 ratio for headings; line-height 1.6 body, 1.25 headings. Arabic/RTL script handling and fonts: `[TBD]`.
 
 ## 4. Components
 Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid form, contact form, testimonial, CTA banner. For each: anatomy, states, a11y notes.
@@ -34,7 +36,7 @@ Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid fo
 Breakpoints, grid, mobile-first rules.
 
 ## 6. Imagery
-Photo guidelines, consent, dignity of beneficiaries, alt text standards, logo usage.
+Photo guidelines, consent, dignity of beneficiaries, alt text standards, logo usage. Images are local only (`next/image` with local files); Google Drive intake, naming, alt-text and consent conventions are in `06-content-model.md` §5.
 
 ## 7. Accessibility
 Focus states, motion preferences, form errors, WCAG 2.2 AA checklist.

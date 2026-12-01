@@ -5,48 +5,54 @@
 | Status | Draft |
 | Owner | Treasurer |
 | Reviewers | CEO, IT Director |
-| Version | 0.1 |
-| Last updated | YYYY-MM-DD |
+| Version | 0.2 |
+| Last updated | 2026-12-01 |
 | Depends on | constitution, 03-requirements |
 
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
 
 ## 1. Giving channels
+Checkout and channel details are **deferred**; do not implement or publish them until confirmed.
+
 | Channel | Purpose | Reference format | Receipt process |
 |---|---|---|---|
-| PayPal (website) | | | |
-| Bank transfer / standing order (Santander UK) | | project name in reference | email `info@mercywelfaretrust.com` |
-| JustGiving | `[campaign URLs]` | | |
-| MuslimGiving | `[campaign URLs]` | | |
+| PayPal (website) | Online card/PayPal checkout | `[TBD – deferred]` | `[TBD – deferred]` |
+| Bank transfer / standing order (Santander UK) | One-off or monthly giving | project name in reference (account details `[TBD – deferred]`) | email `info@mercywelfaretrust.com` |
+| JustGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
+| MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 
 ## 2. Canonical fund catalogue
+The 12 canonical funds. Slugs follow the existing `/product/<slug>` URLs. Qurbani items are removed. Fund codes are not yet assigned: the Treasurer sets them (`[TBD – Treasurer]`); no one else may create a fund code. Zakat eligibility marked `[TBD]` needs Treasurer/scholarly confirmation. No donor data, addresses or postcodes belong in this table.
+
 | Fund | Slug | Fund code | Zakat-eligible? | Amount rules | Active dates / stock |
 |---|---|---|---|---|---|
-| Ahlul Bayth Fund | `[slug]` | `[code]` | | | |
-| Education Fund | `[slug]` | `[code]` | | | |
-| Fidya | `[slug]` | `[code]` | | | |
-| General Donation | `[slug]` | `[code]` | | | |
-| Interest Money | `[slug]` | `[code]` | | | |
-| Kaffarah | `[slug]` | `[code]` | | | |
-| Lillah | `[slug]` | `[code]` | | | |
-| Madinah Project | `[slug]` | `[code]` | | | |
-| Orphans / Needy Children Fund | `[slug]` | `[code]` | | | |
-| Qurbani – 1 Part Cow | `[slug]` | `[code]` | | | |
-| Qurbani – Goat / Sheep | `[slug]` | `[code]` | | | |
-| Ramadan 2026 | `[slug]` | `[code]` | | | |
-| Sadaqah | `[slug]` | `[code]` | | | |
-| Zakat | `[slug]` | `[code]` | | | |
+| Ahlul Bayth Fund | `ahlul-bayth-fund` | `[TBD – Treasurer]` | No (Ahlul Bayt / Syed families cannot receive Zakat) | Any amount; one-off or monthly | Ongoing |
+| Education Fund | `education-fund` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Fidya | `fidya` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (£210 for 30 days) | Ongoing |
+| General Donation | `general-donation` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Interest Money | `interest-money` | `[TBD – Treasurer]` | No (separate fund; non-religious causes only) | Any amount | Ongoing |
+| Kaffarah | `kaffarah` | `[TBD – Treasurer]` | `[TBD]` | £7 per day | Ongoing |
+| Lillah | `lillah` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Madinah Project | `madinah-project` | `[TBD – Treasurer]` | Yes (one-off, recurring, Sadaqah or Zakat) | Any amount | Ongoing |
+| Orphans / Needy Children Fund | `orphans-needy-children-fund` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Ramadan 2027 | `ramadan-2027` | `[TBD – Treasurer]` | `[TBD]` | `[TBD]` | Seasonal: Ramadan 2027 (dates `[TBD]`) |
+| Sadaqah | `sadaqah` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Zakat | `zakat` | `[TBD – Treasurer]` | Yes | 2.5% of qualifying wealth above nisab (see `02` §4) | Ongoing |
+
+Legacy product slugs `fidya-6-day` and `kaffarah-6-day` redirect to `fidya` and `kaffarah` (`08` §2).
 
 ## 3. Donation flow
-1. Selection → 2. Basket/express → 3. PayPal → 4. Confirmation (`/donate/thank-you`) → 5. Optional Gift Aid prompt.
-- Error and cancel states:
-- Recurring/standing-order handling:
+1. Selection → 2. Basket/express → 3. Checkout (`[TBD – deferred]`) → 4. Confirmation (`/donate/thank-you`) → 5. Optional Gift Aid prompt.
+- Error and cancel states: `[TBD – deferred with checkout]`
+- Recurring/standing-order handling: `[TBD – deferred with checkout]`
 
 ## 4. Campaign lifecycle
 Start/end dates, what happens when a campaign expires or is out of stock, archive behaviour.
+- Seasonal funds (currently Ramadan 2027) are renamed or retired each season by the Treasurer and CEO; the previous season's slug redirects to the current one (`/product/ramadan-2026` → `/product/ramadan-2027`).
+- Expiry rules: `[TBD]`.
 
 ## 5. 100% donation policy handling
-Wording, link placement, excess-fund reallocation notice.
+Draft wording: `02-content-migration.md` §5a (`/100-donation-policy`). Link it from the footer, `/donate` and every fund page. The excess-fund reallocation notice ("we reserve the right to use excess funds where most needed") appears on the policy page and next to the donate button.
 
 ## 6. Reconciliation and reporting
 - CSV columns: date, channel, fund code, amount, Gift Aid flag, reference (no donor PII)

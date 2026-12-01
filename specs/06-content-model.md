@@ -5,8 +5,8 @@
 | Status | Draft |
 | Owner | IT Director |
 | Reviewers | Volunteers lead, Treasurer |
-| Version | 0.1 |
-| Last updated | YYYY-MM-DD |
+| Version | 0.2 |
+| Last updated | 2026-12-01 |
 | Depends on | constitution, 04-donation-and-payments |
 
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
@@ -19,7 +19,7 @@ Page, Fund, Campaign, Testimonial, Case study, Policy.
 ---
 title: ""
 slug: ""
-fundCode: ""          # must exist in 04 fund catalogue
+fundCode: ""          # must exist in 04 fund catalogue (12 funds; codes set by the Treasurer)
 category: ""
 startDate: YYYY-MM-DD
 endDate: YYYY-MM-DD
@@ -35,14 +35,15 @@ status: draft         # draft | review | published | archived
 Required headings and order: Overview, Impact, How to give, Policy links.
 
 ## 4. Fund / product schema
-Fields: name, slug, code, description, price options, stock, category, Zakat-eligible.
+Fields: name, slug, code, description, price options, stock, category, Zakat-eligible. Values come only from the canonical catalogue in `04-donation-and-payments.md` §2 (12 funds; no Qurbani; seasonal fund Ramadan 2027).
 
 ## 5. Google Drive media conventions
-- Folder: `Campaigns/<slug>/`
-- Filename pattern: `<slug>-<n>-<descriptor>.jpg`
-- Alt-text note file:
-- Consent record location:
-- Size/format limits:
+- Folder: `Campaigns/<slug>/` (slug matches the campaign or fund slug)
+- Filename pattern: `<slug>-<n>-<descriptor>.jpg` (lowercase, hyphens, no personal names)
+- Alt-text note file: `Campaigns/<slug>/alt-text.csv` with columns `filename, alt_text, consent_ref`; alt text describes the scene without naming individuals
+- Consent record location: kept by the charity outside the repository (`[TBD]` restricted folder); only the `consent_ref` is shared. No image is used without a consent record, or without anonymisation where consent is not possible
+- Safe handling: images are copied into the repository (`public/campaigns/<slug>/`) only after review; location/EXIF metadata is stripped; no remote image hosts; every image needs alt text; no addresses, postcodes or identifying documents visible in images
+- Size/format limits: `[TBD]`
 
 ## 6. Volunteer AI drafting prompt
 ```
