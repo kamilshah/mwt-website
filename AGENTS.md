@@ -40,7 +40,7 @@ Node.js 22 or later. Run `npm run check` before every PR.
 | Lint                 | `npm run lint`                |
 | Type check           | `npm run typecheck`           |
 | Unit/component tests | `npm test` (Vitest + `node:test`) |
-| E2E tests            | `[TBD]`                       |
+| E2E tests (Playwright, builds first) | `npm run test:e2e`  |
 | Spell check          | `npm run spellcheck`          |
 | Privacy scan         | `npm run privacy:scan`        |
 | **Run everything**   | `npm run check`               |

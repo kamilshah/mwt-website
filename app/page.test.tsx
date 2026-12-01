@@ -13,11 +13,9 @@ describe('HomePage - REQ-HOME-001', () => {
     expect(emailLink).toHaveAttribute('href', 'mailto:info@mercywelfaretrust.com');
   });
 
-  it('sets a relative canonical that resolves to https://mercywelfaretrust.com/', () => {
-    expect(metadata.alternates?.canonical).toBe('/');
-    expect(new URL(String(metadata.alternates?.canonical), 'https://mercywelfaretrust.com').href).toBe(
-      'https://mercywelfaretrust.com/',
-    );
+  it('sets the canonical URL https://mercywelfaretrust.com/ and Open Graph data', () => {
+    expect(metadata.alternates?.canonical).toBe('https://mercywelfaretrust.com/');
+    expect(metadata.openGraph?.url).toBe('https://mercywelfaretrust.com/');
   });
 
   it('contains no UK postcode, street address, phone number or internal preview notes', () => {

@@ -21,6 +21,8 @@ Draft (Treasurer to check against HMRC's current model declaration before use):
 >
 > Please tell us at info@mercywelfaretrust.com if you want to cancel this declaration, change your name or home address, or no longer pay sufficient tax. If you pay higher or additional rate tax, you can claim further relief through your Self Assessment tax return or by asking HMRC to adjust your tax code.
 
+**Implemented:** `/gift-aid-form/` shows the rules above and a Gift Aid estimator (`lib/calculators.ts`: 25p per £1, rounded to the penny). The online declaration form, its storage and HMRC export are **deferred**: the page says "coming soon" and collects nothing.
+
 ## 3. Form fields
 | Field | Required | Validation | Stored? | Notes |
 |---|---|---|---|---|

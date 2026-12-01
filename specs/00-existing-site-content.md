@@ -26,11 +26,7 @@
 - **Ahlul Bayth / Ahlul Bayt Fund (`/ahlul-bayth-fund`, `/product/ahlul-bayth-fund`):**
   - Dedicated fund for **Syed** families (descendants of the Prophet Muhammad, peace and blessings be upon him), noting that Ahlul Bayt / Syed families cannot receive Zakat or regular Sadaqah.
   - Supports one-off donations or monthly standing orders (referencing `"Ahlul Bayth Fund"`), with monthly support aimed at identified families in countries such as Pakistan, India, and Algeria.
-  - Featured individual cases:
-    - **Syed Mateen Hussain Shah and His Mother** (Sarota village, Azad Kashmir): Syed Mateen has polio and his mother is bedridden after a stroke; needs essential medicines and day-to-day living support.
-    - **Syed Imran Hussain Shah** (same region): Severe mental health challenges causing him to wander or get lost and preventing marriage or social support; needs medical care and stability.
-    - **Syed Nisaar Hussain Shah** (Sandaar, Azad Kashmir): Severe back problem preventing standing straight and a past broken nose affecting work and basic needs; needs medical and living support.
-    - **Syed Israar Hussain Shah** (40, Sandaar, Azad Kashmir): Polio-like symptoms and severe weakness preventing leaving home or working; needs medical care and support.
+  - Featured individual cases: the old site named four individual beneficiaries (medical and living-support needs, Azad Kashmir). **Names, ages and villages are personal data and are not migrated**; any case study needs documented consent or anonymisation (constitution R6). `[TBD: consented or anonymised case copy]`
 - **Zakat (`/zakat`, `/product/zakat`):**
   - Obligatory (*fardh*) annual almsgiving (2.5% of qualifying wealth held for a full lunar year above the *nisab* threshold: 87.48g of gold or 612.36g of silver; notes a March 2022 silver-standard figure of approximately £379.66), accompanied by Qur'an 9:103, Qur'an 2:110, and the Hadith on charity not decreasing wealth.
   - Highlighted themes: spiritual cleansing and inner growth, a test and blessing from Allah, poverty alleviation and equity, blessings and protection (*barakah*), pathway to *Jannah*, and communal solidarity.
@@ -52,8 +48,7 @@
 - **Additional Funds & Services:** `Education Fund` (`/product/education-fund`), `General Donation` (`/product/general-donation`), `Interest Money` (`/product/interest-money`, allocated strictly to non-religious causes such as sanitation, shelter reconstruction, emergency aid, and medical supplies), `Orphans / Needy Children Fund` (`/product/orphans-needy-children-fund`), and `Counselling and Psychotherapy` (`/counselling-and-psychotherapy`, covering stress, anxiety, depression, grief, and trauma).
 
 ## 4. Testimonials
-- **Abdoulie (The Gambia):** Notes Mercy Welfare Trust helped their community in The Gambia by building a mosque and providing daily essentials during Ramadan.
-- **Aminah:** Notes receiving food for herself and her children during the peak of COVID-19 as a widow facing rising costs.
+- The old site showed two testimonials: a community in The Gambia supported with a mosque and daily essentials during Ramadan, and a widow supported with food for her children during COVID-19. **Names are personal data and are not migrated**; re-use needs consent (constitution R6). `[TBD]`
 
 ## 5. Navigation and Contact Structure
 - **Primary / Menu Links:** `Home`, `Donate Now`, `Donate Online`, `Donate via Bank Transfer`, `Gift Aid Form`, `Our Projects`, `Zakat`, `Sadaqah`, `Fidiyah`, `Ahlul Bayth Fund`, `Kaffarah`, `Lillah`, `Madinah Project`, `Contact Us`.

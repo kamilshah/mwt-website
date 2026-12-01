@@ -1,16 +1,17 @@
-import type { Metadata } from 'next';
+import Link from 'next/link';
+import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
-export const metadata: Metadata = {
-  title: { absolute: 'Mercy Welfare Trust | Helping Humanity' },
+export const metadata = pageMetadata({
+  title: 'Helping Humanity',
   description:
     'Mercy Welfare Trust (UK Registered Charity 1147907) supports vulnerable communities through food distribution, healthcare, education and emergency relief.',
-  alternates: { canonical: '/' },
-};
+  path: '/',
+});
 
 export default function HomePage() {
   return (
-    <main className="site-main">
+    <main id="main" className="site-main">
       <div className="container">
         <section className="hero" aria-labelledby="home-heading">
           <h1 id="home-heading">Mercy Welfare Trust</h1>
@@ -29,6 +30,22 @@ export default function HomePage() {
             nutritious meals, classrooms, vocational training, clean water, and shelter and relief
             in times of disaster and conflict, bringing hope, dignity and lasting change.
           </p>
+        </section>
+
+        <section aria-labelledby="give-heading">
+          <h2 id="give-heading">Ways to give</h2>
+          <ul>
+            <li>
+              <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
+              appeal.
+            </li>
+            <li>
+              <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
+            </li>
+            <li>
+              Read our <Link href="/100-donation-policy/">100% Donation Policy</Link>.
+            </li>
+          </ul>
         </section>
 
         <section aria-labelledby="contact-heading">

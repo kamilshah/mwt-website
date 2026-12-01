@@ -54,6 +54,8 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 
+Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.tsx` from the drafts below. Unconfirmed parts render visibly as "[… to be confirmed]" (`components/Tbd.tsx`) and must be resolved before production.
+
 ### Page: `/100-donation-policy`
 - **H1:** 100% Donation Policy
 - **Draft body:** Mercy Welfare Trust (UK Registered Charity No. 1147907) delivers 100% of your donation to the cause you choose, with no deductions. Our low administration costs are met from our general fund and from Gift Aid reclaimed from HMRC. If a campaign raises more than it needs, we reserve the right to use the excess where it is most needed. Questions: info@mercywelfaretrust.com.
@@ -63,7 +65,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 - **H1:** Privacy Policy
 - **Draft body:**
   - **Who we are:** Mercy Welfare Trust, UK Registered Charity No. 1147907, https://mercywelfaretrust.com. Contact for data requests, complaints and queries: info@mercywelfaretrust.com.
-  - **What we collect:** details you enter in our forms (for example name, email address, telephone number and, for Gift Aid only, your home address) to reply to you, process donations and claim Gift Aid; and technical data such as IP address, pages visited and cookies.
+  - **What we collect:** messages are sent from the visitor's own email app (the site's contact form only builds a `mailto:` link and stores nothing); we use the details people send us (for example name, email address and, for Gift Aid only, home address) to reply, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies: `[TBD]`.
   - **Who we share it with:** our payment provider, to process your payment (`[TBD: provider, deferred]`); HMRC, the minimum needed to claim Gift Aid. We do not sell your data.
   - **Analytics:** only with your consent; no personal details are sent to analytics (`[TBD: analytics setup, deferred]`).
   - **Where it is stored:** `[TBD: hosting, form and Gift Aid storage processors]`.

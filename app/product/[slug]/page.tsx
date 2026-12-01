@@ -1,0 +1,96 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import Tbd from '@/components/Tbd';
+import FidyaCalculator from '@/components/calculators/FidyaCalculator';
+import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
+import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
+import { pageMetadata } from '@/lib/seo/metadata';
+import { CONTACT_EMAIL } from '@/lib/site';
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return FUNDS.map((f) => ({ slug: f.slug }));
+}
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const fund = getFund((await params).slug);
+  if (!fund) return {};
+  return pageMetadata({
+    title: fund.name,
+    description: [`Donate to ${fund.name} with Mercy Welfare Trust, UK Registered Charity 1147907.`, fund.summary]
+      .filter(Boolean)
+      .join(' '),
+    path: fundPath(fund.slug),
+  });
+}
+
+function zakatLabel(value: boolean | null) {
+  if (value === true) return 'Yes';
+  if (value === false) return 'No';
+  return <Tbd />;
+}
+
+export default async function FundPage({ params }: Props) {
+  const fund = getFund((await params).slug);
+  if (!fund) notFound();
+
+  return (
+    <main id="main" className="site-main">
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: 'Home', path: '/' },
+          { name: 'Donate', path: '/donate' },
+          { name: fund.name, path: fundPath(fund.slug) },
+        ])}
+      />
+      <div className="container">
+        <nav aria-label="Breadcrumb">
+          <Link href="/">Home</Link> › <Link href="/donate/">Donate</Link> › {fund.name}
+        </nav>
+        <h1>{fund.name}</h1>
+        {fund.summary ? <p>{fund.summary}</p> : <p>Details: <Tbd /></p>}
+        <dl>
+          <dt>Amount</dt>
+          <dd>{fund.amountRule ?? <Tbd />}</dd>
+          <dt>Availability</dt>
+          <dd>
+            {fund.availability === 'seasonal' ? (
+              <>
+                Seasonal appeal (dates <Tbd />)
+              </>
+            ) : (
+              'Ongoing'
+            )}
+          </dd>
+          <dt>Zakat-eligible</dt>
+          <dd>{zakatLabel(fund.zakatEligible)}</dd>
+        </dl>
+
+        {fund.nisab ? (
+          <section className="note" aria-labelledby="nisab-heading">
+            <h2 id="nisab-heading">Nisab</h2>
+            <p>
+              Silver nisab: {fund.nisab.silverGrams}g of silver, about £{fund.nisab.approxGbp.toFixed(2)} as of 30 November
+              2026 (about £{fund.nisab.silverGbpPerGram.toFixed(3)} per gram). Gold nisab: {fund.nisab.goldGrams}g of gold.
+            </p>
+            <p>{fund.nisab.note}</p>
+          </section>
+        ) : null}
+
+        {fund.dailyRateGbp ? <FidyaCalculator /> : null}
+
+        <p className="note">
+          Online checkout: <Tbd>coming soon</Tbd>. For help with giving, email{' '}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        </p>
+        <p>
+          <Link href="/donate/">Back to all funds</Link> · <Link href="/100-donation-policy/">100% Donation Policy</Link>
+        </p>
+      </div>
+    </main>
+  );
+}

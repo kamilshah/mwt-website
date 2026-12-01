@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { scanLine } from '../scripts/lib/privacy-patterns.mjs';
+import { SAMPLE_LOOKALIKE_EMAIL, SAMPLE_POSTCODE, SAMPLE_STREET_ADDRESS } from './helpers/privacy-samples.mjs';
 import { validatePatch } from '../scripts/validate-agent-patch.mjs';
 
 const WORKFLOW_DIR = join(process.cwd(), '.github', 'workflows');
@@ -41,20 +42,20 @@ function runBlocks(text) {
 
 describe('privacy patterns', () => {
   it('detects UK postcodes and ignores benign tokens', () => {
-    assert.deepEqual(scanLine("const sampleCode = 'SW1A 1AA';"), ['postcode']);
+    assert.deepEqual(scanLine(`const sampleCode = '${SAMPLE_POSTCODE}';`), ['postcode']);
     assert.deepEqual(scanLine("const charityNumber = '1147907';"), []);
     assert.deepEqual(scanLine("uses: actions/checkout@v6"), []);
   });
 
   it('flags numbered street addresses but not everyday words', () => {
-    assert.deepEqual(scanLine('10 Downing Street'), ['street-address']);
+    assert.deepEqual(scanLine(SAMPLE_STREET_ADDRESS), ['street-address']);
     assert.deepEqual(scanLine('Upload the preview to Google Drive'), []);
     assert.deepEqual(scanLine('Close the modal; that is the way'), []);
   });
 
   it('flags any email other than the public address', () => {
     assert.deepEqual(scanLine('info@mercywelfaretrust.com'), []);
-    assert.deepEqual(scanLine('info@mercywelfaretrust.org'), ['email']);
+    assert.deepEqual(scanLine(SAMPLE_LOOKALIKE_EMAIL), ['email']);
   });
 });
 

@@ -1,0 +1,125 @@
+{
+  "_source": "specs/04-donation-and-payments.md §2 (12 canonical funds). Codes are set by the Treasurer; null = [TBD]. zakatEligible null = [TBD] (Treasurer/scholarly sign-off).",
+  "funds": [
+    {
+      "name": "Ahlul Bayth Fund",
+      "slug": "ahlul-bayth-fund",
+      "code": null,
+      "zakatEligible": false,
+      "amountRule": "Any amount; one-off or monthly",
+      "availability": "ongoing",
+      "summary": "A dedicated fund supporting Syed families, who cannot receive Zakat or regular Sadaqah. One-off or monthly support for identified families in countries such as Pakistan, India and Algeria."
+    },
+    {
+      "name": "Education Fund",
+      "slug": "education-fund",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": null
+    },
+    {
+      "name": "Fidya",
+      "slug": "fidya",
+      "legacySlugs": ["fidya-6-day"],
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "£7 per day (£210 for 30 days)",
+      "dailyRateGbp": 7,
+      "availability": "ongoing",
+      "summary": "Fidya donations at £7 per day (£210 for 30 days)."
+    },
+    {
+      "name": "General Donation",
+      "slug": "general-donation",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": null
+    },
+    {
+      "name": "Interest Money",
+      "slug": "interest-money",
+      "code": null,
+      "zakatEligible": false,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": "Allocated strictly to non-religious causes such as sanitation, shelter reconstruction, emergency aid and medical supplies."
+    },
+    {
+      "name": "Kaffarah",
+      "slug": "kaffarah",
+      "legacySlugs": ["kaffarah-6-day"],
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "£7 per day",
+      "availability": "ongoing",
+      "summary": null
+    },
+    {
+      "name": "Lillah",
+      "slug": "lillah",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": "Voluntary giving for causes such as mosques, Islamic education, orphanages and schools, medical care, clean water, helping the poor and humanitarian relief."
+    },
+    {
+      "name": "Madinah Project",
+      "slug": "madinah-project",
+      "code": null,
+      "zakatEligible": true,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": "Supports food distribution to the poor and needy in Madinah, as a one-off or recurring contribution."
+    },
+    {
+      "name": "Orphans / Needy Children Fund",
+      "slug": "orphans-needy-children-fund",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": null
+    },
+    {
+      "name": "Ramadan 2027",
+      "slug": "ramadan-2027",
+      "legacySlugs": ["ramadan-2026"],
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": null,
+      "availability": "seasonal",
+      "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027."
+    },
+    {
+      "name": "Sadaqah",
+      "slug": "sadaqah",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": "Any amount",
+      "availability": "ongoing",
+      "summary": "Voluntary charity, in any amount, at any time."
+    },
+    {
+      "name": "Zakat",
+      "slug": "zakat",
+      "code": null,
+      "zakatEligible": true,
+      "amountRule": "2.5% of qualifying wealth above the nisab",
+      "availability": "ongoing",
+      "summary": "Zakat donations.",
+      "nisab": {
+        "silverGrams": 612.36,
+        "goldGrams": 87.48,
+        "approxGbp": 651.55,
+        "silverGbpPerGram": 1.064,
+        "asOf": "2026-11-30",
+        "note": "The £ value changes with the silver price. Check today's silver price before calculating; this figure is refreshed periodically."
+      }
+    }
+  ]
+}

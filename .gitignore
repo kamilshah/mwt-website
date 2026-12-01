@@ -163,3 +163,7 @@ vite.config.ts.timestamp-*
 # Next.js
 next-env.d.ts
 /out
+
+# Playwright
+/test-results/
+/playwright-report/

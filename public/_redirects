@@ -1,0 +1,40 @@
+# Cloudflare Pages redirects for legacy WordPress URLs (specs/08 §2).
+# The static export cannot use next.config redirects. Query-string URLs (?p=NNN, ?kubio-preview=)
+# render the clean page with a clean canonical; dedicated host rules for them are [TBD].
+
+# Legacy duplicates (permanent)
+/donate-2                    /donate/                 308
+/donate-2/                   /donate/                 308
+/privacy-policy-2            /privacy-policy/         308
+/privacy-policy-2/           /privacy-policy/         308
+/contact-us/privacy-policy   /privacy-policy/         308
+/contact-us/privacy-policy/  /privacy-policy/         308
+
+# Removed Qurbani items and old product slugs (permanent)
+/product/1-part-cow          /donate/                 308
+/product/1-part-cow/         /donate/                 308
+/product/goat-sheep          /donate/                 308
+/product/goat-sheep/         /donate/                 308
+/product/ramadan-2026        /product/ramadan-2027/   308
+/product/ramadan-2026/       /product/ramadan-2027/   308
+/product/fidya-6-day         /product/fidya/          308
+/product/fidya-6-day/        /product/fidya/          308
+/product/kaffarah-6-day      /product/kaffarah/       308
+/product/kaffarah-6-day/     /product/kaffarah/       308
+
+# Category archives are not rebuilt yet ([TBD]): temporary
+/product-category/*          /donate/                 302
+
+# Guidance pages await scholarly-reviewed copy ([TBD]): temporary, to each fund page
+/zakat                       /product/zakat/          302
+/zakat/                      /product/zakat/          302
+/sadaqah                     /product/sadaqah/        302
+/sadaqah/                    /product/sadaqah/        302
+/fidiyah                     /product/fidya/          302
+/fidiyah/                    /product/fidya/          302
+/kaffarah                    /product/kaffarah/       302
+/kaffarah/                   /product/kaffarah/       302
+/lillah                      /product/lillah/         302
+/lillah/                     /product/lillah/         302
+/ahlul-bayth-fund            /product/ahlul-bayth-fund/  302
+/ahlul-bayth-fund/           /product/ahlul-bayth-fund/  302
