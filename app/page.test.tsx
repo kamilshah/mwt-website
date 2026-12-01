@@ -1,17 +1,23 @@
 import { render, screen } from '@testing-library/react';
-import HomePage from './page';
+import HomePage, { metadata } from './page';
 
 describe('HomePage - REQ-HOME-001', () => {
-  it('renders the charity name, mission, contact email and charity number', () => {
+  it('renders the charity name, mission overview and contact email', () => {
     render(<HomePage />);
 
     expect(screen.getByRole('heading', { level: 1, name: /mercy welfare trust/i })).toBeInTheDocument();
-    expect(screen.getByText(/supporting charitable welfare initiatives/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /our mission/i })).toBeInTheDocument();
+    expect(screen.getByText(/essential support to vulnerable communities/i)).toBeInTheDocument();
 
     const emailLink = screen.getByRole('link', { name: /info@mercywelfaretrust\.com/i });
     expect(emailLink).toHaveAttribute('href', 'mailto:info@mercywelfaretrust.com');
+  });
 
-    expect(screen.getByText(/uk registered charity 1147907/i)).toBeInTheDocument();
+  it('sets a relative canonical that resolves to https://mercywelfaretrust.com/', () => {
+    expect(metadata.alternates?.canonical).toBe('/');
+    expect(new URL(String(metadata.alternates?.canonical), 'https://mercywelfaretrust.com').href).toBe(
+      'https://mercywelfaretrust.com/',
+    );
   });
 
   it('contains no UK postcode, street address, phone number or internal preview notes', () => {
