@@ -43,10 +43,15 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | T-PRIV-002 | Numbered street address | Build fails |
 | T-PRIV-003 | Non-approved email address | Build fails |
 | T-PRIV-004 | PII in analytics payload | Blocked |
+| T-PRIV-005 | Unknown event name or parameter sent to `/api/event` | Dropped; nothing forwarded |
+| T-PRIV-006 | Analytics on a preview, test or local host | No events sent |
+| T-PRIV-007 | Visitor IP or cookies in forwarded analytics | Never present |
 
 ## 4. Redirect tests
 Each row of 08 redirect map returns 308 to the expected URL.
 
 ## 5. Accessibility and performance gates
+- axe-core in the E2E tests: no serious or critical issues (T-021).
+- Lighthouse CI on every PR against the constitution §4 budgets (T-020).
 ## 6. UAT checklist (CEO, Treasurer)
 ## 7. Defect triage
