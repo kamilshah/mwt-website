@@ -1,0 +1,134 @@
+// Cloudflare Pages Function: POST /api/gift-aid (T-042, specs/05-gift-aid.md).
+// 1. Same-origin request, Turnstile spam check (required: this form sends email to an address the visitor types).
+// 2. Server-side validation, including the declaration tick.
+// 3. Saves the declaration to the private Gift Aid Sheet (decides success: the Sheet is the record).
+// 4. Emails a confirmation to the donor and a notice to GIFTAID_NOTIFY_EMAIL, through the Gmail API as
+//    CONTACT_FROM_EMAIL (the info@ mailbox), best effort.
+// Logs contain status codes and fixed labels only, never anything the donor typed.
+
+import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
+import { turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
+import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
+import { DONOR_SUBJECT, internalSubject, renderDonorConfirmation, renderInternalNotice } from '../../lib/giftaid/emailTemplate.ts';
+import { type GiftAidSheetEnv, giftAidSheetConfigured, saveDeclaration } from '../../lib/giftaid/sheet.ts';
+import { declared, normaliseGiftAid, validateGiftAid } from '../../lib/giftaid/validate.ts';
+import { CONTACT_EMAIL } from '../../lib/site.ts';
+
+export type GiftAidEnv = GmailEnv &
+  GiftAidSheetEnv & {
+    /** The Workspace mailbox that sends (the info@ mailbox the Gmail refresh token belongs to). */
+    CONTACT_FROM_EMAIL?: string;
+    /** Internal mailbox that receives a copy of each declaration. Kept in Cloudflare only, never in the code or on the site. */
+    GIFTAID_NOTIFY_EMAIL?: string;
+    /** Required: the form is unavailable without the spam check. */
+    TURNSTILE_SECRET_KEY?: string;
+  };
+
+type Fetch = (
+  input: string,
+  init: { method: string; headers: Record<string, string>; body: string; redirect?: 'follow' },
+) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
+
+const MAX_BODY_BYTES = 10_000;
+const UNAVAILABLE = 'Our online Gift Aid form is temporarily unavailable.';
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+/** Only status codes and fixed labels are ever logged. */
+function logEvent(event: string, status?: number) {
+  console.error(`[gift-aid] ${event}${status === undefined ? '' : ` (status ${status})`}`);
+}
+
+async function readBody(request: Request): Promise<unknown> {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) throw new Error('too-large');
+  const type = request.headers.get('content-type') ?? '';
+  if (type.includes('application/json')) return JSON.parse(raw);
+  if (type.includes('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(raw));
+  throw new Error('unsupported');
+}
+
+export function giftAidConfigured(env: GiftAidEnv): boolean {
+  return Boolean(env.TURNSTILE_SECRET_KEY && env.CONTACT_FROM_EMAIL && env.GIFTAID_NOTIFY_EMAIL && gmailConfigured(env) && giftAidSheetConfigured(env));
+}
+
+export async function handleGiftAid(
+  request: Request,
+  env: GiftAidEnv,
+  fetchImpl: Fetch = fetch as unknown as Fetch,
+  now: () => Date = () => new Date(),
+): Promise<Response> {
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
+
+  const origin = request.headers.get('origin');
+  if (!origin || origin !== new URL(request.url).origin) {
+    logEvent('rejected: cross-origin', 403);
+    return json(403, { ok: false, error: 'This form can only be sent from the Mercy Welfare Trust website.' });
+  }
+
+  if (!giftAidConfigured(env)) {
+    logEvent('not configured', 503);
+    return json(503, { ok: false, error: UNAVAILABLE });
+  }
+
+  let input: unknown;
+  try {
+    input = await readBody(request);
+  } catch {
+    logEvent('rejected: unreadable body', 400);
+    return json(400, { ok: false, error: 'We could not read your declaration. Please try again.' });
+  }
+
+  const token = turnstileToken(input);
+  if (!token || !(await verifyTurnstile(env.TURNSTILE_SECRET_KEY as string, token, fetchImpl))) {
+    logEvent('rejected: verification', 403);
+    return json(403, { ok: false, error: 'Please complete the verification check and try again.' });
+  }
+
+  const values = normaliseGiftAid(input);
+  const errors = validateGiftAid(values, declared(input));
+  if (Object.keys(errors).length > 0) {
+    logEvent('rejected: validation', 422);
+    return json(422, { ok: false, errors });
+  }
+
+  // The Sheet is the record of the declaration: nothing is emailed unless it was saved.
+  const saved = await saveDeclaration({ ...values, declarationVersion: DECLARATION_VERSION }, env, fetchImpl, () => now().getTime());
+  if (!saved.saved || !saved.id) {
+    logEvent('sheet error', typeof saved.status === 'number' ? saved.status : 502);
+    return json(502, { ok: false, error: 'We could not save your declaration just now. Please try again later.' });
+  }
+
+  const declaration = { values, reference: saved.id, date: now() };
+  const from = env.CONTACT_FROM_EMAIL as string;
+
+  // Donor confirmation: replies go to the public address only (AGENTS.md rule 2).
+  let confirmationSent = false;
+  const donor = renderDonorConfirmation(declaration);
+  try {
+    await sendWithGmail({ from, to: values.email, replyTo: CONTACT_EMAIL, subject: DONOR_SUBJECT, ...donor }, env, fetchImpl);
+    confirmationSent = true;
+  } catch (error) {
+    logEvent('confirmation error', error instanceof GmailError ? error.status : 502);
+  }
+
+  const notice = renderInternalNotice(declaration);
+  try {
+    await sendWithGmail(
+      { from, to: env.GIFTAID_NOTIFY_EMAIL as string, replyTo: values.email, subject: internalSubject(saved.id), ...notice },
+      env,
+      fetchImpl,
+    );
+  } catch (error) {
+    logEvent('notice error', error instanceof GmailError ? error.status : 502);
+  }
+
+  return json(200, { ok: true, reference: saved.id, confirmationSent });
+}
+
+export const onRequestPost = ({ request, env }: { request: Request; env: GiftAidEnv }) => handleGiftAid(request, env);

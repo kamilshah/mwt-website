@@ -1,0 +1,78 @@
+# Online Gift Aid declaration form
+
+Task T-042 (`specs/05-gift-aid.md`). Switching it on is tracked as T-043 to T-046 in `specs/11-plan-and-tasks.md`; follow-ups are T-047. The form on `/gift-aid-form/` is **switched off** until every setting below is added. While it's off, the page says "coming soon". Do the steps in order.
+
+## How it works
+- The donor fills in their name, home address, postcode and email address, and ticks the declaration. The wording comes from `specs/05-gift-aid.md` §2.
+- A Cloudflare Turnstile spam check is **required**, because the form sends an email to the address the donor types.
+- The website sends the declaration, signed with a shared secret, to a small script attached to a **private Gift Aid Sheet** (`integrations/google-sheet/GiftAid.gs`). The script adds a row with a reference such as `GA-1a2b3c4d`. The website has **no other access** to Google Drive, and requests without the signature are refused.
+- Only once the row is saved, two emails are sent from the info@mercywelfaretrust.com mailbox through the Gmail API, the same setup as the contact form:
+  - **to the donor:** a confirmation with the declaration wording, their details, the date and the reference. Replies go to info@mercywelfaretrust.com.
+  - **to the Gift Aid mailbox:** the same details, for the Treasurer's records. Replies go to the donor.
+- Both emails contain the donor's home address (decided 2026-12-01).
+- If the Sheet can't save the declaration, nothing is emailed and the donor is asked to try again later.
+- On the 1st of every month the script highlights rows more than **4 years** past the donor's last donation and sets their status to "Review: over 4 years". It emails the Treasurer a **count only**. It never deletes anything: the Treasurer checks each row and deletes it.
+- Nothing the donor types is logged or sent to analytics.
+
+## Before you switch it on
+1. **Declaration wording:** the Treasurer checks the wording in `specs/05-gift-aid.md` §2 against HMRC's current model declaration. If it changes, update the spec and `lib/giftaid/declaration.ts` together, and bump `DECLARATION_VERSION`.
+2. **Privacy policy:** `/privacy-policy/` must say where Gift Aid declarations are stored (Google Workspace) and that a confirmation is emailed. The "Where it is stored" section is still marked "to be confirmed". This needs CEO approval; draft wording is in the pull request that added this feature.
+3. **Contact email and Turnstile:** the contact form must already send through Gmail (`docs/GMAIL-SETUP.md`), and Turnstile must be set up (`TURNSTILE_SITE_KEY` in GitHub and `TURNSTILE_SECRET_KEY` in Cloudflare).
+
+## 1. Create the Gift Aid Sheet
+1. Signed in as the info@ account, create a new Google Sheet called "Gift Aid declarations". Keep it **outside** any folder shared with other people.
+2. **Share** it with the Treasurer only, as Editor. General access: **Restricted**.
+3. Don't share it with anyone else. Google's version history (File → Version history) records every change.
+
+## 2. Add the script
+1. In the Sheet: **Extensions → Apps Script**.
+2. Delete the sample code, paste the whole of `integrations/google-sheet/GiftAid.gs`, and click **Save**.
+3. **Project Settings** (gear icon):
+   - Set the **Time zone** to **(GMT+00:00) London**.
+   - Under **Script properties**, add `REVIEW_RECIPIENTS` = the Treasurer's email address, for the monthly review count.
+4. In the editor, choose **`generateSecret`** and click **Run**. Approve access when asked. Copy the long value from the **Execution log**. That's the shared secret: keep it private.
+5. Choose **`setup`** and click **Run**. This creates the "Declarations" tab and the monthly review schedule.
+
+## 3. Publish the script as a web app
+1. **Deploy → New deployment** → gear → **Web app**.
+2. Description: "Website Gift Aid". **Execute as: Me**. **Who has access: Anyone**. It must be "Anyone" so the website can reach it; the signature stops anyone else adding rows.
+3. Click **Deploy** and copy the **Web app URL**, which ends in `/exec`.
+
+## 4. Cloudflare settings
+Cloudflare → Workers & Pages → the project → **Settings → Variables and Secrets** (Production, and Preview if you want to test there):
+
+| Name | Type | Value |
+|---|---|---|
+| `GIFTAID_SHEETS_WEBHOOK_URL` | Text | the web app URL from step 3 |
+| `GIFTAID_SHEETS_WEBHOOK_SECRET` | **Secret** | the value from step 2.4 |
+| `GIFTAID_NOTIFY_EMAIL` | Text | the Gift Aid mailbox that receives a copy of each declaration. It's kept here only, never in the code or on the website. |
+
+The form also uses the contact form's existing settings: `CONTACT_FROM_EMAIL` (the info@ mailbox), `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and `TURNSTILE_SECRET_KEY`. If any of them is missing, the form says it's temporarily unavailable.
+
+## 5. GitHub variable (shows the form)
+Repository → **Settings → Secrets and variables → Actions → Variables**:
+
+| Name | Value | Effect |
+|---|---|---|
+| `GIFTAID_FORM_ENABLED` | `true` | Shows the form on `/gift-aid-form/` instead of "coming soon". Only works when `TURNSTILE_SITE_KEY` is also set. |
+
+It takes effect from the next build, for both previews and production.
+
+## 6. Rate limiting (recommended)
+Cloudflare → the domain → **Security → WAF → Rate limiting rules**. Add a rule for `/api/gift-aid`, for example 5 requests per 10 minutes per visitor.
+
+## 7. Test
+Make a declaration on a preview with your own details. Check that:
+- a new row appears in the Sheet, with status "Active" and a `GA-` reference
+- the confirmation arrives at the address you used, from info@
+- the notice arrives at the Gift Aid mailbox.
+
+Then delete the test row.
+
+## Day to day
+- **Last donation date:** fill this in when the donor gives again. The 4-year review counts from it, or from the declaration date if it's blank.
+- **Cancellations and changes:** donors email info@mercywelfaretrust.com. Set **Status** to "Cancelled" (keep the row for HMRC until the 4 years have passed) or correct their details, and note the date in **Notes**.
+- **Monthly review:** check highlighted rows. Delete a row once it's no longer needed for an HMRC claim.
+- **HMRC claims:** the columns match HMRC's Gift Aid schedule (title, first name, surname, house name or number, postcode). The claim export itself is not built yet (`specs/05-gift-aid.md` §6).
+- **To switch the form off:** set `GIFTAID_FORM_ENABLED` to anything other than `true` and redeploy, or delete `GIFTAID_SHEETS_WEBHOOK_URL` in Cloudflare.
+- **To change the secret:** delete `WEBHOOK_SECRET` in Script properties, run `generateSecret` again, and update Cloudflare.

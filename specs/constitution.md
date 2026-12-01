@@ -45,6 +45,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 |---|---|---|---|
 | 2026-12-01 | Publish bank sort code/account number (already public on old site) on `/bank-transfer/` | Donors need them for transfers and standing orders while online checkout is deferred | Owner |
 | 2026-12-01 | Specs are kept in step with the code by `scripts/spec-lint.mjs` (runs in `npm test`); planned work is marked "planned" or `[TBD]` | AI agents build from the specs, so stale specs produce wrong code | Owner |
+| 2026-12-01 | Gift Aid declarations (T-010/T-042): private Google Sheet (Treasurer only) via a signed Apps Script; confirmation to the donor and the Gift Aid mailbox from info@ through the Gmail API, both with full details; monthly flag for records over 4 years, Treasurer deletes | Reuses the Workspace and Gmail setup already in place; no new providers or dependencies | Owner |
 | 2026-12-01 | Central analytics: PostHog EU (server-side, cookieless); GA4 deferred until Google Ads; Lighthouse CI and axe-core as dev-only tools | Free, product analytics (CTR, funnels) without third-party scripts or cookies in visitors' browsers | Owner (pending CEO) |
 
 ## 6. Change control
