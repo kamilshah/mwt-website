@@ -1,0 +1,106 @@
+# AGENTS.md
+
+Operating manual for AI coding agents working in this repository.
+Humans: the authoritative rules live in `specs/constitution.md`. This file summarises them and points to the specs.
+
+## 1. Project snapshot
+
+- **What:** Public website for **Mercy Welfare Trust** (UK Registered Charity No. 1147907), a Next.js rebuild of the existing WordPress site.
+- **Canonical domain:** `https://mercywelfaretrust.com`
+- **Stack:** Next.js App Router (16 LTS), React, TypeScript (strict), Node.js LTS.
+- **Method:** Spec-driven development. `specs/` is the contract; code must satisfy it.
+
+## 2. Read first, in this order
+
+1. `specs/constitution.md`
+2. The spec(s) for your task (see the index in section 8)
+3. `specs/11-plan-and-tasks.md` for the task ID, dependencies and acceptance criteria
+   If these conflict or a needed decision is missing, **stop and ask** (section 7).
+
+## 3. Hard rules (never break)
+
+1. **No UK street addresses or postcodes** anywhere: code, content, metadata, JSON-LD, tests, specs, Drive assets, or examples. Form fields that collect donor Gift Aid details must follow `specs/05-gift-aid.md` and never display or store a UK street address or postcode publicly.
+2. **Only public email:** `info@mercywelfaretrust.com` (never introduce other public email addresses or non-canonical contact domains).
+3. **Only canonical domain:** `https://mercywelfaretrust.com` for links, canonicals, sitemap, JSON-LD, and redirects.
+4. **No PII** (names, emails, phones, Gift Aid addresses) in logs, analytics parameters, client bundles, test fixtures, PR descriptions, or CI output.
+5. **Do not write or alter religious content** (Qur'an, Hadith, fiqh rulings, Zakat/Kaffarah/Fidya rules). Use text from `specs/02-content-migration.md` verbatim; flag anything that looks wrong.
+6. **Do not invent facts:** rates, dates, amounts, fund codes, bank details, charity details, or beneficiary stories. If it is not in a spec, ask.
+7. **Gift Aid, donation flows, and reconciliation** follow `specs/05-gift-aid.md` and `specs/04-donation-and-payments.md` only.
+
+## 4. Commands
+
+Node.js 22 or later. Run `npm run check` before every PR.
+
+| Purpose              | Command                       |
+| -------------------- | ----------------------------- |
+| Install              | `npm ci`                      |
+| Dev server           | `npm run dev`                 |
+| Build (static export to `out/`, packaged to `dist/` + `dist/preview.zip`) | `npm run build` |
+| Serve the build locally | `npm run preview:local`    |
+| Lint                 | `npm run lint`                |
+| Type check           | `npm run typecheck`           |
+| Unit/component tests | `npm test` (Vitest + `node:test`) |
+| E2E tests            | `[TBD]`                       |
+| Spell check          | `npm run spellcheck`          |
+| Privacy scan         | `npm run privacy:scan`        |
+| **Run everything**   | `npm run check`               |
+
+## 5. Code conventions
+
+- App Router under `app/`; shared UI in `components/`; campaign Markdown in `content/campaigns/`; helpers in `lib/` (`lib/privacy/guardrails.ts`, `lib/seo/metadata.ts`, `lib/content/catalog.ts`, `lib/finance/reconciliation.ts`).
+- **Server Components by default.** Add `'use client'` only for the donation catalogue/basket, Gift Aid form, and contact form.
+- Every route exports metadata with a unique title, description, and `alternates.canonical` under `https://mercywelfaretrust.com`.
+- Use `next/image` with local or explicitly allow-listed assets (including synced campaign media from Google Drive once approved); every image needs alt text.
+- Use design tokens from `specs/07-design-system.md`; no hard-coded colours.
+- Accessibility target: WCAG 2.2 AA. Semantic HTML first, labelled form controls, visible focus.
+- Fund names and slugs come from the catalogue in `specs/04-donation-and-payments.md`; never hard-code a new fund code.
+- Use typographic apostrophes in user-facing copy where the spec does.
+
+## 6. Workflow
+
+- **One task per branch and PR.** Title: `T-### short description`. Link the spec section(s) and task ID.
+- Every PR must have a green CI run and a preview URL.
+- Content and campaign changes need review by the Treasurer (fund codes) and approval by the CEO before merge to production.
+- Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
+- Add or update tests with each change; map them to requirement IDs in `specs/10-test-plan.md`.
+
+## 7. Stop and ask when
+
+- Two specs disagree, or a spec is silent on something the task needs.
+- An open item is involved (for example the Fidya rate £6 vs £7, campaign expiry rules, or Gift Aid storage).
+- The task touches donor data, payments, multi-channel reconciliation, analytics tags, the privacy policy, or religious text.
+- You would need to add a dependency, a remote image host, or a third-party script.
+  Ask in the PR or issue with the exact question and your proposed default. Do not guess.
+
+## 8. Spec index
+
+| File                                  | Covers                            |
+| ------------------------------------- | --------------------------------- |
+| `specs/constitution.md`               | Rules, budgets, decision log      |
+| `specs/00-existing-site-content.md`   | Content captured from the old site |
+| `specs/01-site-architecture.md`       | Site map, routes                  |
+| `specs/02-content-migration.md`       | Final copy, URL map               |
+| `specs/03-requirements.md`            | User stories, acceptance criteria |
+| `specs/04-donation-and-payments.md`   | Funds, channels, flow             |
+| `specs/05-gift-aid.md`                | Declaration, storage, retention   |
+| `specs/06-content-model.md`           | Markdown schema, Drive media      |
+| `specs/07-design-system.md`           | Tokens, components                |
+| `specs/08-seo-redirects-analytics.md` | Redirects, metadata, events       |
+| `specs/09-editorial-and-delivery.md`  | Previews, approvals, CI           |
+| `specs/10-test-plan.md`               | Tests and gates                   |
+| `specs/11-plan-and-tasks.md`          | Task list                         |
+
+## 8a. CI and AI agents
+
+- PR previews deploy to Cloudflare Pages (`mwt-website-preview`); the **Drive Preview** workflow stages `dist/preview.zip` in Google Drive on demand.
+- Every AI-generated patch is checked by `scripts/validate-agent-patch.mjs`. Agents may only change `app/`, `components/`, `lib/`, `pages/`, `src/`, `public/` (developer/fix), or test files (tester). Never `specs/`, `scripts/`, `.github/`, or config.
+- AI-written tests run in a separate job with no secrets before anything is pushed.
+- The Merge Gatekeeper only auto-merges when an AI review has approved the exact head commit. A human approval on `main` is still required by branch protection.
+
+## 9. Definition of done
+
+- [ ] Meets the task's acceptance criteria
+- [ ] `npm run check` passes (lint, types, tests, CSpell, privacy scan)
+- [ ] No addresses, postcodes, extra emails, or PII introduced
+- [ ] Preview URL works on mobile and desktop
+- [ ] Spec updated if behaviour changed

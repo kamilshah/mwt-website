@@ -6,7 +6,7 @@
 | Owner | IT Director |
 | Reviewers | CEO, Treasurer, Trustees |
 | Version | 0.1 |
-| Last updated | YYYY-MM-DD |
+| Last updated | 2026-12-01 |
 | Depends on | None |
 
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
@@ -28,7 +28,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 |---|---|---|
 | Framework | Next.js App Router (16 LTS) | |
 | Language | TypeScript strict | |
-| Hosting | `[TBD]` | Needs per-branch previews |
+| Hosting | Production: `[TBD]`. PR previews: Cloudflare Pages (`mwt-website-preview`); staged archives: Google Drive | Static export (`next build` → `out/`) |
 | DNS | IONOS | |
 | Payments | PayPal | |
 | Analytics | GA4, consent-gated | |
