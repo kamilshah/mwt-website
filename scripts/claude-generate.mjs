@@ -10,7 +10,6 @@
 //        CLAUDE_EFFORT (optional, default high)
 // Exit:  0 JSON written, 2 bad usage/config, 3 no usable response (error, refusal, truncation).
 
-import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -85,6 +84,9 @@ async function main() {
     process.exit(2);
   }
 
+  // Loaded here, not at the top, so the exported helpers can be tested without node_modules
+  // (the Unit Tests workflow runs without installing dependencies).
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ maxRetries: 4 });
   const params = buildRequest(input, {
     model: process.env.CLAUDE_MODEL || undefined,
@@ -109,6 +111,8 @@ async function main() {
       console.error('Claude API rate limit hit after retries; try again later.');
     } else if (err instanceof Anthropic.BadRequestError) {
       console.error(`Claude API rejected the request: ${err.message}`);
+    } else if (err instanceof Anthropic.APIConnectionError) {
+      console.error(`Could not reach the Claude API: ${err.message}`);
     } else if (err instanceof Anthropic.APIError) {
       console.error(`Claude API error ${err.status}: ${err.message}`);
     } else {
