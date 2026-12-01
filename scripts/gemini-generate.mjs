@@ -3,13 +3,14 @@
 // first candidate's text to an output file. Used by the AI agent workflows.
 //
 // Usage: node scripts/gemini-generate.mjs [--json-files] <request.json> <out.txt> [model ...]
+//   request.json: a Gemini generateContent body, or { "system": "...", "prompt": "..." }
 //   --json-files  ask Gemini for JSON matching { files: [{ path, content }] } (see apply-agent-files.mjs)
 // Env:   GEMINI_API_KEY (required), GEMINI_MODELS (comma-separated, optional default list)
 // Exit:  0 with text written, 3 if no model returned text.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+import { DEFAULT_GEMINI_MODELS as DEFAULT_MODELS } from './lib/ai-defaults.mjs';
 
 const argv = process.argv.slice(2);
 const jsonFiles = argv.includes('--json-files');
@@ -42,7 +43,14 @@ export const FILES_SCHEMA = {
   required: ['files'],
 };
 
-const request = JSON.parse(readFileSync(requestPath, 'utf8'));
+let request = JSON.parse(readFileSync(requestPath, 'utf8'));
+// Provider-neutral request ({ system, prompt }, as built by the agent workflows).
+if (typeof request.system === 'string' && typeof request.prompt === 'string') {
+  request = {
+    systemInstruction: { parts: [{ text: request.system }] },
+    contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
+  };
+}
 if (jsonFiles) {
   request.generationConfig = {
     ...(request.generationConfig ?? {}),

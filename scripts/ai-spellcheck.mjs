@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { chatCompletionsConfig } from "./lib/ai-defaults.mjs";
 
 const UK_POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi;
 const STREET_SUFFIX_RE =
@@ -48,13 +49,11 @@ function runCspell(files) {
 }
 
 async function triageWithAi(rawFindings, files) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey || !rawFindings.trim()) {
+  const ai = chatCompletionsConfig(["SPELLCHECK_MODEL"]);
+  if (!ai || !rawFindings.trim()) {
     return null;
   }
-
-  const endpoint = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1/chat/completions";
-  const model = process.env.SPELLCHECK_MODEL || "gpt-4o-mini";
+  const { apiKey, endpoint, model } = ai;
 
   const prompt = [
     "You are a spell-check review agent for Mercy Welfare Trust (UK Charity 1147907).",

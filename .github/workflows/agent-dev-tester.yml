@@ -1,25 +1,22 @@
 name: Autonomous Agent Loop (Dev & Tester)
 
 # AI-generated code never runs next to a secret or a write token:
-#   generate  - develop mode: Claude (Developer, then Tester) returns whole files as JSON, which are
-#               validated and written (Anthropic API key, read-only token). Model: repo variable
-#               CLAUDE_MODEL (default claude-opus-5-5); effort: CLAUDE_EFFORT (default high).
+# PAUSED: manual runs only (Actions -> Run workflow). It does not run on PRs that change
+# specs/03-requirements.md, nor after failed unit tests, until re-enabled.
+#
+# Provider: repo variable AGENT_PROVIDER = gemini (default) | claude (scripts/agent-generate.sh).
+#   generate  - develop mode: Developer, then Tester, return whole files as JSON, which are
+#               validated and written (provider API key, read-only token).
 #               fix mode (a PR's unit tests failed): no generation, the PR head is re-tested.
 #   test      - applies the patch (if any) and runs $TEST_CMD (no secrets, read-only token)
-#   fix       - only if tests failed: Claude returns a minimal fix ("fixer" paths: app code and
+#   fix       - only if tests failed: the model returns a minimal fix ("fixer" paths: app code and
 #               agent-written tests, never human-written tests, specs, scripts or CI)
 #   retest    - applies patch + fix and runs $TEST_CMD again (no secrets, read-only token)
 #   push      - pushes whichever patch passed (write token, runs no PR code)
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - "specs/03-requirements.md"
-  # A PR's unit tests failed: try a minimal fix (capped at MAX_FIX_ROUNDS per PR).
-  workflow_run:
-    workflows: ["Unit Tests", "Build on Pass"]
-    types: [completed]
+  # Paused: the pull_request (specs/03-requirements.md) and workflow_run (failed unit tests)
+  # triggers are removed until auto-implementation is re-enabled.
   workflow_dispatch:
     inputs:
       pr_number:
@@ -38,6 +35,7 @@ permissions:
 
 env:
   TEST_CMD: npm run typecheck && npm test && npm run privacy:scan
+  AGENT_PROVIDER: ${{ vars.AGENT_PROVIDER || 'gemini' }}
 
 concurrency:
   group: agent-${{ github.event.pull_request.number || inputs.pr_number || github.event.workflow_run.head_branch }}
@@ -153,7 +151,7 @@ jobs:
             echo "escalate=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Setup Node.js (for the Anthropic SDK)
+      - name: Setup Node.js (for the agent scripts)
         if: steps.guard.outputs.skip != 'true' && steps.meta.outputs.mode == 'develop'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -165,17 +163,20 @@ jobs:
         if: steps.guard.outputs.skip != 'true' && steps.meta.outputs.mode == 'develop'
         run: npm ci --ignore-scripts
 
-      - name: Developer agent (Claude, feature code)
+      - name: Developer agent (feature code)
         if: steps.guard.outputs.skip != 'true' && steps.meta.outputs.mode == 'develop'
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           CLAUDE_EFFORT: ${{ vars.CLAUDE_EFFORT }}
         run: |
           set -euo pipefail
           TMP="$RUNNER_TEMP"
-          if [ -z "${ANTHROPIC_API_KEY:-}" ]; then
-            echo "::warning::ANTHROPIC_API_KEY secret is not set; skipping the Developer agent."
+          KEY_VAR=GEMINI_API_KEY; [ "$AGENT_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
+          if [ -z "${!KEY_VAR:-}" ]; then
+            echo "::warning::${KEY_VAR} secret is not set; skipping the Developer agent."
             exit 0
           fi
 
@@ -205,7 +206,7 @@ jobs:
             )
           }' > "$TMP/dev_request.json"
 
-          node scripts/claude-generate.mjs "$TMP/dev_request.json" "$TMP/dev_resp.json"
+          scripts/agent-generate.sh "$TMP/dev_request.json" "$TMP/dev_resp.json"
           RC=0; node scripts/apply-agent-files.mjs developer "$TMP/dev_resp.json" || RC=$?
           if [ "$RC" -eq 4 ]; then echo "Developer returned no changes."; exit 0; fi
           [ "$RC" -eq 0 ] || exit "$RC"
@@ -213,9 +214,11 @@ jobs:
           node scripts/validate-agent-patch.mjs worktree developer
           git add -A && git -c user.name=agent -c user.email=agent@localhost commit -q --no-verify -m "dev"
 
-      - name: Tester agent (Claude, tests for the new code)
+      - name: Tester agent (tests for the new code)
         if: steps.guard.outputs.skip != 'true' && steps.meta.outputs.mode == 'develop'
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           CLAUDE_EFFORT: ${{ vars.CLAUDE_EFFORT }}
@@ -223,7 +226,8 @@ jobs:
         run: |
           set -euo pipefail
           TMP="$RUNNER_TEMP"
-          if [ -z "${ANTHROPIC_API_KEY:-}" ]; then exit 0; fi
+          KEY_VAR=GEMINI_API_KEY; [ "$AGENT_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
+          if [ -z "${!KEY_VAR:-}" ]; then exit 0; fi
           if [ "$(git rev-list --count "${BASE_SHA}..HEAD")" -eq 0 ]; then
             echo "Developer made no changes; skipping Tester."; exit 0
           fi
@@ -260,7 +264,7 @@ jobs:
             )
           }' > "$TMP/test_request.json"
 
-          node scripts/claude-generate.mjs "$TMP/test_request.json" "$TMP/test_resp.json"
+          scripts/agent-generate.sh "$TMP/test_request.json" "$TMP/test_resp.json"
           RC=0; node scripts/apply-agent-files.mjs tester "$TMP/test_resp.json" || RC=$?
           if [ "$RC" -eq 4 ]; then echo "Tester returned no new test files."; exit 0; fi
           [ "$RC" -eq 0 ] || exit "$RC"
@@ -377,7 +381,7 @@ jobs:
           name: test-failure-log
           path: ${{ runner.temp }}/log
 
-      - name: Setup Node.js (for the Anthropic SDK)
+      - name: Setup Node.js (for the agent scripts)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
@@ -394,8 +398,10 @@ jobs:
           fi
           npm ci --ignore-scripts
 
-      - name: Fixer agent (Claude, minimal fix for the failing tests)
+      - name: Fixer agent (minimal fix for the failing tests)
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           CLAUDE_EFFORT: ${{ vars.CLAUDE_EFFORT }}
@@ -403,8 +409,9 @@ jobs:
         run: |
           set -euo pipefail
           TMP="$RUNNER_TEMP"
-          if [ -z "${ANTHROPIC_API_KEY:-}" ]; then
-            echo "::error::ANTHROPIC_API_KEY secret is not set; cannot fix the failing tests."
+          KEY_VAR=GEMINI_API_KEY; [ "$AGENT_PROVIDER" = "claude" ] && KEY_VAR=ANTHROPIC_API_KEY
+          if [ -z "${!KEY_VAR:-}" ]; then
+            echo "::error::${KEY_VAR} secret is not set; cannot fix the failing tests."
             exit 1
           fi
 
@@ -435,7 +442,7 @@ jobs:
             )
           }' > "$TMP/fix_request.json"
 
-          node scripts/claude-generate.mjs "$TMP/fix_request.json" "$TMP/fix_resp.json"
+          scripts/agent-generate.sh "$TMP/fix_request.json" "$TMP/fix_resp.json"
           RC=0; node scripts/apply-agent-files.mjs fixer "$TMP/fix_resp.json" || RC=$?
           if [ "$RC" -eq 4 ] || { [ "$RC" -eq 0 ] && [ -z "$(git status --porcelain)" ]; }; then
             echo "::error::The fixer found no safe fix."; exit 1

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { chatCompletionsConfig } from "./lib/ai-defaults.mjs";
 
 const ALLOWED_EMAIL = "info@mercywelfaretrust.com";
 const CANONICAL_DOMAIN = "mercywelfaretrust.com";
@@ -205,17 +206,11 @@ function buildFallbackBody(context) {
 }
 
 async function generateBodyWithAi(context, title, template) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
+  const ai = chatCompletionsConfig(["PR_DESCRIPTION_MODEL", "SPELLCHECK_MODEL"]);
+  if (!ai) {
     return null;
   }
-
-  const endpoint =
-    process.env.OPENAI_BASE_URL || "https://api.openai.com/v1/chat/completions";
-  const model =
-    process.env.PR_DESCRIPTION_MODEL ||
-    process.env.SPELLCHECK_MODEL ||
-    "gpt-4o-mini";
+  const { apiKey, endpoint, model } = ai;
 
   const systemPrompt = [
     "You are a pull request description writer for Mercy Welfare Trust (UK Registered Charity No. 1147907).",
