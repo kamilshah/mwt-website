@@ -15,7 +15,7 @@
 | Environment | URL | Purpose |
 |---|---|---|
 | Local | `npm run dev` (http://localhost:3000) or `npm run preview:local` for the built site | Development |
-| Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review |
+| Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review. Deleted automatically when the PR is merged or closed (workflow *Clean Up Cloudflare Preview*, `scripts/delete-branch-previews.mjs`) |
 | Production | `https://mercywelfaretrust.com` | |
 
 ## 2. Branching and release

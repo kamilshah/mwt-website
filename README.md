@@ -52,4 +52,5 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
 | `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
+| Clean Up Cloudflare Preview | PR merged or closed (or manual, by branch) | Deletes that branch's Cloudflare Pages preview deployments to stay within the free tier; never touches production |
 | Drive Preview / Clean Up Drive Preview | Manual | Stage or remove a preview archive in Google Drive |
