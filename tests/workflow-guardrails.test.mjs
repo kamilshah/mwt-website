@@ -126,13 +126,25 @@ describe('workflow hardening', () => {
     }
   });
 
-  it('uses Claude for the Developer and Tester agents, with the key only in those steps', () => {
+  it('uses Claude for the agents, and jobs that run AI-written code never see a secret', () => {
     const { text } = workflows.find((w) => w.name === 'agent-dev-tester.yml');
-    assert.equal((text.match(/node scripts\/claude-generate\.mjs /g) ?? []).length, 2);
+    assert.ok((text.match(/node scripts\/claude-generate\.mjs /g) ?? []).length >= 2);
     assert.ok(!/GEMINI_API_KEY/.test(text));
-    // The test job runs AI-written code, so it must never see the API key.
-    const testJob = text.split(/\n  test:\n/)[1].split(/\n  push:\n/)[0];
-    assert.ok(!/ANTHROPIC_API_KEY|secrets\./.test(testJob), 'test job must have no secrets');
+    const job = (name) => {
+      const m = text.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|$)`));
+      assert.ok(m, `job ${name} not found`);
+      return m[1];
+    };
+    for (const name of ['test', 'retest']) {
+      assert.ok(!/ANTHROPIC_API_KEY|secrets\./.test(job(name)), `${name} job must have no secrets`);
+      assert.match(job(name), /contents: read/);
+    }
+    // The fixer may never touch human-written tests, specs, scripts or CI.
+    assert.match(job('fix'), /apply-agent-files\.mjs fixer /);
+    assert.match(job('fix'), /validate-agent-patch\.mjs worktree fixer/);
+    assert.ok(!/contents: write/.test(job('fix')), 'fix job must not have a write token');
+    // A test fix is only pushed after the retest passed.
+    assert.match(job('push'), /needs\.retest\.result == 'success'/);
   });
 
   it('does not push from the spell-check workflow', () => {

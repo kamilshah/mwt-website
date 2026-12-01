@@ -46,6 +46,13 @@ describe('validate-agent-patch', () => {
     assert.notDeepEqual(validatePatch(edit('app/page.tsx'), 'admin'), []);
   });
 
+  it('lets the fixer change app code and agent tests, but never human-written tests', () => {
+    assert.deepEqual(validateFiles(['app/page.tsx', 'app/page.agent.test.tsx', 'tests/unit/a.test.mjs'], 'fixer'), []);
+    assert.notDeepEqual(validateFiles(['app/page.test.tsx'], 'fixer'), []);
+    assert.notDeepEqual(validateFiles(['tests/workflow-guardrails.test.mjs'], 'fixer'), []);
+    assert.notDeepEqual(validateFiles(['specs/03-requirements.md'], 'fixer'), []);
+  });
+
   it('accepts a path if any profile in a comma list allows it', () => {
     assert.deepEqual(validateFiles(['app/page.tsx', 'tests/unit/a.test.mjs'], 'developer,tester'), []);
     assert.notDeepEqual(validateFiles(['specs/x.md'], 'developer,tester'), []);

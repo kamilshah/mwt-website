@@ -8,7 +8,7 @@
 //   node scripts/validate-agent-patch.mjs worktree <profile>
 //       Checks the files actually changed in the git working tree after `git apply`.
 //
-// Profiles: developer | tester | fix. A comma-separated list (e.g. developer,tester)
+// Profiles: developer | tester | fix | fixer. A comma-separated list (e.g. developer,tester)
 // accepts a path if any listed profile allows it.
 
 import { execFileSync } from 'node:child_process';
@@ -17,10 +17,17 @@ import path from 'node:path';
 
 const APP_DIRS = ['app/', 'components/', 'lib/', 'pages/', 'src/', 'public/'];
 const TEST_FILE_RE = /\.(test|spec)\.(ts|tsx|mjs)$/;
+const AGENT_TEST_RE = /^(app|components|lib)\/.+\.agent\.(test|spec)\.(ts|tsx)$/;
 
 const BASE_PROFILES = {
   developer: (p) => APP_DIRS.some((d) => p.startsWith(d)),
   fix: (p) => APP_DIRS.some((d) => p.startsWith(d)),
+  // Fixing failed tests: application code plus agent-written tests, never human-written tests.
+  fixer: (p) =>
+    (APP_DIRS.some((d) => p.startsWith(d)) && !TEST_FILE_RE.test(p)) ||
+    AGENT_TEST_RE.test(p) ||
+    p.startsWith('tests/unit/') ||
+    p.startsWith('tests/e2e/'),
   tester: (p) =>
     p.startsWith('tests/unit/') ||
     p.startsWith('tests/e2e/') ||
