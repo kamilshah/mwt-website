@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { parseResponse, planWrites } from '../scripts/apply-agent-files.mjs';
+import { parseResponse, planWrites } from '../../scripts/apply-agent-files.mjs';
 
 function withRoot(fn) {
   const root = mkdtempSync(join(tmpdir(), 'mwt-agent-'));

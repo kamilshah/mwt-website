@@ -27,4 +27,7 @@ jobs:
           node-version: "22"
 
       - name: Run guardrail and script unit tests
-        run: node --test "tests/**/*.test.mjs" "scripts/*.test.mjs"
+        # No npm install in this job: tests that need dev dependencies (sharp) may skip only here (T-041).
+        env:
+          NO_DEPS_TESTS: "1"
+        run: node --test "tests/**/*.test.mjs"

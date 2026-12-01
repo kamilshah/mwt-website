@@ -4,11 +4,11 @@ import data from '../../content/funds.json' with { type: 'json' };
 const names = data.funds.map((f) => f.name);
 
 test.describe('funds catalogue (REQ-FUNDS-001)', () => {
-  test('lists the 12 canonical funds and no Qurbani', async ({ page }) => {
+  test('lists every canonical fund and no Qurbani', async ({ page }) => {
     await page.goto('/donate/');
     const list = page.getByRole('list', { name: 'Funds' });
     await expect(list.getByRole('heading')).toHaveText([...names].sort((a, b) => a.localeCompare(b)));
-    await expect(page.getByRole('status')).toHaveText('Showing 12 of 12 funds');
+    await expect(page.getByRole('status')).toHaveText(`Showing ${names.length} of ${names.length} funds`);
     await expect(page.locator('body')).not.toContainText(/qurbani/i);
   });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { chatCompletionsConfig, DEFAULT_GEMINI_MODELS, GEMINI_CHAT_ENDPOINT } from '../scripts/lib/ai-defaults.mjs';
+import { chatCompletionsConfig, DEFAULT_GEMINI_MODELS, GEMINI_CHAT_ENDPOINT } from '../../scripts/lib/ai-defaults.mjs';
 
 describe('ai-defaults', () => {
   it('defaults to Gemini when GEMINI_API_KEY is set, even if an OpenAI key exists', () => {

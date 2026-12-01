@@ -1,6 +1,6 @@
 # T-033: weekly dependency updates, grouped so there are few PRs to review.
 # Versions in package.json are exact (no ^ or ~) and every action is pinned to a commit SHA with a
-# version comment; Dependabot keeps both styles when it updates. scripts/dependencies.test.mjs checks it.
+# version comment; Dependabot keeps both styles when it updates. tests/scripts/dependencies.test.mjs checks it.
 # Dependabot PRs get no secrets: previews, AI review and AI spell check skip them, but every test,
 # the privacy scan, the build, E2E and Lighthouse still run. A human reviews and merges each one.
 version: 2
