@@ -2,22 +2,24 @@ name: Build on Pass
 
 on:
   push:
-    branches:
-      - feat/impact-summary-note
-      - feat/local-and-drive-preview
-      - main
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
@@ -25,14 +27,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit and component tests
+        run: npm test
+
       - name: Spellcheck
         run: npx cspell --config cspell.json --no-progress "**/*"
 
-      - name: Run tests
-        run: npm test
-
-      - name: Run cleanup preview unit tests
-        run: npm run test:cleanup
+      - name: Privacy scan (source)
+        run: npm run privacy:scan
 
   build:
     needs: verify
@@ -41,10 +49,12 @@ jobs:
       build_version: ${{ steps.version.outputs.build_version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
@@ -61,22 +71,23 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build preview artifact
+      # BUILD_VERSION is in the environment, so package-preview.mjs writes
+      # dist/BUILD_VERSION.txt before zipping.
+      - name: Build static site and preview archive
         run: npm run build
 
-      - name: Write build version metadata
-        run: |
-          mkdir -p dist
-          printf '%s\n' "$BUILD_VERSION" > dist/BUILD_VERSION.txt
+      - name: Privacy scan (built output)
+        run: node scripts/privacy-scan.mjs dist
 
       - name: Upload built artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mwt-preview-dist
           path: dist/preview.zip
 
   deploy-preview-comment:
-    if: github.event_name == 'pull_request'
+    # Secrets are not available to fork PRs, so only deploy previews for same-repo branches.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     needs: [verify, build]
     runs-on: ubuntu-latest
     permissions:
@@ -84,30 +95,23 @@ jobs:
       pull-requests: write
     env:
       BUILD_VERSION: ${{ needs.build.outputs.build_version }}
+      BRANCH_NAME: ${{ github.head_ref }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
 
       - name: Download built artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: mwt-preview-dist
           path: dist
 
-      - name: Extract preview archive if needed
+      - name: Extract preview archive
         run: |
-          if [ -f dist/preview.zip ] && [ ! -f dist/index.html ]; then
-            unzip -q -o dist/preview.zip -d dist
-          fi
+          unzip -q -o dist/preview.zip -d dist
+          rm -f dist/preview.zip
 
       - name: Deploy preview to Cloudflare Pages
         id: deploy
@@ -130,13 +134,13 @@ jobs:
           fi
 
           set +e
-          DEPLOY_OUTPUT=$(npx wrangler pages deploy dist --project-name=mwt-website-preview --branch="${{ github.head_ref }}" 2>&1)
+          DEPLOY_OUTPUT=$(npx --yes wrangler@4.169.1 pages deploy dist --project-name=mwt-website-preview --branch="$BRANCH_NAME" 2>&1)
           DEPLOY_EXIT=$?
           set -e
 
           echo "$DEPLOY_OUTPUT"
           if [ "$DEPLOY_EXIT" -ne 0 ]; then
-            echo "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview' and branch '${{ github.head_ref }}'." >&2
+            echo "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview' and branch '$BRANCH_NAME'." >&2
             exit "$DEPLOY_EXIT"
           fi
 
@@ -149,9 +153,9 @@ jobs:
       - name: Post preview URL and version comment on PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
-          BRANCH_NAME: ${{ github.head_ref }}
         run: |
           if [ -n "$PREVIEW_URL" ]; then
             gh pr comment "$PR_NUMBER" --body "Preview build \`$BUILD_VERSION\` deployed for \`$BRANCH_NAME\`: $PREVIEW_URL — Mercy Welfare Trust (https://mercywelfaretrust.com, info@mercywelfaretrust.com, UK Registered Charity 1147907)."

@@ -1,13 +1,15 @@
 name: AI Spell Check
 
+# Reports spelling issues and AI-suggested dictionary words as a PR comment.
+# It never pushes: suggested words are added to cspell.json by a human.
+
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: write
+  contents: read
   pull-requests: write
 
 jobs:
@@ -16,38 +18,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '26'
-          cache: 'npm'
+          node-version: "22"
+          cache: "npm"
 
+      # --ignore-scripts: don't run package install hooks while an API key is in reach.
       - name: Install dependencies
-        run: npm ci
-
-      - name: Run AI dictionary sanity check
-        env:
-          BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
-          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
-        run: node scripts/ai-dictionary-sync.mjs
-
-      - name: Commit updated dictionary if changed
-        run: |
-          if git diff --quiet -- .cspell.json; then
-            echo "No changes to .cspell.json"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .cspell.json
-          git commit -m "chore(cspell): add AI-approved dictionary terms"
-          git push
+        run: npm ci --ignore-scripts
 
       - name: Run AI spell-check agent
         env:
@@ -56,16 +40,29 @@ jobs:
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
           SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
           REPORT_PATH: .tmp/spellcheck-report.md
-          STRICT_SPELLCHECK: 'false'
+          STRICT_SPELLCHECK: "false"
         run: node scripts/ai-spellcheck.mjs
+
+      - name: Suggest dictionary words (no commit)
+        env:
+          BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
+          DICT_REPORT_PATH: .tmp/dictionary-report.md
+          WRITE_DICTIONARY: "false"
+        run: node scripts/ai-dictionary-sync.mjs
 
       - name: Post or update PR comment
         if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const fs = require('node:fs');
-            const body = fs.readFileSync('.tmp/spellcheck-report.md', 'utf8');
+            const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '');
+            const body = [read('.tmp/spellcheck-report.md'), read('.tmp/dictionary-report.md')]
+              .filter(Boolean)
+              .join('\n\n');
             const marker = '<!-- ai-spellcheck-report -->';
             const fullBody = `${marker}\n${body}`;
             const { owner, repo } = context.repo;
@@ -79,17 +76,7 @@ jobs:
             });
             const existing = comments.find((c) => c.body && c.body.includes(marker));
             if (existing) {
-              await github.rest.issues.updateComment({
-                owner,
-                repo,
-                comment_id: existing.id,
-                body: fullBody,
-              });
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body: fullBody });
             } else {
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number,
-                body: fullBody,
-              });
+              await github.rest.issues.createComment({ owner, repo, issue_number, body: fullBody });
             }

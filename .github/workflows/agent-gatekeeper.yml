@@ -6,8 +6,14 @@
 # Decisions are deterministic shell checks (no LLM): CI status, sensitive paths, UK postcodes /
 # street addresses, unexpected email addresses, and religious-copy terms in added lines.
 #   - Any trigger  -> label `needs-human`, post a comment, do not merge.
-#   - All clear    -> merge (squash) ONLY if repo variable GATEKEEPER_MERGE_ENABLED = "true";
+#   - All clear    -> merge (squash) ONLY if repo variable GATEKEEPER_MERGE_ENABLED = "true"
+#                     AND an AI review approved this exact head commit;
 #                     otherwise comment that the PR is ready for a human to merge.
+#
+# Agent pushes made with GITHUB_TOKEN don't start pull_request workflows, so an agent commit may
+# have green CI but no AI review. Requiring an APPROVED review for the head SHA stops the
+# gatekeeper merging code nobody has reviewed. Branch protection on main (one required human
+# approval) is still strongly recommended.
 #
 # Security: no PR code is checked out or executed here. This workflow runs in the default-branch
 # context with write permissions, so it only reads the PR through the GitHub API.
@@ -134,7 +140,7 @@ jobs:
             add_reason "Large change (${FILE_COUNT} files, limit ${MAX_FILES}); confirm it matches the assigned task."
           fi
 
-          SENSITIVE_PATHS='^\.github/|^next\.config|^middleware\.|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
+          SENSITIVE_PATHS='^\.github/|^next\.config|^middleware\.|^package(-lock)?\.json$|^scripts/(validate-agent-patch|gemini-generate|extract-patch)|^AGENTS\.md$|^specs/constitution|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
           SENSITIVE=$(grep -Ei "$SENSITIVE_PATHS" files.txt | head -5 | paste -sd, - || true)
           if [ -n "$SENSITIVE" ]; then
             add_reason "Touches payments / Gift Aid / privacy / security / CI workflow paths: ${SENSITIVE}"
@@ -158,7 +164,7 @@ jobs:
 
           # Only file names / counts are ever reported, never the matching lines (PII hygiene).
           POSTCODE_RE='(^|[^A-Za-z0-9])([A-PR-UWYZ][0-9]{1,2}|[A-PR-UWYZ][A-HK-Y][0-9]{1,2}|[A-PR-UWYZ][0-9][A-HJKSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])[[:space:]]+[0-9][ABD-HJLNP-UW-Z]{2}([^A-Za-z0-9]|$)'
-          STREET_RE='[0-9]{1,4}[[:space:]]+([A-Za-z]+[[:space:]]+){1,2}(street|road|lane|avenue|drive|close|terrace|court|place)\b'
+          STREET_RE='\b[0-9]{1,4}[a-z]?[[:space:]]+([A-Za-z'"'"']+[[:space:]]+){1,2}(street|road|lane|avenue|drive|close|terrace|court|place|crescent|gardens)\b'
 
           PC_FILES=$(grep -E "$POSTCODE_RE" added.tsv | cut -f1 | sort -u | paste -sd, - || true)
           if [ -n "$PC_FILES" ]; then
@@ -179,7 +185,7 @@ jobs:
           fi
 
           REL_FILES=$(grep -iE "zakat|zakah|kaffarah|fidya|hadith|qur'?an|fiqh" added.tsv \
-            | awk -F'\t' '$1 ~ /^(app|components|pages|src|public)\// { print $1 }' \
+            | awk -F'\t' '$1 ~ /^(app|components|content|lib|pages|src|public)\// { print $1 }' \
             | sort -u | paste -sd, - || true)
           if [ -n "$REL_FILES" ]; then
             add_reason "Religious copy touched (needs scholarly review): ${REL_FILES}"
@@ -188,6 +194,19 @@ jobs:
           # ---------- decide ----------
           if [ "${#REASONS[@]}" -gt 0 ]; then
             escalate
+          fi
+
+          APPROVED_FOR_HEAD=false
+          if gh pr view "$PR" --json comments \
+               --jq '.comments[] | select(.author.login == "github-actions") | .body' \
+             | grep -qF "<!-- agent-review sha:${HEAD_SHA} verdict:APPROVED -->"; then
+            APPROVED_FOR_HEAD=true
+          fi
+
+          if [ "$MERGE_ENABLED" = "true" ] && [ "$APPROVED_FOR_HEAD" != "true" ]; then
+            post_once "<!-- gatekeeper:${HEAD_SHA}:no-review -->" \
+              "Merge Gatekeeper: checks are green, but there is no AI review approving commit \`${HEAD_SHA:0:7}\` (for example, an agent pushed after the last review). Not auto-merging; a human should review and merge."
+            exit 0
           fi
 
           if [ "$MERGE_ENABLED" != "true" ]; then

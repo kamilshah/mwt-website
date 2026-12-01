@@ -35,7 +35,7 @@ describe("build-on-pass workflow configuration", () => {
 
   it("parses the Cloudflare Pages URL and posts it to the PR", () => {
     const yaml = fs.readFileSync(workflowPath, "utf8");
-    assert.ok(yaml.includes("wrangler pages deploy dist --project-name=mwt-website-preview"));
+    assert.match(yaml, /wrangler(@[0-9.]+)? pages deploy dist --project-name=mwt-website-preview/);
     assert.ok(
       yaml.includes(
         "PREVIEW_URL=$(printf '%s\\n' \"$DEPLOY_OUTPUT\" | grep -Eo 'https://[a-zA-Z0-9.-]+\\.pages\\.dev' | head -n 1)"
@@ -49,10 +49,18 @@ describe("build-on-pass workflow configuration", () => {
     );
   });
 
+  it("never interpolates the branch name directly into a run script", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    const runBlocks = yaml.split(/\n\s+run: \|/).slice(1).map((b) => b.split(/\n\s+- name:/)[0]);
+    for (const block of runBlocks) {
+      assert.ok(!block.includes("${{ github.head_ref }}"), "github.head_ref must be passed via env");
+    }
+  });
+
   it("inspects dist and logs Wrangler errors before exiting", () => {
     const yaml = fs.readFileSync(workflowPath, "utf8");
     const inspectIndex = yaml.indexOf("ls -la dist");
-    const deployIndex = yaml.indexOf("wrangler pages deploy dist --project-name=mwt-website-preview");
+    const deployIndex = yaml.search(/wrangler(@[0-9.]+)? pages deploy dist --project-name=mwt-website-preview/);
 
     assert.notEqual(inspectIndex, -1);
     assert.notEqual(deployIndex, -1);

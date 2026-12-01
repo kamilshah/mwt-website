@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// Calls the Gemini generateContent API with retries and model fallback, and writes the
+// first candidate's text to an output file. Used by the AI agent workflows.
+//
+// Usage: node scripts/gemini-generate.mjs <request.json> <out.txt> [model ...]
+// Env:   GEMINI_API_KEY (required), GEMINI_MODELS (comma-separated, optional default list)
+// Exit:  0 with text written, 3 if no model returned text.
+
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
+const [requestPath, outPath, ...cliModels] = process.argv.slice(2);
+if (!requestPath || !outPath) {
+  console.error('Usage: node scripts/gemini-generate.mjs <request.json> <out.txt> [model ...]');
+  process.exit(2);
+}
+const apiKey = process.env.GEMINI_API_KEY;
+if (!apiKey) {
+  console.error('GEMINI_API_KEY is not set.');
+  process.exit(2);
+}
+
+const models = cliModels.length
+  ? cliModels
+  : (process.env.GEMINI_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+const body = readFileSync(requestPath, 'utf8');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+for (const model of models.length ? models : DEFAULT_MODELS) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+          body,
+          signal: AbortSignal.timeout(120_000),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (res.ok && text) {
+        writeFileSync(outPath, text);
+        console.log(`Response received from ${model}.`);
+        process.exit(0);
+      }
+      // Log status and API error message only; never the request (it may contain repo content).
+      console.error(`${model} attempt ${attempt}: HTTP ${res.status} ${json?.error?.message ?? 'empty response'}`);
+    } catch (err) {
+      console.error(`${model} attempt ${attempt}: ${err.message}`);
+    }
+    await sleep(attempt * 4000);
+  }
+}
+console.error('No model returned a response.');
+process.exit(3);

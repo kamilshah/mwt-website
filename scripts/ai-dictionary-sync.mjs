@@ -22,7 +22,7 @@ function getTargetFiles() {
     const files = out
       .split('\n')
       .map((s) => s.trim())
-      .filter((f) => f && !f.startsWith('.tmp/') && f !== '.cspell.json');
+      .filter((f) => f && !f.startsWith('.tmp/') && f !== 'cspell.json');
     if (files.length > 0) return files;
   } catch {
     // Fall back when running locally without origin/main diff
@@ -80,7 +80,7 @@ async function sanityCheckWordsWithAi(words) {
 
   const systemPrompt = [
     'You are a strict dictionary sanity-check agent for Mercy Welfare Trust (UK Charity 1147907).',
-    'Given candidate unknown words from CSpell, decide which words SHOULD be added to .cspell.json.',
+    'Given candidate unknown words from CSpell, decide which words SHOULD be added to cspell.json.',
     'Approve ONLY legitimate Islamic/charity terms, valid personal/place/organisation names, or valid repository identifiers/abbreviations.',
     'REJECT obvious typos/misspellings of common English words, low-value fragments, or anything resembling a UK street address or postcode.',
     'Respond ONLY with valid JSON: {"approved": ["word1", "word2"]}.',
@@ -122,7 +122,9 @@ async function sanityCheckWordsWithAi(words) {
   );
 }
 
-const dictPath = resolve(process.cwd(), '.cspell.json');
+const dictPath = resolve(process.cwd(), 'cspell.json');
+// By default the AI only *suggests* words; a human adds them. Set WRITE_DICTIONARY=true to write locally.
+const writeDictionary = process.env.WRITE_DICTIONARY === 'true';
 const dictionary = loadDictionary(dictPath);
 const existingSet = new Set(dictionary.words);
 
@@ -137,15 +139,17 @@ if (candidates.length > 0) {
     statusNote = `Found ${candidates.length} candidate word(s), but OPENAI_API_KEY is not set; skipped AI approval.`;
   } else {
     approved = await sanityCheckWordsWithAi(candidates);
-    if (approved.length > 0) {
+    if (approved.length > 0 && writeDictionary) {
       const mergedWords = Array.from(new Set([...dictionary.words, ...approved])).sort((a, b) =>
         a.localeCompare(b, undefined, { sensitivity: 'base' })
       );
       mkdirSync(dirname(dictPath), { recursive: true });
       writeFileSync(dictPath, JSON.stringify({ ...dictionary, words: mergedWords }, null, 2) + '\n', 'utf8');
-      statusNote = `Added ${approved.length} AI-approved word(s) to .cspell.json: ${approved.join(', ')}.`;
+      statusNote = `Added ${approved.length} AI-approved word(s) to cspell.json: ${approved.join(', ')}.`;
+    } else if (approved.length > 0) {
+      statusNote = `AI suggests adding ${approved.length} word(s) to cspell.json. Review and add them by hand if they are correct.`;
     } else {
-      statusNote = `Reviewed ${candidates.length} candidate word(s); AI approved 0 words for .cspell.json.`;
+      statusNote = `Reviewed ${candidates.length} candidate word(s); AI approved 0 words for cspell.json.`;
     }
   }
 }
@@ -155,11 +159,16 @@ const summaryLines = [
   '',
   `- **Status:** ${statusNote}`,
   `- **Candidates reviewed:** ${candidates.length > 0 ? candidates.map((w) => `\`${w}\``).join(', ') : 'None'}`,
-  `- **Added to \`.cspell.json\`:** ${approved.length > 0 ? approved.map((w) => `\`${w}\``).join(', ') : 'None'}`,
+  `- **${writeDictionary ? 'Added to' : 'Suggested for'} \`cspell.json\`:** ${approved.length > 0 ? approved.map((w) => `\`${w}\``).join(', ') : 'None'}`,
 ];
 
 const reportText = summaryLines.join('\n');
 console.log(reportText);
+
+if (process.env.DICT_REPORT_PATH) {
+  mkdirSync(dirname(resolve(process.env.DICT_REPORT_PATH)), { recursive: true });
+  writeFileSync(process.env.DICT_REPORT_PATH, `${reportText}\n`, 'utf8');
+}
 
 const summaryFile = process.env.GITHUB_STEP_SUMMARY;
 if (summaryFile) {
