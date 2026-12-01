@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import data from '../../content/funds.json' with { type: 'json' };
+
+const CANONICAL = [
+  'Ahlul Bayth Fund',
+  'Education Fund',
+  'Fidya',
+  'General Donation',
+  'Interest Money',
+  'Kaffarah',
+  'Lillah',
+  'Madinah Project',
+  'Orphans / Needy Children Fund',
+  'Ramadan 2027',
+  'Sadaqah',
+  'Zakat',
+];
+
+const funds = data.funds;
+const bySlug = (slug) => funds.find((f) => f.slug === slug);
+
+describe('canonical fund catalogue (specs/04 §2)', () => {
+  it('has exactly the 12 canonical funds, in order', () => {
+    assert.deepEqual(funds.map((f) => f.name), CANONICAL);
+  });
+
+  it('has unique, URL-safe slugs and no Qurbani or Ramadan 2026 entries', () => {
+    const slugs = funds.map((f) => f.slug);
+    assert.equal(new Set(slugs).size, 12);
+    for (const s of slugs) assert.match(s, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+    const text = JSON.stringify(funds).toLowerCase();
+    assert.ok(!text.includes('qurbani'));
+    assert.ok(!funds.some((f) => f.name.includes('2026')));
+    assert.deepEqual(bySlug('ramadan-2027').legacySlugs, ['ramadan-2026']);
+  });
+
+  it('prices Fidya at £7 per day (£210 for 30 days)', () => {
+    const fidya = bySlug('fidya');
+    assert.equal(fidya.dailyRateGbp, 7);
+    assert.equal(fidya.amountRule, '£7 per day (£210 for 30 days)');
+    assert.deepEqual(fidya.legacySlugs, ['fidya-6-day']);
+  });
+
+  it('records the silver nisab as 612.36g with a dated £ value and a refresh note', () => {
+    const { nisab } = bySlug('zakat');
+    assert.equal(nisab.silverGrams, 612.36);
+    assert.equal(nisab.approxGbp, 651.55);
+    assert.equal(nisab.asOf, '2026-11-30');
+    assert.equal(Math.round(nisab.silverGrams * nisab.silverGbpPerGram * 100) / 100, nisab.approxGbp);
+    assert.match(nisab.note, /silver price/i);
+    assert.ok(!JSON.stringify(nisab).includes('379.66'), 'March 2022 figure must not be used');
+  });
+
+  it('never invents fund codes: every code is null until the Treasurer sets it', () => {
+    for (const f of funds) assert.equal(f.code, null, `${f.name} code must stay [TBD]`);
+  });
+
+  it('only states Zakat eligibility where the specs confirm it', () => {
+    const confirmed = Object.fromEntries(funds.filter((f) => f.zakatEligible !== null).map((f) => [f.slug, f.zakatEligible]));
+    assert.deepEqual(confirmed, { 'ahlul-bayth-fund': false, 'interest-money': false, 'madinah-project': true, zakat: true });
+  });
+});

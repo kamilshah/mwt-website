@@ -46,7 +46,7 @@
 
 ### Primary Navigation & Core Routes
 
-- `/` — Homepage ("Helping Humanity" tagline, charity overview since 2011, giving channels summary, featured campaigns/funds including Ahlul Bayt / Ahlul Bayth Fund, Counselling and Psychotherapy, and 100% Zakat & Sadaqah guarantee, community testimonials from Abdoulie and Aminah, contact inquiry section, and footer with `© 2026 Mercy Welfare Trust UK Registered Charity: 1147907`, `mercywelfaretrust.com`, and `info@mercywelfaretrust.com`).
+- `/` — Homepage ("Helping Humanity" tagline, charity overview since 2011, giving channels summary, featured campaigns/funds including Ahlul Bayt / Ahlul Bayth Fund, Counselling and Psychotherapy, and 100% Zakat & Sadaqah guarantee, community testimonials (anonymised; consent `[TBD]`), contact inquiry section, and footer with `© 2026 Mercy Welfare Trust UK Registered Charity: 1147907`, `mercywelfaretrust.com`, and `info@mercywelfaretrust.com`).
 - `/about-us` — Mission, grassroots partnerships, humanitarian & development focus areas, and UK Registered Charity No. 1147907 identity.
 - `/our-projects` — Overview of active campaigns, funds, and regional initiatives.
 - `/contact-us` — Public inquiry route using `info@mercywelfaretrust.com` and `mercywelfaretrust.com` with an accessible contact form (avoiding static UK street addresses/postcodes).

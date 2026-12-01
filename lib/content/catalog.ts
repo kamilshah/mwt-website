@@ -1,0 +1,33 @@
+import data from '@/content/funds.json';
+
+export type Fund = {
+  name: string;
+  slug: string;
+  legacySlugs?: string[];
+  /** Set by the Treasurer; null means [TBD]. */
+  code: string | null;
+  /** null means [TBD] (Treasurer/scholarly sign-off). */
+  zakatEligible: boolean | null;
+  amountRule: string | null;
+  dailyRateGbp?: number;
+  availability: 'ongoing' | 'seasonal';
+  summary: string | null;
+  nisab?: {
+    silverGrams: number;
+    goldGrams: number;
+    approxGbp: number;
+    silverGbpPerGram: number;
+    asOf: string;
+    note: string;
+  };
+};
+
+export const FUNDS: readonly Fund[] = data.funds as Fund[];
+
+export function getFund(slug: string): Fund | undefined {
+  return FUNDS.find((f) => f.slug === slug);
+}
+
+export function fundPath(slug: string): string {
+  return `/product/${slug}/`;
+}

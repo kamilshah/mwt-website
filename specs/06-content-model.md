@@ -37,6 +37,8 @@ Required headings and order: Overview, Impact, How to give, Policy links.
 ## 4. Fund / product schema
 Fields: name, slug, code, description, price options, stock, category, Zakat-eligible. Values come only from the canonical catalogue in `04-donation-and-payments.md` §2 (12 funds; no Qurbani; seasonal fund Ramadan 2027).
 
+Implemented in `content/funds.json` as: `name`, `slug`, `legacySlugs?`, `code` (`null` = `[TBD – Treasurer]`), `zakatEligible` (`true` / `false` / `null` = `[TBD]`), `amountRule`, `dailyRateGbp?` (Fidya: 7), `availability` (`ongoing` | `seasonal`), `summary` (`null` = copy `[TBD]`), and for Zakat `nisab` (`silverGrams` 612.36, `goldGrams` 87.48, `approxGbp` 651.55, `silverGbpPerGram`, `asOf` 2026-11-30, refresh `note`). Price options, stock and category are `[TBD]`.
+
 ## 5. Google Drive media conventions
 - Folder: `Campaigns/<slug>/` (slug matches the campaign or fund slug)
 - Filename pattern: `<slug>-<n>-<descriptor>.jpg` (lowercase, hyphens, no personal names)
@@ -52,4 +54,7 @@ Fields: name, slug, code, description, price options, stock, category, Zakat-eli
 ```
 
 ## 7. Validation rules (run in CI)
+- `npm run privacy:scan` scans `app/`, `components/`, `content/`, `lib/`, `public/`, `specs/`, `tests/` and the built `out/` for UK postcodes, numbered street addresses and any email other than `info@mercywelfaretrust.com`.
+- Test fixtures never contain a literal postcode or street address: detection samples are assembled at runtime in `tests/helpers/privacy-samples.mjs`.
+- Personal data (beneficiary or testimonial names, villages, ages) is not stored in specs or content; case studies need documented consent or anonymisation (constitution R6).
 ## 8. Examples

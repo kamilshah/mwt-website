@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scanLine } from './lib/privacy-patterns.mjs';
 
-const DEFAULT_DIRS = ['app', 'components', 'content', 'lib', 'pages', 'public', 'src', 'out'];
+// Source, content, specs, tests/fixtures and built output (out/) are all scanned.
+const DEFAULT_DIRS = ['app', 'components', 'content', 'lib', 'pages', 'public', 'src', 'specs', 'tests', 'out'];
 const TEXT_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.md', '.mdx', '.json', '.html', '.txt', '.xml', '.css', '.svg']);
 const SKIP_DIRS = new Set(['node_modules', '.next', '.git']);
 
