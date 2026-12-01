@@ -45,6 +45,6 @@ Focus states, motion preferences, form errors, WCAG 2.2 AA checklist.
 ## 8. Assets
 | Asset | File | Served at | Notes |
 |---|---|---|---|
-| Charity logo | `public/images/mwt-logo.png` | `/images/mwt-logo.png` | Stored locally; originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png` (do not hotlink). Used by header/footer (`next/image`) and as JSON-LD `logo` (`https://mercywelfaretrust.com/images/mwt-logo.png`). Intrinsic dimensions: `[TBD from the file]` |
+| Charity logo | `public/images/mwt-logo.png` | `/images/mwt-logo.png` | Stored locally; originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png` (do not hotlink). Used by header/footer (`next/image`) and as JSON-LD `logo` (`https://mercywelfaretrust.com/images/mwt-logo.png`). Intrinsic size 1290 × 953 px (PNG, transparent background) |
 | Favicon | `[TBD]` | | |
 | Social (Open Graph) image | `[TBD]` | | |
