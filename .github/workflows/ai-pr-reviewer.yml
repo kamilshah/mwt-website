@@ -13,7 +13,6 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  actions: write # lets the reviewer dispatch agent-review-fix.yml
 
 concurrency:
   group: ai-review-${{ github.event.pull_request.number || inputs.pr_number }}
@@ -72,13 +71,10 @@ jobs:
             git diff HEAD~1..HEAD -- "${EXISTING_PATHS[@]}" > site.diff || true
           fi
 
-          # Same patterns as scripts/privacy-scan.mjs. A street address needs a leading house
-          # number, so ordinary words like "Google Drive" or "the way" don't trigger it.
-          ADDED_LINES=$(grep -E '^\+[^+]' site.diff || true)
-          POSTCODE_RE='(^|[^A-Za-z0-9])([A-PR-UWYZ][0-9]{1,2}|[A-PR-UWYZ][A-HK-Y][0-9]{1,2}|[A-PR-UWYZ][0-9][A-HJKSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])[ \t]+[0-9][ABD-HJLNP-UW-Z]{2}([^A-Za-z0-9]|$)'
-          STREET_RE='\b[0-9]{1,4}[a-z]?[[:space:]]+([A-Za-z'"'"']+[[:space:]]+){1,2}(street|road|lane|avenue|drive|close|terrace|court|place|crescent|gardens)\b'
-          POSTCODE_COUNT=$(printf '%s\n' "$ADDED_LINES" | grep -cE "$POSTCODE_RE" || true)
-          STREET_COUNT=$(printf '%s\n' "$ADDED_LINES" | grep -ciE "$STREET_RE" || true)
+          # Shared rules (scripts/lib/privacy-patterns.mjs, also used by the privacy scan and gatekeeper).
+          node scripts/privacy-scan-diff.mjs site.diff > privacy.json
+          POSTCODE_COUNT=$(jq -r '.counts.postcode' privacy.json)
+          STREET_COUNT=$(jq -r '.counts["street-address"]' privacy.json)
 
           # Counts only; matching lines are never logged or sent anywhere (PII hygiene).
           printf 'Possible UK postcodes in added site lines: %s\nPossible numbered street addresses in added site lines: %s\n' \
@@ -143,11 +139,7 @@ jobs:
 
           gh pr comment "$PR_NUMBER" --body "<!-- agent-review sha:${HEAD_SHA} verdict:${VERDICT} -->"$'\n'"$REVIEW"
 
-          # Hand actionable findings to the fixer agent (same-repo PRs only; the fixer enforces a round cap).
-          if [ "$VERDICT" = "CHANGES_REQUESTED" ] && [ "$HAS_ADDRESS_RISK" != "true" ] && [ "$SAME_REPO" = "true" ]; then
-            gh workflow run agent-review-fix.yml --ref "$HEAD_REF" -f pr_number="$PR_NUMBER" -f head_branch="$HEAD_REF" \
-              || echo "WARNING: could not dispatch agent-review-fix.yml" >&2
-          fi
+          # The review-fix agent is no longer started automatically; run "Agent Review Fix" by hand if wanted.
 
           if [ "$HAS_ADDRESS_RISK" = "true" ]; then
             echo "Failing workflow due to UK address or postcode pattern in added site lines."

@@ -50,6 +50,13 @@ jobs:
       github.event.workflow_run.head_branch != 'main'
     runs-on: ubuntu-latest
     steps:
+      # Trusted code only: workflow_run checks out the default branch, never the PR's code.
+      - name: Checkout shared privacy rules from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
       - name: Evaluate PR, then merge or escalate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -162,24 +169,17 @@ jobs:
             /^\+/ && !skip { print f "\t" substr($0, 2) }
           ' pr.diff > added.tsv
 
-          # Only file names / counts are ever reported, never the matching lines (PII hygiene).
-          POSTCODE_RE='(^|[^A-Za-z0-9])([A-PR-UWYZ][0-9]{1,2}|[A-PR-UWYZ][A-HK-Y][0-9]{1,2}|[A-PR-UWYZ][0-9][A-HJKSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])[[:space:]]+[0-9][ABD-HJLNP-UW-Z]{2}([^A-Za-z0-9]|$)'
-          STREET_RE='\b[0-9]{1,4}[a-z]?[[:space:]]+([A-Za-z'"'"']+[[:space:]]+){1,2}(street|road|lane|avenue|drive|close|terrace|court|place|crescent|gardens)\b'
-
-          PC_FILES=$(grep -E "$POSTCODE_RE" added.tsv | cut -f1 | sort -u | paste -sd, - || true)
+          # Shared rules (scripts/lib/privacy-patterns.mjs). Only file names / counts are reported.
+          node scripts/privacy-scan-diff.mjs pr.diff --skip '^\.github/|(package-lock\.json|\.lock|\.svg)$' > privacy.json
+          PC_FILES=$(jq -r '.files.postcode | join(",")' privacy.json)
           if [ -n "$PC_FILES" ]; then
             add_reason "Possible UK postcode in added lines: ${PC_FILES}"
           fi
-
-          ST_FILES=$(grep -iE "$STREET_RE" added.tsv | cut -f1 | sort -u | paste -sd, - || true)
+          ST_FILES=$(jq -r '.files["street-address"] | join(",")' privacy.json)
           if [ -n "$ST_FILES" ]; then
             add_reason "Possible UK street address in added lines: ${ST_FILES}"
           fi
-
-          BAD_EMAIL_COUNT=$(cut -f2- added.tsv \
-            | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' \
-            | grep -viE '^info@mercywelfaretrust\.com$|@users\.noreply\.github\.com$' \
-            | wc -l | tr -d ' ' || true)
+          BAD_EMAIL_COUNT=$(jq -r '.counts.email' privacy.json)
           if [ "${BAD_EMAIL_COUNT:-0}" -gt 0 ]; then
             add_reason "${BAD_EMAIL_COUNT} email address(es) other than info@mercywelfaretrust.com in added lines."
           fi
