@@ -31,6 +31,12 @@ export default function SiteFooter() {
                 <Link href="/gift-aid-form/">Gift Aid</Link>
               </li>
               <li>
+                <Link href="/bank-transfer/">Bank transfer</Link>
+              </li>
+              <li>
+                <Link href="/our-projects/">Our projects</Link>
+              </li>
+              <li>
                 <Link href="/privacy-policy/">Privacy Policy</Link>
               </li>
             </ul>

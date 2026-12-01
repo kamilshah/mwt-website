@@ -28,19 +28,16 @@
 /product/kaffarah-6-day      /product/kaffarah/       308
 /product/kaffarah-6-day/     /product/kaffarah/       308
 
-# Category archives are not rebuilt yet ([TBD]): temporary
-/product-category/*          /donate/                 302
+# Category archives (permanent): projects -> /our-projects/, everything else -> /donate/
+/product-category/projects       /our-projects/   308
+/product-category/projects/      /our-projects/   308
+/product-category/projects/*     /our-projects/   308
+/product-category/donation       /donate/         308
+/product-category/donation/      /donate/         308
+/product-category/*              /donate/         308
 
-# Guidance pages await scholarly-reviewed copy ([TBD]): temporary, to each fund page
-/zakat                       /product/zakat/          302
-/zakat/                      /product/zakat/          302
-/sadaqah                     /product/sadaqah/        302
-/sadaqah/                    /product/sadaqah/        302
-/fidiyah                     /product/fidya/          302
-/fidiyah/                    /product/fidya/          302
-/kaffarah                    /product/kaffarah/       302
-/kaffarah/                   /product/kaffarah/       302
-/lillah                      /product/lillah/         302
-/lillah/                     /product/lillah/         302
+# The Zakat, Sadaqah, Fidiyah, Kaffarah and Lillah guides are now content pages at their old URLs.
+# Ahlul Bayth Fund guide: draft until its consent reference is added (content/pages/ahlul-bayth-fund.md).
+# Temporary: remove these two lines when that page is published.
 /ahlul-bayth-fund            /product/ahlul-bayth-fund/  302
 /ahlul-bayth-fund/           /product/ahlul-bayth-fund/  302

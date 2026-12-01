@@ -29,9 +29,11 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 | `/product/1-part-cow`, `/product/goat-sheep`, `/product-category/qurbani` | `/donate` | Qurbani removed |
 | `/product/ramadan-2026` | `/product/ramadan-2027` | seasonal rename |
 | `/product/fidya-6-day`, `/product/kaffarah-6-day` | `/product/fidya`, `/product/kaffarah` | slug cleanup |
-| `/product-category/*` | `/donate/` (302, temporary) | category archives not rebuilt `[TBD]` |
+| `/product-category/projects` (and `/page/*`) | `/our-projects/` (308) | the old "Projects" category (every fund except Zakat and Sadaqah) |
+| `/product-category/donation`, other `/product-category/*` | `/donate/` (308) | Zakat/Sadaqah category and the removed Qurbani category |
 | `/about`, `/contact` | `/about-us/`, `/contact-us/` (308) | short aliases; the WordPress URLs stay canonical |
-| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah`, `/ahlul-bayth-fund` | the matching `/product/<slug>/` (302, temporary) | guidance pages await scholarly-reviewed copy `[TBD]` |
+| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | none: served at the same URL as content pages (`content/pages/<slug>.md`) | old-site wording verbatim with the §4 corrections in `02`; published after scholarly review of the PR (2026-12-01) |
+| `/ahlul-bayth-fund` | `/product/ahlul-bayth-fund/` (302, temporary) | guide page is a draft until the consent reference for the named beneficiaries is recorded; then remove the rule |
 
 **Implemented** in `public/_redirects` (both with and without a trailing slash). `tests/unit/redirects.test.mjs` checks that every destination exists, that there are no redirect chains, and that every `legacySlugs` entry in `content/funds.json` is covered. Query-string URLs (`?p=NNN`, `?kubio-preview=`) render the clean page with a clean canonical; dedicated host rules are `[TBD]`.
 

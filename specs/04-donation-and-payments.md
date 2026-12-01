@@ -17,7 +17,7 @@ Checkout and channel details are **deferred**; do not implement or publish them 
 | Channel | Purpose | Reference format | Receipt process |
 |---|---|---|---|
 | PayPal (website) | Online card/PayPal checkout | `[TBD – deferred]` | `[TBD – deferred]` |
-| Bank transfer / standing order (Santander UK) | One-off or monthly giving | project name in reference (account details `[TBD – deferred]`) | email `info@mercywelfaretrust.com` |
+| Bank transfer / standing order (Santander UK) | One-off or monthly giving | project name in reference; account details on `/bank-transfer/` (`lib/site.ts` `BANK_DETAILS`, approved 2026-12-01) | email `info@mercywelfaretrust.com` |
 | JustGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 | MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 

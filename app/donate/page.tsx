@@ -2,6 +2,7 @@ import Link from 'next/link';
 import Tbd from '@/components/Tbd';
 import FundCatalog from '@/components/donation/FundCatalog';
 import { FUNDS } from '@/lib/content/catalog';
+import { publishedGuides } from '@/lib/content/guides';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
@@ -12,6 +13,7 @@ export const metadata = pageMetadata({
 });
 
 export default function DonatePage() {
+  const guides = publishedGuides();
   return (
     <main id="main" className="site-main">
       <div className="container">
@@ -21,9 +23,22 @@ export default function DonatePage() {
           <Link href="/100-donation-policy/">100% Donation Policy</Link>.
         </p>
         <p className="note">
-          Online checkout: <Tbd>coming soon</Tbd>. For help with giving, email{' '}
+          Online checkout: <Tbd>coming soon</Tbd>. You can give now by{' '}
+          <Link href="/bank-transfer/">bank transfer or standing order</Link>. For help with giving, email{' '}
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
+        {guides.length ? (
+          <nav aria-label="Giving guides">
+            <h2>Giving guides</h2>
+            <ul>
+              {guides.map((g) => (
+                <li key={g.path}>
+                  <Link href={g.path}>{g.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <FundCatalog funds={FUNDS} />
       </div>
     </main>

@@ -4,6 +4,7 @@ import { LOGO_PATH, logoSize } from '@/lib/site';
 
 const NAV = [
   { href: '/about-us/', label: 'About us' },
+  { href: '/our-projects/', label: 'Our projects' },
   { href: '/donate/', label: 'Donate' },
   { href: '/gift-aid-form/', label: 'Gift Aid' },
   { href: '/contact-us/', label: 'Contact us' },

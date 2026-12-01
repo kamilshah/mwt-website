@@ -79,6 +79,17 @@ collections:
             widget: string
             required: false
             hint: Required if the photo shows people. The reference of the signed consent record (kept outside the website).
+      - label: Names real people
+        name: names_real_people
+        widget: boolean
+        default: false
+        required: false
+        hint: Switch on if the text names or describes identifiable people, such as beneficiaries.
+      - label: Consent reference (people named in the text)
+        name: consent_ref
+        widget: string
+        required: false
+        hint: Required to publish a page that names real people. The reference of the signed consent record(s), kept outside the website.
       - label: Page text
         name: body
         widget: markdown

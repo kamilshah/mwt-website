@@ -5,6 +5,7 @@ import Tbd from '@/components/Tbd';
 import FidyaCalculator from '@/components/calculators/FidyaCalculator';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
+import { guideForFund } from '@/lib/content/guides';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
@@ -37,6 +38,7 @@ function zakatLabel(value: boolean | null) {
 export default async function FundPage({ params }: Props) {
   const fund = getFund((await params).slug);
   if (!fund) notFound();
+  const guide = guideForFund(fund.slug);
 
   return (
     <main id="main" className="site-main">
@@ -53,6 +55,11 @@ export default async function FundPage({ params }: Props) {
         </nav>
         <h1>{fund.name}</h1>
         {fund.summary ? <p>{fund.summary}</p> : <p>Details: <Tbd /></p>}
+        {guide ? (
+          <p>
+            <Link href={guide.path}>Read our guide: {guide.title}</Link>
+          </p>
+        ) : null}
         <dl>
           <dt>Amount</dt>
           <dd>{fund.amountRule ?? <Tbd />}</dd>
@@ -84,8 +91,9 @@ export default async function FundPage({ params }: Props) {
         {fund.dailyRateGbp ? <FidyaCalculator /> : null}
 
         <p className="note">
-          Online checkout: <Tbd>coming soon</Tbd>. For help with giving, email{' '}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          Online checkout: <Tbd>coming soon</Tbd>. You can give now by{' '}
+          <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
+          email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
         <p>
           <Link href="/donate/">Back to all funds</Link> · <Link href="/100-donation-policy/">100% Donation Policy</Link>

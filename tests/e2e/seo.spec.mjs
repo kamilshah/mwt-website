@@ -15,7 +15,7 @@ test.describe('SEO (REQ-SEO-001)', () => {
     const contentPages = readdirSync('content/pages').filter(
       (f) => f.endsWith('.md') && !/^published:\s*false\s*$/m.test(readFileSync(`content/pages/${f}`, 'utf8')),
     );
-    expect(urls).toHaveLength(7 + 12 + contentPages.length);
+    expect(urls).toHaveLength(9 + 12 + contentPages.length); // 9 app pages incl. /bank-transfer/ and /our-projects/
     for (const f of contentPages) expect(urls).toContain(`${CANONICAL_ORIGIN}/${f.replace(/\.md$/, '')}/`);
     expect(urls.filter((u) => u.includes('/product/'))).toHaveLength(12);
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);

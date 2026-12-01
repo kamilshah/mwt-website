@@ -52,6 +52,8 @@ hero:              # optional
   alt: ""          # describes the image, 5–150 characters
   shows_people: false
   consent_ref: ""  # required when shows_people is true
+names_real_people: false  # true if the text names or describes identifiable people (beneficiaries)
+consent_ref: ""           # page-level: required to publish when names_real_people is true (constitution R6)
 ---
 Markdown body (no HTML, no inline images), at least 50 characters.
 ```
