@@ -1,34 +1,46 @@
-name: 1. PO, Dev, Tester & Drive Preview
+name: Drive Preview
+
+# Builds the site and stages dist/preview.zip in the Google Drive preview folder.
+# (Previously this workflow never built anything, so the upload always failed.)
 
 on:
   workflow_dispatch:
     inputs:
-      feature_idea:
-        description: "Feature idea to prototype and preview"
-        required: true
-        type: string
-      preview_artifact:
-        description: "Path to built preview file or archive to stage in Google Drive"
+      ref:
+        description: "Branch, tag or commit to build (defaults to the branch you run this on)"
         required: false
-        default: "dist/preview.zip"
+        default: ""
         type: string
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 jobs:
-  preview-and-stage:
+  build-and-stage:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site and preview archive
+        env:
+          BUILD_VERSION: 0.1.0+drive.${{ github.run_number }}
+        run: npm run build
+
+      - name: Privacy scan (built output)
+        run: node scripts/privacy-scan.mjs dist
 
       - name: Refresh Google Drive access token
         env:
@@ -38,19 +50,16 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GDRIVE_CLIENT_ID:-}" ] || [ -z "${GDRIVE_CLIENT_SECRET:-}" ] || [ -z "${GDRIVE_REFRESH_TOKEN:-}" ]; then
-            echo "Refresh token secrets not set; skipping token refresh."
-            exit 0
+            echo "Google Drive secrets are not set." >&2
+            exit 1
           fi
 
-          curl -sS -X POST "https://oauth2.googleapis.com/token" \
+          NEW_ACCESS_TOKEN=$(curl -sS --fail -X POST "https://oauth2.googleapis.com/token" \
             -H "Content-Type: application/x-www-form-urlencoded" \
             --data-urlencode "client_id=${GDRIVE_CLIENT_ID}" \
             --data-urlencode "client_secret=${GDRIVE_CLIENT_SECRET}" \
             --data-urlencode "refresh_token=${GDRIVE_REFRESH_TOKEN}" \
-            --data-urlencode "grant_type=refresh_token" > gdrive_token_resp.json
-
-          NEW_ACCESS_TOKEN=$(jq -r '.access_token // empty' gdrive_token_resp.json)
-          rm -f gdrive_token_resp.json
+            --data-urlencode "grant_type=refresh_token" | jq -r '.access_token // empty')
 
           if [ -z "$NEW_ACCESS_TOKEN" ]; then
             echo "Failed to refresh Google Drive access token." >&2
@@ -60,19 +69,13 @@ jobs:
           echo "::add-mask::${NEW_ACCESS_TOKEN}"
           echo "GDRIVE_ACCESS_TOKEN=${NEW_ACCESS_TOKEN}" >> "$GITHUB_ENV"
 
-      - name: Upload preview artifact to Google Drive Demo folder
+      - name: Upload preview archive to the Google Drive preview folder
         env:
-          GDRIVE_ACCESS_TOKEN: ${{ env.GDRIVE_ACCESS_TOKEN }}
           GDRIVE_PREVIEW_FOLDER_ID: ${{ secrets.GDRIVE_PREVIEW_FOLDER_ID }}
-          PREVIEW_ARTIFACT: ${{ inputs.preview_artifact }}
         run: |
           set -euo pipefail
-          if [ -z "${GDRIVE_ACCESS_TOKEN:-}" ] || [ -z "${GDRIVE_PREVIEW_FOLDER_ID:-}" ]; then
-            echo "Drive access token or preview folder ID missing; skipping upload."
-            exit 0
-          fi
-          if [ ! -f "$PREVIEW_ARTIFACT" ]; then
-            echo "Preview file not found at '$PREVIEW_ARTIFACT'. Build/package your artifact first or pass preview_artifact." >&2
+          if [ -z "${GDRIVE_PREVIEW_FOLDER_ID:-}" ]; then
+            echo "GDRIVE_PREVIEW_FOLDER_ID secret is not set." >&2
             exit 1
           fi
-          node scripts/upload-drive-preview.mjs "$PREVIEW_ARTIFACT"
+          node scripts/upload-drive-preview.mjs dist/preview.zip

@@ -1,114 +1,131 @@
-import { describe, it } from 'node:test';
+// Guardrail tests for the CI workflows and the shared privacy / patch-validation code.
+// AI agents are not allowed to modify this file (see scripts/validate-agent-patch.mjs).
+
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { scanLine } from '../scripts/lib/privacy-patterns.mjs';
+import { validatePatch } from '../scripts/validate-agent-patch.mjs';
 
-const POSTCODE_RE =
-  /(^|[^A-Za-z0-9])([A-PR-UWYZ][0-9]{1,2}|[A-PR-UWYZ][A-HK-Y][0-9]{1,2}|[A-PR-UWYZ][0-9][A-HJKSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])[ \t]+[0-9][ABD-HJLNP-UW-Z]{2}([^A-Za-z0-9]|$)/;
+const WORKFLOW_DIR = join(process.cwd(), '.github', 'workflows');
+const workflows = readdirSync(WORKFLOW_DIR)
+  .filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'))
+  .map((f) => ({ name: f, text: readFileSync(join(WORKFLOW_DIR, f), 'utf8') }));
 
-const ADDR_TERMS_RE =
-  /\b(street|road|lane|avenue|drive|close|way|place|court|terrace|house|flat|marlborough)\b/i;
-
-const ALLOWED_PREFIXES = ['app/', 'components/', 'pages/', 'src/', 'specs/', 'public/'];
-const BLOCKED_EXACT = new Set([
-  'package.json',
-  'package-lock.json',
-  'pnpm-lock.yaml',
-  'yarn.lock',
-  'bun.lockb',
-]);
-
-function scanAddedLines(diffText) {
-  const added = diffText
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
-    .map((line) => line.slice(1));
-
-  return {
-    postcodes: added.filter((line) => POSTCODE_RE.test(line)),
-    addrTerms: added.filter((line) => ADDR_TERMS_RE.test(line)),
-  };
-}
-
-function validatePatchHeaders(patchText) {
-  const headers = [...patchText.matchAll(/^diff --git a\/(.+?) b\/(.+?)$/gm)];
-  if (headers.length === 0) {
-    throw new Error('No valid diff --git headers found.');
+/** Extracts the bodies of `run: |` blocks (roughly) so we can check what reaches the shell. */
+function runBlocks(text) {
+  const blocks = [];
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = lines[i].match(/^(\s*)(?:- )?run: (.*)$/);
+    if (!m) continue;
+    if (m[2].trim() !== '|') {
+      blocks.push(m[2]);
+      continue;
+    }
+    const indent = m[1].length;
+    const body = [];
+    for (i += 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim() && line.search(/\S/) <= indent) {
+        i -= 1;
+        break;
+      }
+      body.push(line);
+    }
+    blocks.push(body.join('\n'));
   }
-
-  return headers.map((match) => {
-    const aPath = match[1];
-    const bPath = match[2];
-
-    if (aPath !== bPath) {
-      throw new Error(`Rename or path mismatch not allowed: ${aPath} -> ${bPath}`);
-    }
-    if (aPath.split('/').includes('..') || aPath.startsWith('/') || aPath.includes('\\')) {
-      throw new Error(`Invalid path traversal or separator: ${aPath}`);
-    }
-    if (BLOCKED_EXACT.has(aPath) || aPath.startsWith('.github/')) {
-      throw new Error(`Blocked path: ${aPath}`);
-    }
-    if (!ALLOWED_PREFIXES.some((prefix) => aPath.startsWith(prefix))) {
-      throw new Error(`Path outside allowlist: ${aPath}`);
-    }
-
-    return aPath;
-  });
+  return blocks;
 }
 
-describe('Workflow guardrails', () => {
-  it('detects UK postcodes on added lines and ignores benign tokens', () => {
-    const diff = [
-      "+const charityNumber = '1147907';",
-      "+const actionRef = 'actions/checkout@v6';",
-      "+const sampleCode = 'SW1A 1AA';",
-      "-const oldCode = 'EC1A 1BB';",
-    ].join('\n');
-
-    const { postcodes } = scanAddedLines(diff);
-    assert.deepEqual(postcodes, ["const sampleCode = 'SW1A 1AA';"]);
+describe('privacy patterns', () => {
+  it('detects UK postcodes and ignores benign tokens', () => {
+    assert.deepEqual(scanLine("const sampleCode = 'SW1A 1AA';"), ['postcode']);
+    assert.deepEqual(scanLine("const charityNumber = '1147907';"), []);
+    assert.deepEqual(scanLine("uses: actions/checkout@v6"), []);
   });
 
-  it('detects address terms only on added lines', () => {
-    const baseDiff = [
-      "-const removedAddress = '10 Downing Street';",
-      " const contextLine = 'Baker Street';",
-      "+const contactEmail = 'info@mercywelfaretrust.org';",
-      "+const note = 'Email only contact';",
-    ].join('\n');
-
-    assert.deepEqual(scanAddedLines(baseDiff).addrTerms, []);
-
-    const diffWithTerm = `${baseDiff}\n+const line = 'Oak Lane';`;
-    assert.deepEqual(scanAddedLines(diffWithTerm).addrTerms, ["const line = 'Oak Lane';"]);
+  it('flags numbered street addresses but not everyday words', () => {
+    assert.deepEqual(scanLine('10 Downing Street'), ['street-address']);
+    assert.deepEqual(scanLine('Upload the preview to Google Drive'), []);
+    assert.deepEqual(scanLine('Close the modal; that is the way'), []);
   });
 
-  it('allows valid source and spec paths in patch headers', () => {
-    const patch = [
-      'diff --git a/src/app/page.tsx b/src/app/page.tsx',
-      '--- a/src/app/page.tsx',
-      '+++ b/src/app/page.tsx',
-      'diff --git a/specs/01-site-architecture.md b/specs/01-site-architecture.md',
-      '--- a/specs/01-site-architecture.md',
-      '+++ b/specs/01-site-architecture.md',
-    ].join('\n');
-
-    assert.deepEqual(validatePatchHeaders(patch), [
-      'src/app/page.tsx',
-      'specs/01-site-architecture.md',
-    ]);
+  it('flags any email other than the public address', () => {
+    assert.deepEqual(scanLine('info@mercywelfaretrust.com'), []);
+    assert.deepEqual(scanLine('info@mercywelfaretrust.org'), ['email']);
   });
+});
 
-  it('rejects blocked, traversal, rename, and unlisted paths', () => {
-    const badPatches = [
-      'diff --git a/.github/workflows/ai-pr-reviewer.yml b/.github/workflows/ai-pr-reviewer.yml',
-      'diff --git a/package.json b/package.json',
-      'diff --git a/src/../../secret.txt b/src/../../secret.txt',
-      'diff --git a/src/old.ts b/src/new.ts',
-      'diff --git a/scripts/deploy.sh b/scripts/deploy.sh',
-    ];
-
-    for (const badPatch of badPatches) {
-      assert.throws(() => validatePatchHeaders(badPatch), Error);
+describe('agent patch validation', () => {
+  it('allows app paths and rejects specs, workflows, package files and renames', () => {
+    const edit = (p) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n`;
+    assert.deepEqual(validatePatch(edit('app/page.tsx'), 'fix'), []);
+    for (const p of ['specs/01-site-architecture.md', '.github/workflows/ai-pr-reviewer.yml', 'package.json', 'scripts/deploy.sh', 'app/../../secret.txt']) {
+      assert.notDeepEqual(validatePatch(edit(p), 'fix'), [], p);
     }
+    assert.notDeepEqual(validatePatch('diff --git a/app/old.ts b/app/new.ts\n', 'fix'), []);
+  });
+});
+
+describe('workflow hardening', () => {
+  it('pins every third-party action to a full commit SHA', () => {
+    for (const { name, text } of workflows) {
+      for (const m of text.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)) {
+        const ref = m[1];
+        if (ref.startsWith('./')) continue;
+        assert.match(ref, /@[0-9a-f]{40}$/, `${name}: ${ref} is not pinned to a SHA`);
+      }
+    }
+  });
+
+  it('never interpolates attacker-controllable values directly into run scripts', () => {
+    const risky = [
+      'github.head_ref',
+      'github.event.pull_request.title',
+      'github.event.pull_request.body',
+      'github.event.comment.body',
+      'github.event.issue.title',
+      'github.event.issue.body',
+      'github.event.workflow_run.head_branch',
+      'inputs.',
+    ];
+    for (const { name, text } of workflows) {
+      for (const block of runBlocks(text)) {
+        for (const r of risky) {
+          assert.ok(!block.includes(`\${{ ${r}`), `${name}: "${r}" is used inside a run block; pass it via env`);
+        }
+      }
+    }
+  });
+
+  it('does not leave the checkout token in .git/config for jobs that run repository code', () => {
+    for (const { name, text } of workflows) {
+      const checkouts = text.split(/uses: actions\/checkout@/).slice(1);
+      for (const c of checkouts) {
+        const withBlock = c.split(/\n\s+- (?:name|uses|run):/)[0];
+        assert.match(withBlock, /persist-credentials: false/, `${name}: checkout without persist-credentials: false`);
+      }
+    }
+  });
+
+  it('writes AI output only through apply-agent-files and re-checks the working tree', () => {
+    for (const file of ['agent-dev-tester.yml', 'agent-review-fix.yml', 'ai-comment-responder.yml']) {
+      const { text } = workflows.find((w) => w.name === file);
+      const writes = (text.match(/apply-agent-files\.mjs (developer|tester|fix) /g) ?? []).length;
+      const checks = (text.match(/validate-agent-patch\.mjs worktree /g) ?? []).length;
+      assert.ok(writes > 0, `${file}: expected apply-agent-files.mjs`);
+      assert.ok(checks >= writes, `${file}: every apply-agent-files.mjs needs a worktree check`);
+      // Model output must never go to `git apply` (only git-generated patches may).
+      assert.ok(!/--recount/.test(text), `${file}: model output must not be passed to git apply`);
+      assert.ok(/gemini-generate\.mjs --json-files/.test(text), `${file}: ask Gemini for JSON files`);
+    }
+  });
+
+  it('does not push from the spell-check workflow', () => {
+    const { text } = workflows.find((w) => w.name === 'ai-spellcheck.yml');
+    assert.ok(!/git push/.test(text));
+    assert.ok(!/contents:\s*write/.test(text));
   });
 });

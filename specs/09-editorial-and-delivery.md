@@ -6,7 +6,7 @@
 | Owner | IT Director |
 | Reviewers | CEO, Treasurer |
 | Version | 0.1 |
-| Last updated | YYYY-MM-DD |
+| Last updated | 2026-12-01 |
 | Depends on | constitution, 06-content-model |
 
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
@@ -14,8 +14,8 @@
 ## 1. Environments
 | Environment | URL | Purpose |
 |---|---|---|
-| Local | | |
-| Preview (per PR/branch) | | CEO/volunteer review |
+| Local | `npm run dev` (http://localhost:3000) or `npm run preview:local` for the built site | Development |
+| Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review |
 | Production | `https://mercywelfaretrust.com` | |
 
 ## 2. Branching and release
@@ -32,9 +32,9 @@ Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code ch
 | Code/infra | | | IT Director |
 
 ## 5. CI checks
-- [ ] Privacy scan (addresses/postcodes/domain/email)
-- [ ] CSpell
-- [ ] Type check, lint, build
+- [x] Privacy scan (addresses/postcodes/email) — `npm run privacy:scan`, on source and built output
+- [x] CSpell — `npm run spellcheck`
+- [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
 - [ ] Accessibility (axe)
 - [ ] Lighthouse thresholds
 - [ ] Link check

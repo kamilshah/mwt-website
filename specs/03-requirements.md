@@ -1,6 +1,6 @@
 # Requirements
 
-> Inherits all rules in `specs/constitution.md`. Canonical domain: `https://mercywelfaretrust.com`; sole public email: `info@mercywelfaretrust.com`; temporary checking previews on Google Sites (`sites.google.com` via Google for Nonprofits). Never include UK street addresses, UK postcodes, or PII.
+> Inherits all rules in `specs/constitution.md`. Canonical domain: `https://mercywelfaretrust.com`; sole public email: `info@mercywelfaretrust.com`. Never include UK street addresses, UK postcodes, or PII.
 
 ## Active Requirements
 
@@ -12,6 +12,8 @@
   - Given the site is running for Mercy Welfare Trust on https://mercywelfaretrust.com
   - When a visitor opens `/`
   - Then the page renders Mercy Welfare Trust's name and mission overview
-  - And the page displays `https://mercywelfaretrust.com` and `info@mercywelfaretrust.com`
-  - And temporary checking previews on Google Sites (`sites.google.com` via Google for Nonprofits) are noted
+  - And the page displays `info@mercywelfaretrust.com` as a `mailto:` link
+  - And the page shows "UK Registered Charity 1147907"
+  - And the page sets its canonical URL to `https://mercywelfaretrust.com/`
   - And the page contains no UK street address, UK postcode, or personal data (PII)
+  - And the page shows no internal notes (preview hosting, build details)

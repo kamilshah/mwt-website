@@ -156,3 +156,10 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 .tmp/
+
+# macOS
+.DS_Store
+
+# Next.js
+next-env.d.ts
+/out
