@@ -34,8 +34,8 @@
 
 ### REQ-CONTACT-001 – Contact without storing personal data
 - **Acceptance criteria:**
-  - `/contact-us/` opens the visitor's email app addressed to info@mercywelfaretrust.com (fields as in REQ-CORE-INFO-001).
-  - The form asks for no phone, address or postcode, and the site sends, stores or logs nothing. *(Updated 2026-12-01 by REQ-CORE-INFO-001: Title, Name and Email address fields are now asked for; they go only into the visitor's own email app.)*
+  - `/contact-us/` delivers the message internally to info@mercywelfaretrust.com (fields and flow as in REQ-CORE-INFO-001); no email app is needed.
+  - The form asks for no phone, address or postcode; nothing is stored, and nothing the visitor typed is logged. *(Updated 2026-12-01 by REQ-CORE-INFO-001.)*
 
 ### REQ-CORE-INFO-001 – Core charity story, grassroots delivery and safe contact
 - **Story:** As a visitor exploring Mercy Welfare Trust (https://mercywelfaretrust.com), I want to read our story since 2011, see how grassroots partnerships and local volunteers deliver dignified support, understand our transparency commitment, and reach the team via info@mercywelfaretrust.com without exposing street addresses, postcodes or personal data.
@@ -43,8 +43,9 @@
 - **Routes:** `/about-us/` and `/contact-us/` stay canonical (existing WordPress URLs); `/about` and `/contact` redirect 308 to them.
 - **Acceptance criteria:**
   - The About page, in the dark green design with `/images/mwt-logo.png`, presents the story since 2011, UK Registered Charity No. 1147907, the mission across food distribution, healthcare, education and emergency relief, grassroots and volunteer delivery, transparency with a link to the 100% Donation Policy, and info@mercywelfaretrust.com.
-  - The contact form asks for Title (optional), Name, Email address, Subject, Message and a simple check; it validates each field with accessible errors, warns against phone numbers and postcodes in the message, and only opens a `mailto:` when valid.
-  - Nothing typed is stored, logged or sent by the site.
+  - The contact form asks for Title (optional), Name, Email address, Subject, Message and a simple check; it validates each field with accessible errors and warns against phone numbers and postcodes in the message.
+  - A valid form posts to `POST /api/contact` (Cloudflare Pages Function), which accepts same-origin requests only, re-validates server-side (fixed error messages that never echo input), and sends an internal email to `CONTACT_TO_EMAIL` using the HTML template with every field escaped. Success shows a confirmation; failure offers info@mercywelfaretrust.com.
+  - Nothing typed is stored, and nothing typed appears in server, browser or test logs (logs carry status codes only).
   - Zero UK street addresses, UK postcodes or personal data appear in rendered text, source or fixtures.
 
 ### REQ-POLICY-001 – Policy pages

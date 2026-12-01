@@ -167,3 +167,6 @@ next-env.d.ts
 # Playwright
 /test-results/
 /playwright-report/
+
+# Cloudflare local secrets
+.dev.vars

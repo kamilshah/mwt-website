@@ -44,6 +44,7 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 
 | Name | Kind | Used by |
 | --- | --- | --- |
+| `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `EMAIL_API_KEY`, `EMAIL_API_URL` | Cloudflare Pages variables (`EMAIL_API_KEY` secret) | Contact form function `functions/api/contact.ts`; see `.env.example` |
 | `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |
 | `GEMINI_MODELS` | Variable (optional) | Dev & Tester Gemini model list (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
 | `AGENT_PROVIDER` | Variable (optional) | `claude` to run Dev & Tester on Claude instead of Gemini |

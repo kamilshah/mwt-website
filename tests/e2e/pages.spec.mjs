@@ -62,19 +62,40 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
   // Synthetic test values only; the address is assembled at runtime.
   const visitorEmail = ['visitor', 'example.org'].join('@');
 
-  test('validates input and shows accessible errors', async ({ page }) => {
+  async function fillValid(page) {
+    await page.getByLabel('Title (optional)').selectOption('Dr');
+    await page.getByLabel('Name').fill('A Visitor');
+    await page.getByLabel('Email address').fill(visitorEmail);
+    await page.getByLabel('Subject').selectOption('Gift Aid');
+    await page.getByLabel('Message').fill('A question about Gift Aid');
+    await page.getByLabel(/twenty five plus three/i).fill('28');
+  }
+
+  test('validates input in the browser, shows accessible errors and posts nothing', async ({ page }) => {
+    let posted = 0;
+    await page.route('**/api/contact', (route) => {
+      posted += 1;
+      return route.fulfill({ status: 200, json: { ok: true } });
+    });
     await page.goto('/contact-us/');
-    await page.getByRole('button', { name: 'Open in my email app' }).click();
+    await page.getByRole('button', { name: 'Send message' }).click();
     const summary = page.locator('.error-summary');
     await expect(summary).toHaveAttribute('role', 'alert');
     await expect(summary).toContainText('There is a problem');
     await expect(page.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
     await page.getByLabel('Email address').fill('not-an-email');
-    await page.getByRole('button', { name: 'Open in my email app' }).click();
+    await page.getByRole('button', { name: 'Send message' }).click();
     await expect(summary).toContainText('correct format');
+    expect(posted).toBe(0);
   });
 
-  test('asks for no phone, address or postcode, and sends nothing anywhere', async ({ page }) => {
+  test('submits internally to /api/contact only, with no phone, address or postcode fields', async ({ page }) => {
+    // The Cloudflare Pages Function is unit-tested; here the browser side is checked against a stub.
+    const submissions = [];
+    await page.route('**/api/contact', (route) => {
+      submissions.push({ method: route.request().method(), json: route.request().postDataJSON() });
+      return route.fulfill({ status: 200, json: { ok: true } });
+    });
     await page.goto('/contact');
     await expect(page).toHaveURL(/\/contact-us\/$/);
     for (const label of [/phone/i, /street/i, /city/i, /post ?code/i]) {
@@ -82,33 +103,52 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
     }
     const requests = [];
     page.on('request', (r) => requests.push({ url: r.url(), method: r.method(), body: r.postData() ?? '' }));
-    await page.getByLabel('Title (optional)').selectOption('Dr');
-    await page.getByLabel('Name').fill('A Visitor');
-    await page.getByLabel('Email address').fill(visitorEmail);
-    await page.getByLabel('Subject').selectOption('Gift Aid');
-    await page.getByLabel('Message').fill('A question about Gift Aid');
-    await page.getByLabel(/twenty five plus three/i).fill('28');
-    await page.getByRole('button', { name: 'Open in my email app' }).click();
+    await fillValid(page);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByRole('status')).toContainText('Your message has been sent');
 
-    const link = page.getByRole('status').getByRole('link', { name: 'email link' });
-    const href = await link.getAttribute('href');
-    expect(href.startsWith(`mailto:${PUBLIC_EMAIL}?subject=Gift%20Aid&body=`)).toBe(true);
-    expect(decodeURIComponent(href)).toContain('From: Dr A Visitor');
-
-    // The only hand-off is the mailto: to the email app. The site may lazy-load its own scripts,
-    // but nothing the visitor typed is ever sent anywhere over the network.
+    expect(submissions).toEqual([
+      {
+        method: 'POST',
+        json: { title: 'Dr', name: 'A Visitor', email: visitorEmail, subject: 'Gift Aid', message: 'A question about Gift Aid', verify: '28' },
+      },
+    ]);
+    // No mail client, and the message goes nowhere except the site's own endpoint.
     const origin = new URL(page.url()).origin;
     for (const r of requests) {
-      if (r.url.startsWith('mailto:')) {
-        expect(r.url.startsWith(`mailto:${PUBLIC_EMAIL}?`)).toBe(true);
-        continue;
-      }
-      expect(['GET', 'HEAD'], r.url).toContain(r.method); // page prefetches only; never POST/PUT
+      expect(r.url.startsWith('mailto:'), r.url).toBe(false);
       expect(new URL(r.url).origin, r.url).toBe(origin);
-      const sent = decodeURIComponent(r.url + r.body);
-      expect(sent).not.toContain('A question about Gift Aid');
-      expect(sent).not.toContain('A Visitor');
+      if (new URL(r.url).pathname !== '/api/contact') {
+        expect(['GET', 'HEAD'], r.url).toContain(r.method);
+        expect(decodeURIComponent(r.url + r.body)).not.toContain('A question about Gift Aid');
+      }
     }
+  });
+
+  test('shows server-side errors and a fallback email if sending fails', async ({ page }) => {
+    let reply = { status: 422, json: { ok: false, errors: { verify: 'Enter the answer as a number.' } } };
+    await page.route('**/api/contact', (route) => route.fulfill(reply));
+    await page.goto('/contact-us/');
+    await fillValid(page);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.locator('.error-summary')).toContainText('Enter the answer as a number.');
+
+    reply = { status: 502, json: { ok: false, error: 'We could not send your message right now.' } };
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByRole('status')).toContainText('could not send your message');
+    await expect(page.getByRole('status').getByRole('link', { name: PUBLIC_EMAIL })).toHaveAttribute('href', `mailto:${PUBLIC_EMAIL}`);
+  });
+
+  test('writes nothing the visitor typed to the browser console', async ({ page }) => {
+    const consoleLines = [];
+    page.on('console', (m) => consoleLines.push(m.text()));
+    await page.route('**/api/contact', (route) => route.fulfill({ status: 200, json: { ok: true } }));
+    await page.goto('/contact-us/');
+    await fillValid(page);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByRole('status')).toContainText('Your message has been sent');
+    const all = consoleLines.join('\n');
+    for (const value of ['A Visitor', visitorEmail, 'A question about Gift Aid']) expect(all).not.toContain(value);
   });
 });
 
@@ -127,7 +167,7 @@ test.describe('policies (REQ-POLICY-001)', () => {
     await expect(main).toContainText('https://mercywelfaretrust.com');
     await expect(main).toContainText(PUBLIC_EMAIL);
     await expect(main).toContainText('Gift Aid records are kept for 4 years from your last donation');
-    await expect(main).toContainText('this website does not store what you type');
+    await expect(main).toContainText('this website does not store or log them');
     await expect(main.locator('.tbd').first()).toBeVisible();
   });
 });

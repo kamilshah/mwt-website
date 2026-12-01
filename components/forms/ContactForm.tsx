@@ -1,81 +1,68 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
+import {
+  type ContactErrors,
+  type ContactField,
+  type ContactValues,
+  SUBJECTS,
+  TITLES,
+  VERIFY_QUESTION,
+  validateContact,
+} from '@/lib/contact/validate';
 import { CONTACT_EMAIL } from '@/lib/site';
 
-export const TITLES = ['', 'Mr', 'Mrs', 'Miss', 'Ms', 'Dr'];
-export const SUBJECTS = ['General enquiry', 'Donations and receipts', 'Gift Aid', 'Volunteering'];
+export const CONTACT_ENDPOINT = '/api/contact';
 
-/** Simple human check (the old site used a sum). It runs only in the browser. */
-export const VERIFY_QUESTION = 'What is twenty five plus three?';
-const VERIFY_ANSWER = 28;
-
-export type ContactValues = {
-  title: string;
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-  verify: string;
-};
-
-export type ContactErrors = Partial<Record<keyof ContactValues, string>>;
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-// Phone numbers and postcodes are not wanted: a message that looks like it contains one is flagged.
-const PHONE_RE = /(?:\+?\d[\s-]?){10,}/;
-const POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
-
-export function validateContact(v: ContactValues): ContactErrors {
-  const errors: ContactErrors = {};
-  if (!v.name.trim()) errors.name = 'Enter your name.';
-  else if (v.name.trim().length > 100) errors.name = 'Name must be 100 characters or fewer.';
-  if (!EMAIL_RE.test(v.email.trim())) errors.email = 'Enter an email address in the correct format, with an @ and a domain.';
-  if (!SUBJECTS.includes(v.subject)) errors.subject = 'Choose a subject.';
-  const message = v.message.trim();
-  if (message.length < 10) errors.message = 'Enter a message of at least 10 characters.';
-  else if (message.length > 2000) errors.message = 'Message must be 2,000 characters or fewer.';
-  else if (PHONE_RE.test(message) || POSTCODE_RE.test(message))
-    errors.message = 'Please remove phone numbers, addresses and postcodes. We will reply by email.';
-  if (Number(v.verify.trim()) !== VERIFY_ANSWER) errors.verify = 'Enter the answer as a number.';
-  return errors;
-}
-
-/** Builds the mailto: link. The details go only into the visitor's own email app. */
-export function buildMailto(v: Pick<ContactValues, 'title' | 'name' | 'email' | 'subject' | 'message'>): string {
-  const from = [v.title, v.name.trim()].filter(Boolean).join(' ');
-  const body = `${v.message.trim()}\n\nFrom: ${from}\nReply to: ${v.email.trim()}`;
-  const params = new URLSearchParams({ subject: v.subject, body });
-  return `mailto:${CONTACT_EMAIL}?${params.toString().replace(/\+/g, '%20')}`;
-}
+type Status = 'idle' | 'sending' | 'sent' | 'failed';
+type Post = (url: string, init: RequestInit) => Promise<Response>;
 
 const EMPTY: ContactValues = { title: '', name: '', email: '', subject: SUBJECTS[0], message: '', verify: '' };
 
-export default function ContactForm({ navigate = (url: string) => window.location.assign(url) }: { navigate?: (url: string) => void }) {
+export default function ContactForm({ post = (url, init) => fetch(url, init) }: { post?: Post }) {
   const [values, setValues] = useState<ContactValues>(EMPTY);
   const [errors, setErrors] = useState<ContactErrors>({});
   const [submitted, setSubmitted] = useState(false);
-  const [mailto, setMailto] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>('idle');
 
-  const set = (key: keyof ContactValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
+  const set = (key: ContactField) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
 
-  function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const found = validateContact(values);
     setErrors(found);
     setSubmitted(true);
-    if (Object.keys(found).length === 0) {
-      const url = buildMailto(values);
-      setMailto(url);
-      navigate(url);
-    } else {
-      setMailto(null);
+    if (Object.keys(found).length > 0) return;
+
+    setStatus('sending');
+    try {
+      const res = await post(CONTACT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      });
+      if (res.ok) {
+        setStatus('sent');
+        setValues(EMPTY);
+        setSubmitted(false);
+        return;
+      }
+      // The server re-validates; show its (fixed-wording) field errors if any.
+      const body = (await res.json().catch(() => ({}))) as { errors?: ContactErrors };
+      if (res.status === 422 && body.errors) {
+        setErrors(body.errors);
+        setStatus('idle');
+        return;
+      }
+      setStatus('failed');
+    } catch {
+      setStatus('failed');
     }
   }
 
-  const errorList = Object.entries(errors) as [keyof ContactValues, string][];
-  const describe = (key: keyof ContactValues) => (errors[key] ? `contact-${key}-error` : undefined);
-  const fieldError = (key: keyof ContactValues) =>
+  const errorList = Object.entries(errors) as [ContactField, string][];
+  const describe = (key: ContactField) => (errors[key] ? `contact-${key}-error` : undefined);
+  const fieldError = (key: ContactField) =>
     errors[key] ? (
       <p id={`contact-${key}-error`} className="field-error">
         {errors[key]}
@@ -138,17 +125,21 @@ export default function ContactForm({ navigate = (url: string) => window.locatio
       </div>
 
       <p id="contact-privacy">
-        When you press the button, your own email app opens with your message addressed to {CONTACT_EMAIL}. This website does
-        not store, log or send anything you type. Please do not include phone numbers, addresses, or bank or card details.
+        Your message is sent securely to {CONTACT_EMAIL} so we can reply by email. This website does not store or log what you
+        type. Please do not include phone numbers, addresses, or bank or card details.
       </p>
-      <button type="submit" className="button">
-        Open in my email app
+      <button type="submit" className="button" disabled={status === 'sending'}>
+        {status === 'sending' ? 'Sending…' : 'Send message'}
       </button>
-      {mailto ? (
-        <p role="status" className="note">
-          Your email app should now open. If it did not, use this <a href={mailto}>email link</a>.
-        </p>
-      ) : null}
+      <div role="status" aria-live="polite">
+        {status === 'sent' ? <p className="note">Thank you. Your message has been sent and we will reply by email.</p> : null}
+        {status === 'failed' ? (
+          <p className="note">
+            Sorry, we could not send your message just now. Please try again later or email us at{' '}
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          </p>
+        ) : null}
+      </div>
     </form>
   );
 }

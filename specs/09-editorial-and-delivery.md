@@ -47,4 +47,14 @@ Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code ch
 
 ## 6. Rollback and incident response
 ## 7. Access and secrets management
+Contact form function settings (Cloudflare Pages → Settings → Variables and secrets, Production and Preview; local: `.dev.vars`, git-ignored). Names are listed in `.env.example`, which never holds values:
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `CONTACT_TO_EMAIL` | Variable | Inbox that receives enquiries |
+| `CONTACT_FROM_EMAIL` | Variable | Verified sender address at the email provider |
+| `EMAIL_API_KEY` | Secret | Email provider API key (provider `[TBD]`) |
+| `EMAIL_API_URL` | Variable (optional) | Provider endpoint; defaults to Resend's |
+
+The preview deploy job checks out `functions/` and `lib/contact/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
 ## 8. DNS and hosting runbook (IONOS)

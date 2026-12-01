@@ -62,7 +62,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 
 ### Page: `/contact-us` (alias `/contact` redirects 308)
 - Contact form fields: Title (optional), Name, Email address, Subject, Message and a simple check ("What is twenty five plus three?", from the old site). No phone, address, city, postcode or country fields.
-- Validation runs in the browser with accessible errors (error summary plus messages on each field). A valid form opens the visitor's own email app with a `mailto:` addressed to info@mercywelfaretrust.com; the site stores, logs and sends nothing.
+- Validation runs in the browser with accessible errors (error summary plus messages on each field), and again on the server (`functions/api/contact.ts`, shared rules in `lib/contact/validate.ts`). A valid form is posted to `/api/contact`, which sends an internal email to info@mercywelfaretrust.com (via `CONTACT_TO_EMAIL`) using the HTML template in `lib/contact/emailTemplate.ts` (every field HTML-escaped, plain-text alternative, visitor as reply-to). Nothing is stored, and logs contain status codes only. If sending fails, the page offers the public email address.
 
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 
@@ -77,7 +77,7 @@ Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.t
 - **H1:** Privacy Policy
 - **Draft body:**
   - **Who we are:** Mercy Welfare Trust, UK Registered Charity No. 1147907, https://mercywelfaretrust.com. Contact for data requests, complaints and queries: info@mercywelfaretrust.com.
-  - **What we collect:** messages are sent from the visitor's own email app (the site's contact form only builds a `mailto:` link and stores nothing); we use the details people send us (for example name, email address and, for Gift Aid only, home address) to reply, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies: `[TBD]`.
+  - **What we collect:** the contact form sends title, name, email address, subject and message to our inbox through our email provider (`[TBD]`) so we can reply; the website does not store or log them. We use the details people send us (for example name, email address and, for Gift Aid only, home address) to reply, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies: `[TBD]`.
   - **Who we share it with:** our payment provider, to process your payment (`[TBD: provider, deferred]`); HMRC, the minimum needed to claim Gift Aid. We do not sell your data.
   - **Analytics:** only with your consent; no personal details are sent to analytics (`[TBD: analytics setup, deferred]`).
   - **Where it is stored:** `[TBD: hosting, form and Gift Aid storage processors]`.
