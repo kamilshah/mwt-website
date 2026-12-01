@@ -1,5 +1,5 @@
 # Plan and Tasks
-<!-- cspell:words DMARC -->
+<!-- cspell:words DMARC domainkey -->
 
 | Field | Value |
 |---|---|
@@ -44,9 +44,17 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Todo |
 | T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Todo |
 | T-014 | PayPal checkout and donation records (later phase) | 03 REQ-PAY-001, 04 | T-010 | Treasurer, IT Director | Todo |
+| T-020 | Per-PR quality report: Lighthouse CI budgets and page-weight comparison as a PR comment (dev dependency `@lhci/cli`) | 08 §7.1, constitution §4 | | IT Director | Todo |
+| T-021 | Accessibility checks with axe-core in the E2E tests (dev dependency `@axe-core/playwright`); "Which KPI?" line in the PR template | 08 §7.1, 10 §5 | | IT Director | Todo |
+| T-022 | `POST /api/event` function: allow-list, privacy checks, forward to PostHog EU without IP; production only | 08 §6.1–6.2 | | IT Director | Todo |
+| T-023 | Browser events: page views, CTA impressions and clicks (CTR), fund views, outbound donate clicks, contact funnel, calculators, web vitals, 404s | 08 §6.2 | T-022 | IT Director | Todo |
+| T-024 | PostHog dashboards for the KPIs in 08 §6.3, including CTR and the donate funnel | 08 §6.3 | T-023 | IT Director | Todo |
+| T-025 | Enable Cloudflare Web Analytics (allow its script in the CSP) | 08 §6.1 | | IT Director | Todo |
+| T-026 | Privacy policy update and PECR/GDPR check for analytics (processors: Cloudflare, PostHog) before events go live | 08 §6.1, 02 §5a | T-022 | Treasurer, CEO | Todo |
+| T-027 | Add the PostHog key to the production Cloudflare Pages project (`mwt-website`, Production environment): `POSTHOG_PROJECT_KEY` as an encrypted secret and `POSTHOG_HOST` = `https://eu.i.posthog.com`; confirm "Discard client IP data" is on in PostHog. Never on `mwt-website-preview`. The key is held by the owner until then, never in GitHub or chat | 08 §6.1 | Production project exists (§5.3); T-022 | Owner | Todo (waiting for production) |
 
 ## 4. Risks and dependencies
-- **Email at IONOS:** if the info@mercywelfaretrust.com mailbox is part of the IONOS hosting package, downgrading or cancelling that package can delete it. Confirm where email is hosted before any DNS or package change. `[TBD]`
+- **Email:** the info@mercywelfaretrust.com mailbox is hosted by Google Workspace for Nonprofits (confirmed 2026-12-01), not IONOS, so removing the IONOS hosting package does not delete it. Risks that remain: (1) when DNS moves to Cloudflare, every Google mail record (MX, SPF, DKIM `google._domainkey`, DMARC and any `google-site-verification` TXT) must be copied exactly from IONOS before the nameservers change; (2) the contact form sends through the Gmail API of the same Workspace, so it needs no extra DNS or SPF records (keep a single SPF record if another sender is ever added); (3) check IONOS for mail forwarding or aliases that would stop working.
 - **Payment integrations:** payment providers may send notifications to, or return donors to, WordPress addresses. Update them before WordPress is removed.
 - **Google Drive access for the website (T-011):** the existing `GDRIVE_*` credentials in GitHub belong to the Drive Preview workflow. The website should use its own Google credentials limited to the files it creates (the `drive.file` scope), stored as Cloudflare secrets, so a leak cannot expose the rest of the Drive.
 - **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. `[TBD]` Treasurer decision.
@@ -63,7 +71,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 - [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped.
 - [ ] Payment provider links and settings checked against the new site.
 - [ ] Treasurer has reviewed fund codes; CEO has signed off the whole site on the test environment.
-- [ ] Decisions recorded: test subdomain name, test site private or public, who approves production releases, where email is hosted. `[TBD]`
+- [ ] Decisions recorded: test subdomain name, test site private or public, who approves production releases (`[TBD]`). Email hosting: Google Workspace for Nonprofits (decided).
 
 ### 5.2 Environments (target)
 | | Dev | Test | Production |
@@ -78,6 +86,6 @@ Code changes needed (one PR, after the gate's decisions are made): deploy `main`
 ### 5.3 Cutover and WordPress removal (after the gate)
 1. **Test subdomain:** create the test Pages project and custom domain; add one CNAME at IONOS; run UAT. The live WordPress site is untouched.
 2. **Prepare (1–2 weeks before):** copy every DNS record (especially MX, SPF, DKIM, DMARC and verification records) into Cloudflare and move the nameservers; the domain registration stays at IONOS. Confirm email still works. Take a full WordPress backup. Lower the DNS cache time (TTL) to 5 minutes 48 hours before the switch. Avoid Ramadan, Dhul Hijjah and active appeals.
-3. **Switch over:** add the apex and `www.` domains to the production project; check the home, donate and contact pages, sample old addresses and email delivery; submit the sitemap in Google Search Console. Retire WordPress-only paths (`/wp-admin`, `/wp-login.php`, `/xmlrpc.php`, `/feed/`) with a 410 response.
+3. **Switch over:** confirm the production Cloudflare settings are in place (contact email, Turnstile, editor sign-in and PostHog, T-027); add the apex and `www.` domains to the production project; check the home, donate and contact pages, sample old addresses and email delivery; submit the sitemap in Google Search Console. Retire WordPress-only paths (`/wp-admin`, `/wp-login.php`, `/xmlrpc.php`, `/feed/`) with a 410 response.
 4. **Safety window (1–3 months):** WordPress kept on IONOS, hidden and frozen, so DNS can be pointed back if needed. Watch 404s in Cloudflare analytics and add redirects.
-5. **Remove WordPress and PHP:** final secure backup (outside the repository); delete the WordPress files and MySQL databases; remove FTP/SFTP users, old API keys and plugin licences; turn off PHP; downgrade the IONOS package to domain only (or domain and email, after confirming the mailbox survives). Optional: move the domain to Cloudflare Registrar.
+5. **Remove WordPress and PHP:** final secure backup (outside the repository); delete the WordPress files and MySQL databases; remove FTP/SFTP users, old API keys and plugin licences; turn off PHP; downgrade the IONOS package to domain only (email is on Google Workspace; first confirm no mail forwarding or aliases remain at IONOS). Optional: move the domain to Cloudflare Registrar.

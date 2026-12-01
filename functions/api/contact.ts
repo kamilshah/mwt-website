@@ -1,17 +1,17 @@
 // Cloudflare Pages Function: POST /api/contact (REQ-CORE-INFO-001).
-// Validates server-side and sends an internal email to CONTACT_TO_EMAIL through an HTTP email API
-// (Resend-compatible JSON: { from, to, reply_to, subject, html, text } with a Bearer key).
+// Validates server-side and sends an internal email to CONTACT_TO_EMAIL through the Gmail API
+// (Google Workspace), as the mailbox CONTACT_FROM_EMAIL, with a send-only OAuth token.
 // Nothing is stored. Logs contain status codes only, never anything the visitor typed.
 
 import { emailSubject, renderContactEmail } from '../../lib/contact/emailTemplate.ts';
+import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
 import { normaliseContact, validateContact } from '../../lib/contact/validate.ts';
 
-export type ContactEnv = {
+export type ContactEnv = GmailEnv & {
+  /** Inbox that receives enquiries. */
   CONTACT_TO_EMAIL?: string;
+  /** The Workspace mailbox the refresh token belongs to (or one of its verified "send as" aliases). */
   CONTACT_FROM_EMAIL?: string;
-  EMAIL_API_KEY?: string;
-  /** Defaults to Resend's endpoint; provider choice is [TBD]. */
-  EMAIL_API_URL?: string;
   /** When set, a valid Cloudflare Turnstile token is required (spam protection). */
   TURNSTILE_SECRET_KEY?: string;
 };
@@ -20,7 +20,6 @@ const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/sit
 
 type Fetch = (input: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
 
-const DEFAULT_EMAIL_API_URL = 'https://api.resend.com/emails';
 const MAX_BODY_BYTES = 20_000;
 
 function json(status: number, body: unknown): Response {
@@ -94,31 +93,21 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     return json(422, { ok: false, errors });
   }
 
-  if (!env.CONTACT_TO_EMAIL || !env.CONTACT_FROM_EMAIL || !env.EMAIL_API_KEY) {
+  if (!env.CONTACT_TO_EMAIL || !env.CONTACT_FROM_EMAIL || !gmailConfigured(env)) {
     logEvent('not configured', 503);
     return json(503, { ok: false, error: 'Our contact form is temporarily unavailable.' });
   }
 
   const { html, text } = renderContactEmail(values);
   try {
-    const res = await fetchImpl(env.EMAIL_API_URL || DEFAULT_EMAIL_API_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.EMAIL_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: env.CONTACT_FROM_EMAIL,
-        to: [env.CONTACT_TO_EMAIL],
-        reply_to: values.email.trim(),
-        subject: emailSubject(values),
-        html,
-        text,
-      }),
-    });
-    if (!res.ok) {
-      logEvent('email API error', res.status);
-      return json(502, { ok: false, error: 'We could not send your message right now.' });
-    }
-  } catch {
-    logEvent('email API unreachable', 502);
+    await sendWithGmail(
+      { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL, replyTo: values.email.trim(), subject: emailSubject(values), html, text },
+      env,
+      fetchImpl,
+    );
+  } catch (error) {
+    if (error instanceof GmailError) logEvent(`gmail ${error.stage} error`, error.status);
+    else logEvent('gmail unreachable', 502);
     return json(502, { ok: false, error: 'We could not send your message right now.' });
   }
 
