@@ -39,7 +39,13 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 |---|---|---|---|---|---|
 | T-001 | Scaffold Next.js app, CI, privacy guardrails | constitution | | | Done |
 | T-002 | Layout, header, footer | 07 | T-001 | | Done |
-| T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Todo |
+| T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Done (2026-12-01; HMRC export still [TBD]) |
+| T-042 | Online Gift Aid declaration form prototype: private Google Sheet, confirmation to the donor and the Gift Aid mailbox from info@ (Gmail API) | 03 REQ-GA-FORM-001, 05 | T-010 | IT Director | Done (2026-12-01; switched off until T-043 to T-046) |
+| T-043 | Gift Aid wording check: Treasurer checks the declaration in 05 §2 against HMRC's current model declaration; if it changes, update 05 and `lib/giftaid/declaration.ts` together and bump `DECLARATION_VERSION` | 05 §2 | T-042 | Treasurer | Todo |
+| T-044 | Privacy policy: CEO approves the "Where it is stored" wording (Google Workspace Sheet, confirmation emails, Cloudflare hosting; draft in kamilshah/mwt-website#48) and it replaces the [To be confirmed] marker | 02 §5a, 05 §8 | T-042 | CEO | Todo |
+| T-045 | Turnstile spam check: create the widget in Cloudflare (hostnames: preview and mercywelfaretrust.com); GitHub variable `TURNSTILE_SITE_KEY`, Cloudflare secret `TURNSTILE_SECRET_KEY` (also protects the contact form) | 05 §4, 09 §7 | | IT Director | Todo |
+| T-046 | Gift Aid form setup and switch-on (`docs/GIFT-AID-SETUP.md` steps 1–7): private Sheet shared with the Treasurer, Apps Script and web app, Cloudflare `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` / `GIFTAID_NOTIFY_EMAIL`, rate limit on `/api/gift-aid`, GitHub variable `GIFTAID_FORM_ENABLED=true`, test declaration on a preview, then delete the test row | 05 §4, 09 §7 | T-043, T-044, T-045 | IT Director | Todo |
+| T-047 | Gift Aid follow-ups: HMRC claim export (format, frequency, owner) and clearing Gift Aid emails from the two mailboxes after 4 years | 05 §5, §6 | T-046 | Treasurer | Todo |
 | T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |

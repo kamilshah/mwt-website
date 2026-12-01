@@ -100,4 +100,16 @@ describe("build-on-pass workflow configuration", () => {
     const yaml = fs.readFileSync(workflowPath, "utf8");
     assert.ok(yaml.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
   });
+
+  it("uploads every lib folder the Pages Functions import with the preview", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    const sparse = yaml.match(/sparse-checkout: \|\n((?: {12}\S+\n)+)/)[1].split("\n").map((l) => l.trim()).filter(Boolean);
+    const imported = new Set();
+    for (const f of fs.readdirSync("functions/api")) {
+      const src = fs.readFileSync(path.join("functions/api", f), "utf8");
+      for (const m of src.matchAll(/from '\.\.\/\.\.\/(lib\/[^/']+)\//g)) imported.add(m[1]);
+    }
+    assert.ok(imported.has("lib/giftaid"));
+    for (const dir of imported) assert.ok(sparse.includes(dir), `${dir} is imported by a function but not deployed`);
+  });
 });

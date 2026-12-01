@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Tbd from '@/components/Tbd';
 import GiftAidEstimator from '@/components/calculators/GiftAidEstimator';
+import GiftAidForm from '@/components/forms/GiftAidForm';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 import PageBanner from '@/components/illustrations/PageBanner';
@@ -11,6 +12,9 @@ export const metadata = pageMetadata({
   description: 'Gift Aid adds 25p to every £1 you give to Mercy Welfare Trust if you are a UK taxpayer. Estimate your Gift Aid.',
   path: '/gift-aid-form',
 });
+
+/** T-042: the online declaration form is switched on at build time and needs the Turnstile spam check. */
+const FORM_ENABLED = process.env.NEXT_PUBLIC_GIFTAID_FORM_ENABLED === 'true' && Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
 export default function GiftAidPage() {
   return (
@@ -42,10 +46,14 @@ export default function GiftAidPage() {
         </ul>
 
         <h2>Make a Gift Aid declaration</h2>
-        <p className="note">
-          Online Gift Aid declaration form: <Tbd>coming soon</Tbd>. Please email{' '}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> in the meantime.
-        </p>
+        {FORM_ENABLED ? (
+          <GiftAidForm />
+        ) : (
+          <p className="note">
+            Online Gift Aid declaration form: <Tbd>coming soon</Tbd>. Please email{' '}
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> in the meantime.
+          </p>
+        )}
         <p>
           See our <Link href="/privacy-policy/">Privacy Policy</Link> for how Gift Aid information is handled.
         </p>

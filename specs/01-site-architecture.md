@@ -14,9 +14,10 @@
 - **Client components** are limited to the fund catalogue (search, filter, sort), the calculators, the contact form (with Turnstile) and the header navigation (`components/layout/SiteNav.tsx`).
 - **Server-side code** runs as **Cloudflare Pages Functions** in `functions/` (Next.js route handlers and Server Actions cannot run in a static export):
   - `functions/api/contact.ts` (`POST /api/contact`): validates, sends the internal email through the Gmail API of the charity's Google Workspace (send-only OAuth token; `docs/GMAIL-SETUP.md`), optionally saves the query to the queries Sheet and sends the visitor a copy (`docs/QUERIES-SHEET-SETUP.md`). All optional parts are off until their settings exist.
+  - `functions/api/gift-aid.ts` (`POST /api/gift-aid`, T-042): Turnstile required, validates, saves the declaration to the private Gift Aid Sheet, then emails the donor and the Gift Aid mailbox through the same Gmail API setup (`docs/GIFT-AID-SETUP.md`). Unavailable until every setting exists.
   - `functions/api/auth.ts` and `functions/api/callback.ts`: GitHub sign-in for the website editor at `/admin/` (Decap CMS).
-  - Shared code used by functions lives in `lib/contact/` and `lib/site.ts` and must use relative `.ts` imports (no `@/` alias) so Node can test it directly.
-- **Google Workspace:** an Apps Script attached to the queries Sheet (`integrations/google-sheet/Code.gs`) stores queries, sends the weekly counts-only report and deletes queries after 12 months.
+  - Shared code used by functions lives in `lib/contact/`, `lib/giftaid/` and `lib/site.ts` and must use relative `.ts` imports (no `@/` alias) so Node can test it directly.
+- **Google Workspace:** an Apps Script attached to the queries Sheet (`integrations/google-sheet/Code.gs`) stores queries, sends the weekly counts-only report and deletes queries after 12 months. A second Apps Script on the private Gift Aid Sheet (`integrations/google-sheet/GiftAid.gs`) stores declarations and flags records over 4 years for the Treasurer to review.
 - **Images:** local files only. `scripts/build-images.mjs` makes WebP variants (widths in `lib/images/sizes.json`) before each build; `lib/images/loader.ts` is the custom `next/image` loader. Fund photos live in `public/images/projects/`; editor uploads in `public/images/uploads/`.
 - **Charity Logo:** stored at `public/images/mwt-logo.png`, served at `/images/mwt-logo.png` (originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png`; never hotlink). Header and footer render it with `next/image` (alt `Mercy Welfare Trust logo`); Organization/NGO JSON-LD uses `https://mercywelfaretrust.com/images/mwt-logo.png`.
 - **Hosting:** PR previews on the Cloudflare Pages project `mwt-website-preview` (deleted when the PR closes); production on the `mwt-website` project via `deploy-production.yml`, off until `PRODUCTION_DEPLOY_ENABLED=true`. DNS switch at IONOS: `[TBD]` (launch gate, `11` §5).
@@ -58,7 +59,7 @@
 | `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link; online checkout `[TBD – deferred]` |
 | `/product/<slug>/` | `app/product/[slug]/page.tsx` | One page per fund in `content/funds.json`, with optional photo and description (`content/funds/<slug>.md`) |
 | `/bank-transfer/` | `app/bank-transfer/page.tsx` | Santander account details (`lib/site.ts` `BANK_DETAILS`), Gift Aid section |
-| `/gift-aid-form/` | `app/gift-aid-form/page.tsx` | Rules and estimator; the declaration form is planned (`T-010`) |
+| `/gift-aid-form/` | `app/gift-aid-form/page.tsx` | Rules and estimator; online declaration form (`components/forms/GiftAidForm.tsx`, posting to `/api/gift-aid`) when `GIFTAID_FORM_ENABLED` is on, otherwise "coming soon" (T-042) |
 | `/contact-us/` | `app/contact-us/page.tsx` | Contact form posting to `/api/contact` |
 | `/100-donation-policy/`, `/privacy-policy/` | `app/100-donation-policy/page.tsx`, `app/privacy-policy/page.tsx` | Policy drafts from `02` §5a |
 | `/<slug>/` | `app/[slug]/page.tsx` | Editor-managed pages in `content/pages/`: the giving guides (`/zakat/`, `/sadaqah/`, `/fidiyah/`, `/kaffarah/`, `/lillah/`; `/ahlul-bayth-fund/` is a draft until consent is recorded) and `/counselling-and-psychotherapy/` |
@@ -113,7 +114,7 @@ components/
 ├── layout/                           # SiteHeader, SiteNav (client), SiteFooter
 ├── donation/                         # FundCard, FundCatalog (client)
 ├── calculators/                      # FidyaCalculator, GiftAidEstimator (client)
-├── forms/                            # ContactForm, TurnstileWidget (client)
+├── forms/                            # ContactForm, GiftAidForm, TurnstileWidget (client)
 ├── seo/JsonLd.tsx
 ├── illustrations/                    # Illustration (inline SVG scenes), PageBanner (T-048)
 └── Tbd.tsx                           # "[To be confirmed]" marker
@@ -122,12 +123,15 @@ content/
 ├── funds/                            # Optional long descriptions per fund (source recorded)
 └── pages/                            # Editor-managed pages (06 §4a)
 functions/
-└── api/                              # Cloudflare Pages Functions: contact.ts, auth.ts, callback.ts
+└── api/                              # Cloudflare Pages Functions: contact.ts, gift-aid.ts, auth.ts, callback.ts
 integrations/
-└── google-sheet/Code.gs              # Apps Script for the queries Sheet (T-011, T-013)
+└── google-sheet/
+    ├── Code.gs                       # Apps Script for the queries Sheet (T-011, T-013)
+    └── GiftAid.gs                    # Apps Script for the Gift Aid Sheet (T-042)
 lib/
 ├── content/                          # catalog.ts, pages.ts, fundCopy.ts, guides.ts, validatePage.ts
-├── contact/                          # validate.ts, emailTemplate.ts, gmail.ts, sheet.ts (shared with functions)
+├── contact/                          # validate.ts, emailTemplate.ts, gmail.ts, sheet.ts, turnstile.ts (shared with functions)
+├── giftaid/                          # declaration.ts, validate.ts, emailTemplate.ts, sheet.ts (shared with functions)
 ├── images/                           # loader.ts, sizes.json, dimensions.ts
 ├── seo/                              # metadata.ts, routes.ts
 ├── calculators.ts

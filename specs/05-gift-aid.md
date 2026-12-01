@@ -5,7 +5,7 @@
 | Status | Draft |
 | Owner | Treasurer |
 | Reviewers | CEO, Trustees, IT Director |
-| Version | 0.2 |
+| Version | 0.3 |
 | Last updated | 2026-12-01 |
 | Depends on | constitution, 04-donation-and-payments |
 
@@ -21,35 +21,52 @@ Draft (Treasurer to check against HMRC's current model declaration before use):
 >
 > Please tell us at info@mercywelfaretrust.com if you want to cancel this declaration, change your name or home address, or no longer pay sufficient tax. If you pay higher or additional rate tax, you can claim further relief through your Self Assessment tax return or by asking HMRC to adjust your tax code.
 
-**Implemented:** `/gift-aid-form/` shows the rules above and a Gift Aid estimator (`lib/calculators.ts`: 25p per £1, rounded to the penny). The online declaration form, its storage and HMRC export are **deferred**: the page says "coming soon" and collects nothing.
+**Implemented:** `/gift-aid-form/` shows the rules above and a Gift Aid estimator (`lib/calculators.ts`: 25p per £1, rounded to the penny).
+
+**Online declaration form (T-042, prototype):** `components/forms/GiftAidForm.tsx` posts to `functions/api/gift-aid.ts`. The wording above is copied verbatim into `lib/giftaid/declaration.ts` (`DECLARATION_VERSION` 05-v0.2); a unit test fails if the two drift apart. The form is shown only when the GitHub variable `GIFTAID_FORM_ENABLED` is `true` and Turnstile is set up; otherwise the page says "coming soon". The wording is still a draft: the Treasurer checks it against HMRC's model declaration before the form is switched on. Setup: `docs/GIFT-AID-SETUP.md`.
 
 ## 3. Form fields
+Validation is shared by the browser and the server (`lib/giftaid/validate.ts`); lengths follow HMRC's Gift Aid schedule. Error messages are fixed and never repeat what the donor typed.
+
 | Field | Required | Validation | Stored? | Notes |
 |---|---|---|---|---|
-| Title | | | | |
-| First name / Surname | | | | |
-| Home address line / city | | | | collected, never displayed or logged |
-| Postcode | | | | |
-| Email / Phone | | | | |
-| Declaration checkbox | Yes | | | |
-| Date | auto | | | |
+| Title | No | Mr, Mrs, Miss, Ms, Dr | Sheet | |
+| First name / Surname | Yes | letters, spaces, hyphens, apostrophes; 35 characters each | Sheet | |
+| House name or number | Yes | 40 characters | Sheet | HMRC schedule column |
+| Street / Town or city | Yes | 100 / 60 characters | Sheet | |
+| Postcode | Yes | UK format, normalised to upper case | Sheet | UK addresses only in the prototype; overseas donors email us |
+| Email | Yes | email format | Sheet | for the confirmation |
+| Phone | Not collected | | | |
+| Declaration checkbox | Yes | explicit tick | wording version in the Sheet | label is the §2 wording |
+| Date | auto | server time, shown in UK time | Sheet (Received) | |
+| Reference | auto | `GA-` and 8 hex characters | Sheet | shown to the donor |
+
+Addresses and postcodes are never shown on the website, logged, sent to analytics or included in builds. They do appear in the two confirmation emails (§4).
 
 ## 4. Storage and access
-- Storage system: `[TBD]`
-- Encryption at rest/in transit:
-- Who can access (roles):
-- Audit log:
+Decided 2026-12-01 (owner):
+- **Storage system:** a private Google Sheet, "Gift Aid declarations", in the charity's Google Workspace, owned by the info@ account. Its Apps Script (`integrations/google-sheet/GiftAid.gs`) receives one HMAC-signed request per declaration from the website, refuses unsigned or stale requests (over 5 minutes) and stores text so it can't run as a formula. The website has no other access to Google Drive.
+- **Encryption:** HTTPS in transit (browser to Cloudflare, Cloudflare to Google); Google Workspace encrypts at rest.
+- **Who can access:** the Treasurer (Editor) and the info@ owner account. General access: Restricted.
+- **Audit log:** Google Sheets version history records every change.
+- **Order:** the declaration is saved to the Sheet first; nothing is emailed unless it was saved.
+- **Emails** (Gmail API, sent as the info@ mailbox; `lib/giftaid/emailTemplate.ts`):
+  - donor confirmation: §2 wording, their details including home address and postcode, date, reference, how to cancel, retention. Replies go to info@.
+  - internal notice to the Gift Aid mailbox (Cloudflare setting `GIFTAID_NOTIFY_EMAIL`, never in code or on the site): the same details and the wording version. Replies go to the donor.
+  - Both carry full details (owner's decision, 2026-12-01).
+- **Spam:** Turnstile is required; the function refuses requests without it.
 
 ## 5. Retention and deletion
-Gift Aid records are kept for **4 years from the donor's last donation**, then deleted. Mechanism and owner for deletion: `[TBD]`
+Gift Aid records are kept for **4 years from the donor's last donation**, then deleted. Owner: Treasurer. Mechanism (decided 2026-12-01): on the 1st of each month `flagForReview` marks rows whose "Last donation date" (or, if blank, the declaration date) is over 4 years ago as "Review: over 4 years", highlights them, and emails the Treasurer a count only. The script never deletes; the Treasurer reviews and deletes each row. Copies in the two mailboxes follow the same period: `[TBD]` mailbox clean-up.
 
 ## 6. HMRC claim export
-Format, frequency, owner.
+`[TBD]` (planned): format, frequency and owner. The Sheet's columns map to HMRC's Gift Aid schedule (title, first name, surname, house name or number, postcode); donation dates and amounts come from the payment channels (`04-donation-and-payments.md`).
 
 ## 7. Cancellation and changes
-Donors email info@mercywelfaretrust.com to cancel or to update their name or home address. Process owner: `[TBD]`.
+Donors email info@mercywelfaretrust.com to cancel or to update their name or home address. Process owner: Treasurer. In the Sheet, set Status to "Cancelled" or correct the details, and note the date.
 
 ## 8. Privacy and consent
-Link to `/privacy-policy` (draft in `02-content-migration.md` §5a). Analytics must not receive any field above; addresses and postcodes are collected for HMRC only and are never displayed, logged or included in builds.
+Link to `/privacy-policy` (draft in `02-content-migration.md` §5a). Analytics must not receive any field above; addresses and postcodes are collected for HMRC only and are never displayed on the website, logged or included in builds; they appear only in the Sheet and the two confirmation emails (§4). `[TBD]` The privacy policy's "Where it is stored" section must name Google Workspace and mention the confirmation emails before the form is switched on in production (CEO approval).
 
 ## 9. Test cases
+`tests/unit/giftaid.test.mjs` (wording matches §2, validation, Sheet-first flow, both emails, escaping, no personal data in logs, Apps Script signing and the 4-year review) and `components/forms/GiftAidForm.test.tsx` (form behaviour). See `10-test-plan.md`.

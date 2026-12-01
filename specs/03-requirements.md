@@ -30,7 +30,16 @@
 - **Acceptance criteria:**
   - `/gift-aid-form/` explains 25p per £1 (£20 becomes £25), the 4-year lookback, ongoing until cancelled, the taxpayer's responsibility, higher-rate relief, cancellation by email and 4-year retention from the last donation.
   - The estimator shows Gift Aid and total for an amount (for example £100 → £25 Gift Aid, £125 total) and rejects negative amounts.
-  - The online declaration form is shown as coming soon (deferred; no Gift Aid data is collected or stored).
+  - The online declaration form is shown as coming soon unless it is switched on (REQ-GA-FORM-001).
+
+### REQ-GA-FORM-001 – Online Gift Aid declaration (T-042, prototype)
+- **Story:** As a UK taxpayer, I want to make a Gift Aid declaration online, so that Mercy Welfare Trust can claim Gift Aid on my donations.
+- **Acceptance criteria:**
+  - The form collects the fields in `05-gift-aid.md` §3 and shows the §2 wording as the label of a required tick box.
+  - The declaration is saved to the private Gift Aid Sheet before anything is emailed; if it can't be saved, the donor is told and nothing is sent.
+  - The donor gets a confirmation email from the info@ mailbox with the wording, their details, the date and a `GA-` reference; the Gift Aid mailbox gets the same details.
+  - Turnstile is required; nothing the donor types is logged or sent to analytics.
+  - Shown only when `GIFTAID_FORM_ENABLED` is `true` and Turnstile is set up.
 
 ### REQ-CONTACT-001 – Contact without storing personal data
 - **Acceptance criteria:**
@@ -105,7 +114,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - Recipients: the `REPORT_RECIPIENTS` script property inside the spreadsheet, never in the repository.
 
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
-- **Story:** `[TBD – to be written with the Treasurer]`. Must settle the open items in `05-gift-aid.md` §3–§7: fields, where declarations (including home address and postcode) are stored, encryption, who can access them, audit, retention (4 years after the last donation), deletion, HMRC claim export and cancellations.
+- **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).
 
 ### REQ-PAY-001 – Online checkout (later phase)
 - **Story:** `[TBD – later phase]`. PayPal checkout on the website, with each completed donation recorded (fund, amount, date, Gift Aid yes/no) for REQ-REPORT-001. Follows `04-donation-and-payments.md`.
