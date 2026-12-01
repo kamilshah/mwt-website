@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import SiteFooter from '@/components/layout/SiteFooter';
 import { SITE_URL } from '@/lib/site';
+import './globals.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -9,7 +11,7 @@ export const metadata: Metadata = {
     template: '%s | Mercy Welfare Trust',
   },
   description:
-    'Mercy Welfare Trust, UK Registered Charity 1147907. Supporting charitable welfare initiatives with clarity, accountability, and care.',
+    'Mercy Welfare Trust, UK Registered Charity 1147907. Helping humanity through food, healthcare, education and emergency relief.',
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
@@ -21,7 +23,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-GB">
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteFooter />
+      </body>
     </html>
   );
 }
