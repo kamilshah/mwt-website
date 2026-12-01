@@ -43,6 +43,8 @@ Node.js 22 or later. Run `npm run check` before every PR.
 | E2E tests (Playwright, builds first) | `npm run test:e2e`  |
 | Spell check          | `npm run spellcheck`          |
 | Privacy scan         | `npm run privacy:scan`        |
+| Image variants / upload check | `npm run images` / `npm run images:check` |
+| Content page check   | `npm run content:check`       |
 | **Run everything**   | `npm run check`               |
 
 ## 5. Code conventions

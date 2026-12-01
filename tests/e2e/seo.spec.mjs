@@ -87,3 +87,20 @@ test.describe('security headers (public/_headers)', () => {
     expect(violations).toEqual([]);
   });
 });
+
+test.describe('CMS editor page', () => {
+  test('/admin/ has its own security policy and is not indexed', async ({ page }) => {
+    await page.route('https://unpkg.com/**', (route) => route.abort()); // no network in tests
+    const res = await page.goto('/admin/');
+    expect(res.status()).toBe(200);
+    const h = res.headers();
+    expect(h['x-robots-tag']).toBe('noindex');
+    expect(h['content-security-policy']).toContain('connect-src \'self\' https://api.github.com');
+    expect(h['content-security-policy']).not.toContain('challenges.cloudflare.com');
+  });
+
+  test('/admin/ is not in the sitemap', async ({ request }) => {
+    const urls = await sitemapUrls(request);
+    expect(urls.some((u) => u.includes('/admin'))).toBe(false);
+  });
+});
