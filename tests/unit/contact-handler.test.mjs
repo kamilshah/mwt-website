@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { handleContact } from '../../functions/api/contact.ts';
 import { escapeHtml, renderContactEmail } from '../../lib/contact/emailTemplate.ts';
+import { base64Url, buildMimeMessage, headerValue } from '../../lib/contact/gmail.ts';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 // Synthetic values only, assembled at runtime (no real person, no literal address in the repo).
@@ -18,7 +19,26 @@ const VALID = {
   message: 'A question about <b>Gift Aid</b> & "receipts".',
   verify: '28',
 };
-const ENV = { CONTACT_TO_EMAIL: INBOX, CONTACT_FROM_EMAIL: SENDER, EMAIL_API_KEY: 'test-key', EMAIL_API_URL: 'https://email.example.test/send' };
+const ENV = {
+  CONTACT_TO_EMAIL: INBOX,
+  CONTACT_FROM_EMAIL: SENDER,
+  GMAIL_CLIENT_ID: 'client-id',
+  GMAIL_CLIENT_SECRET: 'client-secret',
+  GMAIL_REFRESH_TOKEN: 'refresh-token',
+};
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+
+/** Decodes the Gmail API `raw` value into headers and the decoded text and HTML parts. */
+function decodeRaw(raw) {
+  const mime = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  const [head] = mime.split('\r\n\r\n');
+  const headers = Object.fromEntries(head.split('\r\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 2)]));
+  const parts = [...mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((m) =>
+    Buffer.from(m[1].replace(/\r\n/g, ''), 'base64').toString('utf8'),
+  );
+  return { mime, headers, text: parts[0], html: parts[1] };
+}
 
 function request(body, { origin = ORIGIN, type = 'application/json', method = 'POST' } = {}) {
   const headers = { 'content-type': type };
@@ -30,13 +50,23 @@ function request(body, { origin = ORIGIN, type = 'application/json', method = 'P
   });
 }
 
-function fakeFetch(status = 200) {
+/** Google: token exchange, then Gmail send (and the Turnstile check when used). Records Gmail sends only. */
+function fakeFetch(status = 200, { tokenStatus = 200, turnstileSuccess = true } = {}) {
   const calls = [];
+  const all = [];
   const fn = async (url, init) => {
-    calls.push({ url, init, payload: JSON.parse(init.body) });
+    all.push({ url, init });
+    if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: turnstileSuccess }) };
+    if (url === TOKEN_URL) {
+      const ok = tokenStatus === 200;
+      return { ok, status: tokenStatus, json: async () => (ok ? { access_token: 'access-token' } : { error: 'invalid_grant' }) };
+    }
+    const payload = JSON.parse(init.body);
+    calls.push({ url, init, payload, email: decodeRaw(payload.raw) });
     return { ok: status >= 200 && status < 300, status };
   };
   fn.calls = calls;
+  fn.all = all;
   return fn;
 }
 
@@ -56,32 +86,38 @@ afterEach(() => {
 
 function assertNoPiiLogged() {
   const all = logs.join('\n');
-  for (const value of [VALID.name, VISITOR_EMAIL, 'Gift Aid</b>', 'receipts', INBOX, SENDER, 'test-key']) {
+  for (const value of [VALID.name, VISITOR_EMAIL, 'Gift Aid</b>', 'receipts', INBOX, SENDER, 'client-secret', 'refresh-token', 'access-token']) {
     assert.ok(!all.includes(value), `log must not contain "${value}"`);
   }
 }
 
 describe('POST /api/contact', () => {
-  it('validates, then sends one internal email to CONTACT_TO_EMAIL with the visitor as reply-to', async () => {
+  it('validates, then sends one internal email via the Gmail API with the visitor as reply-to', async () => {
     const send = fakeFetch(200);
     const res = await handleContact(request(VALID), ENV, send);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true });
+    const token = new URLSearchParams(send.all[0].init.body);
+    assert.equal(send.all[0].url, TOKEN_URL);
+    assert.equal(token.get('grant_type'), 'refresh_token');
+    assert.equal(token.get('refresh_token'), 'refresh-token');
+    assert.equal(token.get('client_id'), 'client-id');
     assert.equal(send.calls.length, 1);
-    const { url, init, payload } = send.calls[0];
-    assert.equal(url, ENV.EMAIL_API_URL);
-    assert.equal(init.headers.Authorization, 'Bearer test-key');
-    assert.deepEqual(payload.to, [INBOX]);
-    assert.equal(payload.from, SENDER);
-    assert.equal(payload.reply_to, VISITOR_EMAIL);
-    assert.equal(payload.subject, 'Website enquiry: Gift Aid');
+    const { url, init, email } = send.calls[0];
+    assert.equal(url, SEND_URL);
+    assert.equal(init.headers.Authorization, 'Bearer access-token');
+    assert.equal(email.headers.To, INBOX);
+    assert.equal(email.headers.From, SENDER);
+    assert.equal(email.headers['Reply-To'], VISITOR_EMAIL);
+    assert.equal(email.headers.Subject, 'Website enquiry: Gift Aid');
+    assert.match(email.headers['Content-Type'], /^multipart\/alternative; boundary="/);
     assertNoPiiLogged();
   });
 
   it('HTML-escapes every visitor field in the email', async () => {
     const send = fakeFetch(200);
     await handleContact(request({ ...VALID, name: '<script>alert(1)</script>' }), ENV, send);
-    const { html, text } = send.calls[0].payload;
+    const { html, text } = send.calls[0].email;
     assert.ok(!html.includes('<script>'));
     assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
     assert.ok(html.includes('&lt;b&gt;Gift Aid&lt;/b&gt; &amp; &quot;receipts&quot;'));
@@ -114,7 +150,7 @@ describe('POST /api/contact', () => {
     const body = new URLSearchParams({ ...VALID, address: 'should be ignored' }).toString();
     const res = await handleContact(request(body, { type: 'application/x-www-form-urlencoded' }), ENV, send);
     assert.equal(res.status, 200);
-    assert.ok(!send.calls[0].init.body.includes('should be ignored'));
+    assert.ok(!send.calls[0].email.mime.includes('should be ignored'));
   });
 
   it('only accepts same-origin POST requests', async () => {
@@ -135,18 +171,30 @@ describe('POST /api/contact', () => {
     const send = fakeFetch(200);
     const res = await handleContact(request(VALID), {}, send);
     assert.equal(res.status, 503);
+    const noToken = { ...ENV, GMAIL_REFRESH_TOKEN: '' };
+    assert.equal((await handleContact(request(VALID), noToken, send)).status, 503);
+    assert.equal(send.all.length, 0);
     assert.equal(send.calls.length, 0);
     assertNoPiiLogged();
   });
 
-  it('returns 502 and logs only the status when the email API fails', async () => {
+  it('returns 502 and logs only the status when Gmail rejects the message', async () => {
     const res = await handleContact(request(VALID), ENV, fakeFetch(500));
     assert.equal(res.status, 502);
-    assert.deepEqual(logs, ['[contact] email API error (status 500)']);
+    assert.deepEqual(logs, ['[contact] gmail send error (status 500)']);
     assertNoPiiLogged();
   });
 
-  it('returns 502 when the email API is unreachable', async () => {
+  it('returns 502 without sending when the Google token exchange fails', async () => {
+    const send = fakeFetch(200, { tokenStatus: 400 });
+    const res = await handleContact(request(VALID), ENV, send);
+    assert.equal(res.status, 502);
+    assert.equal(send.calls.length, 0);
+    assert.deepEqual(logs, ['[contact] gmail token error (status 400)']);
+    assertNoPiiLogged();
+  });
+
+  it('returns 502 when Google is unreachable', async () => {
     const res = await handleContact(request(VALID), ENV, async () => {
       throw new Error(`network down for ${VISITOR_EMAIL}`);
     });
@@ -157,17 +205,7 @@ describe('POST /api/contact', () => {
 
 describe('Turnstile spam protection', () => {
   const TS_ENV = { ...ENV, TURNSTILE_SECRET_KEY: 'ts-secret' };
-  /** Routes the Turnstile verify call and the email API call separately. */
-  function routedFetch({ turnstileSuccess = true } = {}) {
-    const calls = [];
-    const fn = async (url, init) => {
-      calls.push({ url, body: init.body });
-      if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: turnstileSuccess }) };
-      return { ok: true, status: 200 };
-    };
-    fn.calls = calls;
-    return fn;
-  }
+  const routedFetch = ({ turnstileSuccess = true } = {}) => fakeFetch(200, { turnstileSuccess });
 
   it('is not required when no secret is configured', async () => {
     const res = await handleContact(request(VALID), ENV, fakeFetch(200));
@@ -178,19 +216,19 @@ describe('Turnstile spam protection', () => {
     const send = routedFetch();
     const res = await handleContact(request(VALID), TS_ENV, send);
     assert.equal(res.status, 403);
-    assert.equal(send.calls.length, 0);
+    assert.equal(send.all.length, 0);
   });
 
   it('verifies the token with Cloudflare (without the visitor IP), then sends', async () => {
     const send = routedFetch();
     const res = await handleContact(request({ ...VALID, turnstileToken: 'token-123' }), TS_ENV, send);
     assert.equal(res.status, 200);
-    assert.equal(send.calls.length, 2);
-    const verify = new URLSearchParams(send.calls[0].body);
+    assert.deepEqual(send.all.map((c) => c.url), ['https://challenges.cloudflare.com/turnstile/v0/siteverify', TOKEN_URL, SEND_URL]);
+    const verify = new URLSearchParams(send.all[0].init.body);
     assert.equal(verify.get('secret'), 'ts-secret');
     assert.equal(verify.get('response'), 'token-123');
     assert.equal(verify.get('remoteip'), null);
-    assert.ok(!JSON.parse(send.calls[1].body).html.includes('token-123'), 'token is not put in the email');
+    assert.ok(!send.calls[0].email.mime.includes('token-123'), 'token is not put in the email');
     assertNoPiiLogged();
     assert.ok(!logs.join('\n').includes('ts-secret'));
   });
@@ -199,7 +237,28 @@ describe('Turnstile spam protection', () => {
     const send = routedFetch({ turnstileSuccess: false });
     const res = await handleContact(request({ ...VALID, turnstileToken: 'bad' }), TS_ENV, send);
     assert.equal(res.status, 403);
-    assert.equal(send.calls.length, 1, 'only the verification call is made');
+    assert.equal(send.all.length, 1, 'only the verification call is made');
+  });
+});
+
+describe('Gmail MIME message', () => {
+  const base = { from: SENDER, to: INBOX, replyTo: VISITOR_EMAIL, subject: 'Website enquiry: Zakat', html: '<p>Hi</p>', text: 'Hi' };
+
+  it('encodes non-ASCII subjects and keeps every header on one line', () => {
+    const mime = buildMimeMessage({ ...base, subject: 'Website enquiry: Gift Aid – “receipts”\r\nBcc: someone' }, 'b');
+    const subject = mime.split('\r\n').find((l) => l.startsWith('Subject: '));
+    assert.match(subject, /^Subject: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/);
+    assert.ok(!/^Bcc:/m.test(mime));
+    assert.equal(headerValue('Plain subject'), 'Plain subject');
+  });
+
+  it('refuses addresses that could inject headers', () => {
+    assert.throws(() => buildMimeMessage({ ...base, replyTo: `${VISITOR_EMAIL}\r\nBcc: ${INBOX}` }));
+    assert.throws(() => buildMimeMessage({ ...base, replyTo: `Name <${VISITOR_EMAIL}>` }));
+  });
+
+  it('produces base64url without padding', () => {
+    assert.equal(base64Url('??>'), 'Pz8-');
   });
 });
 

@@ -51,7 +51,7 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `TURNSTILE_SITE_KEY` (variable) / `TURNSTILE_SECRET_KEY` (Cloudflare secret) | GitHub variable / Cloudflare Pages secret | Contact form spam check; off until both are set |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Cloudflare Pages variable / secret | Sign-in for the website editor at `/admin/` |
 | `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | GitHub variables | Turn on the Deploy Production workflow (`true`) and name the production Pages project (default `mwt-website`) |
-| `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `EMAIL_API_KEY`, `EMAIL_API_URL` | Cloudflare Pages variables (`EMAIL_API_KEY` secret) | Contact form function `functions/api/contact.ts`; see `.env.example` |
+| `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Cloudflare Pages variables (the `GMAIL_*` values as secrets) | Contact form function `functions/api/contact.ts` sends through the Gmail API; setup in `docs/GMAIL-SETUP.md` |
 | `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |
 | `GEMINI_MODELS` | Variable (optional) | Dev & Tester Gemini model list (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
 | `AGENT_PROVIDER` | Variable (optional) | `claude` to run Dev & Tester on Claude instead of Gemini |
