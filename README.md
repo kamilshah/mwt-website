@@ -34,6 +34,20 @@ npm run dev        # http://localhost:3000
 | Free AI PR Reviewer | PRs | Gemini review plus address scan; can dispatch the review-fix agent |
 | AI Spell Check | PRs | Spelling report and suggested dictionary words (never pushes) |
 | AI PR Description | PRs | Adds an AI summary block to the PR body, keeping what you wrote |
-| Agent Review Fix / Dev & Tester / `/ai-fix` | Dispatch, requirement changes, PR comments | AI agents that propose patches, all checked by `scripts/validate-agent-patch.mjs` |
+| Dev & Tester | PRs that change `specs/03-requirements.md` | **Claude** writes the feature code, then the tests; tests run in a job with no secrets before anything is pushed |
+| Agent Review Fix / `/ai-fix` | Reviewer verdict, PR comments | Gemini proposes fixes |
+
+All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/validate-agent-patch.mjs`.
+
+### Secrets and variables
+
+| Name | Kind | Used by |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Secret | Dev & Tester (Claude) |
+| `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Variables (optional) | Override `claude-opus-5-5` / `high` |
+| `GEMINI_API_KEY` | Secret | AI reviewer, review-fix, `/ai-fix` |
+| `OPENAI_API_KEY` | Secret | Spell check, PR description |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
+| `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
 | Drive Preview / Clean Up Drive Preview | Manual | Stage or remove a preview archive in Google Drive |

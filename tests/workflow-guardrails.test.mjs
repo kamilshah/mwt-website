@@ -119,8 +119,20 @@ describe('workflow hardening', () => {
       assert.ok(checks >= writes, `${file}: every apply-agent-files.mjs needs a worktree check`);
       // Model output must never go to `git apply` (only git-generated patches may).
       assert.ok(!/--recount/.test(text), `${file}: model output must not be passed to git apply`);
-      assert.ok(/gemini-generate\.mjs --json-files/.test(text), `${file}: ask Gemini for JSON files`);
+      assert.ok(
+        /gemini-generate\.mjs --json-files/.test(text) || /claude-generate\.mjs /.test(text),
+        `${file}: ask the model for JSON files (gemini-generate --json-files or claude-generate)`,
+      );
     }
+  });
+
+  it('uses Claude for the Developer and Tester agents, with the key only in those steps', () => {
+    const { text } = workflows.find((w) => w.name === 'agent-dev-tester.yml');
+    assert.equal((text.match(/node scripts\/claude-generate\.mjs /g) ?? []).length, 2);
+    assert.ok(!/GEMINI_API_KEY/.test(text));
+    // The test job runs AI-written code, so it must never see the API key.
+    const testJob = text.split(/\n  test:\n/)[1].split(/\n  push:\n/)[0];
+    assert.ok(!/ANTHROPIC_API_KEY|secrets\./.test(testJob), 'test job must have no secrets');
   });
 
   it('does not push from the spell-check workflow', () => {
