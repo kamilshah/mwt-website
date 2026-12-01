@@ -1,5 +1,5 @@
 # Plan and Tasks
-<!-- cspell:words DMARC -->
+<!-- cspell:words DMARC domainkey -->
 
 | Field | Value |
 |---|---|
