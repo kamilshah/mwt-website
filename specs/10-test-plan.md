@@ -34,6 +34,12 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | REQ-CONTENT-001 | `tests/unit/content-pages.test.mjs`, `tests/unit/cms-config.test.mjs`, `tests/unit/cms-auth.test.mjs` | `tests/e2e/pages.spec.mjs` (content page), `tests/e2e/seo.spec.mjs` (sitemap, `/admin/` headers) |
 | REQ-IMAGES-001 | `tests/unit/images.test.mjs` | `tests/e2e/pages.spec.mjs` (logo is a small WebP) |
 | REQ-SEC-001 | `tests/unit/headers.test.mjs`, `tests/unit/contact-handler.test.mjs` (Turnstile), `components/forms/ContactForm.turnstile.test.tsx` | `tests/e2e/seo.spec.mjs` (headers, no CSP violations) |
+| REQ-DATA-001, REQ-CONTACT-002, REQ-REPORT-001 | `tests/unit/queries-sheet.test.mjs` (runs the real Apps Script in a sandbox), `tests/unit/contact-handler.test.mjs`, `components/forms/ContactForm.copy.test.tsx` | — |
+| Fund photos and descriptions | `tests/unit/fund-images.test.mjs`, `tests/unit/fund-copy.test.mjs` | `tests/e2e/pages.spec.mjs` (fund photos, descriptions, Ramadan parcel list) |
+| Navigation | `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (Projects dropdown, mobile menu) |
+| Accessibility (constitution §4) | — | `tests/e2e/a11y.spec.mjs` (axe-core, 12 pages and the open menu) |
+| Quality report (T-020) | `scripts/quality-report.test.mjs` | workflow *Quality Report* |
+| Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
 | Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
 
 ## 3. Privacy guardrail tests

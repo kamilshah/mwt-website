@@ -28,9 +28,10 @@ Why this document exists and how every other spec and AI coding agent must use i
 |---|---|---|
 | Framework | Next.js App Router (16 LTS) | |
 | Language | TypeScript strict | |
-| Hosting | Production: `[TBD]`. PR previews: Cloudflare Pages (`mwt-website-preview`); staged archives: Google Drive | Static export (`next build` → `out/`) |
+| Hosting | Cloudflare Pages: PR previews on `mwt-website-preview`, production on `mwt-website` (workflow *Deploy Production*, off until go-live; DNS switch `[TBD]`). Server-side code as Cloudflare Pages Functions (`functions/`) | Static export (`next build` → `out/`) |
 | DNS | IONOS | |
 | Payments | PayPal | |
+| Email and data | Google Workspace for Nonprofits: Gmail API for contact email; queries Sheet with Apps Script (`integrations/google-sheet/`) | Decided 2026-12-01 |
 | Analytics | PostHog (EU), fed server-side through our own Cloudflare function: no cookies, no PII, production only; Cloudflare Web Analytics as backup for traffic and page speed. GA4 (consent-gated) deferred until Google Ads is planned. | See `08` §6 |
 
 ## 4. Quality budgets
@@ -43,6 +44,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 | Date | Decision | Rationale | Approved by |
 |---|---|---|---|
 | 2026-12-01 | Publish bank sort code/account number (already public on old site) on `/bank-transfer/` | Donors need them for transfers and standing orders while online checkout is deferred | Owner |
+| 2026-12-01 | Specs are kept in step with the code by `scripts/spec-lint.mjs` (runs in `npm test`); planned work is marked "planned" or `[TBD]` | AI agents build from the specs, so stale specs produce wrong code | Owner |
 | 2026-12-01 | Central analytics: PostHog EU (server-side, cookieless); GA4 deferred until Google Ads; Lighthouse CI and axe-core as dev-only tools | Free, product analytics (CTR, funnels) without third-party scripts or cookies in visitors' browsers | Owner (pending CEO) |
 
 ## 6. Change control
