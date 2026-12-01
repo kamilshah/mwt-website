@@ -8,6 +8,7 @@ describe('spec lint rules', () => {
     assert.equal(missingPaths('See `lib/content/catalog.ts` and `lib/nope/missing.ts`.').length, 1);
     assert.equal(missingPaths('Planned: `lib/nope/missing.ts` (planned, not built).').length, 0);
     assert.equal(missingPaths('Owner is `[TBD]` for `lib/nope/missing.ts`.').length, 0);
+    assert.equal(missingPaths('Build output goes to `public/img/` and `dist/`.', '/nonexistent-root').length, 0, 'generated folders are not checked');
   });
 
   it('checks directory trees, including unclosed code blocks', () => {

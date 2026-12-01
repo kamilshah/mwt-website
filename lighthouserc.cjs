@@ -12,7 +12,9 @@ module.exports = {
         'http://localhost/contact-us/',
         'http://localhost/about-us/',
       ],
-      numberOfRuns: 2,
+      // Median of 3 runs: total blocking time varies a lot between runs on shared CI machines
+      // (measured 99–222 ms locally for the same build), so 2 runs let one slow run fail the budget.
+      numberOfRuns: 3,
       settings: { chromeFlags: '--headless=new --no-sandbox' },
     },
     assert: {

@@ -12,6 +12,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOTS = ['app/', 'components/', 'lib/', 'scripts/', 'functions/', 'content/', 'public/', 'tests/', 'docs/', 'integrations/', '.github/', 'skills/'];
+// Generated at build time and git-ignored: they exist locally but never in a clean checkout, so they are
+// not checked (otherwise the lint would pass locally and fail in CI).
+const GENERATED = ['public/img', 'out', 'dist', '.next', '.lighthouseci', 'node_modules', 'test-results', 'playwright-report'];
 const PLANNED = /\b(planned|not built|not yet built|deferred|later phase|future)\b|\[TBD/i;
 const RETIRED = [
   { re: /Qurbani|1-part-cow|goat-sheep/i, label: 'removed Qurbani funds' },
@@ -38,7 +41,8 @@ export function documents(root = '.') {
   return docs.sort();
 }
 
-const isRepoPath = (p) => ROOTS.some((r) => p.startsWith(r)) && !/[<>*{}[\]…|]/.test(p) && !/\s/.test(p);
+const isGenerated = (p) => GENERATED.some((g) => p === g || p.startsWith(`${g}/`));
+const isRepoPath = (p) => ROOTS.some((r) => p.startsWith(r)) && !isGenerated(p) && !/[<>*{}[\]…|]/.test(p) && !/\s/.test(p);
 
 /** Paths in backticks that do not exist. */
 export function missingPaths(text, root = '.') {
