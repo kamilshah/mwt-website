@@ -140,7 +140,7 @@ jobs:
             add_reason "Large change (${FILE_COUNT} files, limit ${MAX_FILES}); confirm it matches the assigned task."
           fi
 
-          SENSITIVE_PATHS='^\.github/|^next\.config|^middleware\.|^package(-lock)?\.json$|^scripts/(validate-agent-patch|gemini-generate|extract-patch)|^AGENTS\.md$|^specs/constitution|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
+          SENSITIVE_PATHS='^\.github/|^next\.config|^middleware\.|^package(-lock)?\.json$|^scripts/(validate-agent-patch|apply-agent-files|gemini-generate|dump-source)|^AGENTS\.md$|^specs/constitution|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
           SENSITIVE=$(grep -Ei "$SENSITIVE_PATHS" files.txt | head -5 | paste -sd, - || true)
           if [ -n "$SENSITIVE" ]; then
             add_reason "Touches payments / Gift Aid / privacy / security / CI workflow paths: ${SENSITIVE}"

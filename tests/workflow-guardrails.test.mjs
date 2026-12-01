@@ -110,13 +110,16 @@ describe('workflow hardening', () => {
     }
   });
 
-  it('routes every AI-generated patch through the shared validator', () => {
+  it('writes AI output only through apply-agent-files and re-checks the working tree', () => {
     for (const file of ['agent-dev-tester.yml', 'agent-review-fix.yml', 'ai-comment-responder.yml']) {
       const { text } = workflows.find((w) => w.name === file);
-      const applies = (text.match(/git apply /g) ?? []).length;
-      const validations = (text.match(/validate-agent-patch\.mjs (patch|worktree)/g) ?? []).length;
-      assert.ok(applies > 0, `${file}: expected git apply`);
-      assert.ok(validations >= applies, `${file}: every git apply needs a validate-agent-patch check`);
+      const writes = (text.match(/apply-agent-files\.mjs (developer|tester|fix) /g) ?? []).length;
+      const checks = (text.match(/validate-agent-patch\.mjs worktree /g) ?? []).length;
+      assert.ok(writes > 0, `${file}: expected apply-agent-files.mjs`);
+      assert.ok(checks >= writes, `${file}: every apply-agent-files.mjs needs a worktree check`);
+      // Model output must never go to `git apply` (only git-generated patches may).
+      assert.ok(!/--recount/.test(text), `${file}: model output must not be passed to git apply`);
+      assert.ok(/gemini-generate\.mjs --json-files/.test(text), `${file}: ask Gemini for JSON files`);
     }
   });
 

@@ -17,7 +17,7 @@
     "start": "node scripts/serve-local-preview.mjs dist",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test tests/*.test.mjs scripts/*.test.mjs",
+    "test": "vitest run && node --test \"tests/**/*.test.mjs\" \"scripts/*.test.mjs\"",
     "test:watch": "vitest",
     "spellcheck": "cspell --no-progress \"**/*.{md,ts,tsx,mjs,json,yml}\"",
     "privacy:scan": "node scripts/privacy-scan.mjs",

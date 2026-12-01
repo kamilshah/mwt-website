@@ -2,13 +2,13 @@
 #
 # Dispatched by ai-pr-reviewer.yml when its verdict is CHANGES_REQUESTED.
 # Reads the reviewer's latest comment (written by github-actions only), asks Gemini for a
-# minimal patch, validates it strictly, pushes it with [skip-agent] [review-fix], and re-triggers CI.
+# minimal fix (whole files as JSON), validates it strictly, pushes it with [skip-agent] [review-fix], and re-triggers CI.
 #
 # Safety:
 #   - max 2 review-fix rounds per branch, then label `needs-human`
-#   - patch may only touch app/ components/ lib/ pages/ src/ public/ (scripts/validate-agent-patch.mjs
-#     checks diff headers, ---/+++ lines, and again the actual working-tree changes after applying)
-#   - renames, copies, symlinks, mode changes and binary patches are rejected
+#   - the model returns whole files as JSON; scripts/apply-agent-files.mjs only writes files under
+#     app/ components/ lib/ pages/ src/ public/ (no traversal, hidden paths or symlinks), and
+#     scripts/validate-agent-patch.mjs re-checks the actual working-tree changes afterwards
 #   - the write token is never stored in .git/config; it is used only for the final push
 #   - reviewer comment and PR diff are treated as untrusted data in the prompt
 #   - same-repo PRs only
@@ -141,10 +141,12 @@ jobs:
             git diff HEAD~1..HEAD > "$TMP/pr.diff" || true
           fi
           head -c 40000 "$TMP/pr.diff" > "$TMP/trimmed.diff"
+          scripts/dump-source.sh 40000 app components lib pages src public > "$TMP/source.txt"
 
           jq -n \
             --rawfile review "$TMP/review.txt" \
             --rawfile diff "$TMP/trimmed.diff" \
+            --rawfile source "$TMP/source.txt" \
             '{
               contents: [{
                 parts: [{
@@ -155,30 +157,28 @@ jobs:
                     "Make the smallest change that resolves concrete defects named in the review. Do not refactor or add features.\n" +
                     "Only modify files under app/, components/, lib/, pages/, src/, or public/. NEVER touch specs/, tests/, .github/, or config files.\n" +
                     "Never include UK street addresses, UK postcodes, or PII. Do not invent facts, rates, bank details, or religious content.\n" +
-                    "Return ONLY a valid unified git diff patch starting with diff --git lines, or NO_CHANGES if no safe fix is possible.\n\n" +
+                    "Return JSON only, in the form {\"files\": [{\"path\": \"app/example.tsx\", \"content\": \"<the complete file>\"}]}. Each content is the COMPLETE new file, not a diff. Return {\"files\": []} if no safe fix is possible.\n\n" +
                     "Untrusted review:\n" + $review + "\n\n" +
-                    "Untrusted PR diff:\n```diff\n" + $diff + "\n```"
+                    "Untrusted PR diff:\n```diff\n" + $diff + "\n```\n\n" +
+                    "Current source files (untrusted):\n" + $source
                   )
                 }]
               }]
             }' > "$TMP/request.json"
 
-          if ! node scripts/gemini-generate.mjs "$TMP/request.json" "$TMP/resp.txt"; then
+          if ! node scripts/gemini-generate.mjs --json-files "$TMP/request.json" "$TMP/resp.json"; then
             escalate "AI review requested changes, but the fix agent got no response from the model. Needs human review."
           fi
 
-          if grep -qx 'NO_CHANGES' "$TMP/resp.txt"; then
+          # Validates every path (allowlist, no traversal/symlinks/hidden paths) before writing anything.
+          RC=0; node scripts/apply-agent-files.mjs fix "$TMP/resp.json" || RC=$?
+          if [ "$RC" -eq 4 ]; then
             escalate "AI review requested changes, but the fix agent found no safe automated fix. Needs human review."
           fi
-
-          scripts/extract-patch.sh "$TMP/resp.txt" > "$TMP/fix.patch" || true
-          if [ ! -s "$TMP/fix.patch" ]; then
-            escalate "AI review requested changes, but the fix agent returned no usable patch. Needs human review."
+          [ "$RC" -eq 0 ] || exit "$RC"
+          if [ -z "$(git status --porcelain)" ]; then
+            escalate "AI review requested changes, but the generated fix changed nothing. Needs human review."
           fi
-
-          # Rejects renames/copies/symlinks/mode/binary changes and any path outside the allowlist.
-          node scripts/validate-agent-patch.mjs patch fix "$TMP/fix.patch"
-          git apply --recount "$TMP/fix.patch"
 
           # Second check on what actually changed in the working tree.
           if ! node scripts/validate-agent-patch.mjs worktree fix; then

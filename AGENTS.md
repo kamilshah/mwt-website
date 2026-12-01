@@ -93,7 +93,7 @@ Node.js 22 or later. Run `npm run check` before every PR.
 ## 8a. CI and AI agents
 
 - PR previews deploy to Cloudflare Pages (`mwt-website-preview`); the **Drive Preview** workflow stages `dist/preview.zip` in Google Drive on demand.
-- Every AI-generated patch is checked by `scripts/validate-agent-patch.mjs`. Agents may only change `app/`, `components/`, `lib/`, `pages/`, `src/`, `public/` (developer/fix), or test files (tester). Never `specs/`, `scripts/`, `.github/`, or config.
+- AI agents return whole files as JSON (never diffs). `scripts/apply-agent-files.mjs` validates every path before writing, and `scripts/validate-agent-patch.mjs` re-checks the working tree. The tester adds new `*.agent.test.tsx` files and never overwrites existing colocated tests. Agents may only change `app/`, `components/`, `lib/`, `pages/`, `src/`, `public/` (developer/fix), or test files (tester). Never `specs/`, `scripts/`, `.github/`, or config.
 - AI-written tests run in a separate job with no secrets before anything is pushed.
 - The Merge Gatekeeper only auto-merges when an AI review has approved the exact head commit. A human approval on `main` is still required by branch protection.
 

@@ -27,7 +27,7 @@ const BASE_PROFILES = {
     (['app/', 'components/', 'lib/'].some((d) => p.startsWith(d)) && TEST_FILE_RE.test(p)),
 };
 
-function resolveProfile(name) {
+export function resolveProfile(name) {
   const fns = String(name).split(',').map((n) => BASE_PROFILES[n.trim()]);
   if (!fns.length || fns.some((f) => !f)) return null;
   return (p) => fns.some((f) => f(p));
@@ -37,7 +37,7 @@ export const PROFILES = BASE_PROFILES;
 
 const FORBIDDEN_LINE_RE = /^(rename|copy) (from|to) |^new file mode 120000|^old mode |^new mode |^GIT binary patch|^Binary files /m;
 
-function checkPath(p, allow) {
+export function checkPath(p, allow) {
   if (!p) return 'empty path';
   if (p.startsWith('/') || p.includes('\\') || p.split('/').includes('..')) return `invalid path: ${p}`;
   if (p.split('/').some((seg) => seg.startsWith('.') && seg.length > 1)) return `hidden path not allowed: ${p}`;

@@ -27,4 +27,4 @@ jobs:
           node-version: "22"
 
       - name: Run guardrail and script unit tests
-        run: node --test tests/*.test.mjs scripts/*.test.mjs
+        run: node --test "tests/**/*.test.mjs" "scripts/*.test.mjs"
