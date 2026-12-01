@@ -31,6 +31,7 @@ Scale: 16px body, 1.25 ratio for headings; line-height 1.6 body, 1.25 headings. 
 
 ## 4. Components
 Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid form, contact form, testimonial, CTA banner. For each: anatomy, states, a11y notes.
+- Implemented: `components/layout/SiteHeader.tsx` (logo linking to `/`, nav: Donate, Gift Aid, Contact us; skip link to `#main`) and `SiteFooter.tsx` (logo, charity no., domain, email, policy links); `FundCard`, `FundCatalog`, `GiftAidEstimator`, `FidyaCalculator`, `ContactForm`. Unconfirmed content uses the `Tbd` marker (italic, muted, "[To be confirmed]").
 - Header and footer brand: the charity logo (`/images/mwt-logo.png`) rendered with `next/image`, alt text `Mercy Welfare Trust logo`, explicit `width`/`height` to avoid layout shift; in the header it links to `/` and is loaded with `priority`.
 
 ## 5. Layout and responsive behaviour
