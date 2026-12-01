@@ -40,7 +40,7 @@ export function listPages(): ContentPage[] {
     .sort()
     .map(readPage)
     .filter((p) => p.published)
-    .map(({ published: _published, ...page }) => page);
+    .map(({ slug, title, description, hero, body }) => ({ slug, title, description, hero, body }));
 }
 
 export function getPage(slug: string): ContentPage | undefined {
