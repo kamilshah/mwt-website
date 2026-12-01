@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Tbd from '@/components/Tbd';
@@ -54,6 +55,11 @@ export default async function FundPage({ params }: Props) {
           <Link href="/">Home</Link> › <Link href="/donate/">Donate</Link> › {fund.name}
         </nav>
         <h1>{fund.name}</h1>
+        {fund.image ? (
+          <div className="fund-hero">
+            <Image src={fund.image.src} alt={fund.image.alt} fill priority sizes="(max-width: 1120px) 100vw, 1072px" />
+          </div>
+        ) : null}
         {fund.summary ? <p>{fund.summary}</p> : <p>Details: <Tbd /></p>}
         {guide ? (
           <p>

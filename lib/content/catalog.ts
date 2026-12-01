@@ -13,6 +13,8 @@ export type Fund = {
   dailyRateGbp?: number;
   availability: 'ongoing' | 'seasonal';
   summary: string | null;
+  /** Optional photo (no identifiable people unless a consent reference exists; specs/06 §5). */
+  image?: { src: string; alt: string; source: string };
   nisab?: {
     silverGrams: number;
     goldGrams: number;

@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { pageMetadata } from '@/lib/seo/metadata';
@@ -69,6 +70,15 @@ export default function HomePage() {
               {featured.map((f) =>
                 f ? (
                   <li key={f.slug} className="feature-card">
+                    <div className="card__media feature-card__media">
+                      {f.image ? (
+                        <Image src={f.image.src} alt={f.image.alt} fill sizes="(max-width: 800px) 100vw, 360px" />
+                      ) : (
+                        <span className="card__media-fallback" aria-hidden="true">
+                          {f.name.charAt(0)}
+                        </span>
+                      )}
+                    </div>
                     <h3>
                       <Link href={fundPath(f.slug)}>{f.name}</Link>
                     </h3>

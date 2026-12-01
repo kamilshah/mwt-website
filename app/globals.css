@@ -910,6 +910,61 @@ blockquote p {
   color: var(--color-text-muted);
 }
 
+/* Card and page photos: fixed aspect ratio, cropped to fill; patterned green header when there is no photo. */
+.card--media {
+  padding-top: 0;
+  overflow: hidden;
+  border-top-width: 1px;
+}
+
+.card__media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 0 calc(-1 * var(--space-5)) var(--space-4);
+  overflow: hidden;
+  background: var(--pattern-star), linear-gradient(160deg, var(--color-primary) 0%, var(--color-primary-deep) 100%);
+}
+
+.card__media img {
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.card:hover .card__media img,
+.feature-card:hover .card__media img {
+  transform: scale(1.04);
+}
+
+.card__media-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading);
+  font-size: 3rem;
+  font-weight: 700;
+  color: var(--color-gold-soft);
+}
+
+.feature-card__media {
+  margin-top: calc(-1 * var(--space-5));
+}
+
+.fund-hero {
+  position: relative;
+  aspect-ratio: 21 / 9;
+  max-width: 100%;
+  margin: var(--space-4) 0 var(--space-5);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.fund-hero img {
+  object-fit: cover;
+  object-position: center 80%;
+}
+
 .card__tags {
   display: flex;
   flex-wrap: wrap;
@@ -1059,7 +1114,9 @@ select[aria-invalid='true'] {
 
   .button:hover,
   .card:hover,
-  .feature-card:hover {
+  .feature-card:hover,
+  .card:hover .card__media img,
+  .feature-card:hover .card__media img {
     transform: none;
   }
 }
