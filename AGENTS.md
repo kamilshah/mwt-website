@@ -102,6 +102,7 @@ Node.js 22 or later. Run `npm run check` before every PR.
 - AI agents return whole files as JSON (never diffs). `scripts/apply-agent-files.mjs` validates every path before writing, and `scripts/validate-agent-patch.mjs` re-checks the working tree. The tester adds new `*.agent.test.tsx` files and never overwrites existing colocated tests. Agents may only change `app/`, `components/`, `lib/`, `pages/`, `src/`, `public/` (developer/fix), or test files (tester). Never `specs/`, `scripts/`, `.github/`, or config.
 - AI-written tests run in a separate job with no secrets before anything is pushed.
 - **AI review** (`scripts/ai-review.mjs`, workflow *AI PR Reviewer*): the model must return findings that quote the diff; the script drops unverified findings and decides the verdict (APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN for sensitive areas or a cut diff, NONE if it could not run). Provider: Gemini by default, Claude with repo variable `AI_REVIEW_PROVIDER=claude`. The verdict is advisory.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm and Actions PRs. Keep npm versions exact and actions SHA-pinned (`scripts/dependencies.test.mjs`). Preview, AI review and AI spell check skip Dependabot PRs (no secrets); all tests still run.
 - The Merge Gatekeeper only auto-merges when an AI review has approved the exact head commit and the PR has no `needs-human` label; auto-merge stays off (`GATEKEEPER_MERGE_ENABLED` unset). A human approval on `main` is still required by branch protection.
 
 ## 9. Definition of done

@@ -1,0 +1,49 @@
+# T-033: weekly dependency updates, grouped so there are few PRs to review.
+# Versions in package.json are exact (no ^ or ~) and every action is pinned to a commit SHA with a
+# version comment; Dependabot keeps both styles when it updates. scripts/dependencies.test.mjs checks it.
+# Dependabot PRs get no secrets: previews, AI review and AI spell check skip them, but every test,
+# the privacy scan, the build, E2E and Lighthouse still run. A human reviews and merges each one.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    versioning-strategy: increase
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: "deps"
+    groups:
+      # Next.js, React and their types move together.
+      framework:
+        patterns: [next, eslint-config-next, react, react-dom, "@types/react", "@types/react-dom"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+      runtime:
+        dependency-type: production
+        update-types: [minor, patch]
+    # Major versions arrive as separate PRs. Node types follow the Node.js version CI uses (22).
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    open-pull-requests-limit: 3
+    labels: [dependencies]
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]

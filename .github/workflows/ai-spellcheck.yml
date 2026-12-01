@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   spellcheck:
-    if: github.event.pull_request.head.repo.fork != true
+    # Not for forks or Dependabot (no secrets, read-only token; T-033). CSpell itself runs in Build on Pass.
+    if: github.event.pull_request.head.repo.fork != true && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
