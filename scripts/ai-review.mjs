@@ -90,6 +90,7 @@ export const REVIEW_SCHEMA = {
         type: 'object',
         properties: { id: { type: 'string' }, status: { type: 'string', enum: ['pass', 'fail', 'n/a'] }, note: { type: 'string' } },
         required: ['id', 'status', 'note'],
+        additionalProperties: false,
       },
     },
     findings: {
@@ -105,11 +106,18 @@ export const REVIEW_SCHEMA = {
           fix: { type: 'string' },
         },
         required: ['severity', 'file', 'rule', 'evidence', 'problem', 'fix'],
+        additionalProperties: false,
       },
     },
   },
   required: ['summary', 'checklist', 'findings'],
+  additionalProperties: false,
 };
+
+// Spelled out in the prompt too, for models that ignore the schema setting.
+const REPLY_SHAPE =
+  '{"summary": "one or two sentences", "checklist": [{"id": "privacy", "status": "pass|fail|n/a", "note": "what you checked"}], ' +
+  '"findings": [{"severity": "blocker|major|minor|nit", "file": "path", "rule": "checklist id", "evidence": "exact diff line", "problem": "...", "fix": "..."}]}';
 
 export function buildPrompt({ diff, context, files, truncated, addressFindings }) {
   const system = [
@@ -119,7 +127,7 @@ export function buildPrompt({ diff, context, files, truncated, addressFindings }
     'Severity: blocker = breaks a hard rule in AGENTS.md §3 or a security hole; major = a real bug or missing required test/spec update; minor = should fix; nit = style.',
     'Do not report: pinned action versions, model names, formatting a linter handles, or suggestions without a defect.',
     'Fill the checklist for every item, with status pass, fail or n/a and a short note saying what you checked.',
-    'Reply with JSON only, matching the schema.',
+    `Reply with one JSON object only, exactly this shape (findings may be an empty array): ${REPLY_SHAPE}`,
   ].join('\n');
   const prompt = [
     `Checklist items:\n${CHECKLIST.map(([id, text]) => `- ${id}: ${text}`).join('\n')}`,
@@ -137,9 +145,18 @@ export function buildPrompt({ diff, context, files, truncated, addressFindings }
 /** Extracts the JSON object from a model reply (tolerates a fenced block). */
 export function parseReview(text) {
   const t = String(text ?? '').trim();
-  const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const raw = fenced ? fenced[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
-  const data = JSON.parse(raw);
+  let data;
+  try {
+    data = JSON.parse(t);
+  } catch {
+    const fenced = t.match(/^```(?:json)?\s*([\s\S]*?)```\s*$/);
+    try {
+      data = JSON.parse(fenced ? fenced[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    } catch {
+      // JSON.parse messages quote the reply, which may quote the diff: keep it out of the log.
+      throw new Error('reply is not JSON');
+    }
+  }
   if (!data || !Array.isArray(data.findings) || !Array.isArray(data.checklist)) throw new Error('missing findings or checklist');
   return data;
 }
@@ -185,7 +202,7 @@ export function renderComment({ headSha, review, verified, unverified, decision,
     out.push('The AI review could not run; see the workflow log. A human should review this PR.');
     return `${out.join('\n')}\n`;
   }
-  out.push(cell(review.summary), '');
+  out.push(cell(review.summary) || '_The model gave no summary._', '');
   if (verified.length) {
     out.push('| Severity | File | Rule | Problem | Fix |', '|---|---|---|---|---|');
     for (const f of verified) out.push(`| ${f.severity} | \`${cell(f.file)}\` | ${cell(f.rule)} | ${cell(f.problem)} (evidence: \`${cell(f.evidence)}\`) | ${cell(f.fix)} |`);
@@ -225,6 +242,8 @@ export async function callModel({ system, prompt }, env = process.env, fetchImpl
   }
   if (!env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not set');
   const models = (env.GEMINI_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+  // Each model is tried in turn until one returns a reply that matches the schema. Only statuses and
+  // reasons are logged, never reply or diff content.
   for (const model of models.length ? models : DEFAULT_GEMINI_MODELS) {
     const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -232,15 +251,23 @@ export async function callModel({ system, prompt }, env = process.env, fetchImpl
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: REVIEW_SCHEMA, temperature: 0.1 },
       }),
     });
-    if (!res.ok) continue;
+    if (!res.ok) {
+      console.error(`[ai-review] ${model}: status ${res.status}`);
+      continue;
+    }
     const data = await res.json();
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') ?? '';
-    if (text) return text;
+    try {
+      parseReview(text);
+      return text;
+    } catch (error) {
+      console.error(`[ai-review] ${model}: reply did not match the schema (${error.message})`);
+    }
   }
-  throw new Error('no Gemini model returned a review');
+  throw new Error('no Gemini model returned a valid review');
 }
 
 export async function review({ diff: fullDiff, headSha, addressFindings, env = process.env, fetchImpl = fetch, root = '.' }) {
