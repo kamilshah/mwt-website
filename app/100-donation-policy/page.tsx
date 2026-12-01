@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CHARITY_NUMBER, CONTACT_EMAIL } from '@/lib/site';
 
@@ -24,7 +25,7 @@ export default function DonationPolicyPage() {
           Questions: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </p>
         <p>
-          <a href="/donate/">Donate</a> · <a href="/gift-aid-form/">Gift Aid</a> · <a href="/privacy-policy/">Privacy Policy</a>
+          <Link href="/donate/">Donate</Link> · <Link href="/gift-aid-form/">Gift Aid</Link> · <Link href="/privacy-policy/">Privacy Policy</Link>
         </p>
       </div>
     </main>

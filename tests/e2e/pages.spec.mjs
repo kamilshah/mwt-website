@@ -13,7 +13,12 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
     const logo = page.getByRole('banner').getByRole('img', { name: 'Mercy Welfare Trust logo' });
     await expect(logo).toBeVisible();
     expect(await logo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-    expect(await logo.getAttribute('src')).toContain('mwt-logo.png');
+    // Served as a small pre-resized WebP, not the 1290px original.
+    expect(await logo.getAttribute('src')).toMatch(/^\/img\/mwt-logo-\d+\.webp$/);
+    expect(await logo.getAttribute('srcset')).toContain('/img/mwt-logo-128.webp 1x');
+    const res = await page.request.get(await logo.getAttribute('src'));
+    expect(res.headers()['content-type']).toBe('image/webp');
+    expect((await res.body()).length).toBeLessThan(20_000);
   });
 
   test('footer links to the policy pages', async ({ page }) => {
@@ -169,5 +174,17 @@ test.describe('policies (REQ-POLICY-001)', () => {
     await expect(main).toContainText('Gift Aid records are kept for 4 years from your last donation');
     await expect(main).toContainText('this website does not store or log them');
     await expect(main.locator('.tbd').first()).toBeVisible();
+  });
+});
+
+test.describe('editor-managed content pages', () => {
+  test('a content page renders with its metadata, canonical and breadcrumb', async ({ page }) => {
+    await page.goto('/counselling-and-psychotherapy/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Counselling and Psychotherapy');
+    await expect(page.locator('main')).toContainText('stress, anxiety, depression, grief and trauma');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://mercywelfaretrust.com/counselling-and-psychotherapy/');
+    await expect(page.locator('main').getByRole('link', { name: 'contact form' })).toHaveAttribute('href', '/contact-us/');
+    const blocks = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((b) => JSON.parse(b));
+    expect(blocks.some((b) => b['@type'] === 'BreadcrumbList')).toBe(true);
   });
 });

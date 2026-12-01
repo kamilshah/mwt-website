@@ -43,11 +43,13 @@ Node.js 22 or later. Run `npm run check` before every PR.
 | E2E tests (Playwright, builds first) | `npm run test:e2e`  |
 | Spell check          | `npm run spellcheck`          |
 | Privacy scan         | `npm run privacy:scan`        |
+| Image variants / upload check | `npm run images` / `npm run images:check` |
+| Content page check   | `npm run content:check`       |
 | **Run everything**   | `npm run check`               |
 
 ## 5. Code conventions
 
-- App Router under `app/`; shared UI in `components/`; campaign Markdown in `content/campaigns/`; helpers in `lib/` (`lib/privacy/guardrails.ts`, `lib/seo/metadata.ts`, `lib/content/catalog.ts`, `lib/finance/reconciliation.ts`).
+- App Router under `app/`; shared UI in `components/`; campaign Markdown in `content/campaigns/`; helpers in `lib/` (`lib/seo/metadata.ts`, `lib/content/catalog.ts`, `lib/contact/`); privacy rules live in `scripts/lib/privacy-patterns.mjs`. Reconciliation helpers are `[TBD]` (deferred).
 - **Server Components by default.** Add `'use client'` only for the donation catalogue/basket, Gift Aid form, and contact form.
 - Every route exports metadata with a unique title, description, and `alternates.canonical` under `https://mercywelfaretrust.com`.
 - Use `next/image` with local or explicitly allow-listed assets (including synced campaign media from Google Drive once approved); every image needs alt text.

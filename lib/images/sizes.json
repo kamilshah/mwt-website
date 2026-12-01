@@ -1,0 +1,5 @@
+{
+  "_note": "Responsive image widths. Used by next.config.ts (images.deviceSizes/imageSizes) and scripts/build-images.mjs, which pre-generates one WebP per width.",
+  "deviceSizes": [640, 960, 1280, 1920],
+  "imageSizes": [64, 128, 256, 384]
+}

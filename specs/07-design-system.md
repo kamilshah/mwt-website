@@ -38,7 +38,7 @@ Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid fo
 Breakpoints, grid, mobile-first rules.
 
 ## 6. Imagery
-Photo guidelines, consent, dignity of beneficiaries, alt text standards, logo usage. Images are local only (`next/image` with local files); Google Drive intake, naming, alt-text and consent conventions are in `06-content-model.md` §5.
+Images are served as pre-resized WebP through `next/image` (custom loader); give each `<Image>` its display size so the browser downloads the right variant (`logoSize(height)` in `lib/site.ts` for the logo). Photo guidelines, consent, dignity of beneficiaries, alt text standards, logo usage. Images are local only (`next/image` with local files); Google Drive intake, naming, alt-text and consent conventions are in `06-content-model.md` §5.
 
 ## 7. Accessibility
 Focus states, motion preferences, form errors, WCAG 2.2 AA checklist.

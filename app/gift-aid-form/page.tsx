@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import Tbd from '@/components/Tbd';
 import GiftAidEstimator from '@/components/calculators/GiftAidEstimator';
 import { pageMetadata } from '@/lib/seo/metadata';
@@ -44,7 +45,7 @@ export default function GiftAidPage() {
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> in the meantime.
         </p>
         <p>
-          See our <a href="/privacy-policy/">Privacy Policy</a> for how Gift Aid information is handled.
+          See our <Link href="/privacy-policy/">Privacy Policy</Link> for how Gift Aid information is handled.
         </p>
       </div>
     </main>

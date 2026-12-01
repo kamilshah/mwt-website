@@ -94,6 +94,12 @@
     - Submitted contact or support inquiry (`info@mercywelfaretrust.com` inquiry flow).
   - Gate analytics/ad tags behind user consent controls consistent with `/privacy-policy` and avoid sending PII (names, emails, Gift Aid addresses) or UK street addresses/postcodes in analytics event parameters.
 
+### Implemented additions (2026-12-01)
+- **Editor-managed pages:** `app/[slug]/page.tsx` renders each published `content/pages/<slug>.md`, edited by staff in the Decap CMS editor at `/admin/` (GitHub sign-in through the Pages Functions `functions/api/auth.ts` and `functions/api/callback.ts`). Every edit is a pull request. See `06-content-model.md` §4a and `docs/EDITING.md`.
+- **Images:** build-time WebP variants (`scripts/build-images.mjs`, widths in `lib/images/sizes.json`) served through a custom `next/image` loader (`lib/images/loader.ts`), because the static export cannot optimise images at request time.
+- **Security headers:** `public/_headers` (see §6).
+- **Production:** the workflow `deploy-production.yml` deploys `main` to the production Pages project once `PRODUCTION_DEPLOY_ENABLED=true`; switching mercywelfaretrust.com DNS (IONOS) to it is a manual step `[TBD]`.
+
 ## 5. Directory & Module Structure
 
 ```text
@@ -159,5 +165,5 @@ public/
 - **Form, Reconciliation, Analytics & Payment Boundaries:**
   - Never log raw donor, reconciliation, or inquiry personal data (names, emails, phone numbers, Gift Aid addresses) to build logs, client bundles, analytics parameters, or PR/CI reports.
   - Keep PayPal checkout, external fundraising reconciliation (JustGiving, MuslimGiving, bank transfers), and HMRC Gift Aid handling isolated to appropriate flows with clear consent and privacy notices matching `/privacy-policy` and `/gift-aid-form`.
-- **HTTP Security Headers:** Configure baseline security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and a Content Security Policy compatible with `info@mercywelfaretrust.com`, consent-gated analytics/ads, and approved donation endpoints) in `next.config.*`.
+- **HTTP Security Headers (implemented in `public/_headers`):** Configure baseline security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and a Content Security Policy compatible with `info@mercywelfaretrust.com`, consent-gated analytics/ads, and approved donation endpoints) in `next.config.*`.
 ```

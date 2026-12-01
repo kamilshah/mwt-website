@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import Tbd from '@/components/Tbd';
 import FundCatalog from '@/components/donation/FundCatalog';
 import { FUNDS } from '@/lib/content/catalog';
@@ -17,7 +18,7 @@ export default function DonatePage() {
         <h1>Donate</h1>
         <p>
           100% of your donation goes to the cause you choose. Read our{' '}
-          <a href="/100-donation-policy/">100% Donation Policy</a>.
+          <Link href="/100-donation-policy/">100% Donation Policy</Link>.
         </p>
         <p className="note">
           Online checkout: <Tbd>coming soon</Tbd>. For help with giving, email{' '}

@@ -1,0 +1,88 @@
+# Decap CMS configuration for the Mercy Welfare Trust website editor (/admin/).
+# Editors sign in with GitHub. Every change is saved as a pull request (editorial workflow):
+# CI checks it, a preview link appears, and the CEO approves by merging (specs/09).
+
+backend:
+  name: github
+  repo: kamilshah/mwt-website
+  branch: main
+  # base_url and auth_endpoint are set in admin/index.html (this site's own /api/auth).
+  commit_messages:
+    create: 'Create {{collection}} "{{slug}}" (website editor)'
+    update: 'Update {{collection}} "{{slug}}" (website editor)'
+    delete: 'Delete {{collection}} "{{slug}}" (website editor)'
+    uploadMedia: 'Upload "{{path}}" (website editor)'
+    deleteMedia: 'Delete "{{path}}" (website editor)'
+
+publish_mode: editorial_workflow
+site_url: https://mercywelfaretrust.com
+logo_url: /images/mwt-logo.png
+
+media_folder: public/images/uploads
+public_folder: /images/uploads
+
+# Page names and uploaded file names: lowercase letters, numbers and hyphens.
+slug:
+  encoding: ascii
+  clean_accents: true
+  sanitize_replacement: '-'
+
+collections:
+  - name: pages
+    label: Pages
+    label_singular: Page
+    description: >-
+      Website pages such as projects or information pages. Do not include street addresses,
+      postcodes, phone numbers or personal details. Religious guidance needs scholarly review.
+    folder: content/pages
+    create: true
+    delete: false
+    extension: md
+    format: frontmatter
+    slug: '{{slug}}'
+    preview_path: '{{slug}}/'
+    summary: '{{title}}'
+    fields:
+      - label: Title
+        name: title
+        widget: string
+        hint: 3 to 60 characters. Shown as the page heading and in the browser tab.
+        pattern: ['^.{3,60}$', 'Use 3 to 60 characters']
+      - label: Summary
+        name: description
+        widget: text
+        hint: 50 to 160 characters. Shown by Google and when the page is shared.
+        pattern: ['^[\s\S]{50,160}$', 'Use 50 to 160 characters']
+      - label: Published
+        name: published
+        widget: boolean
+        default: true
+        hint: Switch off to keep the page as a draft that is not on the website.
+      - label: Main image
+        name: hero
+        widget: object
+        required: false
+        collapsed: false
+        hint: Optional. JPG, PNG or WebP, up to 5 MB, file name in lowercase with hyphens.
+        fields:
+          - { label: Image, name: image, widget: image, choose_url: false }
+          - label: Image description (alt text)
+            name: alt
+            widget: string
+            hint: Describe what the photo shows for people who cannot see it, e.g. "Volunteers handing out food parcels".
+          - label: Shows people
+            name: shows_people
+            widget: boolean
+            default: false
+          - label: Consent reference
+            name: consent_ref
+            widget: string
+            required: false
+            hint: Required if the photo shows people. The reference of the signed consent record (kept outside the website).
+      - label: Page text
+        name: body
+        widget: markdown
+        modes: [rich_text]
+        buttons: [bold, italic, link, heading-two, heading-three, bulleted-list, numbered-list, quote]
+        editor_components: []
+        hint: At least 50 characters. Images go in the Main image field above.

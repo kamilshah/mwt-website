@@ -42,6 +42,29 @@ jobs:
       - name: Privacy scan (source)
         run: npm run privacy:scan
 
+  e2e:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies and the Playwright browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build and run end-to-end tests (desktop and mobile)
+        run: npm run test:e2e
+
   build:
     needs: verify
     runs-on: ubuntu-latest
@@ -74,6 +97,8 @@ jobs:
       # BUILD_VERSION is in the environment, so package-preview.mjs writes
       # dist/BUILD_VERSION.txt before zipping.
       - name: Build static site and preview archive
+        env:
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: npm run build
 
       - name: Privacy scan (built output)
