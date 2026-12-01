@@ -17,7 +17,7 @@
       "zakatEligible": null,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": null
+      "summary": "School supplies and learning resources that help underprivileged students reach their full potential."
     },
     {
       "name": "Fidya",
@@ -37,7 +37,7 @@
       "zakatEligible": null,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": null,
+      "summary": "Flexible giving we direct where it is most urgently needed, such as emergency relief, clean water projects, educational support or medical aid.",
       "image": {"src": "/images/projects/hand-water-pump.jpg", "alt": "A hand water pump beside a wooden fence", "source": "mercywelfaretrust.com media library; Pixabay image 6509531 (Pixabay Content License)"}
     },
     {
@@ -58,7 +58,7 @@
       "zakatEligible": null,
       "amountRule": "£7 per day",
       "availability": "ongoing",
-      "summary": null
+      "summary": "Kaffarah donations at £7 per day."
     },
     {
       "name": "Lillah",
@@ -86,7 +86,7 @@
       "zakatEligible": null,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": null
+      "summary": "Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children."
     },
     {
       "name": "Ramadan 2027",

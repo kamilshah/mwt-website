@@ -40,6 +40,11 @@ export default function AboutPage() {
             We work hand in hand with local organisations, community leaders and volunteers in impoverished regions. Working at
             grassroots level means help reaches people directly, with dignity, and in ways that make sense for their community.
           </p>
+          <p>
+            Our dedicated teams on the ground listen closely to the unique needs and concerns of each community we serve. This
+            deep engagement allows us to provide targeted assistance that not only alleviates suffering but also strengthens
+            local capacities.
+          </p>
           <p>Together, we bring hope, dignity and lasting change through:</p>
           <ul>
             <li>mobile medical clinics and healthcare</li>
@@ -48,6 +53,14 @@ export default function AboutPage() {
             <li>clean water</li>
             <li>shelter, disaster response and support for families displaced by conflict</li>
           </ul>
+        </section>
+
+        <section aria-labelledby="values-heading">
+          <h2 id="values-heading">Our values</h2>
+          <p>
+            Our work is guided by the principles of humanity, dignity, and respect, ensuring that every action we take brings
+            us closer to a world where basic needs are met, and every person has the opportunity to thrive.
+          </p>
         </section>
 
         <section aria-labelledby="transparency-heading">

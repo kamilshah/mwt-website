@@ -181,7 +181,7 @@ test.describe('editor-managed content pages', () => {
   test('a content page renders with its metadata, canonical and breadcrumb', async ({ page }) => {
     await page.goto('/counselling-and-psychotherapy/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Counselling and Psychotherapy');
-    await expect(page.locator('main')).toContainText('stress, anxiety, depression, grief and trauma');
+    await expect(page.locator('main')).toContainText('you don’t have to navigate this journey alone');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://mercywelfaretrust.com/counselling-and-psychotherapy/');
     await expect(page.locator('main').getByRole('link', { name: 'contact form' })).toHaveAttribute('href', '/contact-us/');
     const blocks = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((b) => JSON.parse(b));
@@ -283,5 +283,21 @@ test.describe('fund photos', () => {
     await page.goto('/our-projects/');
     await expect(page.locator('.card__media img')).toHaveCount(3);
     await expect(page.locator('.card__media-fallback').first()).toBeVisible();
+  });
+});
+
+test.describe('fund descriptions (content/funds)', () => {
+  test('a fund page shows its full description from the previous website', async ({ page }) => {
+    await page.goto('/product/education-fund/');
+    await expect(page.locator('.fund-copy')).toContainText('Education is a powerful tool that can break the cycle of poverty');
+    await expect(page.locator('main')).not.toContainText('Details: [To be confirmed]');
+  });
+
+  test('Ramadan 2027 lists the food parcel contents', async ({ page }) => {
+    await page.goto('/product/ramadan-2027/');
+    const list = page.locator('.fund-copy ul li');
+    await expect(list).toHaveCount(13);
+    await expect(page.locator('.fund-copy')).toContainText('The Ramadan 2027 Food Parcel');
+    await expect(page.locator('main')).not.toContainText('2026');
   });
 });

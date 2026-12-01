@@ -6,7 +6,9 @@ import Tbd from '@/components/Tbd';
 import FidyaCalculator from '@/components/calculators/FidyaCalculator';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
+import { getFundCopy } from '@/lib/content/fundCopy';
 import { guideForFund } from '@/lib/content/guides';
+import ReactMarkdown from 'react-markdown';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
@@ -40,6 +42,7 @@ export default async function FundPage({ params }: Props) {
   const fund = getFund((await params).slug);
   if (!fund) notFound();
   const guide = guideForFund(fund.slug);
+  const copy = getFundCopy(fund.slug);
 
   return (
     <main id="main" className="site-main">
@@ -60,7 +63,14 @@ export default async function FundPage({ params }: Props) {
             <Image src={fund.image.src} alt={fund.image.alt} fill priority sizes="(max-width: 1120px) 100vw, 1072px" />
           </div>
         ) : null}
-        {fund.summary ? <p>{fund.summary}</p> : <p>Details: <Tbd /></p>}
+        {fund.summary ? <p className="lead">{fund.summary}</p> : <p>Details: <Tbd /></p>}
+        {copy ? (
+          <div className="fund-copy">
+            <ReactMarkdown skipHtml disallowedElements={['img', 'h1']}>
+              {copy}
+            </ReactMarkdown>
+          </div>
+        ) : null}
         {guide ? (
           <p>
             <Link href={guide.path}>Read our guide: {guide.title}</Link>
