@@ -163,6 +163,31 @@ a:focus-visible {
   background: var(--color-background);
 }
 
+/* Bank transfer details */
+.bank-details {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-5) 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-tint);
+}
+
+.bank-details div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bank-details dt {
+  min-width: 9rem;
+  font-weight: 600;
+}
+
+.bank-details dd {
+  margin: 0;
+}
+
 /* Cards, forms and notes */
 .fund-grid {
   display: grid;

@@ -44,6 +44,8 @@ describe('legacy WordPress redirects (public/_redirects)', () => {
       ['/product/ramadan-2026', '/product/ramadan-2027/'],
       ['/product/fidya-6-day', '/product/fidya/'],
       ['/product/kaffarah-6-day', '/product/kaffarah/'],
+      ['/product-category/projects', '/our-projects/'],
+      ['/product-category/donation', '/donate/'],
     ]) {
       assert.equal(map[from]?.to, to, from);
       assert.equal(map[from]?.status, 308, from);
@@ -56,6 +58,13 @@ describe('legacy WordPress redirects (public/_redirects)', () => {
     for (const r of rules) {
       assert.ok(routeExists(r.to), `destination does not exist: ${r.to}`);
       assert.ok(!sources.has(r.to), `redirect chain: ${r.from} -> ${r.to}`);
+    }
+  });
+
+  it('no longer redirects the guide pages that are now published', () => {
+    for (const slug of ['zakat', 'sadaqah', 'fidiyah', 'kaffarah', 'lillah']) {
+      assert.ok(!rules.some((r) => r.from === `/${slug}` || r.from === `/${slug}/`), slug);
+      assert.ok(existsSync(`content/pages/${slug}.md`), slug);
     }
   });
 

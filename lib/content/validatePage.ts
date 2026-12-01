@@ -13,6 +13,10 @@ export type PageFrontmatter = {
   description?: unknown;
   published?: unknown;
   hero?: unknown;
+  /** The text names or describes identifiable real people (beneficiaries). */
+  names_real_people?: unknown;
+  /** Reference of the signed consent record(s), kept outside the website (constitution R6). */
+  consent_ref?: unknown;
 };
 
 /** Paths that already belong to the app and cannot be used as page names. */
@@ -21,12 +25,14 @@ export const RESERVED_SLUGS = new Set([
   'about-us',
   'admin',
   'api',
+  'bank-transfer',
   'contact',
   'contact-us',
   'donate',
   'gift-aid-form',
   'img',
   'images',
+  'our-projects',
   'privacy-policy',
   '100-donation-policy',
   'product',
@@ -78,6 +84,12 @@ export function validatePage(
 
   if (data.published !== undefined && typeof data.published !== 'boolean') errors.push('Published must be yes or no');
   if (data.hero !== undefined && data.hero !== null) errors.push(...checkImage(data.hero, 'Main image', imageExists));
+
+  if (data.names_real_people !== undefined && typeof data.names_real_people !== 'boolean')
+    errors.push('"Names real people" must be yes or no');
+  const consent = typeof data.consent_ref === 'string' ? data.consent_ref.trim() : '';
+  if (data.names_real_people === true && data.published !== false && !consent)
+    errors.push('This page names real people: add the consent reference before publishing (constitution R6)');
 
   const text = body.trim();
   if (text.length < 50) errors.push('Page text must be at least 50 characters');

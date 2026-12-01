@@ -1,5 +1,6 @@
 // Editor-managed pages (content/pages/*.md): validation rules and the repository's pages.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { RESERVED_SLUGS, validatePage } from '../../lib/content/validatePage.ts';
 
@@ -42,6 +43,44 @@ describe('validatePage', () => {
     assert.match(validatePage('a-page', { ...GOOD, hero: { ...hero, consent_ref: 'CR-1' } }, BODY, () => false).join(), /was not found/);
     assert.match(validatePage('a-page', { ...GOOD, hero: { ...hero, consent_ref: 'CR-1', alt: 'image' } }, BODY).join(), /add alt text|describe what/);
     assert.match(validatePage('a-page', { ...GOOD, hero: { image: '/images/My Photo.JPG', alt: 'A clear description' } }, BODY).join(), /lowercase-hyphen/);
+  });
+});
+
+describe('pages that name real people (constitution R6)', () => {
+  const PEOPLE = { ...GOOD, names_real_people: true };
+  it('needs a consent reference before it can be published', () => {
+    assert.match(validatePage('a-page', PEOPLE, BODY).join(), /consent reference before publishing/);
+    assert.match(validatePage('a-page', { ...PEOPLE, consent_ref: '  ' }, BODY).join(), /consent reference/);
+    assert.deepEqual(validatePage('a-page', { ...PEOPLE, consent_ref: 'CR-0001' }, BODY), []);
+  });
+  it('can be kept as a draft without one', () => {
+    assert.deepEqual(validatePage('a-page', { ...PEOPLE, published: false }, BODY), []);
+  });
+  it('rejects a non yes/no value', () => {
+    assert.match(validatePage('a-page', { ...GOOD, names_real_people: 'yes' }, BODY).join(), /yes or no/);
+  });
+});
+
+describe('giving guides migrated from the old site (specs/02)', () => {
+  const read = (slug) => readFileSync(`content/pages/${slug}.md`, 'utf8');
+  it('apply the approved corrections and never the old figures', () => {
+    const zakat = read('zakat');
+    assert.ok(zakat.includes('612.36 grams of silver'));
+    assert.ok(zakat.includes('As of 30 November 2026, the nisab based on the silver standard was approximately £651.55.'));
+    assert.ok(!zakat.includes('379.66') && !zakat.includes('March 2022'));
+    const fidyah = read('fidiyah');
+    assert.ok(fidyah.includes('£7 per day') && fidyah.includes('£7 x 30 days = £210'));
+    assert.ok(!/£6\b|£180/.test(fidyah));
+  });
+  it('keep the Qur’an references from the old site', () => {
+    assert.ok(read('zakat').includes('(Qur’an 9:103)'));
+    assert.ok(read('kaffarah').includes('(Qur’an 2:160)'));
+    assert.ok(read('lillah').includes('(Sahih Muslim)'));
+  });
+  it('keep the Ahlul Bayth page (named beneficiaries) as a draft until consent is recorded', () => {
+    const page = read('ahlul-bayth-fund');
+    assert.match(page, /^names_real_people: true$/m);
+    assert.match(page, /^published: false$/m);
   });
 });
 

@@ -42,7 +42,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 ## 5. Decision log
 | Date | Decision | Rationale | Approved by |
 |---|---|---|---|
-| | Publish bank sort code/account number (already public on old site) | | |
+| 2026-12-01 | Publish bank sort code/account number (already public on old site) on `/bank-transfer/` | Donors need them for transfers and standing orders while online checkout is deferred | Owner |
 
 ## 6. Change control
 Who may amend this document and how (PR + CEO approval).

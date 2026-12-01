@@ -26,6 +26,11 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 | `*?kubio-preview=*` | redirect 308 to the same path without the parameter (legacy page-builder preview) | clean URL | | |
 | `/product/1-part-cow`, `/product/goat-sheep`, `/product-category/qurbani` | drop (Qurbani removed); redirect 308 to `/donate` | `/donate` | | |
 | `/product/ramadan-2026` | redirect 308 | `/product/ramadan-2027` | | |
+| `/bank-transfer` | keep | `/bank-transfer` (app page) | old wording; bank details published (constitution decision 2026-12-01) | Treasurer |
+| `/our-projects` | keep | `/our-projects` (app page) | lists every fund except Zakat and Sadaqah (old "Projects" category) | CEO |
+| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | keep | same URL (content pages) | old wording verbatim, formatting only, with the §4 nisab and Fidya corrections | scholarly reviewer (PR approval) |
+| `/ahlul-bayth-fund` | keep (draft) | same URL once published | old wording verbatim; names four beneficiaries, so publishing needs their consent reference (R6) | CEO |
+| `/product-category/projects`, `/product-category/donation` | redirect 308 | `/our-projects`, `/donate` | | |
 
 ## 3. Page content template (repeat per page)
 ### Page: `[route]`

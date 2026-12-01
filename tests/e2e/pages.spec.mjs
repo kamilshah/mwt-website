@@ -24,7 +24,7 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
   test('footer links to the policy pages', async ({ page }) => {
     await page.goto('/');
     const footer = page.getByRole('contentinfo');
-    for (const name of ['100% Donation Policy', 'Gift Aid', 'Privacy Policy']) {
+    for (const name of ['100% Donation Policy', 'Gift Aid', 'Privacy Policy', 'Bank transfer', 'Our projects']) {
       await expect(footer.getByRole('link', { name })).toBeVisible();
     }
   });
@@ -186,5 +186,60 @@ test.describe('editor-managed content pages', () => {
     await expect(page.locator('main').getByRole('link', { name: 'contact form' })).toHaveAttribute('href', '/contact-us/');
     const blocks = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((b) => JSON.parse(b));
     expect(blocks.some((b) => b['@type'] === 'BreadcrumbList')).toBe(true);
+  });
+});
+
+test.describe('pages migrated from the old site', () => {
+  test('bank transfer shows the account details and Gift Aid', async ({ page }) => {
+    await page.goto('/bank-transfer/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bank Transfer');
+    const details = page.locator('.bank-details');
+    for (const text of ['Mercy Welfare Trust', 'Santander UK Plc', '09-01-28', '94984715']) await expect(details).toContainText(text);
+    await expect(page.locator('main').getByRole('link', { name: 'Fill in a Gift Aid declaration' })).toHaveAttribute('href', '/gift-aid-form/');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://mercywelfaretrust.com/bank-transfer/');
+  });
+
+  test('our projects lists every fund except Zakat and Sadaqah', async ({ page }) => {
+    await page.goto('/our-projects/');
+    const cards = page.getByRole('list', { name: 'Projects' }).getByRole('listitem');
+    await expect(cards).toHaveCount(10);
+    for (const name of ['Zakat', 'Sadaqah']) await expect(page.getByRole('list', { name: 'Projects' }).getByRole('link', { name, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Madinah Project' })).toHaveAttribute('href', '/product/madinah-project/');
+  });
+
+  for (const [path, heading, fund] of [
+    ['/zakat/', 'What is Zakat?', '/product/zakat/'],
+    ['/sadaqah/', 'What is Sadaqah?', '/product/sadaqah/'],
+    ['/fidiyah/', 'What is Fidyah?', '/product/fidya/'],
+    ['/kaffarah/', 'What is Kaffarah?', '/product/kaffarah/'],
+    ['/lillah/', 'What is Lillah?', '/product/lillah/'],
+  ]) {
+    test(`guide ${path} is served at its old URL and links to its fund`, async ({ page }) => {
+      await page.goto(path);
+      expect(new URL(page.url()).pathname).toBe(path);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+      await expect(page.locator('main').getByRole('link', { name: 'Donate now' })).toHaveAttribute('href', fund);
+    });
+  }
+
+  test('guides show the corrected Fidyah rate and nisab', async ({ page }) => {
+    await page.goto('/fidiyah/');
+    await expect(page.locator('main')).toContainText('£7 x 30 days = £210');
+    await page.goto('/zakat/');
+    await expect(page.locator('main')).toContainText('approximately £651.55');
+    await expect(page.locator('main')).not.toContainText('379.66');
+  });
+
+  test('fund pages link to their guide and to bank transfer', async ({ page }) => {
+    await page.goto('/product/fidya/');
+    await expect(page.getByRole('link', { name: 'Read our guide: What is Fidyah?' })).toHaveAttribute('href', '/fidiyah/');
+    await expect(page.getByRole('link', { name: 'bank transfer or standing order' })).toHaveAttribute('href', '/bank-transfer/');
+  });
+
+  test('old category and draft guide URLs redirect', async ({ page }) => {
+    await page.goto('/product-category/projects/');
+    expect(new URL(page.url()).pathname).toBe('/our-projects/');
+    await page.goto('/ahlul-bayth-fund/');
+    expect(new URL(page.url()).pathname).toBe('/product/ahlul-bayth-fund/');
   });
 });
