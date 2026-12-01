@@ -13,7 +13,12 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
     const logo = page.getByRole('banner').getByRole('img', { name: 'Mercy Welfare Trust logo' });
     await expect(logo).toBeVisible();
     expect(await logo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-    expect(await logo.getAttribute('src')).toContain('mwt-logo.png');
+    // Served as a small pre-resized WebP, not the 1290px original.
+    expect(await logo.getAttribute('src')).toMatch(/^\/img\/mwt-logo-\d+\.webp$/);
+    expect(await logo.getAttribute('srcset')).toContain('/img/mwt-logo-128.webp 1x');
+    const res = await page.request.get(await logo.getAttribute('src'));
+    expect(res.headers()['content-type']).toBe('image/webp');
+    expect((await res.body()).length).toBeLessThan(20_000);
   });
 
   test('footer links to the policy pages', async ({ page }) => {

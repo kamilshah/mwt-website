@@ -7,3 +7,7 @@ export const LOGO_PATH = '/images/mwt-logo.png';
 export const LOGO_URL = `${SITE_URL}${LOGO_PATH}`;
 export const LOGO_WIDTH = 1290;
 export const LOGO_HEIGHT = 953;
+/** Logo display size at a given height, keeping the 1290 x 953 aspect ratio (for next/image srcset). */
+export function logoSize(height: number): { width: number; height: number } {
+  return { width: Math.round((LOGO_WIDTH / LOGO_HEIGHT) * height), height };
+}

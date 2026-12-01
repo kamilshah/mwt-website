@@ -13,7 +13,11 @@
   },
   "scripts": {
     "dev": "next dev",
+    "predev": "npm run images",
     "build": "next build && node scripts/package-preview.mjs",
+    "prebuild": "npm run images",
+    "images": "node scripts/build-images.mjs",
+    "images:check": "node scripts/check-images.mjs",
     "start": "node scripts/serve-local-preview.mjs dist",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -21,7 +25,7 @@
     "test:watch": "vitest",
     "spellcheck": "cspell --no-progress \"**/*.{md,ts,tsx,mjs,json,yml}\"",
     "privacy:scan": "node scripts/privacy-scan.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run spellcheck && npm run privacy:scan",
+    "check": "npm run lint && npm run typecheck && npm test && npm run spellcheck && npm run privacy:scan && npm run images:check",
     "preview:local": "node scripts/serve-local-preview.mjs dist",
     "preview:drive": "node scripts/push-drive-preview.mjs dist",
     "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
@@ -46,6 +50,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
     "jsdom": "31.0.1",
+    "sharp": "0.35.6",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }

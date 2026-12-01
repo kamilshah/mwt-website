@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { pageMetadata } from '@/lib/seo/metadata';
-import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_URL } from '@/lib/site';
+import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, SITE_URL, logoSize } from '@/lib/site';
 
 export const metadata = pageMetadata({
   title: 'About us',
@@ -15,7 +15,7 @@ export default function AboutPage() {
     <main id="main" className="site-main">
       <div className="container">
         <section className="hero about-hero" aria-labelledby="about-heading">
-          <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" width={LOGO_WIDTH} height={LOGO_HEIGHT} className="about-hero__logo" />
+          <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" {...logoSize(120)} className="about-hero__logo" />
           <div>
             <h1 id="about-heading">About us</h1>
             <p className="tagline">Serving the poor since 2011</p>

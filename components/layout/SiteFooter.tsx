@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_URL } from '@/lib/site';
+import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, SITE_URL, logoSize } from '@/lib/site';
 
 export default function SiteFooter() {
   const year = new Date().getFullYear();
@@ -10,8 +10,7 @@ export default function SiteFooter() {
         <Image
           src={LOGO_PATH}
           alt="Mercy Welfare Trust logo"
-          width={LOGO_WIDTH}
-          height={LOGO_HEIGHT}
+          {...logoSize(72)}
           className="site-footer__logo"
         />
         <div>
