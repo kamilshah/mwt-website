@@ -68,13 +68,13 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-037 | One content model: one Markdown file per fund (data, photo, description) replacing `funds.json`; editor sections for funds, home and About | 06 | T-030 | IT Director | Todo |
 | T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Todo |
 | T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
-| T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Todo |
+| T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Done (2026-12-01; delete the `GDRIVE_*` secrets in GitHub) |
 | T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Todo |
 
 ## 4. Risks and dependencies
 - **Email:** the info@mercywelfaretrust.com mailbox is hosted by Google Workspace for Nonprofits (confirmed 2026-12-01), not IONOS, so removing the IONOS hosting package does not delete it. Risks that remain: (1) when DNS moves to Cloudflare, every Google mail record (MX, SPF, DKIM `google._domainkey`, DMARC and any `google-site-verification` TXT) must be copied exactly from IONOS before the nameservers change; (2) the contact form sends through the Gmail API of the same Workspace, so it needs no extra DNS or SPF records (keep a single SPF record if another sender is ever added); (3) check IONOS for mail forwarding or aliases that would stop working.
 - **Payment integrations:** payment providers may send notifications to, or return donors to, WordPress addresses. Update them before WordPress is removed.
-- **Google Drive access for the website (T-011):** resolved by design: the website has no Google Drive credentials at all; it can only post signed queries to the Sheet's own Apps Script. The `GDRIVE_*` credentials stay with the Drive Preview workflow.
+- **Google Drive access for the website (T-011):** resolved by design: the website has no Google Drive credentials at all; it can only post signed queries to the Sheet's own Apps Script. The Drive Preview workflow was removed (T-040), so the `GDRIVE_*` GitHub secrets are no longer used and can be deleted.
 - **Privacy policy before switching on T-011:** `/privacy-policy/` still says contact messages are not stored; it must be updated (CEO approval) before `SHEETS_WEBHOOK_URL` and `QUERIES_STORED` are set. `[TBD]`
 - **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. `[TBD]` Treasurer decision.
 

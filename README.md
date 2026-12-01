@@ -66,4 +66,3 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
 | Deploy Production | Push to `main` (when `PRODUCTION_DEPLOY_ENABLED=true`) | Tests, builds and deploys the site and its functions to the production Pages project |
 | Clean Up Cloudflare Preview | PR merged or closed (or manual, by branch) | Deletes that branch's Cloudflare Pages preview deployments to stay within the free tier; never touches production |
-| Drive Preview / Clean Up Drive Preview | Manual | Stage or remove a preview archive in Google Drive |

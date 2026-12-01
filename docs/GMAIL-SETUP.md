@@ -20,7 +20,7 @@ Do this once, signed in as a Google Workspace admin. Never paste the secrets int
 3. Authorised redirect URI: `https://developers.google.com/oauthplayground`
 4. Create, then keep the **Client ID** and **Client secret** for step 5.
 
-Use a new client for the website. Do not reuse the `GDRIVE_*` credentials from GitHub.
+Use a new client for the website. Do not reuse any other Google credentials.
 
 ## 4. Refresh token (one-time sign-in)
 1. Open https://developers.google.com/oauthplayground
