@@ -44,6 +44,7 @@ Fields: name, slug, code, description, price options, stock, category, Zakat-eli
 - Consent record location: kept by the charity outside the repository (`[TBD]` restricted folder); only the `consent_ref` is shared. No image is used without a consent record, or without anonymisation where consent is not possible
 - Safe handling: images are copied into the repository (`public/campaigns/<slug>/`) only after review; location/EXIF metadata is stripped; no remote image hosts; every image needs alt text; no addresses, postcodes or identifying documents visible in images
 - Size/format limits: `[TBD]`
+- Brand assets are not campaign media: the charity logo lives at `public/images/mwt-logo.png` (served at `/images/mwt-logo.png`, originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png`) and is referenced, never re-uploaded, by campaigns and content (`07-design-system.md` §8)
 
 ## 6. Volunteer AI drafting prompt
 ```

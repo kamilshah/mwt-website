@@ -31,6 +31,7 @@ Scale: 16px body, 1.25 ratio for headings; line-height 1.6 body, 1.25 headings. 
 
 ## 4. Components
 Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid form, contact form, testimonial, CTA banner. For each: anatomy, states, a11y notes.
+- Header and footer brand: the charity logo (`/images/mwt-logo.png`) rendered with `next/image`, alt text `Mercy Welfare Trust logo`, explicit `width`/`height` to avoid layout shift; in the header it links to `/` and is loaded with `priority`.
 
 ## 5. Layout and responsive behaviour
 Breakpoints, grid, mobile-first rules.
@@ -42,4 +43,8 @@ Photo guidelines, consent, dignity of beneficiaries, alt text standards, logo us
 Focus states, motion preferences, form errors, WCAG 2.2 AA checklist.
 
 ## 8. Assets
-Logo files, favicon, social image.
+| Asset | File | Served at | Notes |
+|---|---|---|---|
+| Charity logo | `public/images/mwt-logo.png` | `/images/mwt-logo.png` | Stored locally; originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png` (do not hotlink). Used by header/footer (`next/image`) and as JSON-LD `logo` (`https://mercywelfaretrust.com/images/mwt-logo.png`). Intrinsic dimensions: `[TBD from the file]` |
+| Favicon | `[TBD]` | | |
+| Social (Open Graph) image | `[TBD]` | | |

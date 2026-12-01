@@ -14,6 +14,7 @@
   - **Static / Cached Content Pages:** Informational, policy, giving-guide, fund, and archive pages (`/`, `/about-us`, `/our-projects`, `/zakat`, `/sadaqah`, `/fidiyah`, `/ahlul-bayth-fund`, `/kaffarah`, `/lillah`, `/100-donation-policy`, `/privacy-policy`, `/donate`, `/bank-transfer`, `/gift-aid-form`, `/counselling-and-psychotherapy`, and `/product/*` / `/product-category/*` equivalents) render as static or cached server components with on-demand revalidation when campaign content or CMS records publish.
   - **Dynamic / Interactive Boundaries:** Donation basket/selection state, contact form validation/submission, and Gift Aid declaration flows isolate client interactivity inside focused Client Components (`'use client'`) or server-validated endpoints/actions so static routes remain fast, accessible, and cacheable.
 - **Image & Asset Policy:** Configure `next.image` with explicit `qualities` and `localPatterns` (if query strings are used) and avoid unverified remote image hosts by keeping assets local or explicitly allow-listed after privacy and optimization checks.
+- **Charity Logo:** The logo is stored locally at `public/images/mwt-logo.png` and served at `/images/mwt-logo.png` (originally from `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png`; never hotlink the WordPress copy). `SiteHeader` and `SiteFooter` render it with `next/image` (`src="/images/mwt-logo.png"`, alt text `Mercy Welfare Trust logo`, explicit `width`/`height`); Organization/NGO JSON-LD uses the absolute URL `https://mercywelfaretrust.com/images/mwt-logo.png`.
 
 ## 2. Role Workflows & Editorial Operations
 
@@ -77,7 +78,7 @@
 
 - **Metadata & Canonicals:** Set `metadataBase` to `new URL("https://mercywelfaretrust.com")` and define a title template in `app/layout.tsx`, and export route-specific metadata via `generateMetadata` on content and dynamic routes with unique titles, meta descriptions, Open Graph URLs, and explicit `alternates.canonical` URLs under `https://mercywelfaretrust.com`.
 - **Sitemap & Robots:** Implement `app/sitemap.ts` (generating canonical `https://mercywelfaretrust.com/...` URLs and `lastModified` dates from static routes and campaign/CMS records) and `app/robots.ts` (allowing public pages, pointing to `https://mercywelfaretrust.com/sitemap.xml`, and setting `noindex` / disallow rules on internal or preview paths).
-- **Structured Data (JSON-LD):** Render server-side JSON-LD `<script type="application/ld+json">` nodes (escaping `<` as `\u003c`) for `NGO` / `Organization` (Mercy Welfare Trust, UK Registered Charity No. 1147907, `url: "https://mercywelfaretrust.com"`, `email: "info@mercywelfaretrust.com"`—with no UK street address or postcode) and `BreadcrumbList` on subpages using `https://mercywelfaretrust.com` URLs, matching visible page content.
+- **Structured Data (JSON-LD):** Render server-side JSON-LD `<script type="application/ld+json">` nodes (escaping `<` as `\u003c`) for `NGO` / `Organization` (Mercy Welfare Trust, UK Registered Charity No. 1147907, `url: "https://mercywelfaretrust.com"`, `email: "info@mercywelfaretrust.com"`, `logo: "https://mercywelfaretrust.com/images/mwt-logo.png"`—with no UK street address or postcode) and `BreadcrumbList` on subpages using `https://mercywelfaretrust.com` URLs, matching visible page content.
 
 ## 4. Google Ad Grants Landing Page & Conversion Tracking Requirements
 
@@ -122,8 +123,8 @@ app/
 └── product-category/[category]/page.tsx
 components/
 ├── layout/
-│   ├── SiteHeader.tsx
-│   └── SiteFooter.tsx                # Charity registration, mercywelfaretrust.com, info@mercywelfaretrust.com, policy links
+│   ├── SiteHeader.tsx                # Logo (next/image, /images/mwt-logo.png) linking to /, primary navigation
+│   └── SiteFooter.tsx                # Logo, charity registration, mercywelfaretrust.com, info@mercywelfaretrust.com, policy links
 ├── seo/
 │   └── JsonLd.tsx                    # Safe server JSON-LD emitter for Organization/NGO & breadcrumbs
 ├── donation/
@@ -147,6 +148,9 @@ lib/
 │   └── metadata.ts                   # Shared metadata & mercywelfaretrust.com canonical URL builders
 └── privacy/
     └── guardrails.ts                 # Shared UK postcode, street-address & domain/email detection helpers
+public/
+└── images/
+    └── mwt-logo.png                  # Charity logo, served at /images/mwt-logo.png (header/footer, JSON-LD logo)
 
 ## 6. Privacy, Security & Compliance Guardrails
 - **Address & Postcode Prohibition:** Enforce automated checks across `app/`, `components/`, `content/`, `lib/`, `specs/`, `tests/`, and Google Drive/CMS media ingestion to block UK postcodes and numbered street/gardens/road address strings so no UK office or residential address is ever published in the codebase or rendered pages.

@@ -32,7 +32,8 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 Included routes, `lastModified` source, preview/internal exclusions.
 
 ## 4. Structured data
-NGO/Organization (charity no., url, email only; no address), BreadcrumbList.
+NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbList.
+- `url`: `https://mercywelfaretrust.com`; `email`: `info@mercywelfaretrust.com`; `logo`: `https://mercywelfaretrust.com/images/mwt-logo.png` (absolute URL of the locally served `public/images/mwt-logo.png`; never the old `wp-content` URL).
 
 ## 5. Google Ad Grants requirements
 Landing pages, mission alignment, policy links, speed.
