@@ -36,6 +36,12 @@ describe('diff helpers', () => {
     assert.deepEqual(sensitiveAreas(changedFiles(d)), ['server functions', 'religious guidance']);
   });
 
+  it('treats the reviewer and the agents\' rules as sensitive', () => {
+    for (const f of ['scripts/ai-review.mjs', 'scripts/agent-generate.sh', 'scripts/apply-agent-files.mjs', 'scripts/spec-lint.mjs', 'scripts/lib/ai-defaults.mjs', 'AGENTS.md', 'GEMINI.md'])
+      assert.deepEqual(sensitiveAreas([f]), ['AI automation and agent rules'], f);
+    assert.deepEqual(sensitiveAreas(['scripts/page-weight.mjs']), []);
+  });
+
   it('fences the diff as untrusted data and lists every checklist item', () => {
     const { system, prompt } = buildPrompt({ diff: DIFF, context: 'rules', files: ['app/page.tsx'], truncated: false, addressFindings: '0' });
     assert.match(system, /UNTRUSTED DATA/);

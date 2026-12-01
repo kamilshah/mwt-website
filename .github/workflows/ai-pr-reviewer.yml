@@ -47,6 +47,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The reviewer, the privacy rules and the project rules come from the base branch, so a PR
+      # cannot review itself with its own changed copy. (The Merge Gatekeeper, which runs from
+      # main, also escalates any PR that touches these files.)
+      - name: Checkout reviewer from the base branch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ steps.pr.outputs.base_ref }}
+          path: .review-base
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            specs
+            AGENTS.md
+
       - name: Scan diff for UK addresses and postcodes
         id: address_scan
         env:
@@ -72,7 +86,7 @@ jobs:
           fi
 
           # Shared rules (scripts/lib/privacy-patterns.mjs, also used by the privacy scan and gatekeeper).
-          node scripts/privacy-scan-diff.mjs site.diff > privacy.json
+          node .review-base/scripts/privacy-scan-diff.mjs site.diff > privacy.json
           POSTCODE_COUNT=$(jq -r '.counts.postcode' privacy.json)
           STREET_COUNT=$(jq -r '.counts["street-address"]' privacy.json)
 
@@ -113,7 +127,8 @@ jobs:
             git diff HEAD~1..HEAD > pr.diff || true
           fi
 
-          ADDRESS_FINDINGS="$(cat addr_findings.txt)" node scripts/ai-review.mjs pr.diff review.md verdict.txt
+          # Run from the base checkout: its AGENTS.md and specs are the rules the change is checked against.
+          (cd .review-base && ADDRESS_FINDINGS="$(cat ../addr_findings.txt)" node scripts/ai-review.mjs ../pr.diff ../review.md ../verdict.txt)
           gh pr comment "$PR_NUMBER" --body-file review.md
 
           # NEEDS_HUMAN: label the PR so the Merge Gatekeeper never auto-merges it.

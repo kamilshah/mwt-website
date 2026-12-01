@@ -160,4 +160,21 @@ describe('workflow hardening', () => {
     assert.ok(!/git push/.test(text));
     assert.ok(!/contents:\s*write/.test(text));
   });
+
+  it('reviews a PR with the base branch\'s reviewer, never the PR\'s own copy', () => {
+    const { text } = workflows.find((w) => w.name === 'ai-pr-reviewer.yml');
+    assert.match(text, /path: \.review-base/);
+    assert.match(text, /ref: \$\{\{ steps\.pr\.outputs\.base_ref \}\}/);
+    assert.match(text, /cd \.review-base && .*node scripts\/ai-review\.mjs/);
+    assert.match(text, /node \.review-base\/scripts\/privacy-scan-diff\.mjs/);
+    assert.ok(!/^\s+(ADDRESS_FINDINGS=\S+ )?node scripts\/ai-review\.mjs/m.test(text), 'no review run from the PR checkout');
+  });
+
+  it('escalates PRs that change the reviewer or the agents\' rules', () => {
+    const { text } = workflows.find((w) => w.name === 'agent-gatekeeper.yml');
+    const re = new RegExp(text.match(/SENSITIVE_PATHS='([^']+)'/)[1], 'i');
+    for (const f of ['scripts/ai-review.mjs', 'scripts/ai-review.test.mjs', 'scripts/spec-lint.mjs', 'scripts/ai-spellcheck.mjs', 'AGENTS.md', 'GEMINI.md', 'scripts/lib/privacy-patterns.mjs', '.github/workflows/x.yml', 'package.json'])
+      assert.ok(re.test(f), f);
+    assert.ok(!re.test('app/page.tsx'));
+  });
 });
