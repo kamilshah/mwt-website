@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { CANONICAL_ORIGIN, sitemapUrls, toLocalPath } from './helpers.mjs';
 
@@ -9,9 +10,13 @@ test.describe('SEO (REQ-SEO-001)', () => {
     expect(text).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
   });
 
-  test('sitemap lists 19 canonical URLs including all 12 funds', async ({ request }) => {
+  test('sitemap lists every page, all 12 funds and every published content page', async ({ request }) => {
     const urls = await sitemapUrls(request);
-    expect(urls).toHaveLength(19);
+    const contentPages = readdirSync('content/pages').filter(
+      (f) => f.endsWith('.md') && !/^published:\s*false\s*$/m.test(readFileSync(`content/pages/${f}`, 'utf8')),
+    );
+    expect(urls).toHaveLength(7 + 12 + contentPages.length);
+    for (const f of contentPages) expect(urls).toContain(`${CANONICAL_ORIGIN}/${f.replace(/\.md$/, '')}/`);
     expect(urls.filter((u) => u.includes('/product/'))).toHaveLength(12);
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);
   });

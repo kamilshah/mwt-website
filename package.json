@@ -25,16 +25,19 @@
     "test:watch": "vitest",
     "spellcheck": "cspell --no-progress \"**/*.{md,ts,tsx,mjs,json,yml}\"",
     "privacy:scan": "node scripts/privacy-scan.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run spellcheck && npm run privacy:scan && npm run images:check",
+    "check": "npm run lint && npm run typecheck && npm test && npm run spellcheck && npm run privacy:scan && npm run images:check && npm run content:check",
     "preview:local": "node scripts/serve-local-preview.mjs dist",
     "preview:drive": "node scripts/push-drive-preview.mjs dist",
     "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "content:check": "node scripts/check-content.mjs"
   },
   "dependencies": {
+    "gray-matter": "4.0.3",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.15.0",

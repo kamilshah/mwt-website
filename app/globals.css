@@ -301,3 +301,15 @@ select[aria-invalid='true'] {
   margin-top: 0;
   color: var(--color-error);
 }
+
+/* Editor-managed content pages */
+.content-page {
+  max-width: 760px;
+}
+
+.content-page__hero {
+  width: 100%;
+  height: auto;
+  margin: var(--space-4) 0;
+  border-radius: var(--radius-card);
+}

@@ -176,3 +176,15 @@ test.describe('policies (REQ-POLICY-001)', () => {
     await expect(main.locator('.tbd').first()).toBeVisible();
   });
 });
+
+test.describe('editor-managed content pages', () => {
+  test('a content page renders with its metadata, canonical and breadcrumb', async ({ page }) => {
+    await page.goto('/counselling-and-psychotherapy/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Counselling and Psychotherapy');
+    await expect(page.locator('main')).toContainText('stress, anxiety, depression, grief and trauma');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://mercywelfaretrust.com/counselling-and-psychotherapy/');
+    await expect(page.locator('main').getByRole('link', { name: 'contact form' })).toHaveAttribute('href', '/contact-us/');
+    const blocks = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((b) => JSON.parse(b));
+    expect(blocks.some((b) => b['@type'] === 'BreadcrumbList')).toBe(true);
+  });
+});

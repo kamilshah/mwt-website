@@ -2,6 +2,7 @@ import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import { organizationJsonLd, serializeJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS } from '@/lib/content/catalog';
+import { listPages } from '@/lib/content/pages';
 import { canonicalUrl, pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
@@ -25,7 +26,8 @@ describe('SEO', () => {
     expect(urls).toContain('https://mercywelfaretrust.com/');
     expect(urls).toContain('https://mercywelfaretrust.com/donate/');
     for (const f of FUNDS) expect(urls).toContain(`https://mercywelfaretrust.com/product/${f.slug}/`);
-    expect(urls).toHaveLength(7 + 12);
+    expect(urls).toHaveLength(7 + 12 + listPages().length);
+    for (const p of listPages()) expect(urls).toContain(`https://mercywelfaretrust.com/${p.slug}/`);
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);
   });
 
