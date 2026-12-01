@@ -2,6 +2,8 @@ import Link from 'next/link';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { BANK_DETAILS, CONTACT_EMAIL } from '@/lib/site';
+import PageBanner from '@/components/illustrations/PageBanner';
+import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Bank Transfer',
@@ -20,7 +22,7 @@ export default function BankTransferPage() {
         ])}
       />
       <div className="container">
-        <h1>Bank Transfer</h1>
+        <PageBanner title="Bank Transfer" illustration={PAGE_ILLUSTRATIONS['/bank-transfer/']} />
         <p>
           If you have a UK bank account, you may wish to donate by setting up a transfer or a monthly standing order to:
         </p>
