@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { type FormEvent, useCallback, useState } from 'react';
 import TurnstileWidget, { TURNSTILE_SITE_KEY } from '@/components/forms/TurnstileWidget';
 import {
@@ -15,6 +16,11 @@ import { CONTACT_EMAIL } from '@/lib/site';
 
 export const CONTACT_ENDPOINT = '/api/contact';
 
+/** T-012: "Email me a copy" is offered only when switched on at build time and the spam check is on. */
+const COPY_ENABLED = process.env.NEXT_PUBLIC_CONTACT_COPY_ENABLED === 'true' && Boolean(TURNSTILE_SITE_KEY);
+/** T-011: set when queries are also kept in the queries Sheet, so the notice tells visitors. */
+const QUERIES_STORED = process.env.NEXT_PUBLIC_QUERIES_STORED === 'true';
+
 type Status = 'idle' | 'sending' | 'sent' | 'failed';
 type Post = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -28,6 +34,7 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
   const [token, setToken] = useState('');
   const [resetSignal, setResetSignal] = useState(0);
   const [needsCheck, setNeedsCheck] = useState(false);
+  const [sendCopy, setSendCopy] = useState(false);
   const onToken = useCallback((t: string) => {
     setToken(t);
     if (t) setNeedsCheck(false);
@@ -51,7 +58,11 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
       const res = await post(CONTACT_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(TURNSTILE_SITE_KEY ? { ...values, turnstileToken: token } : values),
+        body: JSON.stringify({
+          ...values,
+          ...(TURNSTILE_SITE_KEY ? { turnstileToken: token } : {}),
+          ...(COPY_ENABLED && sendCopy ? { sendCopy: true } : {}),
+        }),
       });
       // A Turnstile token can only be used once.
       if (TURNSTILE_SITE_KEY) {
@@ -61,6 +72,7 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
       if (res.ok) {
         setStatus('sent');
         setValues(EMPTY);
+        setSendCopy(false);
         setSubmitted(false);
         return;
       }
@@ -141,6 +153,13 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
         {fieldError('verify')}
       </div>
 
+      {COPY_ENABLED ? (
+        <div className="field field--checkbox">
+          <input id="contact-copy" type="checkbox" checked={sendCopy} onChange={(e) => setSendCopy(e.target.checked)} />
+          <label htmlFor="contact-copy">Email me a copy of my message</label>
+        </div>
+      ) : null}
+
       <TurnstileWidget onToken={onToken} resetSignal={resetSignal} />
       {needsCheck ? (
         <p role="alert" className="field-error">
@@ -149,8 +168,18 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
       ) : null}
 
       <p id="contact-privacy">
-        Your message is sent securely to {CONTACT_EMAIL} so we can reply by email. This website does not store or log what you
-        type. Please do not include phone numbers, addresses, or bank or card details.
+        {QUERIES_STORED ? (
+          <>
+            Your message is sent securely to {CONTACT_EMAIL} and kept in our secure records for 12 months so we can follow it
+            up. See our <Link href="/privacy-policy/">Privacy Policy</Link>.
+          </>
+        ) : (
+          <>
+            Your message is sent securely to {CONTACT_EMAIL} so we can reply by email. This website does not store or log what
+            you type.
+          </>
+        )}{' '}
+        Please do not include phone numbers, addresses, or bank or card details.
       </p>
       <button type="submit" className="button" disabled={status === 'sending'}>
         {status === 'sending' ? 'Sending…' : 'Send message'}

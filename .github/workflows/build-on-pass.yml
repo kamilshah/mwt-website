@@ -99,6 +99,8 @@ jobs:
       - name: Build static site and preview archive
         env:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          NEXT_PUBLIC_QUERIES_STORED: ${{ vars.QUERIES_STORED }}
+          NEXT_PUBLIC_CONTACT_COPY_ENABLED: ${{ vars.CONTACT_COPY_ENABLED }}
         run: npm run build
 
       - name: Privacy scan (built output)

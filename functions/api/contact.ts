@@ -1,13 +1,19 @@
 // Cloudflare Pages Function: POST /api/contact (REQ-CORE-INFO-001).
 // Validates server-side and sends an internal email to CONTACT_TO_EMAIL through the Gmail API
 // (Google Workspace), as the mailbox CONTACT_FROM_EMAIL, with a send-only OAuth token.
-// Nothing is stored. Logs contain status codes only, never anything the visitor typed.
+// When SHEETS_WEBHOOK_URL is set, the query is also added to the queries Sheet (T-011, best effort).
+// When the visitor ticks "Email me a copy" and copies are enabled, they get a copy (T-012).
+// Logs contain status codes only, never anything the visitor typed.
 
-import { emailSubject, renderContactEmail } from '../../lib/contact/emailTemplate.ts';
+import { COPY_SUBJECT, emailSubject, renderContactEmail, renderCopyEmail } from '../../lib/contact/emailTemplate.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
-import { normaliseContact, validateContact } from '../../lib/contact/validate.ts';
+import { type SheetEnv, saveToSheet } from '../../lib/contact/sheet.ts';
+import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
+import { CONTACT_EMAIL } from '../../lib/site.ts';
 
-export type ContactEnv = GmailEnv & {
+export type ContactEnv = GmailEnv & SheetEnv & {
+  /** "true" allows "Email me a copy" (also needs TURNSTILE_SECRET_KEY, so the form cannot be used to send spam). */
+  CONTACT_COPY_ENABLED?: string;
   /** Inbox that receives enquiries. */
   CONTACT_TO_EMAIL?: string;
   /** The Workspace mailbox the refresh token belongs to (or one of its verified "send as" aliases). */
@@ -98,20 +104,52 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     return json(503, { ok: false, error: 'Our contact form is temporarily unavailable.' });
   }
 
+  const copyRequested = wantsCopy(input);
+  const visitor = values.email.trim();
+
+  // 1. Internal email to the charity inbox (decides success).
+  let emailed = false;
   const { html, text } = renderContactEmail(values);
   try {
     await sendWithGmail(
-      { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL, replyTo: values.email.trim(), subject: emailSubject(values), html, text },
+      { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL, replyTo: visitor, subject: emailSubject(values), html, text },
       env,
       fetchImpl,
     );
+    emailed = true;
   } catch (error) {
     if (error instanceof GmailError) logEvent(`gmail ${error.stage} error`, error.status);
     else logEvent('gmail unreachable', 502);
-    return json(502, { ok: false, error: 'We could not send your message right now.' });
   }
 
-  return json(200, { ok: true });
+  // 2. Queries Sheet (best effort, even if the email failed, so the query is not lost).
+  const sheet = await saveToSheet(
+    { title: values.title, name: values.name.trim(), email: visitor, subject: values.subject, message: values.message.trim(), copyRequested },
+    env,
+    fetchImpl,
+  );
+  if (sheet.status !== 'off' && !sheet.saved) logEvent('sheet error', typeof sheet.status === 'number' ? sheet.status : 502);
+
+  if (!emailed) return json(502, { ok: false, error: 'We could not send your message right now.' });
+
+  // 3. Copy to the visitor: only when asked, enabled, and the spam check is on (it passed above).
+  let copySent = false;
+  if (copyRequested && env.CONTACT_COPY_ENABLED === 'true' && env.TURNSTILE_SECRET_KEY) {
+    // The visitor only ever sees the public address (AGENTS.md rule 2), whatever CONTACT_TO_EMAIL is.
+    const copy = renderCopyEmail(values, CONTACT_EMAIL);
+    try {
+      await sendWithGmail(
+        { from: env.CONTACT_FROM_EMAIL, to: visitor, replyTo: CONTACT_EMAIL, subject: COPY_SUBJECT, html: copy.html, text: copy.text },
+        env,
+        fetchImpl,
+      );
+      copySent = true;
+    } catch (error) {
+      logEvent('copy error', error instanceof GmailError ? error.status : 502);
+    }
+  }
+
+  return json(200, copySent ? { ok: true, copySent: true } : { ok: true });
 }
 
 export const onRequestPost = ({ request, env }: { request: Request; env: ContactEnv }) => handleContact(request, env);

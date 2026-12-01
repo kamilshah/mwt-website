@@ -40,9 +40,9 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-001 | Scaffold Next.js app, CI, privacy guardrails | constitution | | | Todo |
 | T-002 | Layout, header, footer | 07 | T-001 | | Todo |
 | T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Todo |
-| T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Todo |
-| T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Todo |
-| T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Todo |
+| T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
+| T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
+| T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-014 | PayPal checkout and donation records (later phase) | 03 REQ-PAY-001, 04 | T-010 | Treasurer, IT Director | Todo |
 | T-020 | Per-PR quality report: Lighthouse CI budgets and page-weight comparison as a PR comment (dev dependency `@lhci/cli`) | 08 §7.1, constitution §4 | | IT Director | Todo |
 | T-021 | Accessibility checks with axe-core in the E2E tests (dev dependency `@axe-core/playwright`); "Which KPI?" line in the PR template | 08 §7.1, 10 §5 | | IT Director | Todo |
@@ -56,7 +56,8 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 ## 4. Risks and dependencies
 - **Email:** the info@mercywelfaretrust.com mailbox is hosted by Google Workspace for Nonprofits (confirmed 2026-12-01), not IONOS, so removing the IONOS hosting package does not delete it. Risks that remain: (1) when DNS moves to Cloudflare, every Google mail record (MX, SPF, DKIM `google._domainkey`, DMARC and any `google-site-verification` TXT) must be copied exactly from IONOS before the nameservers change; (2) the contact form sends through the Gmail API of the same Workspace, so it needs no extra DNS or SPF records (keep a single SPF record if another sender is ever added); (3) check IONOS for mail forwarding or aliases that would stop working.
 - **Payment integrations:** payment providers may send notifications to, or return donors to, WordPress addresses. Update them before WordPress is removed.
-- **Google Drive access for the website (T-011):** the existing `GDRIVE_*` credentials in GitHub belong to the Drive Preview workflow. The website should use its own Google credentials limited to the files it creates (the `drive.file` scope), stored as Cloudflare secrets, so a leak cannot expose the rest of the Drive.
+- **Google Drive access for the website (T-011):** resolved by design: the website has no Google Drive credentials at all; it can only post signed queries to the Sheet's own Apps Script. The `GDRIVE_*` credentials stay with the Drive Preview workflow.
+- **Privacy policy before switching on T-011:** `/privacy-policy/` still says contact messages are not stored; it must be updated (CEO approval) before `SHEETS_WEBHOOK_URL` and `QUERIES_STORED` are set. `[TBD]`
 - **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. `[TBD]` Treasurer decision.
 
 ## 5. Launch checklist and cutover plan

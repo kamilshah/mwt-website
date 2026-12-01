@@ -76,3 +76,47 @@ ${rows
 
   return { html, text };
 }
+
+export const COPY_SUBJECT = 'Your message to Mercy Welfare Trust';
+
+/**
+ * T-012 (REQ-CONTACT-002): copy of the visitor's own message, sent only when they ask for it.
+ * Repeats only what they typed (escaped) and gives the public address for replies.
+ */
+export function renderCopyEmail(c: ContactEmail, publicEmail: string): { html: string; text: string } {
+  const messageHtml = escapeHtml(c.message.trim()).replace(/\r?\n/g, '<br>');
+  const subject = singleLine(c.subject);
+  const contact = escapeHtml(singleLine(publicEmail));
+  const html = `<!doctype html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>${COPY_SUBJECT}</title></head>
+<body style="margin:0;padding:0;background:#f0fdf4;font-family:system-ui,sans-serif;color:#1f2937;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0fdf4;padding:24px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden;">
+        <tr><td style="background:#14532d;color:#ffffff;padding:16px 24px;font-size:20px;font-weight:700;">Mercy Welfare Trust</td></tr>
+        <tr><td style="padding:24px;">
+          <p style="margin:0 0 16px;">Thank you for contacting Mercy Welfare Trust. This is a copy of the message you sent through our website.</p>
+          <p style="margin:0 0 8px;"><strong style="color:#14532d;">Subject:</strong> ${escapeHtml(subject)}</p>
+          <div style="padding:12px 16px;border-left:4px solid #15803d;background:#f0fdf4;">${messageHtml}</div>
+          <p style="margin:16px 0 0;">To add anything, reply to this email or write to <a href="mailto:${contact}" style="color:#14532d;">${contact}</a>.</p>
+        </td></tr>
+        <tr><td style="padding:16px 24px;font-size:12px;color:#4b5563;border-top:1px solid #f0fdf4;">You asked for this copy on the contact form at https://mercywelfaretrust.com. If you did not send this message, you can ignore this email. Mercy Welfare Trust, UK Registered Charity No. 1147907.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+  const text = [
+    'Thank you for contacting Mercy Welfare Trust. This is a copy of the message you sent through our website.',
+    '',
+    `Subject: ${subject}`,
+    '',
+    c.message.trim(),
+    '',
+    `To add anything, reply to this email or write to ${singleLine(publicEmail)}.`,
+    '',
+    'You asked for this copy on the contact form at https://mercywelfaretrust.com. If you did not send this message, you can ignore this email. Mercy Welfare Trust, UK Registered Charity No. 1147907.',
+  ].join('\n');
+  return { html, text };
+}
