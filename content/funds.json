@@ -37,7 +37,8 @@
       "zakatEligible": null,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": null
+      "summary": null,
+      "image": {"src": "/images/projects/hand-water-pump.jpg", "alt": "A hand water pump beside a wooden fence", "source": "mercywelfaretrust.com media library; Pixabay image 6509531 (Pixabay Content License)"}
     },
     {
       "name": "Interest Money",
@@ -46,7 +47,8 @@
       "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": "Allocated strictly to non-religious causes such as sanitation, shelter reconstruction, emergency aid and medical supplies."
+      "summary": "Allocated strictly to non-religious causes such as sanitation, shelter reconstruction, emergency aid and medical supplies.",
+      "image": {"src": "/images/projects/pile-of-coins.jpg", "alt": "A close-up of a pile of coins", "source": "mercywelfaretrust.com media library; Pixabay image 3652814 (Pixabay Content License)"}
     },
     {
       "name": "Kaffarah",
@@ -74,7 +76,8 @@
       "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": "Supports food distribution to the poor and needy in Madinah, as a one-off or recurring contribution."
+      "summary": "Supports food distribution to the poor and needy in Madinah, as a one-off or recurring contribution.",
+      "image": {"src": "/images/projects/masjid-an-nabawi-madinah.jpg", "alt": "The Prophet’s Mosque (Masjid an-Nabawi) in Madinah, with its green dome and minarets", "source": "mercywelfaretrust.com media library; Pixabay image 2262785 (Pixabay Content License)"}
     },
     {
       "name": "Orphans / Needy Children Fund",

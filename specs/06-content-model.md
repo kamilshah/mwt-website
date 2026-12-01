@@ -69,6 +69,7 @@ Rules live in `lib/content/validatePage.ts` and run in the build, in `npm run co
 - Size/format limits (implemented, `npm run images:check`): JPG, PNG or WebP, at most 5 MB and 40 megapixels, no animation, lowercase-hyphen file names. CMS uploads go to `public/images/uploads/`.
 - Processing (implemented, `npm run images`, runs before every build): WebP variants for each width in `lib/images/sizes.json`, orientation applied, EXIF and GPS metadata removed, never enlarged; output in `public/img/` (not committed).
 - Drive sync into a pull request: `[TBD]` (phase 2).
+- Fund photos (implemented 2026-12-01): optional `image: { src, alt, source }` per fund in `content/funds.json`, files in `public/images/projects/` with descriptive lowercase-hyphen names, metadata removed, at most 1600px wide. Shown on fund cards, fund pages and home featured projects; funds without a photo show a patterned green header. First set taken from the old site's media library, limited to photos with no identifiable people and a clear licence (Pixabay). The old site's own photos of beneficiaries, and stock photos of identifiable people, are not used until a consent reference exists (constitution R6).
 - Brand assets are not campaign media: the charity logo lives at `public/images/mwt-logo.png` (served at `/images/mwt-logo.png`, originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png`) and is referenced, never re-uploaded, by campaigns and content (`07-design-system.md` §8)
 
 ## 6. Volunteer AI drafting prompt

@@ -272,3 +272,16 @@ test.describe('main navigation', () => {
     await expect(nav.getByRole('link', { name: 'Donate', exact: true })).toHaveAttribute('href', '/donate/');
   });
 });
+
+test.describe('fund photos', () => {
+  test('a fund with a photo shows it on its page and card; others show the patterned header', async ({ page }) => {
+    await page.goto('/product/madinah-project/');
+    const hero = page.locator('.fund-hero img');
+    await expect(hero).toHaveAttribute('alt', /Masjid an-Nabawi/);
+    expect(await hero.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    expect(await hero.getAttribute('src')).toMatch(/^\/img\/projects\/masjid-an-nabawi-madinah-\d+\.webp$/);
+    await page.goto('/our-projects/');
+    await expect(page.locator('.card__media img')).toHaveCount(3);
+    await expect(page.locator('.card__media-fallback').first()).toBeVisible();
+  });
+});
