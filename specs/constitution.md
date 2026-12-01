@@ -31,7 +31,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 | Hosting | Production: `[TBD]`. PR previews: Cloudflare Pages (`mwt-website-preview`); staged archives: Google Drive | Static export (`next build` → `out/`) |
 | DNS | IONOS | |
 | Payments | PayPal | |
-| Analytics | GA4, consent-gated | |
+| Analytics | PostHog (EU), fed server-side through our own Cloudflare function: no cookies, no PII, production only; Cloudflare Web Analytics as backup for traffic and page speed. GA4 (consent-gated) deferred until Google Ads is planned. | See `08` §6 |
 
 ## 4. Quality budgets
 - Accessibility: WCAG 2.2 AA
@@ -43,6 +43,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 | Date | Decision | Rationale | Approved by |
 |---|---|---|---|
 | | Publish bank sort code/account number (already public on old site) | | |
+| 2026-12-01 | Central analytics: PostHog EU (server-side, cookieless); GA4 deferred until Google Ads; Lighthouse CI and axe-core as dev-only tools | Free, product analytics (CTR, funnels) without third-party scripts or cookies in visitors' browsers | Owner (pending CEO) |
 
 ## 6. Change control
 Who may amend this document and how (PR + CEO approval).

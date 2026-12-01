@@ -44,6 +44,13 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Todo |
 | T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Todo |
 | T-014 | PayPal checkout and donation records (later phase) | 03 REQ-PAY-001, 04 | T-010 | Treasurer, IT Director | Todo |
+| T-020 | Per-PR quality report: Lighthouse CI budgets and page-weight comparison as a PR comment (dev dependency `@lhci/cli`) | 08 §7.1, constitution §4 | | IT Director | Todo |
+| T-021 | Accessibility checks with axe-core in the E2E tests (dev dependency `@axe-core/playwright`); "Which KPI?" line in the PR template | 08 §7.1, 10 §5 | | IT Director | Todo |
+| T-022 | `POST /api/event` function: allow-list, privacy checks, forward to PostHog EU without IP; production only | 08 §6.1–6.2 | | IT Director | Todo |
+| T-023 | Browser events: page views, CTA impressions and clicks (CTR), fund views, outbound donate clicks, contact funnel, calculators, web vitals, 404s | 08 §6.2 | T-022 | IT Director | Todo |
+| T-024 | PostHog dashboards for the KPIs in 08 §6.3, including CTR and the donate funnel | 08 §6.3 | T-023 | IT Director | Todo |
+| T-025 | Enable Cloudflare Web Analytics (allow its script in the CSP) | 08 §6.1 | | IT Director | Todo |
+| T-026 | Privacy policy update and PECR/GDPR check for analytics (processors: Cloudflare, PostHog) before events go live | 08 §6.1, 02 §5a | T-022 | Treasurer, CEO | Todo |
 
 ## 4. Risks and dependencies
 - **Email at IONOS:** if the info@mercywelfaretrust.com mailbox is part of the IONOS hosting package, downgrading or cancelling that package can delete it. Confirm where email is hosted before any DNS or package change. `[TBD]`

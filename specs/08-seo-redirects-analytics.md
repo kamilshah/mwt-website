@@ -49,7 +49,47 @@ NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbLis
 Landing pages, mission alignment, policy links, speed.
 
 ## 6. Analytics and consent
-GA4 and Google Ads conversion mappings are **deferred**: no analytics or ads tags ship until this table is confirmed.
+
+### 6.1 Approach (decided 2026-12-01; build tasks T-022–T-026)
+- **Central tool:** PostHog, EU region. The browser sends events only to our own function `POST /api/event` (same origin); the function checks them and forwards them to PostHog. No PostHog script, cookies, local storage or device identifiers in visitors' browsers.
+- **Backup:** Cloudflare Web Analytics (cookieless) for traffic and real-visitor Core Web Vitals.
+- **Production only:** events are sent only on `mercywelfaretrust.com`; previews, test and local builds send nothing.
+- **Privacy:** no PII in any event. The function accepts only the events and parameters in §6.2, drops everything else, rejects values matching the privacy patterns (emails, postcodes, phone numbers, street addresses), never forwards or stores the visitor's IP address, and logs status codes only. Country comes from Cloudflare at country level only.
+- **Visits without cookies:** events within one page load share a random id held in memory. Linking page loads into a visit (for funnels across pages) uses `[TBD – privacy check]`; default: a daily-rotating server-side hash that is never stored with the IP. Confirm against UK PECR/GDPR guidance and update the privacy policy before go-live (T-026).
+- **Release:** every event carries the site version (for example `0.1.0+44.743a894`), so KPIs can be compared before and after each release.
+- **GA4 and Google Ads:** deferred until Google Ads is planned; they would need a consent banner (§6.4) and reuse the event names below.
+
+### 6.2 Event catalogue (allowed parameters only)
+| Event | Trigger | Parameters allowed |
+|---|---|---|
+| `page_view` | Page load | path, referrer domain (not full URL), device class, release |
+| `cta_impression` | A tracked call-to-action is at least half visible for 1 second (once per page load) | cta_id, path |
+| `cta_click` | A tracked call-to-action is clicked | cta_id, path |
+| `fund_view` | A fund page is viewed | fund slug |
+| `donate_outbound_click` | Click out to a giving channel | fund slug, channel (`paypal`, `justgiving`, `muslimgiving`, `bank-details`) |
+| `contact_started` / `contact_submitted` / `contact_failed` | First field focused / success / failure | none |
+| `calculator_used` | Zakat, Fidya, Kaffarah or Gift Aid estimator gives a result | calculator name only (never amounts) |
+| `web_vital` | LCP, INP, CLS measured | metric, rounded value, path |
+| `not_found` | 404 page shown | path |
+| `donation_complete` | `/donate/thank-you` (after checkout exists, T-014) | fund slug, value |
+| `gift_aid_submitted` | Gift Aid form success (after T-010) | none |
+
+CTA ids are fixed in code (for example `home-hero-donate`, `fund-card-zakat`, `header-donate`); adding one needs a PR.
+
+### 6.3 KPIs and dashboards (PostHog)
+| KPI | Definition |
+|---|---|
+| Visits, top pages, traffic sources | `page_view` |
+| CTA click-through rate (CTR) | `cta_click` ÷ `cta_impression`, per CTA and page |
+| Donate intent | `donate_outbound_click` by fund and channel; funnel fund page → donate page → outbound click |
+| Contact completion rate | `contact_submitted` ÷ `contact_started` |
+| Calculator use | `calculator_used` by calculator |
+| Real-visitor speed | `web_vital` (p75 LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) |
+| Broken links | `not_found` by path |
+| Completed donations and value by fund (later) | `donation_complete` (T-014) |
+
+### 6.4 Google Ads / GA4 (deferred)
+GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship until this table is confirmed.
 
 | Event | Trigger | Parameters allowed | Imported to Ads? |
 |---|---|---|---|
@@ -62,3 +102,10 @@ GA4 and Google Ads conversion mappings are **deferred**: no analytics or ads tag
 
 ## 7. Monitoring
 Search Console, broken links, Core Web Vitals.
+
+### 7.1 Per-PR quality report (tasks T-020, T-021)
+Each PR gets a bot comment comparing the build with `main`:
+- Lighthouse CI scores (performance, accessibility, SEO, best practices) for the home, donate, one fund, contact and about pages on mobile; fails below the budgets in the constitution §4 (mobile ≥ 90, LCP ≤ 2.5 s).
+- Page weight and JavaScript size per page, with the change against `main`.
+- Accessibility: axe-core checks inside the Playwright E2E tests; any serious or critical issue fails the PR.
+- The PR template asks which KPI (§6.3) the change aims to move, so it can be checked in PostHog after release.
