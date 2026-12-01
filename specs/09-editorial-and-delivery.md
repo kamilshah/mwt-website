@@ -56,9 +56,9 @@ Contact form function settings (Cloudflare Pages → Settings → Variables and 
 | Name | Kind | Purpose |
 |---|---|---|
 | `CONTACT_TO_EMAIL` | Variable | Inbox that receives enquiries |
-| `CONTACT_FROM_EMAIL` | Variable | Verified sender address at the email provider |
-| `EMAIL_API_KEY` | Secret | Email provider API key (provider `[TBD]`) |
-| `EMAIL_API_URL` | Variable (optional) | Provider endpoint; defaults to Resend's |
+| `CONTACT_FROM_EMAIL` | Variable | Google Workspace mailbox that sends the notification (owner of the refresh token) |
+| `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` | Secret | Google OAuth client for the Gmail API (Internal consent screen) |
+| `GMAIL_REFRESH_TOKEN` | Secret | Refresh token with only the `gmail.send` scope (can send, cannot read). Setup: `docs/GMAIL-SETUP.md` |
 | `TURNSTILE_SECRET_KEY` | Secret | Contact form spam check (with GitHub variable `TURNSTILE_SITE_KEY`, used at build) |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | Sign-in for the website editor (`/admin/`); callback URL `https://<host>/api/callback` |
 
