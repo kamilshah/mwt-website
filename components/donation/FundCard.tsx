@@ -8,8 +8,12 @@ export default function FundCard({ fund }: { fund: Fund }) {
       <h2 id={`fund-${fund.slug}`}>
         <Link href={fundPath(fund.slug)}>{fund.name}</Link>
       </h2>
-      {fund.amountRule ? <p>{fund.amountRule}</p> : <p>Amount: <Tbd /></p>}
-      <p>{fund.availability === 'seasonal' ? 'Seasonal appeal' : 'Ongoing'}</p>
+      <p className="card__tags">
+        <span className="tag">{fund.amountRule ? fund.amountRule : <>Amount: <Tbd /></>}</span>
+        <span className={fund.availability === 'seasonal' ? 'tag tag--gold' : 'tag'}>
+          {fund.availability === 'seasonal' ? 'Seasonal appeal' : 'Ongoing'}
+        </span>
+      </p>
       {fund.summary ? <p>{fund.summary}</p> : <p>Details: <Tbd /></p>}
     </article>
   );

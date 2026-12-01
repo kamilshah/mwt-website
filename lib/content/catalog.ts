@@ -1,4 +1,5 @@
 import data from '@/content/funds.json';
+import { DONATION_CATEGORY_SLUGS } from '@/lib/site';
 
 export type Fund = {
   name: string;
@@ -31,3 +32,8 @@ export function getFund(slug: string): Fund | undefined {
 export function fundPath(slug: string): string {
   return `/product/${slug}/`;
 }
+
+/** Funds shown as "Our projects" (the old site's Projects category: every fund except Zakat and Sadaqah). */
+export const PROJECT_FUNDS: readonly Fund[] = FUNDS.filter(
+  (f) => !(DONATION_CATEGORY_SLUGS as readonly string[]).includes(f.slug),
+);

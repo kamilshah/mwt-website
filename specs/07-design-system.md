@@ -22,16 +22,28 @@ Define as CSS custom properties in `app/globals.css`; components use tokens, nev
 | color-primary | `#14532d` (dark green) | Header, primary buttons, headings, links (9.1:1 on white) |
 | color-accent | `#15803d` | Hover/active states, highlights, focus ring (5.0:1 on white) |
 | color-text / background | `#1f2937` on `#ffffff`; muted text `#4b5563`; tint surface `#f0fdf4` | contrast ≥ 4.5:1 (14.7:1, 7.6:1; primary on tint 8.7:1) |
-| font-heading / font-body | system UI font stack (`system-ui, sans-serif`) for both; no web-font download | Clean, fast, no third-party font host |
-| spacing scale | 4px base: 4, 8, 12, 16, 24, 32, 48, 64 | Margins, padding, gaps |
-| radius / shadow | radius 4px (inputs), 8px (cards, buttons); one subtle card shadow | Keep flat and clean |
+| color-primary-deep | `#0d3b20` | Header top bar, footer, text on gold (5.2:1 on gold) |
+| color-background / surface | `#fffdf8` page, `#ffffff` cards and header | Warm off-white page with white surfaces |
+| color-surface-warm / border | `#f7f2e7` alternate sections, quotes; `#e7e1d3` borders | |
+| color-gold / gold-soft | `#c9a227` / `#f3e6b8` | Decorative accents (rules, card tops, Donate button with deep-green text); gold-soft text only on green (≥5.3:1). Never gold text on light backgrounds |
+| color-on-primary-muted | `#d1e7d8` | Secondary text on green (≥5.3:1) |
+| font-heading | system serif stack (`Iowan Old Style, Palatino Linotype, Palatino, Book Antiqua, Georgia, serif`) | Dignified headings; no web-font download |
+| font-body | system UI sans stack | Readable body text; no third-party font host |
+| spacing scale | 4px base: 4, 8, 12, 16, 24, 32, 48, 64, 96 | Margins, padding, gaps |
+| radius / shadow | 6px inputs, 12px cards, pill buttons and tags; soft green-tinted card and raised shadows | |
+| pattern | eight-point star lattice as an inline SVG data URI at 7% white | Texture on green bands (home hero, CTA band, footer) |
+
+Theme decided 2026-12-01 (owner request: "a good looking theme"). All text pairs checked against WCAG AA (≥4.5:1).
 
 ## 3. Typography
 Scale: 16px body, 1.25 ratio for headings; line-height 1.6 body, 1.25 headings. Arabic/RTL script handling and fonts: `[TBD]`.
 
 ## 4. Components
 Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid form, contact form, testimonial, CTA banner. For each: anatomy, states, a11y notes.
-- Implemented: `components/layout/SiteHeader.tsx` (logo linking to `/`, nav: Donate, Gift Aid, Contact us; skip link to `#main`) and `SiteFooter.tsx` (logo, charity no., domain, email, policy links); `FundCard`, `FundCatalog`, `GiftAidEstimator`, `FidyaCalculator`, `ContactForm`. Unconfirmed content uses the `Tbd` marker (italic, muted, "[To be confirmed]").
+- Header (implemented): sticky; dark-green top bar (charity number, email; hidden below 640px); logo and name linking to `/`; main navigation in `components/layout/SiteNav.tsx` (client component): About us, **Projects ▾** (every project fund plus "All projects" → `/our-projects/`), **Giving guides ▾** (published guides), Gift Aid, Contact us, and a gold **Donate** button. Dropdowns follow the disclosure pattern (buttons with `aria-expanded`), one open at a time, closing on Escape, outside click and page change. Below 960px a **Menu** button opens a full-width panel. Skip link to `#main`.
+- Footer (implemented): columns for brand and charity number, Projects, Give and About/policies.
+- Home (implemented): green hero with "Donate now" and "Our projects", mission, three featured projects, ways to give, contact band.
+- Previously implemented: `components/layout/SiteHeader.tsx` and `SiteFooter.tsx` (logo, charity no., domain, email, policy links); `FundCard`, `FundCatalog`, `GiftAidEstimator`, `FidyaCalculator`, `ContactForm`. Unconfirmed content uses the `Tbd` marker (italic, muted, "[To be confirmed]").
 - Header and footer brand: the charity logo (`/images/mwt-logo.png`) rendered with `next/image`, alt text `Mercy Welfare Trust logo`, explicit `width`/`height` to avoid layout shift; in the header it links to `/` and is loaded with `priority`.
 
 ## 5. Layout and responsive behaviour
