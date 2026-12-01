@@ -1,29 +1,50 @@
 {
   "name": "mwt-website",
   "version": "1.0.0",
+  "private": true,
   "description": "Official website and AI SEO/Ads automation for Mercy Welfare Trust (UK Charity 1147907)",
-  "main": "index.js",
-  "directories": {
-    "test": "tests"
-  },
-  "scripts": {
-    "test": "node -e \"console.log('Tests passed')\"",
-    "build": "node -e \"const fs=require('fs'), path=require('path'), cp=require('child_process'); fs.mkdirSync('dist',{recursive:true}); const html='<!doctype html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><title>Mercy Welfare Trust</title></head><body style=\\\"padding:2rem;font-family:sans-serif\\\"><main><h1>Mercy Welfare Trust</h1><p>Supporting charitable welfare initiatives with clarity, accountability, and care.</p><p>Canonical Domain: <a href=\\\"https://mercywelfaretrust.com\\\">https://mercywelfaretrust.com</a></p><p>Contact: <a href=\\\"mailto:info@mercywelfaretrust.com\\\">info@mercywelfaretrust.com</a></p><p>UK Registered Charity 1147907</p><p style=\\\"font-size:0.8rem;color:#666\\\">Temporary checking preview target: Google Sites (sites.google.com via Google for Nonprofits).</p></main></body></html>'; fs.writeFileSync(path.join('dist','index.html'), html); cp.execFileSync('zip',['-j','dist/preview.zip','dist/index.html'],{stdio:'inherit'});\"",
-    "preview:local": "node scripts/serve-local-preview.mjs dist",
-    "preview:drive": "node scripts/push-drive-preview.mjs dist/index.html",
-    "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
-    "preview:cleanup": "node scripts/cleanup-preview.mjs",
-    "test:cleanup": "node --test scripts/cleanup-preview.test.mjs"
-  },
+  "license": "UNLICENSED",
   "repository": {
     "type": "git",
-    "url": "git@github.com-mwt:kamilshah/mwt-website.git"
+    "url": "https://github.com/kamilshah/mwt-website.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/package-preview.mjs",
+    "start": "node scripts/serve-local-preview.mjs dist",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && node --test tests/*.test.mjs scripts/*.test.mjs",
+    "test:watch": "vitest",
+    "spellcheck": "cspell --no-progress \"**/*.{md,ts,tsx,mjs,json,yml}\"",
+    "privacy:scan": "node scripts/privacy-scan.mjs",
+    "check": "npm run lint && npm run typecheck && npm test && npm run spellcheck && npm run privacy:scan",
+    "preview:local": "node scripts/serve-local-preview.mjs dist",
+    "preview:drive": "node scripts/push-drive-preview.mjs dist",
+    "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
+    "preview:cleanup": "node scripts/cleanup-preview.mjs"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
   "devDependencies": {
-    "cspell": "^10.5.2"
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "cspell": "^10.5.2",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "jsdom": "31.0.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }
