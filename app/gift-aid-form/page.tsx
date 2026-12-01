@@ -3,6 +3,8 @@ import Tbd from '@/components/Tbd';
 import GiftAidEstimator from '@/components/calculators/GiftAidEstimator';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
+import PageBanner from '@/components/illustrations/PageBanner';
+import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Gift Aid',
@@ -14,7 +16,7 @@ export default function GiftAidPage() {
   return (
     <main id="main" className="site-main">
       <div className="container">
-        <h1>Gift Aid</h1>
+        <PageBanner title="Gift Aid" illustration={PAGE_ILLUSTRATIONS['/gift-aid-form/']} />
         <p>
           If you are a UK taxpayer, Gift Aid lets Mercy Welfare Trust reclaim an extra <strong>25p for every £1</strong> you
           donate from the Income Tax and/or Capital Gains Tax you have paid. For example, £20 becomes £25.

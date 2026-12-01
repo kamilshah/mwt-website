@@ -5,6 +5,8 @@ import { FUNDS } from '@/lib/content/catalog';
 import { publishedGuides } from '@/lib/content/guides';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
+import PageBanner from '@/components/illustrations/PageBanner';
+import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Donate',
@@ -17,7 +19,7 @@ export default function DonatePage() {
   return (
     <main id="main" className="site-main">
       <div className="container">
-        <h1>Donate</h1>
+        <PageBanner title="Donate" illustration={PAGE_ILLUSTRATIONS['/donate/']} />
         <p>
           100% of your donation goes to the cause you choose. Read our{' '}
           <Link href="/100-donation-policy/">100% Donation Policy</Link>.

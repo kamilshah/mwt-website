@@ -115,6 +115,7 @@ components/
 ├── calculators/                      # FidyaCalculator, GiftAidEstimator (client)
 ├── forms/                            # ContactForm, TurnstileWidget (client)
 ├── seo/JsonLd.tsx
+├── illustrations/                    # Illustration (inline SVG scenes), PageBanner (T-048)
 └── Tbd.tsx                           # "[To be confirmed]" marker
 content/
 ├── funds.json                        # The 12 funds (04 §2): single source of truth
@@ -130,6 +131,7 @@ lib/
 ├── images/                           # loader.ts, sizes.json, dimensions.ts
 ├── seo/                              # metadata.ts, routes.ts
 ├── calculators.ts
+├── illustrations.ts                  # Which illustration each page and fund uses (T-048)
 └── site.ts                           # Domain, email, charity number, logo, bank details
 public/
 ├── _headers                          # Security headers and CSP

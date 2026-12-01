@@ -3,6 +3,8 @@ import FundCard from '@/components/donation/FundCard';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { PROJECT_FUNDS } from '@/lib/content/catalog';
 import { pageMetadata } from '@/lib/seo/metadata';
+import PageBanner from '@/components/illustrations/PageBanner';
+import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Our Projects',
@@ -22,7 +24,7 @@ export default function OurProjectsPage() {
         ])}
       />
       <div className="container">
-        <h1>Our Projects</h1>
+        <PageBanner title="Our Projects" illustration={PAGE_ILLUSTRATIONS['/our-projects/']} />
         <p>
           Mercy Welfare Trust helps Needy Children and Orphans around the world. Please donate generously to help us achieve
           our cause.
