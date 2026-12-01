@@ -204,7 +204,7 @@ test.describe('pages migrated from the old site', () => {
     const cards = page.getByRole('list', { name: 'Projects' }).getByRole('listitem');
     await expect(cards).toHaveCount(10);
     for (const name of ['Zakat', 'Sadaqah']) await expect(page.getByRole('list', { name: 'Projects' }).getByRole('link', { name, exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Madinah Project' })).toHaveAttribute('href', '/product/madinah-project/');
+    await expect(page.locator('main').getByRole('link', { name: 'Madinah Project' })).toHaveAttribute('href', '/product/madinah-project/');
   });
 
   for (const [path, heading, fund] of [
@@ -241,5 +241,34 @@ test.describe('pages migrated from the old site', () => {
     expect(new URL(page.url()).pathname).toBe('/our-projects/');
     await page.goto('/ahlul-bayth-fund/');
     expect(new URL(page.url()).pathname).toBe('/product/ahlul-bayth-fund/');
+  });
+});
+
+test.describe('main navigation', () => {
+  test('Projects dropdown lists the projects and closes after navigating', async ({ page, isMobile }) => {
+    await page.goto('/');
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    if (isMobile) await nav.getByRole('button', { name: 'Menu' }).click();
+    const projects = nav.getByRole('button', { name: 'Projects' });
+    await projects.click();
+    await expect(projects).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.getByRole('link', { name: 'All projects' })).toBeVisible();
+    await nav.getByRole('link', { name: 'Madinah Project' }).click();
+    await expect(page).toHaveURL(/\/product\/madinah-project\/$/);
+    if (isMobile) await expect(nav.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false');
+    else await expect(projects).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav.getByRole('link', { name: 'Madinah Project' })).toBeHidden();
+  });
+
+  test('Escape closes an open dropdown and the Donate button is always reachable', async ({ page, isMobile }) => {
+    await page.goto('/about-us/');
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    if (isMobile) await nav.getByRole('button', { name: 'Menu' }).click();
+    await nav.getByRole('button', { name: 'Giving guides' }).click();
+    await expect(nav.getByRole('link', { name: 'What is Zakat?' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nav.getByRole('link', { name: 'What is Zakat?' })).toBeHidden();
+    if (isMobile) await nav.getByRole('button', { name: 'Menu' }).click();
+    await expect(nav.getByRole('link', { name: 'Donate', exact: true })).toHaveAttribute('href', '/donate/');
   });
 });

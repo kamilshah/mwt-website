@@ -26,7 +26,7 @@ test.describe('funds catalogue (REQ-FUNDS-001)', () => {
 
   test('Fidya is £7 per day, £210 for 30 days', async ({ page }) => {
     await page.goto('/donate/');
-    await page.getByRole('link', { name: 'Fidya', exact: true }).click();
+    await page.locator('main').getByRole('link', { name: 'Fidya', exact: true }).click();
     await expect(page).toHaveURL(/\/product\/fidya\/$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fidya');
     await expect(page.locator('main')).toContainText('£7 per day (£210 for 30 days)');

@@ -1,9 +1,8 @@
 import Link from 'next/link';
 import FundCard from '@/components/donation/FundCard';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
-import { FUNDS } from '@/lib/content/catalog';
+import { PROJECT_FUNDS } from '@/lib/content/catalog';
 import { pageMetadata } from '@/lib/seo/metadata';
-import { DONATION_CATEGORY_SLUGS } from '@/lib/site';
 
 export const metadata = pageMetadata({
   title: 'Our Projects',
@@ -11,7 +10,7 @@ export const metadata = pageMetadata({
   path: '/our-projects',
 });
 
-const PROJECTS = FUNDS.filter((f) => !(DONATION_CATEGORY_SLUGS as readonly string[]).includes(f.slug));
+const PROJECTS = PROJECT_FUNDS;
 
 export default function OurProjectsPage() {
   return (

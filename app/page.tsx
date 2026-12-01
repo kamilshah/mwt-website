@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 
@@ -9,52 +10,127 @@ export const metadata = pageMetadata({
   path: '/',
 });
 
+const FEATURED = ['madinah-project', 'ramadan-2027', 'ahlul-bayth-fund'];
+
 export default function HomePage() {
+  const featured = FEATURED.map((slug) => PROJECT_FUNDS.find((f) => f.slug === slug)).filter((f) => f?.summary);
+
   return (
-    <main id="main" className="site-main">
-      <div className="container">
-        <section className="hero" aria-labelledby="home-heading">
+    <main id="main" className="site-main site-main--flush">
+      <section className="home-hero" aria-labelledby="home-heading">
+        <div className="container home-hero__inner">
+          <p className="eyebrow">UK Registered Charity 1147907</p>
           <h1 id="home-heading">Mercy Welfare Trust</h1>
           <p className="tagline">Helping Humanity</p>
-        </section>
-
-        <section aria-labelledby="mission-heading">
-          <h2 id="mission-heading">Our mission</h2>
-          <p>
-            We provide essential support to vulnerable communities through food distribution,
-            healthcare, education and emergency relief, combining short-term aid with sustainable
-            development.
+          <p className="home-hero__lead">
+            Essential support for vulnerable communities through food distribution, healthcare, education and emergency
+            relief.
           </p>
-          <p>
-            Through grassroots partnerships and local volunteers, we fund mobile medical clinics,
-            nutritious meals, classrooms, vocational training, clean water, and shelter and relief
-            in times of disaster and conflict, bringing hope, dignity and lasting change.
-          </p>
-        </section>
+          <div className="button-row">
+            <Link href="/donate/" className="button button--gold button--large">
+              Donate now
+            </Link>
+            <Link href="/our-projects/" className="button button--ghost button--large">
+              Our projects
+            </Link>
+          </div>
+        </div>
+      </section>
 
-        <section aria-labelledby="give-heading">
+      <section className="section" aria-labelledby="mission-heading">
+        <div className="container split">
+          <div>
+            <p className="eyebrow">Who we are</p>
+            <h2 id="mission-heading">Our mission</h2>
+          </div>
+          <div>
+            <p className="lead">
+              We provide essential support to vulnerable communities through food distribution, healthcare, education and
+              emergency relief, combining short-term aid with sustainable development.
+            </p>
+            <p>
+              Through grassroots partnerships and local volunteers, we fund mobile medical clinics, nutritious meals,
+              classrooms, vocational training, clean water, and shelter and relief in times of disaster and conflict,
+              bringing hope, dignity and lasting change.
+            </p>
+            <p>
+              <Link href="/about-us/">Read our story</Link>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {featured.length ? (
+        <section className="section section--tint" aria-labelledby="projects-heading">
+          <div className="container">
+            <p className="eyebrow">Where your gift goes</p>
+            <h2 id="projects-heading">Featured projects</h2>
+            <ul className="feature-grid">
+              {featured.map((f) =>
+                f ? (
+                  <li key={f.slug} className="feature-card">
+                    <h3>
+                      <Link href={fundPath(f.slug)}>{f.name}</Link>
+                    </h3>
+                    <p>{f.summary}</p>
+                    <span className="feature-card__more" aria-hidden="true">
+                      Give to this project →
+                    </span>
+                  </li>
+                ) : null,
+              )}
+            </ul>
+            <p>
+              <Link href="/our-projects/" className="button">
+                See all projects
+              </Link>
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="section" aria-labelledby="give-heading">
+        <div className="container">
+          <p className="eyebrow">Make a difference</p>
           <h2 id="give-heading">Ways to give</h2>
-          <ul>
-            <li>
-              <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
-              appeal.
+          <ul className="give-grid">
+            <li className="give-card">
+              <h3>Choose a fund</h3>
+              <p>
+                <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
+                appeal.
+              </p>
             </li>
-            <li>
-              <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
+            <li className="give-card">
+              <h3>Bank transfer</h3>
+              <p>
+                Give by <Link href="/bank-transfer/">bank transfer or monthly standing order</Link> from a UK bank account.
+              </p>
             </li>
-            <li>
-              Read our <Link href="/100-donation-policy/">100% Donation Policy</Link>.
+            <li className="give-card">
+              <h3>Gift Aid</h3>
+              <p>
+                <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
+              </p>
             </li>
           </ul>
-        </section>
+        </div>
+      </section>
 
-        <section aria-labelledby="contact-heading">
-          <h2 id="contact-heading">Contact us</h2>
+      <section className="section section--primary" aria-labelledby="contact-heading">
+        <div className="container cta-band">
+          <div>
+            <h2 id="contact-heading">Contact us</h2>
+            <p>
+              100% of your donation goes to the cause you choose. Read our{' '}
+              <Link href="/100-donation-policy/">100% Donation Policy</Link>.
+            </p>
+          </div>
           <p>
             Email: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </p>
-        </section>
-      </div>
+        </div>
+      </section>
     </main>
   );
 }
