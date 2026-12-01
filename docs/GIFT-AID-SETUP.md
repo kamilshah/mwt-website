@@ -1,6 +1,6 @@
 # Online Gift Aid declaration form
 
-Task T-042 (`specs/05-gift-aid.md`). The form on `/gift-aid-form/` is **switched off** until every setting below is added. While it's off, the page says "coming soon". Do the steps in order.
+Task T-042 (`specs/05-gift-aid.md`). Switching it on is tracked as T-043 to T-046 in `specs/11-plan-and-tasks.md`; follow-ups are T-047. The form on `/gift-aid-form/` is **switched off** until every setting below is added. While it's off, the page says "coming soon". Do the steps in order.
 
 ## How it works
 - The donor fills in their name, home address, postcode and email address, and ticks the declaration. The wording comes from `specs/05-gift-aid.md` §2.
