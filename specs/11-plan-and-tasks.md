@@ -85,7 +85,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 
 ### 5.1 Launch gate (the new site matches today's website)
 - [ ] Every page and section in `00-existing-site-content.md` exists on the new site with approved copy from `02-content-migration.md`.
-- [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site.
+- [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site. *Sitemap part done 2026-12-01 (`tests/fixtures/legacy-urls.json`, 38 addresses, checked in unit and E2E tests); Google Search Console export still needed.*
 - [ ] Approved images and PDFs migrated from `/wp-content/uploads/` through the image pipeline (consent reference for photos of people).
 - [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped.
 - [ ] Payment provider links and settings checked against the new site.
