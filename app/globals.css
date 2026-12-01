@@ -1049,6 +1049,19 @@ textarea {
   margin-top: var(--space-4);
 }
 
+.field--checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.field--checkbox input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-primary);
+}
+
 .field-error {
   margin: 0;
   font-weight: 600;

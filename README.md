@@ -51,6 +51,8 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | --- | --- | --- |
 | `TURNSTILE_SITE_KEY` (variable) / `TURNSTILE_SECRET_KEY` (Cloudflare secret) | GitHub variable / Cloudflare Pages secret | Contact form spam check; off until both are set |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Cloudflare Pages variable / secret | Sign-in for the website editor at `/admin/` |
+| `SHEETS_WEBHOOK_URL`, `SHEETS_WEBHOOK_SECRET`, `CONTACT_COPY_ENABLED` | Cloudflare Pages variables (`SHEETS_WEBHOOK_SECRET` secret) | Queries Sheet and "Email me a copy" (off until set); setup in `docs/QUERIES-SHEET-SETUP.md` |
+| `QUERIES_STORED`, `CONTACT_COPY_ENABLED` | GitHub variables | Build-time switches for the form's stored-queries notice and the "Email me a copy" box |
 | `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | GitHub variables | Turn on the Deploy Production workflow (`true`) and name the production Pages project (default `mwt-website`) |
 | `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Cloudflare Pages variables (the `GMAIL_*` values as secrets) | Contact form function `functions/api/contact.ts` sends through the Gmail API; setup in `docs/GMAIL-SETUP.md` |
 | `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |

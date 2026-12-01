@@ -37,6 +37,12 @@ export function normaliseContact(input: unknown): ContactValues {
   return out;
 }
 
+/** "Email me a copy" (T-012): true only for an explicit tick (JSON true, or "yes"/"on" from form data). */
+export function wantsCopy(input: unknown): boolean {
+  const value = input && typeof input === 'object' ? (input as Record<string, unknown>).sendCopy : undefined;
+  return value === true || value === 'yes' || value === 'on';
+}
+
 /** Field errors use fixed messages and never repeat what the visitor typed. */
 export function validateContact(v: ContactValues): ContactErrors {
   const errors: ContactErrors = {};

@@ -277,3 +277,99 @@ describe('email template', () => {
     assert.ok(!/postcode|street|telephone|phone/i.test(html));
   });
 });
+
+describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
+  const SHEET_ENV = { ...ENV, SHEETS_WEBHOOK_URL: 'https://script.google.com/macros/s/abc/exec', SHEETS_WEBHOOK_SECRET: 'sheet-secret' };
+  const COPY_ENV = { ...SHEET_ENV, CONTACT_COPY_ENABLED: 'true', TURNSTILE_SECRET_KEY: 'ts-secret' };
+
+  /** Routes Turnstile, Google token, Gmail send and the Sheet; records Gmail messages and Sheet bodies. */
+  function google({ gmailStatus = 200, sheetOk = true, failCopy = false } = {}) {
+    const mails = [];
+    const sheet = [];
+    const fn = async (url, init) => {
+      if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: true }) };
+      if (url === TOKEN_URL) return { ok: true, status: 200, json: async () => ({ access_token: 'access-token' }) };
+      if (url.startsWith('https://script.google.com/')) {
+        sheet.push(JSON.parse(init.body));
+        return sheetOk ? { ok: true, status: 200, json: async () => ({ ok: true }) } : { ok: false, status: 500 };
+      }
+      const email = decodeRaw(JSON.parse(init.body).raw);
+      mails.push(email);
+      const isCopy = mails.length > 1;
+      const status = isCopy && failCopy ? 500 : gmailStatus;
+      return { ok: status === 200, status };
+    };
+    fn.mails = mails;
+    fn.sheet = sheet;
+    return fn;
+  }
+
+  it('adds the query to the Sheet after emailing it, without logging anything typed', async () => {
+    const g = google();
+    const res = await handleContact(request(VALID), SHEET_ENV, g);
+    assert.deepEqual(await res.json(), { ok: true });
+    assert.equal(g.mails.length, 1);
+    assert.equal(g.sheet.length, 1);
+    assert.deepEqual(g.sheet[0].record, { title: 'Dr', name: 'A Visitor', email: VISITOR_EMAIL, subject: 'Gift Aid', message: VALID.message, copyRequested: false });
+    assert.match(g.sheet[0].id, /^Q-[0-9a-f]{8}$/);
+    assert.match(g.sheet[0].sig, /^[0-9a-f]{64}$/);
+    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), []);
+    assertNoPiiLogged();
+  });
+
+  it('still succeeds when the Sheet fails, logging the status only', async () => {
+    const res = await handleContact(request(VALID), SHEET_ENV, google({ sheetOk: false }));
+    assert.equal(res.status, 200);
+    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] sheet error (status 500)']);
+    assertNoPiiLogged();
+  });
+
+  it('keeps the query in the Sheet even when the email fails', async () => {
+    const g = google({ gmailStatus: 500 });
+    const res = await handleContact(request(VALID), SHEET_ENV, g);
+    assert.equal(res.status, 502);
+    assert.equal(g.sheet.length, 1);
+  });
+
+  it('does not call the Sheet when it is not set up', async () => {
+    const g = google();
+    await handleContact(request(VALID), ENV, g);
+    assert.equal(g.sheet.length, 0);
+  });
+
+  it('emails the visitor a copy only when asked, enabled and the spam check is on', async () => {
+    const g = google();
+    const res = await handleContact(request({ ...VALID, sendCopy: true, turnstileToken: 't' }), COPY_ENV, g);
+    assert.deepEqual(await res.json(), { ok: true, copySent: true });
+    assert.equal(g.mails.length, 2);
+    const copy = g.mails[1];
+    assert.equal(copy.headers.To, VISITOR_EMAIL);
+    assert.equal(copy.headers['Reply-To'], ['info', 'mercywelfaretrust.com'].join('@'), 'replies go to the public address');
+    assert.equal(copy.headers.Subject, 'Your message to Mercy Welfare Trust');
+    assert.ok(copy.html.includes('&lt;b&gt;Gift Aid&lt;/b&gt;'), 'visitor text is escaped');
+    assert.ok(!copy.mime.includes(INBOX), 'the internal inbox is never shown to the visitor');
+    assert.equal(g.sheet[0].record.copyRequested, true);
+    assertNoPiiLogged();
+  });
+
+  it('never sends a copy without the spam check, when disabled, or when not ticked', async () => {
+    for (const [env, body] of [
+      [{ ...COPY_ENV, TURNSTILE_SECRET_KEY: undefined }, { ...VALID, sendCopy: true }],
+      [{ ...COPY_ENV, CONTACT_COPY_ENABLED: undefined }, { ...VALID, sendCopy: true, turnstileToken: 't' }],
+      [COPY_ENV, { ...VALID, turnstileToken: 't' }],
+      [COPY_ENV, { ...VALID, sendCopy: 'true', turnstileToken: 't' }],
+    ]) {
+      const g = google();
+      const res = await handleContact(request(body), env, g);
+      assert.equal(res.status, 200);
+      assert.equal(g.mails.length, 1, JSON.stringify(Object.keys(env)));
+    }
+  });
+
+  it('a failed copy does not fail the submission', async () => {
+    const res = await handleContact(request({ ...VALID, sendCopy: true, turnstileToken: 't' }), COPY_ENV, google({ failCopy: true }));
+    assert.deepEqual(await res.json(), { ok: true });
+    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] copy error (status 500)']);
+    assertNoPiiLogged();
+  });
+});
