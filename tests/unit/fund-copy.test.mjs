@@ -1,0 +1,28 @@
+// Fund descriptions (content/funds/<slug>.md): migrated verbatim from the previous website, with source recorded.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import data from '../../content/funds.json' with { type: 'json' };
+
+const slugs = new Set(data.funds.map((f) => f.slug));
+const files = readdirSync('content/funds').filter((f) => f.endsWith('.md'));
+
+describe('fund descriptions', () => {
+  it('belong to a catalogue fund and record their source', () => {
+    assert.ok(files.length > 0);
+    for (const file of files) {
+      const text = readFileSync(`content/funds/${file}`, 'utf8');
+      assert.ok(slugs.has(file.replace(/\.md$/, '')), file);
+      assert.match(text, /^---\nsource: "mercywelfaretrust\.com\/product\/[a-z0-9-]+ \(previous website\), wording copied verbatim"/, file);
+    }
+  });
+
+  it('contain no HTML, no outdated figures and no named beneficiaries', () => {
+    for (const file of files) {
+      const body = readFileSync(`content/funds/${file}`, 'utf8').split('---\n').slice(2).join('---\n');
+      assert.ok(!/<\/?[a-z][^>]*>/i.test(body), `${file}: HTML`);
+      assert.ok(!/\b2026\b|£379\.66|£6\b|£180/.test(body), `${file}: outdated figure`);
+      assert.ok(!/\bSyed [A-Z][a-z]+ Hussain\b/.test(body), `${file}: named beneficiary`);
+    }
+  });
+});
