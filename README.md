@@ -34,6 +34,21 @@ npm run dev        # http://localhost:3000
 | Free AI PR Reviewer | PRs | Gemini review plus address scan; can dispatch the review-fix agent |
 | AI Spell Check | PRs | Spelling report and suggested dictionary words (never pushes) |
 | AI PR Description | PRs | Adds an AI summary block to the PR body, keeping what you wrote |
-| Agent Review Fix / Dev & Tester / `/ai-fix` | Dispatch, requirement changes, PR comments | AI agents that propose patches, all checked by `scripts/validate-agent-patch.mjs` |
+| Dev & Tester | Manual only (paused) | Writes feature code, then tests (Gemini by default); fixes failing tests in `fix-tests` mode; tests run in a job with no secrets before anything is pushed |
+| Agent Review Fix / `/ai-fix` | Reviewer verdict, PR comments | Gemini proposes fixes |
+
+All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/validate-agent-patch.mjs`.
+
+### Secrets and variables
+
+| Name | Kind | Used by |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |
+| `GEMINI_MODELS` | Variable (optional) | Dev & Tester Gemini model list (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
+| `AGENT_PROVIDER` | Variable (optional) | `claude` to run Dev & Tester on Claude instead of Gemini |
+| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Secret / variables (optional) | Only when `AGENT_PROVIDER=claude` |
+| `OPENAI_API_KEY` | Secret (optional) | Fallback for spell check / PR description when no Gemini key is set |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
+| `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
 | Drive Preview / Clean Up Drive Preview | Manual | Stage or remove a preview archive in Google Drive |

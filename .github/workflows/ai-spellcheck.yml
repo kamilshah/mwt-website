@@ -36,6 +36,7 @@ jobs:
       - name: Run AI spell-check agent
         env:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
           SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
@@ -46,6 +47,7 @@ jobs:
       - name: Suggest dictionary words (no commit)
         env:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
           SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}

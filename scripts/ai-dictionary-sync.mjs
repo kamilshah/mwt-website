@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { chatCompletionsConfig } from './lib/ai-defaults.mjs';
 
 const UK_POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
 const STREET_SUFFIX_RE =
@@ -70,13 +71,11 @@ function loadDictionary(dictPath) {
 }
 
 async function sanityCheckWordsWithAi(words) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey || words.length === 0) {
+  const ai = chatCompletionsConfig(['SPELLCHECK_MODEL']);
+  if (!ai || words.length === 0) {
     return [];
   }
-
-  const endpoint = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1/chat/completions';
-  const model = process.env.SPELLCHECK_MODEL || 'gpt-4o-mini';
+  const { apiKey, endpoint, model } = ai;
 
   const systemPrompt = [
     'You are a strict dictionary sanity-check agent for Mercy Welfare Trust (UK Charity 1147907).',
@@ -135,8 +134,8 @@ let approved = [];
 let statusNote = 'No new candidate words found.';
 
 if (candidates.length > 0) {
-  if (!process.env.OPENAI_API_KEY) {
-    statusNote = `Found ${candidates.length} candidate word(s), but OPENAI_API_KEY is not set; skipped AI approval.`;
+  if (!chatCompletionsConfig()) {
+    statusNote = `Found ${candidates.length} candidate word(s), but GEMINI_API_KEY is not set; skipped AI approval.`;
   } else {
     approved = await sanityCheckWordsWithAi(candidates);
     if (approved.length > 0 && writeDictionary) {

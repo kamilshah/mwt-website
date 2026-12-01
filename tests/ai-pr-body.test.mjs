@@ -17,6 +17,7 @@ describe('ai-pr-body.mjs privacy and output guardrails', () => {
         env: {
           ...process.env,
           OPENAI_API_KEY: '',
+          GEMINI_API_KEY: '',
           PR_BODY_PATH: outFile,
           PR_TITLE: 'Test PR',
         },
