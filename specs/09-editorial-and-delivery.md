@@ -69,10 +69,12 @@ Contact form function settings (Cloudflare Pages → Settings → Variables and 
 | `SHEETS_WEBHOOK_URL` / `SHEETS_WEBHOOK_SECRET` | Variable / Secret | Queries Sheet (T-011): Apps Script web app URL and HMAC secret; setup `docs/QUERIES-SHEET-SETUP.md` |
 | `CONTACT_COPY_ENABLED` | Variable | `true` allows "Email me a copy" (T-012; needs Turnstile) |
 | `TURNSTILE_SECRET_KEY` | Secret | Contact form spam check (with GitHub variable `TURNSTILE_SITE_KEY`, used at build) |
+| `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` | Variable / Secret | Gift Aid Sheet (T-042): Apps Script web app URL and HMAC secret; setup `docs/GIFT-AID-SETUP.md` |
+| `GIFTAID_NOTIFY_EMAIL` | Variable | Internal Gift Aid mailbox that gets a copy of each declaration (never in code or on the site) |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | Sign-in for the website editor (`/admin/`); callback URL `https://<host>/api/callback` |
 
-GitHub repository variables: `QUERIES_STORED` and `CONTACT_COPY_ENABLED` (build-time form switches), `PRODUCTION_DEPLOY_ENABLED` (`true` turns on production deploys), `CF_PRODUCTION_PROJECT` (default `mwt-website`), `TURNSTILE_SITE_KEY`.
+GitHub repository variables: `QUERIES_STORED`, `CONTACT_COPY_ENABLED` and `GIFTAID_FORM_ENABLED` (build-time form switches), `PRODUCTION_DEPLOY_ENABLED` (`true` turns on production deploys), `CF_PRODUCTION_PROJECT` (default `mwt-website`), `TURNSTILE_SITE_KEY`.
 
-The preview deploy job checks out `functions/` and `lib/contact/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
+The preview deploy job checks out `functions/`, `lib/contact/` and `lib/giftaid/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
 ## 8. DNS and hosting runbook (IONOS)
 Not yet. The launch gate, target environments and cutover/WordPress removal plan are in `11-plan-and-tasks.md` §5. Do not change DNS or IONOS until that gate is fully ticked.

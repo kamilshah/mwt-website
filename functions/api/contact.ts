@@ -8,6 +8,7 @@
 import { COPY_SUBJECT, emailSubject, renderContactEmail, renderCopyEmail } from '../../lib/contact/emailTemplate.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
 import { type SheetEnv, saveToSheet } from '../../lib/contact/sheet.ts';
+import { turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
 
@@ -21,8 +22,6 @@ export type ContactEnv = GmailEnv & SheetEnv & {
   /** When set, a valid Cloudflare Turnstile token is required (spam protection). */
   TURNSTILE_SECRET_KEY?: string;
 };
-
-const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 type Fetch = (input: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
 
@@ -68,25 +67,12 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   }
 
   if (env.TURNSTILE_SECRET_KEY) {
-    const token = input && typeof input === 'object' ? (input as Record<string, unknown>).turnstileToken : undefined;
-    if (typeof token !== 'string' || !token || token.length > 2048) {
+    const token = turnstileToken(input);
+    if (!token) {
       logEvent('rejected: missing verification', 403);
       return json(403, { ok: false, error: 'Please complete the verification check and try again.' });
     }
-    // The visitor's IP address is deliberately not sent.
-    let passed = false;
-    try {
-      const res = await fetchImpl(TURNSTILE_VERIFY_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token }).toString(),
-      });
-      const outcome = (res.ok && res.json ? await res.json() : {}) as { success?: boolean };
-      passed = outcome.success === true;
-    } catch {
-      passed = false;
-    }
-    if (!passed) {
+    if (!(await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, fetchImpl))) {
       logEvent('rejected: verification failed', 403);
       return json(403, { ok: false, error: 'Please complete the verification check and try again.' });
     }

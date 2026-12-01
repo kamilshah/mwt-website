@@ -39,7 +39,8 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 |---|---|---|---|---|---|
 | T-001 | Scaffold Next.js app, CI, privacy guardrails | constitution | | | Done |
 | T-002 | Layout, header, footer | 07 | T-001 | | Done |
-| T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Todo |
+| T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Done (2026-12-01; HMRC export still [TBD]) |
+| T-042 | Online Gift Aid declaration form prototype: private Google Sheet, confirmation to the donor and the Gift Aid mailbox from info@ (Gmail API) | 03 REQ-GA-FORM-001, 05 | T-010 | IT Director | Done (2026-12-01; switched off until the wording check and privacy policy update) |
 | T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |

@@ -28,6 +28,7 @@ jobs:
       PROJECT: ${{ vars.CF_PRODUCTION_PROJECT || 'mwt-website' }}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       NEXT_PUBLIC_QUERIES_STORED: ${{ vars.QUERIES_STORED }}
+      NEXT_PUBLIC_GIFTAID_FORM_ENABLED: ${{ vars.GIFTAID_FORM_ENABLED }}
       NEXT_PUBLIC_CONTACT_COPY_ENABLED: ${{ vars.CONTACT_COPY_ENABLED }}
     steps:
       - name: Checkout repository

@@ -19,7 +19,7 @@ export type SheetRecord = {
   copyRequested: boolean;
 };
 
-type Fetch = (
+export type SheetFetch = (
   input: string,
   init: { method: string; headers: Record<string, string>; body: string; redirect?: 'follow' },
 ) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
@@ -33,7 +33,7 @@ export function sheetConfigured(env: SheetEnv): boolean {
 const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Signature over "<ts>.<id>.<record JSON>", matching expectedSignature_ in Code.gs. */
-export async function signRecord(secret: string, ts: number, id: string, record: SheetRecord): Promise<string> {
+export async function signRecord(secret: string, ts: number, id: string, record: object): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return toHex(await crypto.subtle.sign('HMAC', key, enc.encode(`${ts}.${id}.${JSON.stringify(record)}`)));
@@ -47,7 +47,7 @@ export function newReference(): string {
 export async function saveToSheet(
   record: SheetRecord,
   env: SheetEnv,
-  fetchImpl: Fetch,
+  fetchImpl: SheetFetch,
   now: () => number = Date.now,
   makeId: () => string = newReference,
 ): Promise<SheetResult> {
@@ -63,12 +63,20 @@ export async function saveToSheet(
     message: record.message,
     copyRequested: record.copyRequested,
   };
+  return postSignedRecord(env.SHEETS_WEBHOOK_URL as string, env.SHEETS_WEBHOOK_SECRET as string, ts, id, ordered, fetchImpl);
+}
+
+/**
+ * Posts one signed record to an Apps Script web app (also used by the Gift Aid Sheet, lib/giftaid/sheet.ts).
+ * The record's key order must be fixed by the caller so the Apps Script recomputes the same JSON.
+ */
+export async function postSignedRecord(url: string, secret: string, ts: number, id: string, record: object, fetchImpl: SheetFetch): Promise<SheetResult> {
   try {
-    const sig = await signRecord(env.SHEETS_WEBHOOK_SECRET as string, ts, id, ordered);
-    const res = await fetchImpl(env.SHEETS_WEBHOOK_URL as string, {
+    const sig = await signRecord(secret, ts, id, record);
+    const res = await fetchImpl(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ v: 1, ts, id, record: ordered, sig }),
+      body: JSON.stringify({ v: 1, ts, id, record, sig }),
       redirect: 'follow',
     });
     const data = (res.ok && res.json ? await res.json().catch(() => ({})) : {}) as { ok?: boolean };
