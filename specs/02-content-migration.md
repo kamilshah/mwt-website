@@ -5,8 +5,8 @@
 | Status | Draft |
 | Owner | IT Director |
 | Reviewers | CEO, scholarly reviewer |
-| Version | 0.1 |
-| Last updated | YYYY-MM-DD |
+| Version | 0.2 |
+| Last updated | 2026-12-01 |
 | Depends on | constitution, 00-existing-site-content, crawled-site |
 
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
@@ -15,13 +15,17 @@
 How crawled content becomes final copy. Source files: `00-existing-site-content.md`, `crawled-site.md` (74 pages).
 
 ## 2. URL disposition map
+Legacy WordPress issues to keep out of the new app: the new site never links to, generates or canonicalises any of these URLs; old inbound links are redirected (mechanism in `08-seo-redirects-analytics.md` §2).
+
 | Old URL | Action (keep / redirect 308 / drop) | New route | Content status | Reviewer |
 |---|---|---|---|---|
-| `/donate-2` | redirect | `/donate` | | |
-| `/privacy-policy-2` | redirect | `/privacy-policy` | | |
-| `/contact-us/privacy-policy` | redirect | `/privacy-policy` | | |
-| `/?p=NNN` (≈30 URLs) | triage each | | | |
-| `*?kubio-preview=*` | redirect to clean URL | | | |
+| `/donate-2` | redirect 308 (legacy duplicate) | `/donate` | | |
+| `/privacy-policy-2` | redirect 308 (legacy duplicate) | `/privacy-policy` | | |
+| `/contact-us/privacy-policy` | redirect 308 (legacy duplicate) | `/privacy-policy` | | |
+| `/?p=NNN` (≈30 URLs) | triage each: redirect 308 to its new route, or drop (410/404) | per URL | | |
+| `*?kubio-preview=*` | redirect 308 to the same path without the parameter (legacy page-builder preview) | clean URL | | |
+| `/product/1-part-cow`, `/product/goat-sheep`, `/product-category/qurbani` | drop (Qurbani removed); redirect 308 to `/donate` | `/donate` | | |
+| `/product/ramadan-2026` | redirect 308 | `/product/ramadan-2027` | | |
 
 ## 3. Page content template (repeat per page)
 ### Page: `[route]`
@@ -38,11 +42,36 @@ How crawled content becomes final copy. Source files: `00-existing-site-content.
 ## 4. Facts requiring normalisation
 | Item | Conflict | Decision | Date |
 |---|---|---|---|
-| Fidya rate | £6/day vs £7/day | | |
-| Nisab figure | dated March 2022 | | |
-| Ramadan 2026 / Qurbani | seasonal, out of stock | | |
+| Fidya rate | £6/day vs £7/day | **£7 per day (£210 for 30 days).** Replace the £6/£180 text on `/fidiyah`. | 2026-12-01 |
+| Nisab figure | dated March 2022 (≈£379.66) | **Silver nisab 612.36g of silver ≈ £651.55 as of 30 Nov 2026 (≈£1.064/g).** Show the weight as the rule and the £ value with its "as of" date; refresh the £ value periodically from a current silver price (see `09-editorial-and-delivery.md` §3). Do not publish the March 2022 figure. Gold standard (87.48g) unchanged. | 2026-12-01 |
+| Ramadan 2026 / Qurbani | seasonal, out of stock | **Remove both Qurbani items. Rename Ramadan 2026 to Ramadan 2027** (slug `ramadan-2027`); parcel contents carry over unless the CEO changes them. | 2026-12-01 |
 
 ## 5. Content to remove or rewrite
+- Qurbani products and the Qurbani category (removed from the catalogue).
+- `/fidiyah` £6/£180 rate text (replace with £7/£210).
+- Zakat page March 2022 nisab £ figure (replace per §4).
+- Legacy hosting/processor wording in the old privacy policy (replace with the draft below once processors are confirmed).
+
+## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
+
+### Page: `/100-donation-policy`
+- **H1:** 100% Donation Policy
+- **Draft body:** Mercy Welfare Trust (UK Registered Charity No. 1147907) delivers 100% of your donation to the cause you choose, with no deductions. Our low administration costs are met from our general fund and from Gift Aid reclaimed from HMRC. If a campaign raises more than it needs, we reserve the right to use the excess where it is most needed. Questions: info@mercywelfaretrust.com.
+- **Links:** `/donate`, `/gift-aid-form`, `/privacy-policy`.
+
+### Page: `/privacy-policy`
+- **H1:** Privacy Policy
+- **Draft body:**
+  - **Who we are:** Mercy Welfare Trust, UK Registered Charity No. 1147907, https://mercywelfaretrust.com. Contact for data requests, complaints and queries: info@mercywelfaretrust.com.
+  - **What we collect:** details you enter in our forms (for example name, email address, telephone number and, for Gift Aid only, your home address) to reply to you, process donations and claim Gift Aid; and technical data such as IP address, pages visited and cookies.
+  - **Who we share it with:** our payment provider, to process your payment (`[TBD: provider, deferred]`); HMRC, the minimum needed to claim Gift Aid. We do not sell your data.
+  - **Analytics:** only with your consent; no personal details are sent to analytics (`[TBD: analytics setup, deferred]`).
+  - **Where it is stored:** `[TBD: hosting, form and Gift Aid storage processors]`.
+  - **How long:** Gift Aid records are kept for 4 years from your last donation; other enquiries `[TBD]`.
+  - **Your rights:** to access, correct or delete your data, or complain, email info@mercywelfaretrust.com.
+- **Open questions:** processors and storage locations; retention for non-Gift Aid data; cookie list.
+
+Gift Aid wording lives in `05-gift-aid.md`.
 ## 6. Sign-off checklist
 - [ ] Copy proofread (CSpell passes)
 - [ ] Religious content reviewed

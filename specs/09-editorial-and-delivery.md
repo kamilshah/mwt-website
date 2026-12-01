@@ -5,7 +5,7 @@
 | Status | Draft |
 | Owner | IT Director |
 | Reviewers | CEO, Treasurer |
-| Version | 0.1 |
+| Version | 0.2 |
 | Last updated | 2026-12-01 |
 | Depends on | constitution, 06-content-model |
 
@@ -23,12 +23,15 @@ Branch naming, PR template, merge rules, who may merge.
 
 ## 3. Content publishing flow
 Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code check → CEO approval → merge → deploy → revalidate.
+- Campaign media arrives through Google Drive `Campaigns/<slug>/` with alt text and a consent reference (`06-content-model.md` §5).
+- Periodic refresh: the Zakat page's silver nisab £ value (612.36g × current silver price) is refreshed `[TBD: monthly]` by `[TBD: owner]` and always shown with its "as of" date; seasonal funds (Ramadan 2027) are reviewed before each season.
+- Deferred until confirmed: checkout details (PayPal, Santander, JustGiving, MuslimGiving) and GA4/Google Ads conversion mappings.
 
 ## 4. Approval matrix
 | Change type | Author | Reviewer | Approver |
 |---|---|---|---|
 | Seasonal campaign | Volunteer | Treasurer | CEO |
-| Policy text | | | CEO + Trustees |
+| Policy text (100% donation, Gift Aid, privacy) | IT Director | Treasurer | CEO + Trustees |
 | Code/infra | | | IT Director |
 
 ## 5. CI checks
