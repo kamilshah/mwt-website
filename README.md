@@ -19,6 +19,7 @@ npm run dev        # http://localhost:3000
 | `npm test` | Vitest component tests and `node:test` unit/guardrail tests (`tests/unit/`) |
 | `npm run test:e2e` | Builds the site, then runs Playwright end-to-end tests (`tests/e2e/`, desktop and mobile) |
 | `npm run check` | Lint, type check, tests, spell check and privacy scan (run before every PR) |
+| `npm run quality` | After `npm run build`: Lighthouse CI against `dist/` (budgets in `lighthouserc.cjs`) and page weights |
 
 ## Editing content
 

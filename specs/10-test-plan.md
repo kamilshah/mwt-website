@@ -51,7 +51,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 Each row of 08 redirect map returns 308 to the expected URL.
 
 ## 5. Accessibility and performance gates
-- axe-core in the E2E tests: no serious or critical issues (T-021).
-- Lighthouse CI on every PR against the constitution §4 budgets (T-020).
+- axe-core in the E2E tests (`tests/e2e/a11y.spec.mjs`, 12 key pages plus the open Projects menu, desktop and mobile): no serious or critical WCAG 2.x A/AA issues (T-021, implemented).
+- Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: workflow *Quality Report*; unit tests `scripts/quality-report.test.mjs`).
 ## 6. UAT checklist (CEO, Treasurer)
 ## 7. Defect triage

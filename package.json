@@ -30,7 +30,8 @@
     "preview:drive": "node scripts/push-drive-preview.mjs dist",
     "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
     "test:e2e": "npm run build && playwright test",
-    "content:check": "node scripts/check-content.mjs"
+    "content:check": "node scripts/check-content.mjs",
+    "quality": "lhci autorun && node scripts/page-weight.mjs dist"
   },
   "dependencies": {
     "gray-matter": "4.0.3",
@@ -41,6 +42,8 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.15.0",
+    "@axe-core/playwright": "4.14.0",
+    "@lhci/cli": "0.16.1",
     "@playwright/test": "1.63.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
