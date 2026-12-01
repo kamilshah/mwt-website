@@ -43,6 +43,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | AI review verdict rules (T-031) | `scripts/ai-review.test.mjs` (evidence check, verdict rules, untrusted diff fencing, reply schema sent to Gemini and Claude, fall-through to the next Gemini model on an invalid reply, no reply text in logs, the reviewer and agent rules are sensitive; providers mocked); `tests/workflow-guardrails.test.mjs` (reviewer runs from the base branch; gatekeeper escalates reviewer and agent-rule changes) | workflow *AI PR Reviewer* |
 | Quality report (T-020) | `scripts/quality-report.test.mjs` | job `report` in *Build on Pass* |
 | Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
+| Trial site (11 §5.2) | `tests/unit/environment.test.mjs`, `tests/unit/contact-handler.test.mjs` ([TEST] subject), `components/layout/TestSiteBanner.test.tsx`, `scripts/deploy-test.test.mjs` | — |
 | Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
 
 ## 3. Privacy guardrail tests

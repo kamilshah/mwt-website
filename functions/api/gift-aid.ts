@@ -6,6 +6,7 @@
 //    CONTACT_FROM_EMAIL (the info@ mailbox), best effort.
 // Logs contain status codes and fixed labels only, never anything the donor typed.
 
+import { subjectFor } from '../../lib/contact/environment.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
 import { turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
@@ -111,7 +112,7 @@ export async function handleGiftAid(
   let confirmationSent = false;
   const donor = renderDonorConfirmation(declaration);
   try {
-    await sendWithGmail({ from, to: values.email, replyTo: CONTACT_EMAIL, subject: DONOR_SUBJECT, ...donor }, env, fetchImpl);
+    await sendWithGmail({ from, to: values.email, replyTo: CONTACT_EMAIL, subject: subjectFor(request.url, DONOR_SUBJECT), ...donor }, env, fetchImpl);
     confirmationSent = true;
   } catch (error) {
     logEvent('confirmation error', error instanceof GmailError ? error.status : 502);
@@ -120,7 +121,7 @@ export async function handleGiftAid(
   const notice = renderInternalNotice(declaration);
   try {
     await sendWithGmail(
-      { from, to: env.GIFTAID_NOTIFY_EMAIL as string, replyTo: values.email, subject: internalSubject(saved.id), ...notice },
+      { from, to: env.GIFTAID_NOTIFY_EMAIL as string, replyTo: values.email, subject: subjectFor(request.url, internalSubject(saved.id)), ...notice },
       env,
       fetchImpl,
     );

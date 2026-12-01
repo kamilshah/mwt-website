@@ -1,0 +1,31 @@
+// Trial site (specs/11 §5.2): .github/workflows/deploy-test.yml deploys main only, after tests and the
+// privacy scan, as a build marked "test".
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+
+const yaml = readFileSync('.github/workflows/deploy-test.yml', 'utf8');
+const on = yaml.split('\npermissions:')[0];
+
+describe('Deploy Trial Site workflow', () => {
+  it('runs only for main (and by hand), never for pull requests', () => {
+    assert.match(on, /push:\n\s+branches: \[main\]/);
+    assert.match(on, /workflow_dispatch:/);
+    assert.doesNotMatch(on, /pull_request/);
+  });
+
+  it('builds a test-marked site and scans it for personal data before deploying', () => {
+    assert.match(yaml, /NEXT_PUBLIC_SITE_ENV: test/);
+    const scan = yaml.indexOf('node scripts/privacy-scan.mjs dist');
+    const tests = yaml.indexOf('npm test');
+    const deploy = yaml.indexOf('pages deploy dist');
+    assert.ok(tests > 0 && scan > tests && deploy > scan, 'tests, then privacy scan, then deploy');
+  });
+
+  it('deploys to its own Pages project, can be switched off, and keeps the token out of .git', () => {
+    assert.match(yaml, /PROJECT: \$\{\{ vars\.CF_TEST_PROJECT \|\| 'mwt-website-test' \}\}/);
+    assert.match(yaml, /if: vars\.TEST_DEPLOY_ENABLED != 'false'/);
+    assert.match(yaml, /persist-credentials: false/);
+    assert.match(yaml, /permissions:\n\s+contents: read/);
+  });
+});
