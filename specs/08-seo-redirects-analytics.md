@@ -106,7 +106,7 @@ GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship
 Search Console, broken links, Core Web Vitals.
 
 ### 7.1 Per-PR quality report (tasks T-020, T-021, implemented)
-Workflow *Quality Report* (`.github/workflows/quality-report.yml`, config `lighthouserc.cjs`, scripts `scripts/page-weight.mjs` and `scripts/quality-report.mjs`) posts one bot comment per PR, updated on every push, comparing the build with the base branch. Accessibility checks are `tests/e2e/a11y.spec.mjs`:
+Job `report` in workflow *Build on Pass* (`.github/workflows/build-on-pass.yml`; it reuses the build and compares page weight with `main`'s cached weights; config `lighthouserc.cjs`, scripts `scripts/page-weight.mjs` and `scripts/quality-report.mjs`) posts one bot comment per PR, updated on every push, comparing the build with the base branch. Accessibility checks are `tests/e2e/a11y.spec.mjs`:
 - Lighthouse CI scores (performance, accessibility, SEO, best practices) for the home, donate, one fund, contact and about pages on mobile; fails below the budgets in the constitution §4 (mobile ≥ 90, LCP ≤ 2.5 s).
 - Page weight and JavaScript size per page, with the change against `main`.
 - Accessibility: axe-core checks inside the Playwright E2E tests; any serious or critical issue fails the PR.

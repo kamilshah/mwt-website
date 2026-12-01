@@ -45,6 +45,8 @@ jobs:
         run: node scripts/ai-spellcheck.mjs
 
       - name: Suggest dictionary words (no commit)
+        # Off by default (T-031): the suggestions were mostly noise. Set repo variable AI_DICTIONARY_SUGGESTIONS=true to turn on.
+        if: vars.AI_DICTIONARY_SUGGESTIONS == 'true'
         env:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

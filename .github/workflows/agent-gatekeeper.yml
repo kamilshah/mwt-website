@@ -28,7 +28,7 @@ on:
     workflows:
       - "Build on Pass"
       - "Unit Tests"
-      - "Free AI PR Reviewer"
+      - "AI PR Reviewer"
       - "AI Spell Check"
     types: [completed]
 

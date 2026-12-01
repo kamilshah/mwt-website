@@ -73,4 +73,31 @@ describe("build-on-pass workflow configuration", () => {
     );
     assert.ok(yaml.includes('exit "$DEPLOY_EXIT"'));
   });
+
+  it("builds the site once and reuses the build for e2e and the quality report (T-032)", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    assert.equal((yaml.match(/npm run build\b/g) ?? []).length, 1, "exactly one build per run");
+    assert.ok(!yaml.includes("npm run test:e2e"), "e2e must not rebuild");
+    assert.match(yaml, /\n  e2e:\n(?:.*\n)*?    needs: build\n/);
+    assert.match(yaml, /\n  report:\n(?:.*\n)*?    needs: build\n/);
+    assert.ok(yaml.includes("run: npx playwright test"));
+    for (const job of ["e2e", "report", "deploy-preview-comment"]) {
+      const block = yaml.split(`\n  ${job}:\n`)[1].split(/\n  [a-z-]+:\n/)[0];
+      assert.ok(block.includes("name: mwt-preview-dist"), `${job} downloads the build artifact`);
+    }
+  });
+
+  it("compares page weight with main's cached weights instead of building the base branch", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    assert.ok(!fs.existsSync(path.join(repoRoot, ".github", "workflows", "quality-report.yml")));
+    assert.match(yaml, /actions\/cache\/save@[0-9a-f]{40} # v/);
+    assert.match(yaml, /actions\/cache\/restore@[0-9a-f]{40} # v/);
+    assert.ok(yaml.includes("key: page-weights-${{ github.sha }}"));
+    assert.ok(yaml.includes("key: page-weights-${{ github.event.pull_request.base.sha }}"));
+  });
+
+  it("cancels superseded PR runs but never main", () => {
+    const yaml = fs.readFileSync(workflowPath, "utf8");
+    assert.ok(yaml.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
+  });
 });
