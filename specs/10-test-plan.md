@@ -21,6 +21,17 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | T-GA-001 | REQ-GA-001 | | | E2E | |
 | T-CEO-001 | REQ-CEO-001 | | | Manual | |
 
+### Implemented automated tests
+| Requirement | Unit (`npm test`) | E2E (`npm run test:e2e`) |
+|---|---|---|
+| REQ-HOME-001 | `app/page.test.tsx`, `components/layout/*.test.tsx` | `tests/e2e/pages.spec.mjs` (home, header logo, footer) |
+| REQ-FUNDS-001 | `tests/unit/funds.test.mjs`, `components/donation/FundCatalog.test.tsx`, `components/calculators/calculators.test.tsx` | `tests/e2e/funds.spec.mjs` (12 funds, sort/filter, Fidya £7/day, Zakat nisab) |
+| REQ-GA-001 | `tests/unit/calculators.test.mjs`, `components/calculators/calculators.test.tsx` | `tests/e2e/pages.spec.mjs` (25p/£1, 4-year rules, estimator) |
+| REQ-CONTACT-001 | `components/forms/ContactForm.test.tsx` | `tests/e2e/pages.spec.mjs` (mailto, no PII fields, nothing sent) |
+| REQ-POLICY-001 | — | `tests/e2e/pages.spec.mjs` (policy copy, `[TBD]` markers) |
+| REQ-SEO-001 | `lib/seo/seo.test.ts`, `tests/unit/redirects.test.mjs` | `tests/e2e/seo.spec.mjs` (canonicals, Open Graph, titles, sitemap, robots, JSON-LD, breadcrumbs) |
+| Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
+
 ## 3. Privacy guardrail tests
 | ID | Input | Expected |
 |---|---|---|

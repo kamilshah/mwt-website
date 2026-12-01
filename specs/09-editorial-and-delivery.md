@@ -38,6 +38,8 @@ Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code ch
 - [x] Privacy scan (addresses/postcodes/email) — `npm run privacy:scan`, on source and built output
 - [x] CSpell — `npm run spellcheck`
 - [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
+- [x] Unit and component tests — `npm test` (Vitest + `node:test` in `tests/unit/`)
+- [ ] End-to-end tests — `npm run test:e2e` (Playwright, desktop and mobile, against the built site) runs locally; a CI job is `[TBD]`
 - [ ] Accessibility (axe)
 - [ ] Lighthouse thresholds
 - [ ] Link check

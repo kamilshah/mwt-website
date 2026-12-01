@@ -12,7 +12,9 @@
     "package-lock.json",
     "next-env.d.ts",
     "**/*.zip",
-    "*.tsbuildinfo"
+    "*.tsbuildinfo",
+    "test-results/**",
+    "playwright-report/**"
   ],
   "words": [
     "abehmnprvwxy",
@@ -28,6 +30,7 @@
     "bayth",
     "Bayth",
     "besan",
+    "contentinfo",
     "cqoxl",
     "Dhul",
     "fardh",
@@ -71,8 +74,8 @@
     "priv",
     "quot",
     "Qurbani",
-    "Sadaqah",
     "sadaqah",
+    "Sadaqah",
     "Sahih",
     "Siddiq",
     "Syed",

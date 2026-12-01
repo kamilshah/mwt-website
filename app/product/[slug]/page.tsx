@@ -21,7 +21,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!fund) return {};
   return pageMetadata({
     title: fund.name,
-    description: fund.summary ?? `Donate to the ${fund.name} with Mercy Welfare Trust, UK Registered Charity 1147907.`,
+    description: [`Donate to ${fund.name} with Mercy Welfare Trust, UK Registered Charity 1147907.`, fund.summary]
+      .filter(Boolean)
+      .join(' '),
     path: fundPath(fund.slug),
   });
 }

@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test';
+import data from '../../content/funds.json' with { type: 'json' };
+
+const names = data.funds.map((f) => f.name);
+
+test.describe('funds catalogue (REQ-FUNDS-001)', () => {
+  test('lists the 12 canonical funds and no Qurbani', async ({ page }) => {
+    await page.goto('/donate/');
+    const list = page.getByRole('list', { name: 'Funds' });
+    await expect(list.getByRole('heading')).toHaveText([...names].sort((a, b) => a.localeCompare(b)));
+    await expect(page.getByRole('status')).toHaveText('Showing 12 of 12 funds');
+    await expect(page.locator('body')).not.toContainText(/qurbani/i);
+  });
+
+  test('sorts and filters', async ({ page }) => {
+    await page.goto('/donate/');
+    const headings = page.getByRole('list', { name: 'Funds' }).getByRole('heading');
+    await page.getByLabel('Sort by').selectOption('name-desc');
+    await expect(headings.first()).toHaveText('Zakat');
+    await page.getByLabel('Search funds').fill('madinah');
+    await expect(headings).toHaveText(['Madinah Project']);
+    await page.getByLabel('Search funds').fill('');
+    await page.getByLabel(/confirmed zakat-eligible funds only/i).check();
+    await expect(headings).toHaveText(['Zakat', 'Madinah Project']);
+  });
+
+  test('Fidya is £7 per day, £210 for 30 days', async ({ page }) => {
+    await page.goto('/donate/');
+    await page.getByRole('link', { name: 'Fidya', exact: true }).click();
+    await expect(page).toHaveURL(/\/product\/fidya\/$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fidya');
+    await expect(page.locator('main')).toContainText('£7 per day (£210 for 30 days)');
+    await expect(page.getByRole('status')).toHaveText('Total: £210.00');
+    await page.getByLabel('Number of days').fill('10');
+    await expect(page.getByRole('status')).toHaveText('Total: £70.00');
+  });
+
+  test('Zakat shows the dated 612.36g silver nisab and a live-rate reminder', async ({ page }) => {
+    await page.goto('/product/zakat/');
+    const nisab = page.getByRole('region', { name: 'Nisab' });
+    await expect(nisab).toContainText('612.36g of silver');
+    await expect(nisab).toContainText('£651.55 as of 30 November 2026');
+    await expect(nisab).toContainText(/silver price/i);
+    await expect(page.locator('body')).not.toContainText('379.66');
+  });
+
+  test('every fund has a page', async ({ page }) => {
+    for (const f of data.funds) {
+      const res = await page.goto(`/product/${f.slug}/`);
+      expect(res?.status()).toBe(200);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(f.name);
+    }
+  });
+});

@@ -41,6 +41,9 @@ export default function ContactForm({ navigate = (url: string) => window.locatio
       <button type="submit" className="button">
         Open in my email app
       </button>
+      <p>
+        If your email app does not open, use this <a href={buildMailto(subject, message)}>email link</a>.
+      </p>
     </form>
   );
 }
