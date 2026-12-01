@@ -927,6 +927,7 @@ blockquote p {
 
 .card__media img {
   object-fit: cover;
+  object-position: center 75%;
   transition: transform 0.4s ease;
 }
 
