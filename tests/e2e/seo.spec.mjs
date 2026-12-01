@@ -63,3 +63,22 @@ test.describe('SEO (REQ-SEO-001)', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${CANONICAL_ORIGIN}/donate/`);
   });
 });
+
+test.describe('security headers (public/_headers)', () => {
+  test('pages are served with the security headers and break no CSP rule', async ({ page }) => {
+    const violations = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text());
+    });
+    for (const path of ['/', '/donate/', '/product/fidya/', '/contact-us/', '/about-us/']) {
+      const res = await page.goto(path);
+      const h = res.headers();
+      expect(h['content-security-policy'], path).toContain("default-src 'self'");
+      expect(h['x-content-type-options']).toBe('nosniff');
+      expect(h['x-frame-options']).toBe('DENY');
+      // Interact a little so client components run under the policy.
+      await page.waitForLoadState('networkidle');
+    }
+    expect(violations).toEqual([]);
+  });
+});

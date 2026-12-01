@@ -25,7 +25,6 @@
     "preview:local": "node scripts/serve-local-preview.mjs dist",
     "preview:drive": "node scripts/push-drive-preview.mjs dist",
     "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
-    "preview:cleanup": "node scripts/cleanup-preview.mjs",
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
