@@ -1,7 +1,7 @@
 // T-031: evidence-based AI review. The provider is mocked; no network calls.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CHECKLIST, buildPrompt, changedFiles, decideVerdict, parseReview, review, sensitiveAreas, verifyFindings } from './ai-review.mjs';
+import { CHECKLIST, REVIEW_SCHEMA, buildPrompt, changedFiles, decideVerdict, parseReview, review, sensitiveAreas, verifyFindings } from './ai-review.mjs';
 
 const DIFF = [
   'diff --git a/app/page.tsx b/app/page.tsx',
@@ -34,6 +34,12 @@ describe('diff helpers', () => {
     const d = `${DIFF}\ndiff --git a/functions/api/contact.ts b/functions/api/contact.ts\ndiff --git a/content/pages/zakat.md b/content/pages/zakat.md`;
     assert.deepEqual(changedFiles(d), ['app/page.tsx', 'functions/api/contact.ts', 'content/pages/zakat.md']);
     assert.deepEqual(sensitiveAreas(changedFiles(d)), ['server functions', 'religious guidance']);
+  });
+
+  it('treats the reviewer and the agents\' rules as sensitive', () => {
+    for (const f of ['scripts/ai-review.mjs', 'scripts/agent-generate.sh', 'scripts/apply-agent-files.mjs', 'scripts/spec-lint.mjs', 'scripts/lib/ai-defaults.mjs', 'AGENTS.md', 'GEMINI.md'])
+      assert.deepEqual(sensitiveAreas([f]), ['AI automation and agent rules'], f);
+    assert.deepEqual(sensitiveAreas(['scripts/page-weight.mjs']), []);
   });
 
   it('fences the diff as untrusted data and lists every checklist item', () => {
@@ -73,6 +79,20 @@ describe('findings and verdict', () => {
     assert.equal(parseReview('```json\n' + reply() + '\n```').summary, 'Reviewed.');
     assert.throws(() => parseReview('{"summary":"ok"}'));
   });
+
+  it('parses JSON whose strings contain a code fence', () => {
+    const r = reply([finding({ problem: 'Use ```diff fences``` here' })]);
+    assert.equal(parseReview(r).findings[0].problem, 'Use ```diff fences``` here');
+  });
+
+  it('never puts reply text in the error message', () => {
+    assert.throws(() => parseReview('secret diff line that is not JSON'), (e) => e.message === 'reply is not JSON');
+  });
+
+  it('closes every schema object, as Claude structured outputs require', () => {
+    const objects = [REVIEW_SCHEMA, REVIEW_SCHEMA.properties.checklist.items, REVIEW_SCHEMA.properties.findings.items];
+    for (const o of objects) assert.equal(o.additionalProperties, false);
+  });
 });
 
 describe('end to end with a mocked provider', () => {
@@ -83,6 +103,26 @@ describe('end to end with a mocked provider', () => {
     assert.ok(comment.startsWith('<!-- agent-review sha:abc123 verdict:APPROVED -->'));
     assert.match(fetchImpl.calls[0].url, /models\/gemini-test:generateContent$/);
     assert.equal(fetchImpl.calls[0].init.headers['x-goog-api-key'], 'k', 'key sent in a header, not the URL');
+  });
+
+  it('sends the schema to Gemini and falls through to the next model on an invalid reply', async () => {
+    const calls = [];
+    const replies = ['{"summary":"no checklist"}', reply()];
+    const fetchImpl = async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: replies[calls.length - 1] }] } }] }) };
+    };
+    const { decision } = await review({ diff: DIFF, headSha: 'x', env: { GEMINI_API_KEY: 'k', GEMINI_MODELS: 'm1,m2' }, fetchImpl });
+    assert.equal(decision.verdict, 'APPROVED');
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].url, /models\/m2:/);
+    assert.deepEqual(calls[0].body.generationConfig.responseJsonSchema, REVIEW_SCHEMA);
+  });
+
+  it('shows a placeholder when the model gives no summary', async () => {
+    const empty = JSON.stringify({ summary: '', checklist: allPass, findings: [] });
+    const { comment } = await review({ diff: DIFF, headSha: 'x', env: ENV, fetchImpl: gemini(empty) });
+    assert.match(comment, /_The model gave no summary._/);
   });
 
   it('reports NONE (never APPROVED) when the provider fails or replies with nonsense', async () => {
