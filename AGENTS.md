@@ -45,11 +45,13 @@ Node.js 22 or later. Run `npm run check` before every PR.
 | Privacy scan         | `npm run privacy:scan`        |
 | Image variants / upload check | `npm run images` / `npm run images:check` |
 | Content page check   | `npm run content:check`       |
+| Spec lint (docs match code) | `npm run spec:lint`   |
 | **Run everything**   | `npm run check`               |
 
 ## 5. Code conventions
 
-- App Router under `app/`; shared UI in `components/`; campaign Markdown in `content/campaigns/`; helpers in `lib/` (`lib/seo/metadata.ts`, `lib/content/catalog.ts`, `lib/contact/`); privacy rules live in `scripts/lib/privacy-patterns.mjs`. Reconciliation helpers are `[TBD]` (deferred).
+- App Router under `app/`; shared UI in `components/`; content in `content/` (`funds.json`, `funds/`, `pages/`); helpers in `lib/` (`lib/seo/metadata.ts`, `lib/content/catalog.ts`, `lib/contact/`); server code in `functions/` (Cloudflare Pages Functions); the queries Sheet script in `integrations/google-sheet/`; privacy rules in `scripts/lib/privacy-patterns.mjs`. Campaign Markdown and reconciliation helpers are planned, not built.
+- **Keep the docs true.** When behaviour, files or decisions change, update the specs in the same PR. `npm test` runs spec lint (`scripts/spec-lint.mjs`): paths named in specs, AGENTS.md, skills and docs must exist, retired facts may not reappear, and the `04` fund table must match `content/funds.json`. Mark unbuilt work "planned" or `[TBD]`.
 - **Server Components by default.** Add `'use client'` only for the donation catalogue/basket, Gift Aid form, contact form, and the header navigation (`components/layout/SiteNav.tsx`: dropdowns and mobile menu).
 - Every route exports metadata with a unique title, description, and `alternates.canonical` under `https://mercywelfaretrust.com`.
 - Use `next/image` with local or explicitly allow-listed assets (including synced campaign media from Google Drive once approved); every image needs alt text.

@@ -37,8 +37,8 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 ## 3. Task list
 | ID | Title | Spec refs | Depends on | Owner | Status |
 |---|---|---|---|---|---|
-| T-001 | Scaffold Next.js app, CI, privacy guardrails | constitution | | | Todo |
-| T-002 | Layout, header, footer | 07 | T-001 | | Todo |
+| T-001 | Scaffold Next.js app, CI, privacy guardrails | constitution | | | Done |
+| T-002 | Layout, header, footer | 07 | T-001 | | Done |
 | T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Todo |
 | T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
@@ -51,7 +51,19 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-024 | PostHog dashboards for the KPIs in 08 §6.3, including CTR and the donate funnel | 08 §6.3 | T-023 | IT Director | Todo |
 | T-025 | Enable Cloudflare Web Analytics (allow its script in the CSP) | 08 §6.1 | | IT Director | Todo |
 | T-026 | Privacy policy update and PECR/GDPR check for analytics (processors: Cloudflare, PostHog) before events go live | 08 §6.1, 02 §5a | T-022 | Treasurer, CEO | Todo |
-| T-027 | Add the PostHog key to the production Cloudflare Pages project (`mwt-website`, Production environment): `POSTHOG_PROJECT_KEY` as an encrypted secret and `POSTHOG_HOST` = `https://eu.i.posthog.com`; confirm "Discard client IP data" is on in PostHog. Never on `mwt-website-preview`. The key is held by the owner until then, never in GitHub or chat | 08 §6.1 | Production project exists (§5.3); T-022 | Owner | Todo (waiting for production) |
+| T-027 | Add the PostHog key to the production Cloudflare Pages project (`mwt-website`, Production environment): `POSTHOG_PROJECT_KEY` as an encrypted secret and `POSTHOG_HOST` = `https://eu.i.posthog.com`; confirm "Discard client IP data" is on in PostHog. Never on `mwt-website-preview`. The key is held by the owner until then, never in GitHub or chat | 08 §6.1 | Production project exists (§5.3); T-022 | Owner | Blocked (waiting for production) |
+| T-030 | Spec sync and spec lint (`scripts/spec-lint.mjs` in `npm test`): specs, AGENTS.md, skills and docs must match the code | 01, 04, 06, 10, 11, constitution | | IT Director | Done (2026-12-01) |
+| T-031 | AI review gives evidence-based findings, never blanket approval; AI dictionary suggestions off; gatekeeper auto-merge stays off | 09, AGENTS §8a | T-030 | IT Director | Todo |
+| T-032 | CI builds once per PR and reuses the build (e2e, preview, quality report); remove the duplicate Unit Tests workflow | 09 §5 | | IT Director | Todo |
+| T-033 | Dependabot for npm and GitHub Actions (weekly, grouped); pin all versions exactly | 09 §5 | | IT Director | Todo |
+| T-034 | Secrets audit: delete unused secrets; narrow the editor sign-in scope (GitHub App for one repository) | 09 §7 | | IT Director | Todo |
+| T-035 | Alerts for `/api/*` errors and an uptime monitor; failed-query count in the weekly report | 08 §7 | | IT Director | Todo |
+| T-036 | Clear the visitor-facing "[To be confirmed]" markers (amounts, Zakat eligibility, seasonal dates) | 04 §2 | Treasurer and CEO decisions | Treasurer, CEO | Todo |
+| T-037 | One content model: one Markdown file per fund (data, photo, description) replacing `funds.json`; editor sections for funds, home and About | 06 | T-030 | IT Director | Todo |
+| T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Todo |
+| T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
+| T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Todo |
+| T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data, Lighthouse median of 3 runs | 10 | T-032 | IT Director | Todo |
 
 ## 4. Risks and dependencies
 - **Email:** the info@mercywelfaretrust.com mailbox is hosted by Google Workspace for Nonprofits (confirmed 2026-12-01), not IONOS, so removing the IONOS hosting package does not delete it. Risks that remain: (1) when DNS moves to Cloudflare, every Google mail record (MX, SPF, DKIM `google._domainkey`, DMARC and any `google-site-verification` TXT) must be copied exactly from IONOS before the nameservers change; (2) the contact form sends through the Gmail API of the same Workspace, so it needs no extra DNS or SPF records (keep a single SPF record if another sender is ever added); (3) check IONOS for mail forwarding or aliases that would stop working.
