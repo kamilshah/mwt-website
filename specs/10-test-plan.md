@@ -38,6 +38,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Fund photos and descriptions | `tests/unit/fund-images.test.mjs`, `tests/unit/fund-copy.test.mjs` | `tests/e2e/pages.spec.mjs` (fund photos, descriptions, Ramadan parcel list) |
 | Navigation | `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (Projects dropdown, mobile menu) |
 | Accessibility (constitution §4) | — | `tests/e2e/a11y.spec.mjs` (axe-core, 12 pages and the open menu) |
+| AI review verdict rules (T-031) | `scripts/ai-review.test.mjs` (evidence check, verdict rules, untrusted diff fencing, Gemini and Claude providers mocked) | workflow *AI PR Reviewer* |
 | Quality report (T-020) | `scripts/quality-report.test.mjs` | workflow *Quality Report* |
 | Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
 | Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |

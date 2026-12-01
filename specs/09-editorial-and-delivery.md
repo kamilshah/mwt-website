@@ -49,6 +49,9 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 - [ ] Link check
 - [x] Frontmatter validation for `content/pages` (campaign Markdown: `[TBD]`)
 
+### AI review (T-031)
+Workflow *AI PR Reviewer* runs the address scan and `scripts/ai-review.mjs`. The model must quote the diff for every finding; findings without matching evidence are dropped. The script decides the verdict: APPROVED, CHANGES_REQUESTED (verified blocker or major), NEEDS_HUMAN (sensitive areas such as functions, CI, headers, the constitution, religious guidance or fund amounts; a diff too large to review in full; an incomplete checklist; adds the `needs-human` label) or NONE (could not run). It is advisory and never fails the job; only the address scan does. Provider: Gemini by default (`GEMINI_API_KEY`), Claude with repository variable `AI_REVIEW_PROVIDER=claude` (`ANTHROPIC_API_KEY`, optional `CLAUDE_REVIEW_MODEL`). AI dictionary suggestions are off unless `AI_DICTIONARY_SUGGESTIONS=true`.
+
 ## 6. Rollback and incident response
 ## 7. Access and secrets management
 Contact form function settings (Cloudflare Pages → Settings → Variables and secrets, Production and Preview; local: `.dev.vars`, git-ignored). Names are listed in `.env.example`, which never holds values:
