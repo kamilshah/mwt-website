@@ -1,7 +1,7 @@
 import { FUNDS, fundPath } from '@/lib/content/catalog';
 
 /** Every public, indexable route (used by the sitemap and checked by tests). */
-export const STATIC_ROUTES = ['/', '/donate/', '/gift-aid-form/', '/contact-us/', '/100-donation-policy/', '/privacy-policy/'];
+export const STATIC_ROUTES = ['/', '/about-us/', '/donate/', '/gift-aid-form/', '/contact-us/', '/100-donation-policy/', '/privacy-policy/'];
 
 export function publicRoutes(): string[] {
   return [...STATIC_ROUTES, ...FUNDS.map((f) => fundPath(f.slug))];

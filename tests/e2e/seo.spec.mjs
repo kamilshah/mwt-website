@@ -9,9 +9,9 @@ test.describe('SEO (REQ-SEO-001)', () => {
     expect(text).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
   });
 
-  test('sitemap lists 18 canonical URLs including all 12 funds', async ({ request }) => {
+  test('sitemap lists 19 canonical URLs including all 12 funds', async ({ request }) => {
     const urls = await sitemapUrls(request);
-    expect(urls).toHaveLength(18);
+    expect(urls).toHaveLength(19);
     expect(urls.filter((u) => u.includes('/product/'))).toHaveLength(12);
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);
   });

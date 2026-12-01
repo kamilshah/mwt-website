@@ -39,26 +39,75 @@ test.describe('Gift Aid (REQ-GA-001)', () => {
   });
 });
 
-test.describe('contact (REQ-CONTACT-001)', () => {
-  test('builds a mailto link, asks for no personal details and sends nothing', async ({ page }) => {
+test.describe('about us (REQ-CORE-INFO-001)', () => {
+  test('tells the story since 2011, grassroots delivery and transparency, with the logo and contact email', async ({ page }) => {
+    for (const path of ['/about-us/', '/about']) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/about-us\/$/);
+    }
+    const main = page.locator('main');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('About us');
+    await expect(main).toContainText('UK Registered Charity No. 1147907');
+    await expect(main).toContainText('active since 2011');
+    await expect(main).toContainText('food distribution, healthcare, education and emergency relief');
+    await expect(page.getByRole('heading', { name: /grassroots partnerships and local volunteers/i })).toBeVisible();
+    await expect(main.getByRole('link', { name: '100% Donation Policy' })).toHaveAttribute('href', '/100-donation-policy/');
+    await expect(main.getByRole('link', { name: PUBLIC_EMAIL })).toHaveAttribute('href', `mailto:${PUBLIC_EMAIL}`);
+    const logo = main.getByRole('img', { name: 'Mercy Welfare Trust logo' });
+    expect(await logo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  });
+});
+
+test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
+  // Synthetic test values only; the address is assembled at runtime.
+  const visitorEmail = ['visitor', 'example.org'].join('@');
+
+  test('validates input and shows accessible errors', async ({ page }) => {
     await page.goto('/contact-us/');
-    for (const label of [/name/i, /phone/i, /address/i, /post ?code/i]) {
+    await page.getByRole('button', { name: 'Open in my email app' }).click();
+    const summary = page.locator('.error-summary');
+    await expect(summary).toHaveAttribute('role', 'alert');
+    await expect(summary).toContainText('There is a problem');
+    await expect(page.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByLabel('Email address').fill('not-an-email');
+    await page.getByRole('button', { name: 'Open in my email app' }).click();
+    await expect(summary).toContainText('correct format');
+  });
+
+  test('asks for no phone, address or postcode, and sends nothing anywhere', async ({ page }) => {
+    await page.goto('/contact');
+    await expect(page).toHaveURL(/\/contact-us\/$/);
+    for (const label of [/phone/i, /street/i, /city/i, /post ?code/i]) {
       await expect(page.getByLabel(label)).toHaveCount(0);
     }
     const requests = [];
     page.on('request', (r) => requests.push({ url: r.url(), method: r.method(), body: r.postData() ?? '' }));
+    await page.getByLabel('Title (optional)').selectOption('Dr');
+    await page.getByLabel('Name').fill('A Visitor');
+    await page.getByLabel('Email address').fill(visitorEmail);
     await page.getByLabel('Subject').selectOption('Gift Aid');
     await page.getByLabel('Message').fill('A question about Gift Aid');
-    await expect(page.getByRole('link', { name: 'email link' })).toHaveAttribute(
-      'href',
-      `mailto:${PUBLIC_EMAIL}?subject=Gift%20Aid&body=A%20question%20about%20Gift%20Aid`,
-    );
-    // The site may lazy-load its own scripts, but nothing the visitor typed is ever sent anywhere.
+    await page.getByLabel(/twenty five plus three/i).fill('28');
+    await page.getByRole('button', { name: 'Open in my email app' }).click();
+
+    const link = page.getByRole('status').getByRole('link', { name: 'email link' });
+    const href = await link.getAttribute('href');
+    expect(href.startsWith(`mailto:${PUBLIC_EMAIL}?subject=Gift%20Aid&body=`)).toBe(true);
+    expect(decodeURIComponent(href)).toContain('From: Dr A Visitor');
+
+    // The only hand-off is the mailto: to the email app. The site may lazy-load its own scripts,
+    // but nothing the visitor typed is ever sent anywhere over the network.
     const origin = new URL(page.url()).origin;
     for (const r of requests) {
-      expect(r.method, r.url).toBe('GET');
+      if (r.url.startsWith('mailto:')) {
+        expect(r.url.startsWith(`mailto:${PUBLIC_EMAIL}?`)).toBe(true);
+        continue;
+      }
+      expect(['GET', 'HEAD'], r.url).toContain(r.method); // page prefetches only; never POST/PUT
       expect(new URL(r.url).origin, r.url).toBe(origin);
-      expect(decodeURIComponent(r.url + r.body)).not.toContain('A question about Gift Aid');
+      const sent = decodeURIComponent(r.url + r.body);
+      expect(sent).not.toContain('A question about Gift Aid');
+      expect(sent).not.toContain('A Visitor');
     }
   });
 });

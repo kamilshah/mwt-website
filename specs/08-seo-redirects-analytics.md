@@ -30,6 +30,7 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 | `/product/ramadan-2026` | `/product/ramadan-2027` | seasonal rename |
 | `/product/fidya-6-day`, `/product/kaffarah-6-day` | `/product/fidya`, `/product/kaffarah` | slug cleanup |
 | `/product-category/*` | `/donate/` (302, temporary) | category archives not rebuilt `[TBD]` |
+| `/about`, `/contact` | `/about-us/`, `/contact-us/` (308) | short aliases; the WordPress URLs stay canonical |
 | `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah`, `/ahlul-bayth-fund` | the matching `/product/<slug>/` (302, temporary) | guidance pages await scholarly-reviewed copy `[TBD]` |
 
 **Implemented** in `public/_redirects` (both with and without a trailing slash). `tests/unit/redirects.test.mjs` checks that every destination exists, that there are no redirect chains, and that every `legacySlugs` entry in `content/funds.json` is covered. Query-string URLs (`?p=NNN`, `?kubio-preview=`) render the clean page with a clean canonical; dedicated host rules are `[TBD]`.
@@ -37,7 +38,7 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 ## 3. Sitemap and robots
 Included routes, `lastModified` source, preview/internal exclusions.
 
-**Implemented:** `app/sitemap.ts` lists the routes in `lib/seo/routes.ts` (6 pages plus 12 fund pages) as absolute `https://mercywelfaretrust.com/.../` URLs; `lastModified` is omitted until a source is agreed `[TBD]`. `app/robots.ts` allows all crawlers and points to `https://mercywelfaretrust.com/sitemap.xml`. Cloudflare preview deployments `[TBD: noindex on *.pages.dev]`.
+**Implemented:** `app/sitemap.ts` lists the routes in `lib/seo/routes.ts` (7 pages including `/about-us/`, plus 12 fund pages) as absolute `https://mercywelfaretrust.com/.../` URLs; `lastModified` is omitted until a source is agreed `[TBD]`. `app/robots.ts` allows all crawlers and points to `https://mercywelfaretrust.com/sitemap.xml`. Cloudflare preview deployments `[TBD: noindex on *.pages.dev]`.
 
 ## 4. Structured data
 NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbList.

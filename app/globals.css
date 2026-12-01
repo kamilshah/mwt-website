@@ -7,6 +7,7 @@
   --color-background: #ffffff;
   --color-surface-tint: #f0fdf4;
   --color-on-primary: #ffffff;
+  --color-error: #b91c1c;
 
   --font-body: system-ui, sans-serif;
   --font-heading: system-ui, sans-serif;
@@ -256,4 +257,47 @@ button:focus-visible {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* About page */
+.about-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.about-hero__logo {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+}
+
+/* Form validation */
+.field + .field {
+  margin-top: var(--space-4);
+}
+
+.field-error {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-error);
+}
+
+input[aria-invalid='true'],
+textarea[aria-invalid='true'],
+select[aria-invalid='true'] {
+  border: 2px solid var(--color-error);
+}
+
+.error-summary {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border: 3px solid var(--color-error);
+  border-radius: var(--radius-card);
+}
+
+.error-summary h2 {
+  margin-top: 0;
+  color: var(--color-error);
 }

@@ -1,6 +1,6 @@
 import ContactForm from '@/components/forms/ContactForm';
 import { pageMetadata } from '@/lib/seo/metadata';
-import { CONTACT_EMAIL } from '@/lib/site';
+import { CONTACT_EMAIL, SITE_URL } from '@/lib/site';
 
 export const metadata = pageMetadata({
   title: 'Contact us',
@@ -14,7 +14,8 @@ export default function ContactPage() {
       <div className="container">
         <h1>Contact us</h1>
         <p>
-          Email us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, or use the form below to start an email.
+          We would love to hear from you. Email us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, or use the form
+          below to start an email. You can also find us at <a href={SITE_URL}>mercywelfaretrust.com</a>.
         </p>
         <ContactForm />
       </div>

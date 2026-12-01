@@ -52,6 +52,18 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 - Zakat page March 2022 nisab £ figure (replace per §4).
 - Legacy hosting/processor wording in the old privacy policy (replace with the draft below once processors are confirmed).
 
+## 5b. Core pages (REQ-CORE-INFO-001)
+
+### Page: `/about-us` (alias `/about` redirects 308)
+- **H1:** About us; tagline "Serving the poor since 2011"
+- **Sources:** `00-existing-site-content.md` §1 (registration since 2011, mission, grassroots partnerships and local volunteers, 100% Donation Policy) and the PO copy direction for REQ-CORE-INFO-001.
+- **Sections:** Our story (UK Registered Charity No. 1147907, active since 2011; food distribution, healthcare, education and emergency relief; short-term aid with sustainable development) · How we deliver (local organisations, community leaders and volunteers; mobile medical clinics, meals, classrooms, vocational training, clean water, shelter, disaster response and families displaced by conflict) · Transparency (100% of donations to the chosen cause; admin costs met by the general fund and Gift Aid; links to `/100-donation-policy/` and `/gift-aid-form/`) · Get in touch (contact email, contact form, website).
+- **Not included:** countries, beneficiary stories or testimonials (personal data; consent `[TBD]`), any figures not in the specs.
+
+### Page: `/contact-us` (alias `/contact` redirects 308)
+- Contact form fields: Title (optional), Name, Email address, Subject, Message and a simple check ("What is twenty five plus three?", from the old site). No phone, address, city, postcode or country fields.
+- Validation runs in the browser with accessible errors (error summary plus messages on each field). A valid form opens the visitor's own email app with a `mailto:` addressed to info@mercywelfaretrust.com; the site stores, logs and sends nothing.
+
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 
 Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.tsx` from the drafts below. Unconfirmed parts render visibly as "[… to be confirmed]" (`components/Tbd.tsx`) and must be resolved before production.

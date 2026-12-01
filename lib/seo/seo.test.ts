@@ -25,7 +25,7 @@ describe('SEO', () => {
     expect(urls).toContain('https://mercywelfaretrust.com/');
     expect(urls).toContain('https://mercywelfaretrust.com/donate/');
     for (const f of FUNDS) expect(urls).toContain(`https://mercywelfaretrust.com/product/${f.slug}/`);
-    expect(urls).toHaveLength(6 + 12);
+    expect(urls).toHaveLength(7 + 12);
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);
   });
 

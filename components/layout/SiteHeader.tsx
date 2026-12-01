@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH } from '@/lib/site';
 
 const NAV = [
+  { href: '/about-us/', label: 'About us' },
   { href: '/donate/', label: 'Donate' },
   { href: '/gift-aid-form/', label: 'Gift Aid' },
   { href: '/contact-us/', label: 'Contact us' },

@@ -20,8 +20,34 @@ const mimeTypes = {
   ".zip": "application/zip",
 };
 
+// Apply the same _redirects rules as Cloudflare Pages (exact paths and a trailing "/*" splat).
+const redirectsFile = path.join(rootDir, "_redirects");
+const redirects = fs.existsSync(redirectsFile)
+  ? fs
+      .readFileSync(redirectsFile, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#"))
+      .map((l) => {
+        const [from, to, status] = l.split(/\s+/);
+        return { from, to, status: Number(status) || 302 };
+      })
+  : [];
+
+function findRedirect(urlPath) {
+  return redirects.find((r) =>
+    r.from.endsWith("/*") ? urlPath.startsWith(r.from.slice(0, -1)) : r.from === urlPath,
+  );
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  const redirect = findRedirect(urlPath);
+  if (redirect) {
+    res.writeHead(redirect.status, { Location: redirect.to });
+    res.end();
+    return;
+  }
   const cleanRel = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, "");
   let filePath = path.join(rootDir, cleanRel === "/" || cleanRel === "." ? "index.html" : cleanRel);
 
