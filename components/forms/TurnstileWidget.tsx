@@ -58,5 +58,6 @@ export default function TurnstileWidget({ onToken, resetSignal }: { onToken: (to
   }, [resetSignal]);
 
   if (!TURNSTILE_SITE_KEY) return null;
-  return <div ref={box} className="field" aria-label="Verification check" />;
+  // role="group" makes the label valid (aria-label is not allowed on a plain div; axe: aria-prohibited-attr).
+  return <div ref={box} className="field" role="group" aria-label="Verification check" />;
 }

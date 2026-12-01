@@ -67,12 +67,26 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
   // Synthetic test values only; the address is assembled at runtime.
   const visitorEmail = ['visitor', 'example.org'].join('@');
 
+  // The e2e suite runs against the same build that is deployed (T-032), which may have a Turnstile
+  // site key. Cloudflare's script is replaced by a stand-in that hands back a token, so the tests behave
+  // the same with or without the key (the server-side check is unit-tested).
+  test.beforeEach(async ({ page }) => {
+    await page.route('https://challenges.cloudflare.com/**', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        // Like the real widget: a token on render, and a fresh one after each reset (tokens are single-use).
+        body: 'var o_;window.turnstile={render:function(el,o){o_=o;setTimeout(function(){o.callback("e2e-token")},0);return "w1"},reset:function(){setTimeout(function(){o_&&o_.callback("e2e-token-2")},0)},remove:function(){}};',
+      }),
+    );
+  });
+  const withoutToken = ({ turnstileToken, ...rest }) => (void turnstileToken, rest);
+
   async function fillValid(page) {
     await page.getByLabel('Title (optional)').selectOption('Dr');
     await page.getByLabel('Name').fill('A Visitor');
     await page.getByLabel('Email address').fill(visitorEmail);
     await page.getByLabel('Subject').selectOption('Gift Aid');
-    await page.getByLabel('Message').fill('A question about Gift Aid');
+    await page.getByLabel('Message', { exact: true }).fill('A question about Gift Aid');
     await page.getByLabel(/twenty five plus three/i).fill('28');
   }
 
@@ -112,7 +126,7 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
     await page.getByRole('button', { name: 'Send message' }).click();
     await expect(page.getByRole('status')).toContainText('Your message has been sent');
 
-    expect(submissions).toEqual([
+    expect(submissions.map((s) => ({ method: s.method, json: withoutToken(s.json) }))).toEqual([
       {
         method: 'POST',
         json: { title: 'Dr', name: 'A Visitor', email: visitorEmail, subject: 'Gift Aid', message: 'A question about Gift Aid', verify: '28' },
@@ -122,6 +136,11 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
     const origin = new URL(page.url()).origin;
     for (const r of requests) {
       expect(r.url.startsWith('mailto:'), r.url).toBe(false);
+      // The only other origin allowed is the Turnstile script (a GET, stubbed above).
+      if (new URL(r.url).origin === 'https://challenges.cloudflare.com') {
+        expect(r.method).toBe('GET');
+        continue;
+      }
       expect(new URL(r.url).origin, r.url).toBe(origin);
       if (new URL(r.url).pathname !== '/api/contact') {
         expect(['GET', 'HEAD'], r.url).toContain(r.method);

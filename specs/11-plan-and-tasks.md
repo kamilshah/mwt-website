@@ -54,7 +54,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-027 | Add the PostHog key to the production Cloudflare Pages project (`mwt-website`, Production environment): `POSTHOG_PROJECT_KEY` as an encrypted secret and `POSTHOG_HOST` = `https://eu.i.posthog.com`; confirm "Discard client IP data" is on in PostHog. Never on `mwt-website-preview`. The key is held by the owner until then, never in GitHub or chat | 08 §6.1 | Production project exists (§5.3); T-022 | Owner | Blocked (waiting for production) |
 | T-030 | Spec sync and spec lint (`scripts/spec-lint.mjs` in `npm test`): specs, AGENTS.md, skills and docs must match the code | 01, 04, 06, 10, 11, constitution | | IT Director | Done (2026-12-01) |
 | T-031 | AI review gives evidence-based findings, never blanket approval; AI dictionary suggestions off; gatekeeper auto-merge stays off | 09, AGENTS §8a | T-030 | IT Director | Done (2026-12-01) |
-| T-032 | CI builds once per PR and reuses the build (e2e, preview, quality report); remove the duplicate Unit Tests workflow | 09 §5 | | IT Director | Todo |
+| T-032 | CI builds once per PR and reuses the build (e2e, preview, quality report); remove the duplicate Unit Tests workflow | 09 §5 | | IT Director | Done (2026-12-01; Unit Tests workflow kept: see 09 §5) |
 | T-033 | Dependabot for npm and GitHub Actions (weekly, grouped); pin all versions exactly | 09 §5 | | IT Director | Todo |
 | T-034 | Secrets audit: delete unused secrets; narrow the editor sign-in scope (GitHub App for one repository) | 09 §7 | | IT Director | Todo |
 | T-035 | Alerts for `/api/*` errors and an uptime monitor; failed-query count in the weekly report | 08 §7 | | IT Director | Todo |

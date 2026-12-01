@@ -35,7 +35,7 @@ Staff and volunteers edit pages in the website editor at `/admin/` (no coding). 
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| Build on Pass | PRs, `main` | Lint, types, tests, spell check, privacy scan, build, Cloudflare Pages preview |
+| Build on Pass | PRs, `main` | Lint, types, tests, spell check, privacy scan, **one** build, then E2E tests, the quality report (Lighthouse, page weight vs `main`) and the Cloudflare Pages preview, all from that build |
 | Unit Tests | PRs | Fast guardrail tests |
 | AI PR Reviewer | PRs | Address scan plus evidence-based AI review (`scripts/ai-review.mjs`; Gemini by default, `AI_REVIEW_PROVIDER=claude` for Claude). Verdict: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN (adds the `needs-human` label) or NONE; advisory only |
 | AI Spell Check | PRs | Spelling report and suggested dictionary words (never pushes) |

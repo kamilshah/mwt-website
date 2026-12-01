@@ -41,13 +41,17 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 - [x] CSpell — `npm run spellcheck`
 - [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
 - [x] Unit and component tests — `npm test` (Vitest + `node:test` in `tests/unit/`)
-- [x] End-to-end tests — `npm run test:e2e` (Playwright, desktop and mobile, against the built site; CI job `e2e` in Build on Pass)
+- [x] End-to-end tests — `npm run test:e2e` locally (builds first); in CI the `e2e` job runs `npx playwright test` on the build job's artifact, so the tested site is the deployed site
+- [x] Spec lint — `npm run spec:lint` (also part of `npm test`)
 - [x] Image upload check — `npm run images:check`
 - [x] Content page check — `npm run content:check` (front matter and body rules)
-- [ ] Accessibility (axe)
-- [ ] Lighthouse thresholds
+- [x] Accessibility (axe) — `tests/e2e/a11y.spec.mjs`
+- [x] Lighthouse thresholds — job `report` in Build on Pass
 - [ ] Link check
 - [x] Frontmatter validation for `content/pages` (campaign Markdown: `[TBD]`)
+
+### Pipeline shape (T-032)
+*Build on Pass*: `verify` (lint, types, all unit tests, spellcheck, privacy scan) → `build` (one build per run, privacy scan of the output, artifact `mwt-preview-dist`; on `main` also caches page weights) → in parallel `e2e` (Playwright on the artifact), `report` (Lighthouse and page weight vs `main`, PR comment) and `deploy-preview-comment` (Cloudflare preview). A new push to a PR cancels its older run. The separate *Unit Tests* workflow (node tests only, no install, about 30 s) is kept because its `test` check may be a required status check in branch protection; remove it only after updating branch protection.
 
 ### AI review (T-031)
 Workflow *AI PR Reviewer* runs the address scan and `scripts/ai-review.mjs`. The model must quote the diff for every finding; findings without matching evidence are dropped. The script decides the verdict: APPROVED, CHANGES_REQUESTED (verified blocker or major), NEEDS_HUMAN (sensitive areas such as functions, CI, headers, the constitution, religious guidance or fund amounts; a diff too large to review in full; an incomplete checklist; adds the `needs-human` label) or NONE (could not run). It is advisory and never fails the job; only the address scan does. Provider: Gemini by default (`GEMINI_API_KEY`), Claude with repository variable `AI_REVIEW_PROVIDER=claude` (`ANTHROPIC_API_KEY`, optional `CLAUDE_REVIEW_MODEL`). AI dictionary suggestions are off unless `AI_DICTIONARY_SUGGESTIONS=true`.
