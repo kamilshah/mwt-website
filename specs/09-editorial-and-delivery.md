@@ -66,3 +66,4 @@ GitHub repository variables: `PRODUCTION_DEPLOY_ENABLED` (`true` turns on produc
 
 The preview deploy job checks out `functions/` and `lib/contact/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
 ## 8. DNS and hosting runbook (IONOS)
+Not yet. The launch gate, target environments and cutover/WordPress removal plan are in `11-plan-and-tasks.md` §5. Do not change DNS or IONOS until that gate is fully ticked.

@@ -1,4 +1,5 @@
 # Plan and Tasks
+<!-- cspell:words DMARC -->
 
 | Field | Value |
 |---|---|
@@ -40,4 +41,37 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-002 | Layout, header, footer | 07 | T-001 | | Todo |
 
 ## 4. Risks and dependencies
+- **Email at IONOS:** if the info@mercywelfaretrust.com mailbox is part of the IONOS hosting package, downgrading or cancelling that package can delete it. Confirm where email is hosted before any DNS or package change. `[TBD]`
+- **Payment integrations:** payment providers may send notifications to, or return donors to, WordPress addresses. Update them before WordPress is removed.
+- **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. `[TBD]` Treasurer decision.
+
 ## 5. Launch checklist and cutover plan
+
+> **Launch gate. Do not configure IONOS, DNS or custom domains until every item below is ticked.**
+> Until then, anyone (human or AI agent) asked to work on DNS, IONOS or go-live must remind the owner that the new site does not yet match today's website.
+
+### 5.1 Launch gate (the new site matches today's website)
+- [ ] Every page and section in `00-existing-site-content.md` exists on the new site with approved copy from `02-content-migration.md`.
+- [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site.
+- [ ] Approved images and PDFs migrated from `/wp-content/uploads/` through the image pipeline (consent reference for photos of people).
+- [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped.
+- [ ] Payment provider links and settings checked against the new site.
+- [ ] Treasurer has reviewed fund codes; CEO has signed off the whole site on the test environment.
+- [ ] Decisions recorded: test subdomain name, test site private or public, who approves production releases, where email is hosted. `[TBD]`
+
+### 5.2 Environments (target)
+| | Dev | Test | Production |
+|---|---|---|---|
+| Address | Local and PR previews (`*.mwt-website-preview.pages.dev`) | `test.mercywelfaretrust.com` `[TBD: name]` | `mercywelfaretrust.com` and `www.` |
+| Deployed from | Each PR (deleted on merge) | Automatically on merge to `main` | Manual promotion of a commit already on test, approved by the CEO `[TBD: approvers]` |
+| Cloudflare Pages project | `mwt-website-preview` | `mwt-website-test` | `mwt-website` |
+| Visibility | Link only, `noindex` | Staff only (Cloudflare Access) `[TBD]`, `noindex` | Public |
+
+Code changes needed (one PR, after the gate's decisions are made): deploy `main` to test and add a manual, approved promote-to-production step; `noindex` header for the test host; a "[TEST]" subject prefix for contact emails from test; update `09-editorial-and-delivery.md` and the README.
+
+### 5.3 Cutover and WordPress removal (after the gate)
+1. **Test subdomain:** create the test Pages project and custom domain; add one CNAME at IONOS; run UAT. The live WordPress site is untouched.
+2. **Prepare (1–2 weeks before):** copy every DNS record (especially MX, SPF, DKIM, DMARC and verification records) into Cloudflare and move the nameservers; the domain registration stays at IONOS. Confirm email still works. Take a full WordPress backup. Lower the DNS cache time (TTL) to 5 minutes 48 hours before the switch. Avoid Ramadan, Dhul Hijjah and active appeals.
+3. **Switch over:** add the apex and `www.` domains to the production project; check the home, donate and contact pages, sample old addresses and email delivery; submit the sitemap in Google Search Console. Retire WordPress-only paths (`/wp-admin`, `/wp-login.php`, `/xmlrpc.php`, `/feed/`) with a 410 response.
+4. **Safety window (1–3 months):** WordPress kept on IONOS, hidden and frozen, so DNS can be pointed back if needed. Watch 404s in Cloudflare analytics and add redirects.
+5. **Remove WordPress and PHP:** final secure backup (outside the repository); delete the WordPress files and MySQL databases; remove FTP/SFTP users, old API keys and plugin licences; turn off PHP; downgrade the IONOS package to domain only (or domain and email, after confirming the mailbox survives). Optional: move the domain to Cloudflare Registrar.
