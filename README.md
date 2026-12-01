@@ -20,6 +20,10 @@ npm run dev        # http://localhost:3000
 | `npm run test:e2e` | Builds the site, then runs Playwright end-to-end tests (`tests/e2e/`, desktop and mobile) |
 | `npm run check` | Lint, type check, tests, spell check and privacy scan (run before every PR) |
 
+## Editing content
+
+Staff and volunteers edit pages in the website editor at `/admin/` (no coding). See [docs/EDITING.md](docs/EDITING.md).
+
 ## How the project works
 
 - **Specs first.** `specs/` is the contract and `specs/constitution.md` holds the rules. Start there.
@@ -44,6 +48,9 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 
 | Name | Kind | Used by |
 | --- | --- | --- |
+| `TURNSTILE_SITE_KEY` (variable) / `TURNSTILE_SECRET_KEY` (Cloudflare secret) | GitHub variable / Cloudflare Pages secret | Contact form spam check; off until both are set |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Cloudflare Pages variable / secret | Sign-in for the website editor at `/admin/` |
+| `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | GitHub variables | Turn on the Deploy Production workflow (`true`) and name the production Pages project (default `mwt-website`) |
 | `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `EMAIL_API_KEY`, `EMAIL_API_URL` | Cloudflare Pages variables (`EMAIL_API_KEY` secret) | Contact form function `functions/api/contact.ts`; see `.env.example` |
 | `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |
 | `GEMINI_MODELS` | Variable (optional) | Dev & Tester Gemini model list (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
@@ -53,5 +60,6 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
 | `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
+| Deploy Production | Push to `main` (when `PRODUCTION_DEPLOY_ENABLED=true`) | Tests, builds and deploys the site and its functions to the production Pages project |
 | Clean Up Cloudflare Preview | PR merged or closed (or manual, by branch) | Deletes that branch's Cloudflare Pages preview deployments to stay within the free tier; never touches production |
 | Drive Preview / Clean Up Drive Preview | Manual | Stage or remove a preview archive in Google Drive |

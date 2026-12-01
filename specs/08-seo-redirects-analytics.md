@@ -38,7 +38,7 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 ## 3. Sitemap and robots
 Included routes, `lastModified` source, preview/internal exclusions.
 
-**Implemented:** `app/sitemap.ts` lists the routes in `lib/seo/routes.ts` (7 pages including `/about-us/`, plus 12 fund pages) as absolute `https://mercywelfaretrust.com/.../` URLs; `lastModified` is omitted until a source is agreed `[TBD]`. `app/robots.ts` allows all crawlers and points to `https://mercywelfaretrust.com/sitemap.xml`. Cloudflare preview deployments `[TBD: noindex on *.pages.dev]`.
+**Implemented:** `app/sitemap.ts` lists the routes in `lib/seo/routes.ts` (7 pages including `/about-us/`, the 12 fund pages and every published `content/pages` page) as absolute `https://mercywelfaretrust.com/.../` URLs; `lastModified` is omitted until a source is agreed `[TBD]`. `app/robots.ts` allows all crawlers and points to `https://mercywelfaretrust.com/sitemap.xml`. Cloudflare preview and pre-launch hosts (`*.pages.dev`) send `X-Robots-Tag: noindex` (`public/_headers`), as does `/admin/`.
 
 ## 4. Structured data
 NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbList.

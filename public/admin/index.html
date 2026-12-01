@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Mercy Welfare Trust: website editor</title>
+  </head>
+  <body>
+    <!-- Decap CMS, pinned version with an integrity check. Editing creates pull requests on GitHub. -->
+    <script>
+      window.CMS_MANUAL_INIT = true;
+    </script>
+    <script
+      src="https://unpkg.com/decap-cms@3.17.3/dist/decap-cms.js"
+      integrity="sha384-RWRzuHfiZSWCt3nEvG7B0v3cMgM1C2UuJmgBSL92GQh4uXmNSkbcthql/mNBqvjr"
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      // Sign-in runs through this site's own /api/auth, so it works on previews and production alike.
+      window.CMS.init({
+        config: { backend: { base_url: window.location.origin, auth_endpoint: 'api/auth' } },
+      });
+    </script>
+  </body>
+</html>

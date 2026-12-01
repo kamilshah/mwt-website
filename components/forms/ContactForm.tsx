@@ -1,6 +1,7 @@
 'use client';
 
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useCallback, useState } from 'react';
+import TurnstileWidget, { TURNSTILE_SITE_KEY } from '@/components/forms/TurnstileWidget';
 import {
   type ContactErrors,
   type ContactField,
@@ -24,6 +25,13 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
   const [errors, setErrors] = useState<ContactErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
+  const [token, setToken] = useState('');
+  const [resetSignal, setResetSignal] = useState(0);
+  const [needsCheck, setNeedsCheck] = useState(false);
+  const onToken = useCallback((t: string) => {
+    setToken(t);
+    if (t) setNeedsCheck(false);
+  }, []);
 
   const set = (key: ContactField) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
 
@@ -33,14 +41,23 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
     setErrors(found);
     setSubmitted(true);
     if (Object.keys(found).length > 0) return;
+    if (TURNSTILE_SITE_KEY && !token) {
+      setNeedsCheck(true);
+      return;
+    }
 
     setStatus('sending');
     try {
       const res = await post(CONTACT_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
+        body: JSON.stringify(TURNSTILE_SITE_KEY ? { ...values, turnstileToken: token } : values),
       });
+      // A Turnstile token can only be used once.
+      if (TURNSTILE_SITE_KEY) {
+        setToken('');
+        setResetSignal((n) => n + 1);
+      }
       if (res.ok) {
         setStatus('sent');
         setValues(EMPTY);
@@ -123,6 +140,13 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
         <input id="contact-verify" inputMode="numeric" value={values.verify} onChange={set('verify')} aria-invalid={!!errors.verify} aria-describedby={describe('verify')} />
         {fieldError('verify')}
       </div>
+
+      <TurnstileWidget onToken={onToken} resetSignal={resetSignal} />
+      {needsCheck ? (
+        <p role="alert" className="field-error">
+          Please complete the verification check.
+        </p>
+      ) : null}
 
       <p id="contact-privacy">
         Your message is sent securely to {CONTACT_EMAIL} so we can reply by email. This website does not store or log what you

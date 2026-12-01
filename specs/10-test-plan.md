@@ -31,6 +31,9 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | REQ-CORE-INFO-001 | `tests/unit/contact-handler.test.mjs` (server validation, same-origin, internal send payload, HTML escaping, header-safe values, 503/502 paths, zero PII in logs), `components/forms/ContactForm.test.tsx` (client validation, POST to `/api/contact`, no storage/logging), `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (About story, `/about` and `/contact` redirects, accessible errors, internal POST only, server errors and fallback, no PII in browser console) |
 | REQ-POLICY-001 | — | `tests/e2e/pages.spec.mjs` (policy copy, `[TBD]` markers) |
 | REQ-SEO-001 | `lib/seo/seo.test.ts`, `tests/unit/redirects.test.mjs` | `tests/e2e/seo.spec.mjs` (canonicals, Open Graph, titles, sitemap, robots, JSON-LD, breadcrumbs) |
+| REQ-CONTENT-001 | `tests/unit/content-pages.test.mjs`, `tests/unit/cms-config.test.mjs`, `tests/unit/cms-auth.test.mjs` | `tests/e2e/pages.spec.mjs` (content page), `tests/e2e/seo.spec.mjs` (sitemap, `/admin/` headers) |
+| REQ-IMAGES-001 | `tests/unit/images.test.mjs` | `tests/e2e/pages.spec.mjs` (logo is a small WebP) |
+| REQ-SEC-001 | `tests/unit/headers.test.mjs`, `tests/unit/contact-handler.test.mjs` (Turnstile), `components/forms/ContactForm.turnstile.test.tsx` | `tests/e2e/seo.spec.mjs` (headers, no CSP violations) |
 | Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
 
 ## 3. Privacy guardrail tests

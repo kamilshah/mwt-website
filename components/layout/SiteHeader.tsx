@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH } from '@/lib/site';
+import { LOGO_PATH, logoSize } from '@/lib/site';
 
 const NAV = [
   { href: '/about-us/', label: 'About us' },
@@ -17,8 +17,7 @@ export default function SiteHeader() {
           <Image
             src={LOGO_PATH}
             alt="Mercy Welfare Trust logo"
-            width={LOGO_WIDTH}
-            height={LOGO_HEIGHT}
+            {...logoSize(64)}
             priority
             className="site-header__logo"
           />

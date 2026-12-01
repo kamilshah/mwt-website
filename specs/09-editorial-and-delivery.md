@@ -16,7 +16,7 @@
 |---|---|---|
 | Local | `npm run dev` (http://localhost:3000) or `npm run preview:local` for the built site | Development |
 | Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review. Deleted automatically when the PR is merged or closed (workflow *Clean Up Cloudflare Preview*, `scripts/delete-branch-previews.mjs`) |
-| Production | `https://mercywelfaretrust.com` | |
+| Production | `https://mercywelfaretrust.com` (until DNS is switched: `https://<CF_PRODUCTION_PROJECT>.pages.dev`, noindex) | Deployed from `main` by *Deploy Production* once `PRODUCTION_DEPLOY_ENABLED=true`; DNS switch at IONOS `[TBD]` |
 
 ## 2. Branching and release
 Branch naming, PR template, merge rules, who may merge.
@@ -26,6 +26,8 @@ Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code ch
 - Campaign media arrives through Google Drive `Campaigns/<slug>/` with alt text and a consent reference (`06-content-model.md` §5).
 - Periodic refresh: the Zakat page's silver nisab £ value (612.36g × current silver price) is refreshed `[TBD: monthly]` by `[TBD: owner]` and always shown with its "as of" date; seasonal funds (Ramadan 2027) are reviewed before each season.
 - Deferred until confirmed: checkout details (PayPal, Santander, JustGiving, MuslimGiving) and GA4/Google Ads conversion mappings.
+
+Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/EDITING.md`). Each saved page is a pull request ("draft" → "ready") that runs the checks above and gets a preview link; the CEO approves by merging.
 
 ## 4. Approval matrix
 | Change type | Author | Reviewer | Approver |
@@ -39,11 +41,13 @@ Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code ch
 - [x] CSpell — `npm run spellcheck`
 - [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
 - [x] Unit and component tests — `npm test` (Vitest + `node:test` in `tests/unit/`)
-- [ ] End-to-end tests — `npm run test:e2e` (Playwright, desktop and mobile, against the built site) runs locally; a CI job is `[TBD]`
+- [x] End-to-end tests — `npm run test:e2e` (Playwright, desktop and mobile, against the built site; CI job `e2e` in Build on Pass)
+- [x] Image upload check — `npm run images:check`
+- [x] Content page check — `npm run content:check` (front matter and body rules)
 - [ ] Accessibility (axe)
 - [ ] Lighthouse thresholds
 - [ ] Link check
-- [ ] Frontmatter validation
+- [x] Frontmatter validation for `content/pages` (campaign Markdown: `[TBD]`)
 
 ## 6. Rollback and incident response
 ## 7. Access and secrets management
@@ -55,6 +59,10 @@ Contact form function settings (Cloudflare Pages → Settings → Variables and 
 | `CONTACT_FROM_EMAIL` | Variable | Verified sender address at the email provider |
 | `EMAIL_API_KEY` | Secret | Email provider API key (provider `[TBD]`) |
 | `EMAIL_API_URL` | Variable (optional) | Provider endpoint; defaults to Resend's |
+| `TURNSTILE_SECRET_KEY` | Secret | Contact form spam check (with GitHub variable `TURNSTILE_SITE_KEY`, used at build) |
+| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | Sign-in for the website editor (`/admin/`); callback URL `https://<host>/api/callback` |
+
+GitHub repository variables: `PRODUCTION_DEPLOY_ENABLED` (`true` turns on production deploys), `CF_PRODUCTION_PROJECT` (default `mwt-website`), `TURNSTILE_SITE_KEY`.
 
 The preview deploy job checks out `functions/` and `lib/contact/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
 ## 8. DNS and hosting runbook (IONOS)

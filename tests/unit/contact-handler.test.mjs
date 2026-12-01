@@ -155,6 +155,54 @@ describe('POST /api/contact', () => {
   });
 });
 
+describe('Turnstile spam protection', () => {
+  const TS_ENV = { ...ENV, TURNSTILE_SECRET_KEY: 'ts-secret' };
+  /** Routes the Turnstile verify call and the email API call separately. */
+  function routedFetch({ turnstileSuccess = true } = {}) {
+    const calls = [];
+    const fn = async (url, init) => {
+      calls.push({ url, body: init.body });
+      if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: turnstileSuccess }) };
+      return { ok: true, status: 200 };
+    };
+    fn.calls = calls;
+    return fn;
+  }
+
+  it('is not required when no secret is configured', async () => {
+    const res = await handleContact(request(VALID), ENV, fakeFetch(200));
+    assert.equal(res.status, 200);
+  });
+
+  it('rejects a submission without a token and sends nothing', async () => {
+    const send = routedFetch();
+    const res = await handleContact(request(VALID), TS_ENV, send);
+    assert.equal(res.status, 403);
+    assert.equal(send.calls.length, 0);
+  });
+
+  it('verifies the token with Cloudflare (without the visitor IP), then sends', async () => {
+    const send = routedFetch();
+    const res = await handleContact(request({ ...VALID, turnstileToken: 'token-123' }), TS_ENV, send);
+    assert.equal(res.status, 200);
+    assert.equal(send.calls.length, 2);
+    const verify = new URLSearchParams(send.calls[0].body);
+    assert.equal(verify.get('secret'), 'ts-secret');
+    assert.equal(verify.get('response'), 'token-123');
+    assert.equal(verify.get('remoteip'), null);
+    assert.ok(!JSON.parse(send.calls[1].body).html.includes('token-123'), 'token is not put in the email');
+    assertNoPiiLogged();
+    assert.ok(!logs.join('\n').includes('ts-secret'));
+  });
+
+  it('rejects a token that fails verification', async () => {
+    const send = routedFetch({ turnstileSuccess: false });
+    const res = await handleContact(request({ ...VALID, turnstileToken: 'bad' }), TS_ENV, send);
+    assert.equal(res.status, 403);
+    assert.equal(send.calls.length, 1, 'only the verification call is made');
+  });
+});
+
 describe('email template', () => {
   it('escapes HTML special characters', () => {
     assert.equal(escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');

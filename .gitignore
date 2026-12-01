@@ -170,3 +170,6 @@ next-env.d.ts
 
 # Cloudflare local secrets
 .dev.vars
+
+# Generated responsive images (scripts/build-images.mjs)
+/public/img/

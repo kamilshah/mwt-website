@@ -4,11 +4,10 @@ name: AI PR Description
 # <!-- ai-summary:start --> and <!-- ai-summary:end --> markers.
 # Anything a human wrote outside those markers (template sections, approval
 # checkboxes) is kept on every run.
+#
+# Manual only (Actions -> Run workflow, with the PR number), to keep AI usage and PR noise down.
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -21,12 +20,12 @@ permissions:
 
 jobs:
   describe-pr:
-    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout the pull request
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: refs/pull/${{ inputs.pr_number }}/head
           fetch-depth: 0
           persist-credentials: false
 

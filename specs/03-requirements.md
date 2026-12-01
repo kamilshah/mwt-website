@@ -59,3 +59,21 @@
   - `/sitemap.xml` lists all public pages and the 12 fund pages; `/robots.txt` allows crawling and points to the sitemap.
   - Every page includes NGO JSON-LD with the charity number, URL, email and `https://mercywelfaretrust.com/images/mwt-logo.png`, and no address or postcode; `<` is escaped as `\u003c`.
   - Legacy WordPress URLs redirect as listed in `08-seo-redirects-analytics.md` §2.
+
+### REQ-CONTENT-001 – Non-technical page editing
+- **Story:** As a staff member or volunteer, I want to add and update pages without writing code, so that the website stays current while every change is still checked and approved.
+- **Acceptance criteria:**
+  - The editor at `/admin/` (GitHub sign-in) creates and edits pages in `content/pages/`; each change becomes a pull request with CI checks and a preview link, and goes live only when approved and merged.
+  - Pages must pass the content rules (`lib/content/validatePage.ts`): name not already used by the site, title 3–60 and summary 50–160 characters, at least 50 characters of text, no HTML or inline images, and a hero image (if any) under `/images/` with descriptive alt text and a consent reference when it shows people.
+  - Published pages appear with metadata, canonical URL, breadcrumb JSON-LD and in the sitemap; drafts (`published: false`) do not.
+
+### REQ-IMAGES-001 – Images
+- **Acceptance criteria:**
+  - Uploaded images are JPG, PNG or WebP, at most 5 MB, with lowercase-hyphen names (`npm run images:check`).
+  - The build creates WebP variants for each configured width, honours orientation, removes all EXIF and GPS metadata and never enlarges an image; pages request the size they display (the header logo is about 3 KB instead of 168 KB).
+
+### REQ-SEC-001 – Security headers, spam protection and preview privacy
+- **Acceptance criteria:**
+  - Every page is served with a Content Security Policy (site plus Cloudflare Turnstile only), `nosniff`, Referrer-Policy, Permissions-Policy, `X-Frame-Options: DENY` and HSTS; `/admin/` has its own policy.
+  - `*.pages.dev` previews and pre-launch hosts send `X-Robots-Tag: noindex`.
+  - When Turnstile keys are configured, the contact function rejects submissions without a valid token (verified without sending the visitor's IP).
