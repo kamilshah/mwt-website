@@ -101,6 +101,25 @@ describe('workflow hardening', () => {
     }
   });
 
+  it('never gives a secret to a job run for a pull request from a fork (public repository)', () => {
+    const guard = /head\.repo\.full_name == github\.repository|head\.repo\.fork != true/;
+    for (const { name, text } of workflows) {
+      const on = text.split(/\n(?:permissions|env|concurrency|jobs):/)[0];
+      if (/^\s+pull_request_target:/m.test(on)) assert.fail(`${name}: pull_request_target is not allowed`);
+      if (!/^\s+pull_request:/m.test(on)) continue;
+      const jobs = text.split(/\njobs:\n/)[1].split(/\n(?=  [a-z][\w-]*:\n)/);
+      for (const job of jobs) {
+        const [head, ...steps] = job.split(/\n(?=      - )/);
+        const jobGuarded = guard.test(head);
+        for (const step of steps) {
+          const secrets = [...step.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]).filter((s) => s !== 'GITHUB_TOKEN');
+          if (!secrets.length) continue;
+          assert.ok(jobGuarded || guard.test(step), `${name} (${head.trim().split('\n')[0]}): ${secrets.join(', ')} used without a same-repository check`);
+        }
+      }
+    }
+  });
+
   it('does not leave the checkout token in .git/config for jobs that run repository code', () => {
     for (const { name, text } of workflows) {
       const checkouts = text.split(/uses: actions\/checkout@/).slice(1);

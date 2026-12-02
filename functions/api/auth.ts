@@ -15,8 +15,10 @@ export function handleAuth(request: Request, env: AuthEnv, makeState: () => stri
   const authorize = new URL('https://github.com/login/oauth/authorize');
   authorize.searchParams.set('client_id', env.GITHUB_OAUTH_CLIENT_ID);
   authorize.searchParams.set('redirect_uri', `${origin}/api/callback`);
-  // "repo" lets the editor open pull requests on the (private) repository with their own account.
-  authorize.searchParams.set('scope', 'repo');
+  // "public_repo" lets the editor open pull requests on this public repository with their own account,
+  // without access to any private repository the account can reach. If the repository is ever made private
+  // again, this must go back to "repo" (specs/09 §7).
+  authorize.searchParams.set('scope', 'public_repo');
   authorize.searchParams.set('state', state);
   return new Response(null, {
     status: 302,

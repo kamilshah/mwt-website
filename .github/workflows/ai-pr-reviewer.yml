@@ -20,8 +20,12 @@ concurrency:
 
 jobs:
   review:
-    # Dependabot PRs get no secrets and a read-only token (T-033); Build on Pass still runs the privacy scan on them.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != 'dependabot[bot]'
+    # Dependabot PRs and PRs from forks get no secrets and a read-only token (T-033), so the review is skipped for them;
+    # Build on Pass still runs the tests and privacy scan.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]')
     runs-on: ubuntu-latest
     steps:
       - name: Resolve PR

@@ -47,6 +47,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Navigation | `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (Projects dropdown, mobile menu) |
 | Accessibility (constitution §4) | — | `tests/e2e/a11y.spec.mjs` (axe-core, 12 pages and the open menu) |
 | Dependency hygiene (T-033) | `tests/scripts/dependencies.test.mjs` (exact npm versions matching the lockfile, SHA-pinned actions, Dependabot config, Dependabot PRs skip only the jobs that need secrets) | `npm test` |
+| Public repository: no secrets for forks (`09` §7) | `tests/scripts/workflow-guardrails.test.mjs` (no `pull_request_target`; every secret in a PR-triggered job sits behind a same-repository check); `tests/unit/cms-auth.test.mjs` (editor asks for `public_repo` only) | `npm test` |
 | AI review verdict rules (T-031) | `tests/scripts/ai-review.test.mjs` (evidence check, verdict rules, untrusted diff fencing, reply schema sent to Gemini and Claude, fall-through to the next Gemini model on an invalid reply, no reply text in logs, the reviewer and agent rules are sensitive; providers mocked); `tests/scripts/workflow-guardrails.test.mjs` (reviewer runs from the base branch; gatekeeper escalates reviewer and agent-rule changes) | workflow *AI PR Reviewer* |
 | Quality report (T-020) | `tests/scripts/quality-report.test.mjs` | job `report` in *Build on Pass* |
 | Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
