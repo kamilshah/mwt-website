@@ -15,7 +15,8 @@ import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration } from '@/lib/illustrations';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
-import { GALLERY_MAX } from '@/lib/content/gallery';
+import { pickFundPhotos } from '@/lib/content/fundPhotos';
+import { imageSize } from '@/lib/images/dimensions';
 import { videosForFund } from '@/lib/content/videos';
 
 export const dynamicParams = false;
@@ -55,8 +56,13 @@ export default async function FundPage({ params }: Props) {
   if (!fund) notFound();
   const guide = guideForFund(fund.slug);
   const copy = getFundCopy(fund.slug);
-  // Hidden photos (published: false) are kept for later use; at most GALLERY_MAX are shown (specs/07).
-  const gallery = (fund.gallery ?? []).filter((g) => g.published !== false && g.src !== fund.image?.src).slice(0, GALLERY_MAX);
+  // Banner: a different photo from the fund's card where a landscape one exists; gallery: the rest (specs/07 §6).
+  const landscape = new Set<string>();
+  for (const g of fund.gallery ?? []) {
+    const { width, height } = await imageSize(g.src);
+    if (width > height) landscape.add(g.src);
+  }
+  const { banner, gallery } = pickFundPhotos(fund, (src) => landscape.has(src));
   const videos = videosForFund(fund.slug);
 
   return (
@@ -73,15 +79,15 @@ export default async function FundPage({ params }: Props) {
           <Link href="/">Home</Link> › <Link href="/donate/">Donate</Link> › {fund.name}
         </nav>
         <h1>{fund.name}</h1>
-        {fund.image ? (
+        {banner ? (
           <div className="fund-hero">
             <Image
-              src={fund.image.src}
-              alt={fund.image.alt}
+              src={banner.src}
+              alt={banner.alt}
               fill
               priority
               sizes="(max-width: 1120px) 100vw, 1072px"
-              style={fund.image.focus ? { objectPosition: fund.image.focus } : undefined}
+              style={banner.focus ? { objectPosition: banner.focus } : undefined}
             />
           </div>
         ) : (
