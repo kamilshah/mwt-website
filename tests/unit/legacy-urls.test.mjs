@@ -65,10 +65,10 @@ describe('legacy WordPress addresses (launch gate)', () => {
     }
   });
 
-  it('uses permanent redirects, except the documented temporary Ahlul Bayth one', () => {
+  it('uses permanent redirects, except the documented temporary Kaffarah one (guide hidden until a scholar checks it)', () => {
     for (const [from] of entries) {
       const r = resolve(from);
-      if (r.via === 'redirect' && r.status !== 308) assert.equal(from, '/ahlul-bayth-fund', `${from} uses ${r.status}`);
+      if (r.via === 'redirect' && r.status !== 308) assert.equal(from, '/kaffarah', `${from} uses ${r.status}`);
     }
   });
 });
