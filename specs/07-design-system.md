@@ -52,7 +52,7 @@ Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid fo
 - Testimonials (implemented 2026-12-02): home page section "Hear from people we have supported", quotes in white cards with a gold left rule; anonymous captions only (no names or photos). A portrait video, when there is one (`content/videos.json` with `onHome`), sits beside the quotes on wide screens and above them on phones.
 - Footer (implemented): columns for brand and charity number, Projects, Give and About/policies.
 - Home (implemented): green hero with "Donate now" and "Our projects", mission, three featured projects, ways to give, contact band.
-- Previously implemented: `components/layout/SiteHeader.tsx` and `SiteFooter.tsx` (logo, charity no., domain, email, policy links); `FundCard`, `FundCatalog`, `GiftAidEstimator`, `FidyaCalculator`, `ContactForm`. Unconfirmed content uses the `Tbd` marker (italic, muted, "[To be confirmed]").
+- Previously implemented: `components/layout/SiteHeader.tsx` and `SiteFooter.tsx` (logo, charity no., domain, email, policy links); `FundCard`, `FundCatalog`, `GiftAidEstimator`, `ContactForm`. Basket (T-051): `AddToBasket` on each fund page (amount, or days × daily rate with a live total; suggested amount buttons only once the Treasurer sets them) and `Checkout` at `/donate/basket/` (basket lines, details, Gift Aid, fee box, total by the button). Unconfirmed content uses the `Tbd` marker (italic, muted, "[To be confirmed]").
 - Header and footer brand: the charity logo (`/images/mwt-logo.png`) rendered with `next/image`, alt text `Mercy Welfare Trust logo`, explicit `width`/`height` to avoid layout shift; in the header it links to `/` and is loaded with `priority`.
 
 ## 5. Layout and responsive behaviour

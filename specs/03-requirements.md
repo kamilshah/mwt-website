@@ -23,8 +23,8 @@
 - **Acceptance criteria:**
   - `/donate/` lists exactly the 12 canonical funds from `04-donation-and-payments.md` §2 (no Qurbani), sorted A to Z by default, with a Z to A option.
   - Search narrows the list by name or summary; "Confirmed Zakat-eligible funds only" shows only funds marked Yes (Madinah Project, Zakat).
-  - Each fund has a page at `/product/<slug>/`; Fidyah shows "£7 per day (£210 for 30 days)" and a calculator; Zakat shows the 612.36g silver nisab with its dated £ value (refreshed monthly, T-050) and a note to check the current silver price.
-  - Unconfirmed values (fund codes, Zakat eligibility, summaries, dates) show "[To be confirmed]"; online checkout is shown as coming soon (deferred).
+  - Each fund has a page at `/product/<slug>/`; Fidyah shows "£7 per day (£210 for 30 days)" and its basket form works out the total from the number of days (T-051); Zakat shows the 612.36g silver nisab with its dated £ value (refreshed monthly, T-050) and a note to check the current silver price.
+  - Unconfirmed values (fund codes, Zakat eligibility, summaries, dates) show "[To be confirmed]"; each fund page can add the fund to the basket (`/donate/basket/`, T-051); online payment is shown as coming soon until T-052.
 
 ### REQ-GA-001 – Gift Aid information and estimator
 - **Acceptance criteria:**
@@ -117,7 +117,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
 - **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).
 
-### REQ-PAY-001 – Online donations: basket, PayPal checkout, records and receipts (designed owner, 2026-12-02; build T-051 to T-058)
+### REQ-PAY-001 – Online donations: basket, PayPal checkout, records and receipts (designed owner, 2026-12-02; build T-051 to T-058; basket and checkout form built, T-051)
 - **Story:** As a donor, I want to add one or more funds to a basket and pay once with PayPal or a card, adding Gift Aid if I am a UK taxpayer, so that I can give to several causes in one go and get a receipt.
 - **Decisions (owner, 2026-12-02):** PayPal only; one-off online gifts only (monthly giving by standing order, `/bank-transfer/`); a basket of several funds; the Gift Aid declaration is made in checkout, before payment; the charity sends its own receipt email from Google Apps Script; every completed donation is recorded in the private Sheet's Donations tab.
 - **Acceptance criteria (draft):**
@@ -132,5 +132,6 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - **Receipt.** The charity's receipt email goes to the donor from the info@ mailbox, listing each fund and amount, the total, the date, the PayPal reference and, if made, the Gift Aid reference. PayPal also sends its own receipt.
   - **Confirmation and errors.** On success `/donate/thank-you` lists the funds and amounts (no personal data in the URL). If the donor cancels in PayPal the basket is kept and they return to checkout; if payment or recording fails they see a plain message and info@mercywelfaretrust.com, and nothing is recorded as paid.
   - **Privacy.** Names, emails, Gift Aid details and PayPal IDs never appear in logs, analytics, URLs, the client bundle or CI output. Donor emails in the Donations tab are kept 4 years from the donor's last donation, then reviewed for deletion (`05-gift-aid.md` §5).
-  - **Security.** PayPal's script loads only on `/checkout/`, and only that page's security policy allows PayPal's domains (`09` §7).
+  - **Security.** PayPal's script loads only on `/donate/basket/`, and only that page's security policy allows PayPal's domains (`09` §7).
+- **Built (T-051):** the basket (`components/donation/AddToBasket.tsx`, `components/donation/useBasket.ts`, `lib/donation/basket.ts`) and the checkout form at `/donate/basket/` (`components/donation/Checkout.tsx`), which checks the details and, while `onlinePayment` is off, explains how to give by bank transfer; nothing is sent or charged. The Treasurer's settings live in `content/checkout.json` (`null` until supplied). The page is `noindex` and not in the sitemap; the old shop addresses `/basket` and `/checkout` still redirect to `/donate/` (`08` §2). Kaffarah, Housing Project and Ramadan 2027 take a typed amount for now (no daily rate in the data; amount rules `[TBD – Treasurer]`).
 - **Open:** refunds and disputes (how a PayPal refund updates the Donations tab and any Gift Aid claim) `[TBD – Treasurer]`.

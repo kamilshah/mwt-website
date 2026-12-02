@@ -1,0 +1,283 @@
+'use client';
+
+// T-051: the basket and checkout form (REQ-PAY-001). Payment is not built yet (T-052): the form checks the
+// details and then explains how to give today. Personal details stay in this component's memory only:
+// they are never written to browser storage, put in a URL or sent anywhere by this page.
+import Link from 'next/link';
+import { type FormEvent, useState } from 'react';
+import {
+  type BasketLine,
+  type CheckoutSettings,
+  coverFeePence,
+  formatPence,
+  giftAidPence,
+  parseAmount,
+  removeLine,
+  toPence,
+  totalPence,
+} from '@/lib/donation/basket';
+import { DECLARATION, DECLARATION_NOTES, RETENTION_NOTE } from '@/lib/giftaid/declaration';
+import { GIFT_AID_TITLES, type GiftAidErrors, type GiftAidField, type GiftAidValues, normaliseGiftAid, validateGiftAid } from '@/lib/giftaid/validate';
+import { CONTACT_EMAIL } from '@/lib/site';
+import { useBasket } from './useBasket';
+
+type FundRef = { slug: string; name: string; path: string };
+type Field = { key: keyof GiftAidValues; label: string; autoComplete: string; type?: string };
+type Errors = GiftAidErrors & { basket?: string };
+
+const EMPTY: GiftAidValues = { title: '', firstName: '', surname: '', houseNameOrNumber: '', street: '', town: '', postcode: '', email: '' };
+const DETAIL_FIELDS: Field[] = [
+  { key: 'firstName', label: 'First name', autoComplete: 'given-name' },
+  { key: 'surname', label: 'Surname', autoComplete: 'family-name' },
+  { key: 'email', label: 'Email address (for your receipt)', autoComplete: 'email', type: 'email' },
+];
+const ADDRESS_FIELDS: Field[] = [
+  { key: 'houseNameOrNumber', label: 'House name or number', autoComplete: 'address-line1' },
+  { key: 'street', label: 'Street', autoComplete: 'address-line2' },
+  { key: 'town', label: 'Town or city', autoComplete: 'address-level2' },
+  { key: 'postcode', label: 'Postcode', autoComplete: 'postal-code' },
+];
+/** Fields checked when the donor does not add Gift Aid. */
+const BASIC: GiftAidField[] = ['firstName', 'surname', 'email'];
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const copy = { ...record };
+  delete copy[key];
+  return copy;
+}
+
+export default function Checkout({ funds, settings }: { funds: FundRef[]; settings: CheckoutSettings }) {
+  const { lines, ready, update } = useBasket(funds.map((f) => f.slug));
+  const [values, setValues] = useState<GiftAidValues>(EMPTY);
+  const [marketing, setMarketing] = useState(false);
+  const [giftAid, setGiftAid] = useState(false);
+  const [declaration, setDeclaration] = useState(false);
+  // Owner's decision (2026-12-02): ticked by default, with the fee and total always shown by the button.
+  const [coverFee, setCoverFee] = useState(true);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Errors>({});
+  const [checked, setChecked] = useState(false);
+
+  const fundsBySlug = new Map(funds.map((f) => [f.slug, f]));
+  const minPence = settings.minimumGiftGbp ? toPence(settings.minimumGiftGbp) : 1;
+  const donation = totalPence(lines);
+  const fee = coverFeePence(donation, settings.processingFee);
+  const total = donation + (coverFee && fee ? fee : 0);
+
+  const set = (key: keyof GiftAidValues) => (e: { target: { value: string } }) => {
+    setValues((v) => ({ ...v, [key]: e.target.value }));
+    setChecked(false);
+  };
+
+  function changeAmount(line: BasketLine, text: string) {
+    setEdits((e) => ({ ...e, [line.slug]: text }));
+    const pence = parseAmount(text, minPence);
+    if (pence === null) {
+      setLineErrors((e) => ({ ...e, [line.slug]: `Enter an amount of at least ${formatPence(minPence)}.` }));
+      return;
+    }
+    setLineErrors((e) => without(e, line.slug));
+    update(lines.map((l) => (l.slug === line.slug ? { ...l, amountPence: pence } : l)));
+  }
+
+  function remove(slug: string) {
+    setEdits((e) => without(e, slug));
+    setLineErrors((e) => without(e, slug));
+    update(removeLine(lines, slug));
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const all = validateGiftAid(normaliseGiftAid(values), declaration);
+    const found: Errors = giftAid ? all : Object.fromEntries(Object.entries(all).filter(([k]) => BASIC.includes(k as GiftAidField)));
+    if (!lines.length) found.basket = 'Your basket is empty. Add a fund before you check out.';
+    else if (Object.keys(lineErrors).length) found.basket = 'Check the amounts in your basket.';
+    setErrors(found);
+    setChecked(Object.keys(found).length === 0);
+  }
+
+  if (!ready) return <p>Loading your basket…</p>;
+
+  const errorList = Object.entries(errors) as [GiftAidField | 'basket', string][];
+  const describe = (key: GiftAidField) => (errors[key] ? `checkout-${key}-error` : undefined);
+  const fieldError = (key: GiftAidField) =>
+    errors[key] ? (
+      <p id={`checkout-${key}-error`} className="field-error">
+        {errors[key]}
+      </p>
+    ) : null;
+  const input = (f: Field) => (
+    <div className="field" key={f.key}>
+      <label htmlFor={`checkout-${f.key}`}>{f.label}</label>
+      <input
+        id={`checkout-${f.key}`}
+        type={f.type ?? 'text'}
+        autoComplete={f.autoComplete}
+        value={values[f.key]}
+        onChange={set(f.key)}
+        aria-invalid={!!errors[f.key]}
+        aria-describedby={describe(f.key)}
+      />
+      {fieldError(f.key)}
+    </div>
+  );
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="checkout">
+      {errorList.length > 0 ? (
+        <div role="alert" className="error-summary">
+          <h2>There is a problem</h2>
+          <ul>
+            {errorList.map(([key, msg]) => (
+              <li key={key}>
+                <a href={key === 'basket' ? '#basket-heading' : `#checkout-${key}`}>{msg}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <section className="card" aria-labelledby="basket-heading">
+        <h2 id="basket-heading">Your donations</h2>
+        {lines.length ? (
+          <>
+            <ul className="basket">
+              {lines.map((line) => {
+                const fund = fundsBySlug.get(line.slug);
+                const inputId = `basket-${line.slug}`;
+                return (
+                  <li key={line.slug} className="basket__line">
+                    <label htmlFor={inputId} className="basket__fund">
+                      <Link href={fund?.path ?? '/donate/'}>{fund?.name ?? line.slug}</Link>
+                    </label>
+                    <span className="basket__amount">
+                      <span aria-hidden="true">£</span>
+                      <input
+                        id={inputId}
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        aria-label={`Amount for ${fund?.name ?? line.slug} in pounds`}
+                        value={edits[line.slug] ?? (line.amountPence / 100).toFixed(2)}
+                        onChange={(e) => changeAmount(line, e.target.value)}
+                        aria-invalid={!!lineErrors[line.slug]}
+                        aria-describedby={lineErrors[line.slug] ? `${inputId}-error` : undefined}
+                      />
+                    </span>
+                    <button
+                      type="button"
+                      className="basket__remove"
+                      aria-label={`Remove ${fund?.name ?? line.slug}`}
+                      onClick={() => remove(line.slug)}
+                    >
+                      Remove
+                    </button>
+                    {lineErrors[line.slug] ? (
+                      <p id={`${inputId}-error`} className="field-error basket__error">
+                        {lineErrors[line.slug]}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="basket__total">
+              Donations: <strong>{formatPence(donation)}</strong>
+            </p>
+          </>
+        ) : (
+          <p>Your basket is empty.</p>
+        )}
+        <p>
+          <Link href="/donate/">Add another fund</Link> · Prefer to give monthly? Set up a{' '}
+          <Link href="/bank-transfer/">standing order</Link>.
+        </p>
+      </section>
+
+      <fieldset className="card">
+        <legend>Your details</legend>
+        <p className="note">We need your name and email for your receipt and our donation records.</p>
+        {DETAIL_FIELDS.map(input)}
+        <div className="field field--checkbox">
+          <input id="checkout-marketing" type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+          <label htmlFor="checkout-marketing">Send me updates about Mercy Welfare Trust’s work by email</label>
+        </div>
+      </fieldset>
+
+      <fieldset className="card">
+        <legend>Gift Aid</legend>
+        <div className="field field--checkbox">
+          <input id="checkout-giftaid" type="checkbox" checked={giftAid} onChange={(e) => setGiftAid(e.target.checked)} />
+          <label htmlFor="checkout-giftaid">
+            Boost my donation by 25% with Gift Aid{donation ? ` (adds ${formatPence(giftAidPence(donation))} at no cost to me)` : ''}
+          </label>
+        </div>
+        {giftAid ? (
+          <div id="checkout-giftaid-details">
+            <div className="field">
+              <label htmlFor="checkout-title">Title (optional)</label>
+              <select id="checkout-title" autoComplete="honorific-prefix" value={values.title} onChange={set('title')} aria-describedby={describe('title')}>
+                {GIFT_AID_TITLES.map((t) => (
+                  <option key={t || 'none'} value={t}>
+                    {t || 'Choose a title'}
+                  </option>
+                ))}
+              </select>
+              {fieldError('title')}
+            </div>
+            <p className="note">HMRC needs your home address to match your declaration to your tax record. UK addresses only.</p>
+            {ADDRESS_FIELDS.map(input)}
+            <div className="field field--checkbox">
+              <input
+                id="checkout-declaration"
+                type="checkbox"
+                checked={declaration}
+                onChange={(e) => setDeclaration(e.target.checked)}
+                aria-invalid={!!errors.declaration}
+                aria-describedby={describe('declaration')}
+              />
+              <label htmlFor="checkout-declaration">{DECLARATION}</label>
+            </div>
+            {fieldError('declaration')}
+            <p className="note">
+              {DECLARATION_NOTES} {RETENTION_NOTE}
+            </p>
+          </div>
+        ) : null}
+      </fieldset>
+
+      <section className="card checkout__pay" aria-labelledby="pay-heading">
+        <h2 id="pay-heading">Payment</h2>
+        {fee ? (
+          <div className="field field--checkbox">
+            <input id="checkout-fee" type="checkbox" checked={coverFee} onChange={(e) => setCoverFee(e.target.checked)} />
+            <label htmlFor="checkout-fee">
+              Add {formatPence(fee)} to cover the payment processing fee, so the charity receives your full donation
+            </label>
+          </div>
+        ) : null}
+        <p className="checkout__total">
+          Total to pay: <strong>{formatPence(total)}</strong>
+          {fee && coverFee ? ` (donations ${formatPence(donation)} + processing fee ${formatPence(fee)})` : ''}
+        </p>
+        <button type="submit" className="button button--large">
+          Continue to payment
+        </button>
+        <div role="status" aria-live="polite">
+          {checked && !settings.onlinePayment ? (
+            <p className="note">
+              Thank you. Online payment is not switched on yet, so nothing has been sent or charged. You can give now by{' '}
+              <Link href="/bank-transfer/">bank transfer or standing order</Link>, using each fund’s name as the reference. For
+              help, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+            </p>
+          ) : null}
+        </div>
+        <p className="note">
+          Your details are used for your receipt, our donation records and, if you add it, your Gift Aid declaration. See our{' '}
+          <Link href="/privacy-policy/">Privacy Policy</Link> and <Link href="/100-donation-policy/">100% Donation Policy</Link>.
+        </p>
+      </section>
+    </form>
+  );
+}
