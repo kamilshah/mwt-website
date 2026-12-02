@@ -16,6 +16,10 @@
  *    highlighted and tried again the next day. No AI, and no data leaves the Sheet.
  *  - donationsSummary: weekly. Emails REVIEW_RECIPIENTS the number of unmatched donations (counts only),
  *    and nothing when there are none.
+ *  - exportGiftAidClaim (T-047): run by the Treasurer from the "Gift Aid" menu. Collects the Gift Aid donations
+ *    that are matched to a declaration and not yet claimed into a new tab, "HMRC claim <date>", laid out like
+ *    HMRC's Charities Online Gift Aid schedule spreadsheet, and marks each donation "Claimed in <tab>". The
+ *    Treasurer copies the rows into HMRC's spreadsheet and uploads it. Nothing is sent anywhere by the script.
  *  - setup: creates the tabs, headers and the timed triggers.
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare.
  *
@@ -34,8 +38,12 @@ var RETENTION_YEARS = 4; // specs/05-gift-aid.md §5: 4 years from the donor's l
 var REVIEW_STATUS = 'Review: over 4 years';
 var MAX_AGE_MS = 5 * 60 * 1000; // signed requests older than 5 minutes are refused
 var DONATIONS_SHEET = 'Donations';
-var DONATION_HEADERS = ['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes'];
-var DONATION_COL = { date: 0, email: 4, surname: 5, postcode: 6, matched: 8 };
+var DONATION_HEADERS = ['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes', 'Claimed in'];
+var DONATION_COL = { date: 0, amount: 1, email: 4, surname: 5, postcode: 6, giftAid: 7, matched: 8, claimed: 10 };
+// T-047: HMRC Charities Online Gift Aid schedule columns and limits (Treasurer to confirm against HMRC's current template).
+var CLAIM_HEADERS = ['Item', 'Title', 'First name', 'Last name', 'House name or number', 'Postcode', 'Aggregated donations', 'Sponsored event', 'Donation date', 'Amount'];
+var CLAIM_MAX_ROWS = 1000; // rows per HMRC schedule spreadsheet
+var DECL = { received: 0, reference: 1, title: 2, firstName: 3, surname: 4, house: 5, postcode: 8, status: 12 };
 var NO_MATCH = 'No match';
 var SEVERAL = 'Several matches';
 var REQUIRED = ['firstName', 'surname', 'houseNameOrNumber', 'street', 'town', 'postcode', 'email', 'declarationVersion'];
@@ -239,10 +247,124 @@ function flagForReview() {
   return marked;
 }
 
+/** Adds any missing header cells to an existing tab (new columns are only ever added at the end). */
+function ensureHeaders_(sheet, headers) {
+  var first = sheet.getDataRange().getValues()[0] || [];
+  for (var c = 0; c < headers.length; c++) {
+    if (first[c] !== headers[c]) sheet.getRange(1, c + 1).setValue(headers[c]);
+  }
+}
+
+function pad2_(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+/** HMRC schedule date format: DD/MM/YY (script time zone: London). */
+function claimDate_(ms) {
+  var d = new Date(ms);
+  return pad2_(d.getDate()) + '/' + pad2_(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(-2);
+}
+
+function isoDate_(d) {
+  return d.getFullYear() + '-' + pad2_(d.getMonth() + 1) + '-' + pad2_(d.getDate());
+}
+
+/**
+ * T-047: builds an HMRC claim tab from Gift Aid donations that are matched to an active declaration and not yet
+ * claimed. A donation is left out (and counted in "needsFixing") if its date or amount is missing, it is dated in
+ * the future, it is more than 4 years older than the declaration, or the declaration lacks a name, house name or
+ * number, or postcode. Returns counts only; it never emails or sends donor details.
+ */
+function exportGiftAidClaim() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var declarations = sheet_().getDataRange().getValues();
+    var byRef = {};
+    for (var j = 1; j < declarations.length; j++) byRef[String(declarations[j][DECL.reference])] = j;
+
+    var donations = tab_(DONATIONS_SHEET, DONATION_HEADERS);
+    ensureHeaders_(donations, DONATION_HEADERS);
+    var rows = donations.getDataRange().getValues();
+    var now = Date.now();
+    var coverMs = RETENTION_YEARS * 365.25 * 24 * 3600 * 1000; // a declaration covers the 4 years before it
+    var claim = [];
+    var marks = [];
+    var total = 0;
+    var needsFixing = 0;
+    var waiting = 0;
+    for (var i = 1; i < rows.length; i++) {
+      var r = rows[i];
+      if (text_(r[DONATION_COL.giftAid]) !== 'yes' || String(r[DONATION_COL.claimed] || '')) continue;
+      var ref = String(r[DONATION_COL.matched] || '');
+      if (!/^GA-/.test(ref)) {
+        waiting++; // not matched to a declaration yet (T-049 retries daily)
+        continue;
+      }
+      var d = declarations[byRef[ref]];
+      var when = time_(r[DONATION_COL.date]);
+      var amount = Number(r[DONATION_COL.amount]);
+      var first = String((d && d[DECL.firstName]) || '').trim();
+      var last = String((d && d[DECL.surname]) || '').trim();
+      var house = String((d && d[DECL.house]) || '').trim();
+      var postcode = String((d && d[DECL.postcode]) || '').trim().toUpperCase();
+      var ok =
+        d && d[DECL.status] !== 'Cancelled' && when && when <= now && amount > 0 &&
+        when >= time_(d[DECL.received]) - coverMs && first && last && house && postcode;
+      if (!ok) {
+        needsFixing++;
+        continue;
+      }
+      if (claim.length >= CLAIM_MAX_ROWS) continue; // the rest go in the next claim
+      claim.push([
+        claim.length + 1, String(d[DECL.title] || '').slice(0, 4), first.slice(0, 35), last.slice(0, 35),
+        house.slice(0, 40), postcode, '', '', claimDate_(when), amount.toFixed(2),
+      ]);
+      marks.push(i + 1);
+      total += Math.round(amount * 100);
+    }
+    var result = { rows: claim.length, totalPounds: (total / 100).toFixed(2), needsFixing: needsFixing, waiting: waiting, tab: '' };
+    if (!claim.length) return result;
+
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var name = 'HMRC claim ' + isoDate_(new Date(now));
+    for (var n = 2; ss.getSheetByName(name); n++) name = 'HMRC claim ' + isoDate_(new Date(now)) + ' (' + n + ')';
+    var out = ss.insertSheet(name);
+    out.appendRow(CLAIM_HEADERS);
+    claim.forEach(function (row) {
+      out.appendRow(row);
+    });
+    out.setFrozenRows(1);
+    marks.forEach(function (row) {
+      donations.getRange(row, DONATION_COL.claimed + 1).setValue(name);
+    });
+    result.tab = name;
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Menu entry: runs the export and shows the counts (no names or addresses). */
+function exportGiftAidClaimFromMenu() {
+  var r = exportGiftAidClaim();
+  var msg = r.rows
+    ? r.rows + ' donations (£' + r.totalPounds + ') are in the tab "' + r.tab + '". Copy them into HMRC\'s Gift Aid schedule spreadsheet.'
+    : 'No Gift Aid donations are ready to claim.';
+  if (r.needsFixing) msg += ' ' + r.needsFixing + ' donations need fixing first (missing date, amount or address, or not covered by the declaration).';
+  if (r.waiting) msg += ' ' + r.waiting + ' are not matched to a declaration yet.';
+  SpreadsheetApp.getUi().alert(msg);
+}
+
+/** Adds the "Gift Aid" menu when the Sheet is opened. */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Gift Aid').addItem('Prepare HMRC claim', 'exportGiftAidClaimFromMenu').addToUi();
+}
+
 /** Run once from the Apps Script editor after pasting (and again after updating): creates the tabs and triggers. */
 function setup() {
   sheet_();
-  tab_(DONATIONS_SHEET, DONATION_HEADERS);
+  ensureHeaders_(tab_(DONATIONS_SHEET, DONATION_HEADERS), DONATION_HEADERS);
   ScriptApp.getProjectTriggers().forEach(function (t) {
     var fn = t.getHandlerFunction();
     if (fn === 'flagForReview' || fn === 'matchDonations' || fn === 'donationsSummary') ScriptApp.deleteTrigger(t);
