@@ -41,6 +41,7 @@ describe('Dependabot', () => {
     assert.equal(dependabot.match(/interval: weekly/g)?.length, 2);
     assert.equal(dependabot.match(/^ {4}groups:$/gm)?.length, 2);
     assert.match(dependabot, /versioning-strategy: increase/);
+    assert.match(dependabot, /dependency-name: typescript\n\s+update-types: \[version-update:semver-major\]/, 'TypeScript majors held until typescript-eslint supports them');
   });
 
   it('skips the jobs that need secrets or post comments on Dependabot PRs', () => {

@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
+import Illustration from '@/components/illustrations/Illustration';
+import { fundIllustration, PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Helping Humanity',
@@ -20,6 +22,7 @@ export default function HomePage() {
     <main id="main" className="site-main site-main--flush">
       <section className="home-hero" aria-labelledby="home-heading">
         <div className="container home-hero__inner">
+          <Illustration name={PAGE_ILLUSTRATIONS['/']} className="home-hero__art" />
           <p className="eyebrow">UK Registered Charity 1147907</p>
           <h1 id="home-heading">Mercy Welfare Trust</h1>
           <p className="tagline">Helping Humanity</p>
@@ -70,13 +73,11 @@ export default function HomePage() {
               {featured.map((f) =>
                 f ? (
                   <li key={f.slug} className="feature-card">
-                    <div className="card__media feature-card__media">
+                    <div className={f.image ? 'card__media feature-card__media' : 'card__media card__media--art feature-card__media'}>
                       {f.image ? (
                         <Image src={f.image.src} alt={f.image.alt} fill sizes="(max-width: 800px) 100vw, 360px" />
                       ) : (
-                        <span className="card__media-fallback" aria-hidden="true">
-                          {f.name.charAt(0)}
-                        </span>
+                        <Illustration name={fundIllustration(f.slug)} className="card__media-art" />
                       )}
                     </div>
                     <h3>

@@ -579,6 +579,7 @@ blockquote p {
 }
 
 .home-hero__inner {
+  position: relative;
   max-width: 1120px;
 }
 
@@ -936,15 +937,98 @@ blockquote p {
   transform: scale(1.04);
 }
 
-.card__media-fallback {
+/* Illustrations (T-048): inline SVG drawn with the colour tokens; see components/illustrations/. */
+.illustration {
+  display: block;
+}
+
+.card__media--art {
+  background: var(--color-surface-warm);
+}
+
+.card__media-art {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  transition: transform 0.4s ease;
+}
+
+.card:hover .card__media-art,
+.feature-card:hover .card__media-art {
+  transform: scale(1.04);
+}
+
+.page-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-warm);
+}
+
+.page-banner h1 {
+  margin: 0;
+}
+
+.page-banner__art {
+  flex-shrink: 0;
+  width: clamp(150px, 28vw, 240px);
+  height: auto;
+}
+
+@media (max-width: 640px) {
+  .page-banner {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+
+  .page-banner__art {
+    align-self: center;
+    width: 170px;
+  }
+}
+
+.fund-hero--art {
   display: grid;
   place-items: center;
-  font-family: var(--font-heading);
-  font-size: 3rem;
-  font-weight: 700;
-  color: var(--color-gold-soft);
+  aspect-ratio: auto;
+  width: 100%;
+  height: clamp(160px, 22vw, 240px);
+  background: var(--color-surface-warm);
+  box-shadow: none;
+}
+
+.fund-hero--art .illustration {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  padding: var(--space-3) 0;
+}
+
+.about-hero__art {
+  width: 200px;
+  height: auto;
+  margin-left: auto;
+}
+
+.home-hero__art {
+  position: absolute;
+  top: 50%;
+  right: var(--space-5);
+  width: clamp(240px, 26vw, 340px);
+  height: auto;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 960px) {
+  .home-hero__art {
+    display: none;
+  }
 }
 
 .feature-card__media {
