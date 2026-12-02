@@ -98,7 +98,13 @@ Every secret and variable the workflows use (Settings → Secrets and variables 
 | `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production deploy switch and Pages project (default `mwt-website`) | Keep |
 | `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy switch (`false` turns it off) and Pages project (default `mwt-website-test`) | Keep (added with the trial site, kamilshah/mwt-website#56) |
 
-**Website editor sign-in (`functions/api/auth.ts`):** the repository is private, so the GitHub OAuth app needs the `repo` scope, which covers every private repository the signed-in account can reach. `[TBD]` Replace it with a GitHub App installed on this repository only (Contents and Pull requests: read and write) when the editor is used by people other than the owner.
+**Website editor sign-in (`functions/api/auth.ts`):** the repository is public (owner decision, 2026-12-02), so the GitHub OAuth app asks for the `public_repo` scope only: the editor can open pull requests here but cannot reach any private repository the signed-in account has. If the repository is ever made private again, the scope must go back to `repo`. `[TBD]` Replace it with a GitHub App installed on this repository only (Contents and Pull requests: read and write) when the editor is used by people other than the owner.
+
+**Public repository (2026-12-02):** the code is public; keys stay in GitHub and Cloudflare settings, whose values nobody can read back. Guardrails:
+- No workflow uses `pull_request_target`. A job run for a pull request may only use a secret (other than `GITHUB_TOKEN`) behind a same-repository check, so forks run the tests without secrets (`tests/scripts/workflow-guardrails.test.mjs`).
+- `/ai-fix` comments only run for the owner, members and collaborators, on same-repository PRs.
+- `SECURITY.md` says how to report a problem privately; `.github/CODEOWNERS` names the owner for CI, scripts, server code, headers, the editor config, agent rules and dependencies.
+- Owner settings (not in code): secret scanning and push protection on; Dependabot alerts on; private vulnerability reporting on; fork PR workflows need approval for all external contributors; "Require review from Code Owners" in the `main` ruleset; write access only for trusted people.
 
 The preview deploy job checks out `functions/`, `lib/contact/` and `lib/giftaid/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
 ## 8. DNS and hosting runbook (IONOS)
