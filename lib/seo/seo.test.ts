@@ -22,12 +22,12 @@ describe('SEO', () => {
     expect(og.images[0].url).toBe('/images/mwt-logo.png');
   });
 
-  it('lists every public route and all 12 fund pages in the sitemap', () => {
+  it('lists every public route and every fund page in the sitemap', () => {
     const urls = sitemap().map((e) => e.url);
     expect(urls).toContain('https://mercywelfaretrust.com/');
     expect(urls).toContain('https://mercywelfaretrust.com/donate/');
     for (const f of FUNDS) expect(urls).toContain(`https://mercywelfaretrust.com/product/${f.slug}/`);
-    expect(urls).toHaveLength(STATIC_ROUTES.length + 12 + listPages().length);
+    expect(urls).toHaveLength(STATIC_ROUTES.length + FUNDS.length + listPages().length);
     expect(urls).toContain('https://mercywelfaretrust.com/bank-transfer/');
     expect(urls).toContain('https://mercywelfaretrust.com/our-projects/');
     for (const p of listPages()) expect(urls).toContain(`https://mercywelfaretrust.com/${p.slug}/`);

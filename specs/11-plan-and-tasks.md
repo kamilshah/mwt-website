@@ -69,7 +69,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Todo |
 | T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
 | T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Todo |
-| T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Todo |
+| T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Done (2026-12-01) |
 | T-048 | Illustrations: original token-coloured SVG scenes for page banners and funds without photos, echoing the previous website's imagery | 07 §6 | | IT Director | Done (2026-12-01) |
 
 ## 4. Risks and dependencies

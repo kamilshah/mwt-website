@@ -1,7 +1,7 @@
 // T-031: evidence-based AI review. The provider is mocked; no network calls.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CHECKLIST, REVIEW_SCHEMA, buildPrompt, changedFiles, decideVerdict, parseReview, review, sensitiveAreas, verifyFindings } from './ai-review.mjs';
+import { CHECKLIST, REVIEW_SCHEMA, buildPrompt, changedFiles, decideVerdict, parseReview, review, sensitiveAreas, verifyFindings } from '../../scripts/ai-review.mjs';
 
 const DIFF = [
   'diff --git a/app/page.tsx b/app/page.tsx',
@@ -37,7 +37,7 @@ describe('diff helpers', () => {
   });
 
   it('treats the reviewer and the agents\' rules as sensitive', () => {
-    for (const f of ['scripts/ai-review.mjs', 'scripts/agent-generate.sh', 'scripts/apply-agent-files.mjs', 'scripts/spec-lint.mjs', 'scripts/lib/ai-defaults.mjs', 'AGENTS.md', 'GEMINI.md'])
+    for (const f of ['scripts/ai-review.mjs', 'scripts/agent-generate.sh', 'scripts/apply-agent-files.mjs', 'scripts/spec-lint.mjs', 'scripts/lib/ai-defaults.mjs', 'tests/scripts/workflow-guardrails.test.mjs', 'AGENTS.md', 'GEMINI.md'])
       assert.deepEqual(sensitiveAreas([f]), ['AI automation and agent rules'], f);
     assert.deepEqual(sensitiveAreas(['scripts/page-weight.mjs']), []);
   });
