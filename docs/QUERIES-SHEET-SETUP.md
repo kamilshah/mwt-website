@@ -62,6 +62,7 @@ Send a message through the contact form, with "Email me a copy" ticked. Check th
 
 ## Day to day
 - Change **Status** to "Done" once a query is handled. The weekly email counts queries still marked "New".
+- The **Emailed** column (last) says whether the website's email to info@ went out. "No" means it failed: the query is only in the Sheet, so reply from there. The weekly email counts these. After updating the script, run `setup` once more; in an existing Sheet, type "Emailed" as the heading of the column after Notes.
 - Use the **Notes** column for follow-up. Don't add phone numbers or addresses.
 - To stop saving queries, delete `SHEETS_WEBHOOK_URL` in Cloudflare, or archive the web app deployment.
 - To change the secret, delete `WEBHOOK_SECRET` in Script properties, run `generateSecret` again, and update Cloudflare.
