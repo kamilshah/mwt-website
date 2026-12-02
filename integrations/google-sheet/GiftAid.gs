@@ -9,7 +9,14 @@
  *  - flagForReview: monthly. Marks rows whose last donation (or, if blank, the declaration date) is more
  *    than 4 years ago as "Review: over 4 years" and highlights them. It never deletes: the Treasurer reviews
  *    and deletes. Emails REVIEW_RECIPIENTS a count only (no names or addresses).
- *  - setup: creates the tab, headers and the monthly trigger.
+ *  - matchDonations (T-049): daily. Matches each row of the "Donations" tab (offline donations; online ones
+ *    will be added by checkout) to one declaration by exact rules: the same email, or the same surname and
+ *    postcode. On a single match it records the declaration reference and moves that declaration's
+ *    "Last donation date" forward, so nobody keeps it by hand. No match or several matches: the row is
+ *    highlighted and tried again the next day. No AI, and no data leaves the Sheet.
+ *  - donationsSummary: weekly. Emails REVIEW_RECIPIENTS the number of unmatched donations (counts only),
+ *    and nothing when there are none.
+ *  - setup: creates the tabs, headers and the timed triggers.
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare.
  *
  * Script properties (Project Settings -> Script properties):
@@ -26,6 +33,11 @@ var COL = { received: 0, lastDonation: 11, status: 12 };
 var RETENTION_YEARS = 4; // specs/05-gift-aid.md §5: 4 years from the donor's last donation
 var REVIEW_STATUS = 'Review: over 4 years';
 var MAX_AGE_MS = 5 * 60 * 1000; // signed requests older than 5 minutes are refused
+var DONATIONS_SHEET = 'Donations';
+var DONATION_HEADERS = ['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes'];
+var DONATION_COL = { date: 0, email: 4, surname: 5, postcode: 6, matched: 8 };
+var NO_MATCH = 'No match';
+var SEVERAL = 'Several matches';
 var REQUIRED = ['firstName', 'surname', 'houseNameOrNumber', 'street', 'town', 'postcode', 'email', 'declarationVersion'];
 
 function json_(obj) {
@@ -100,6 +112,98 @@ function doPost(e) {
   }
 }
 
+/** A tab with its header row, created when missing. */
+function tab_(name, headers) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(headers);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function text_(value) {
+  return String(value === undefined || value === null ? '' : value).trim().toLowerCase();
+}
+
+/** Postcode compared without spaces, in upper case. */
+function postcode_(value) {
+  return String(value === undefined || value === null ? '' : value).replace(/\s+/g, '').toUpperCase();
+}
+
+/** Rows (indexes) of active declarations that match a donation: same email, or same surname and postcode. */
+function declarationsFor_(declarations, email, surname, postcode) {
+  var hits = [];
+  for (var j = 1; j < declarations.length; j++) {
+    var d = declarations[j];
+    if (d[COL.status] === 'Cancelled') continue;
+    var byEmail = email && text_(d[9]) === email;
+    var byName = surname && postcode && text_(d[4]) === surname && postcode_(d[8]) === postcode;
+    if (byEmail || byName) hits.push(j);
+  }
+  return hits;
+}
+
+/** Daily (T-049): matches donations to declarations and moves "Last donation date" forward. */
+function matchDonations() {
+  var decl = sheet_();
+  var declarations = decl.getDataRange().getValues();
+  var donations = tab_(DONATIONS_SHEET, DONATION_HEADERS);
+  var rows = donations.getDataRange().getValues();
+  var result = { matched: 0, unmatched: 0 };
+  for (var i = 1; i < rows.length; i++) {
+    var r = rows[i];
+    var when = time_(r[DONATION_COL.date]);
+    if (!when) continue;
+    if (/^GA-/.test(String(r[DONATION_COL.matched] || ''))) continue; // already matched
+    var hits = declarationsFor_(declarations, text_(r[DONATION_COL.email]), text_(r[DONATION_COL.surname]), postcode_(r[DONATION_COL.postcode]));
+    if (hits.length !== 1) {
+      donations.getRange(i + 1, DONATION_COL.matched + 1).setValue(hits.length ? SEVERAL : NO_MATCH);
+      donations.getRange(i + 1, 1, 1, DONATION_HEADERS.length).setBackground('#fecaca');
+      result.unmatched++;
+      continue;
+    }
+    var j = hits[0];
+    donations.getRange(i + 1, DONATION_COL.matched + 1).setValue(declarations[j][1]);
+    donations.getRange(i + 1, 1, 1, DONATION_HEADERS.length).setBackground(null);
+    if (when > time_(declarations[j][COL.lastDonation])) {
+      decl.getRange(j + 1, COL.lastDonation + 1).setValue(new Date(when));
+      declarations[j][COL.lastDonation] = new Date(when);
+      // A new donation brings a record flagged for deletion back into use.
+      if (declarations[j][COL.status] === REVIEW_STATUS) {
+        decl.getRange(j + 1, COL.status + 1).setValue('Active');
+        decl.getRange(j + 1, 1, 1, HEADERS.length).setBackground(null);
+        declarations[j][COL.status] = 'Active';
+      }
+    }
+    result.matched++;
+  }
+  return result;
+}
+
+/** Weekly: count of donations still unmatched (counts only). Sends nothing when there are none. */
+function donationsSummary() {
+  var rows = tab_(DONATIONS_SHEET, DONATION_HEADERS).getDataRange().getValues();
+  var unmatched = 0;
+  for (var i = 1; i < rows.length; i++) {
+    var m = rows[i][DONATION_COL.matched];
+    if (m === NO_MATCH || m === SEVERAL) unmatched++;
+  }
+  var recipients = PropertiesService.getScriptProperties().getProperty('REVIEW_RECIPIENTS');
+  if (!recipients || unmatched === 0) return unmatched;
+  MailApp.sendEmail({
+    to: recipients,
+    subject: 'Mercy Welfare Trust: donations to match',
+    body:
+      unmatched + ' donation(s) in the Donations tab could not be matched to one Gift Aid declaration and are highlighted.\n\n' +
+      'Check the donor email, surname and postcode on each, or add a declaration: ' +
+      SpreadsheetApp.getActiveSpreadsheet().getUrl() + '\n\nThis email contains a count only. Names and addresses stay in the Sheet.',
+  });
+  return unmatched;
+}
+
 function time_(value) {
   if (value instanceof Date) return value.getTime();
   var t = new Date(value).getTime();
@@ -135,12 +239,16 @@ function flagForReview() {
   return marked;
 }
 
-/** Run once from the Apps Script editor after pasting: creates the tab and the monthly trigger. */
+/** Run once from the Apps Script editor after pasting (and again after updating): creates the tabs and triggers. */
 function setup() {
   sheet_();
+  tab_(DONATIONS_SHEET, DONATION_HEADERS);
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'flagForReview') ScriptApp.deleteTrigger(t);
+    var fn = t.getHandlerFunction();
+    if (fn === 'flagForReview' || fn === 'matchDonations' || fn === 'donationsSummary') ScriptApp.deleteTrigger(t);
   });
+  ScriptApp.newTrigger('matchDonations').timeBased().everyDays(1).atHour(6).create();
+  ScriptApp.newTrigger('donationsSummary').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
   ScriptApp.newTrigger('flagForReview').timeBased().onMonthDay(1).atHour(7).create();
 }
 

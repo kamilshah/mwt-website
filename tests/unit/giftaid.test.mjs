@@ -209,24 +209,34 @@ describe('emails', () => {
 });
 
 /** Loads GiftAid.gs with fake Google services. */
-function loadAppsScript({ rows = [], now = Date.now(), recipients = 'treasurer' } = {}) {
+function loadAppsScript({ rows = [], donations = null, now = Date.now(), recipients = 'treasurer' } = {}) {
   const sheetRows = [['Received', 'Reference', 'Title', 'First name', 'Surname', 'House name or number', 'Street', 'Town or city', 'Postcode', 'Email', 'Declaration wording', 'Last donation date', 'Status', 'Notes'], ...rows];
   const sent = [];
   const highlighted = [];
-  const sheet = {
-    appendRow: (row) => sheetRows.push(row),
-    getDataRange: () => ({ getValues: () => sheetRows.map((r) => [...r]) }),
-    getRange: (row, col) => ({
-      setValue: (v) => {
-        sheetRows[row - 1][col - 1] = v;
-      },
-      setBackground: () => highlighted.push(row),
-    }),
+  /** A fake tab; `colours` records each row's background (null = cleared). */
+  const makeSheet = (data, log) => ({
+    data,
+    colours: {},
+    appendRow: (row) => data.push(row),
+    getDataRange: () => ({ getValues: () => data.map((r) => [...r]) }),
+    getRange(row, col) {
+      return {
+        setValue: (v) => {
+          data[row - 1][col - 1] = v;
+        },
+        setBackground: (c) => {
+          this.colours[row] = c;
+          if (log && c) log.push(row);
+        },
+      };
+    },
     deleteRow: () => {
       throw new Error('the script must never delete rows');
     },
     setFrozenRows: () => {},
-  };
+  });
+  const sheets = { Declarations: makeSheet(sheetRows, highlighted) };
+  if (donations) sheets.Donations = makeSheet([['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes'], ...donations]);
   const context = {
     Date: class extends Date {
       constructor(...a) {
@@ -245,7 +255,13 @@ function loadAppsScript({ rows = [], now = Date.now(), recipients = 'treasurer' 
       computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ WEBHOOK_SECRET: SECRET, REVIEW_RECIPIENTS: recipients })[k] ?? null }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet, getUrl: () => 'https://docs.google.com/spreadsheets/d/x' }) },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (name) => sheets[name] ?? null,
+        insertSheet: (name) => (sheets[name] = makeSheet([])),
+        getUrl: () => 'https://docs.google.com/spreadsheets/d/x',
+      }),
+    },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ setMimeType: () => ({ text }) }) },
     MailApp: { sendEmail: (m) => sent.push(m) },
@@ -253,7 +269,7 @@ function loadAppsScript({ rows = [], now = Date.now(), recipients = 'treasurer' 
   vm.createContext(context);
   vm.runInContext(readFileSync('integrations/google-sheet/GiftAid.gs', 'utf8'), context);
   const post = (body) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { context, post, sheetRows, sent, highlighted };
+  return { context, post, sheetRows, sent, highlighted, sheets };
 }
 
 describe('Gift Aid Apps Script (integrations/google-sheet/GiftAid.gs)', () => {
@@ -302,4 +318,64 @@ describe('Gift Aid Apps Script (integrations/google-sheet/GiftAid.gs)', () => {
     assert.match(gs.sent[0].body, /^1 Gift Aid declaration/);
     assert.ok(!gs.sent[0].body.includes('GA-00000000'));
   });
+
+  describe('automatic last donation date (T-049)', () => {
+    const OTHER_EMAIL = ['someone', 'example.net'].join('@');
+    const pc = SAMPLE_POSTCODE;
+    const decl = (ref, surname, email, last = '', status = 'Active') => [new Date('2023-01-01T00:00:00Z'), ref, '', 'A', surname, 'C', 'D', 'E', pc, email, 'v', last, status, ''];
+    const donation = (date, { email = '', surname = '', postcode = '' } = {}) => [new Date(date), 25, 'Zakat', 'Bank transfer', email, surname, postcode, 'Yes', '', ''];
+
+    it('matches by email or by surname and postcode, and only moves the date forward', () => {
+      const gs = loadAppsScript({
+        rows: [decl('GA-00000001', 'Khan', DONOR_EMAIL.toUpperCase(), new Date('2026-06-01T00:00:00Z')), decl('GA-00000002', 'Patel', OTHER_EMAIL)],
+        donations: [
+          donation('2026-11-20T00:00:00Z', { email: DONOR_EMAIL }),
+          donation('2026-03-01T00:00:00Z', { email: DONOR_EMAIL }),
+          donation('2026-10-05T00:00:00Z', { surname: ' patel ', postcode: pc.toLowerCase().replace(' ', '') }),
+        ],
+      });
+      assert.deepEqual({ ...gs.context.matchDonations() }, { matched: 3, unmatched: 0 });
+      const d = gs.sheets.Donations.data;
+      assert.deepEqual([d[1][8], d[2][8], d[3][8]], ['GA-00000001', 'GA-00000001', 'GA-00000002']);
+      assert.equal(gs.sheetRows[1][11].toISOString(), '2026-11-20T00:00:00.000Z', 'newest donation wins; an older one never moves it back');
+      assert.equal(gs.sheetRows[2][11].toISOString(), '2026-10-05T00:00:00.000Z');
+    });
+
+    it('highlights donations with no match or several matches, and tries them again later', () => {
+      const gs = loadAppsScript({
+        rows: [decl('GA-00000001', 'Khan', DONOR_EMAIL), decl('GA-00000002', 'Khan', OTHER_EMAIL)],
+        donations: [donation('2026-11-01T00:00:00Z', { surname: 'Khan', postcode: pc }), donation('2026-11-02T00:00:00Z', { email: ['new', 'example.org'].join('@') })],
+      });
+      assert.deepEqual({ ...gs.context.matchDonations() }, { matched: 0, unmatched: 2 });
+      assert.deepEqual([gs.sheets.Donations.data[1][8], gs.sheets.Donations.data[2][8]], ['Several matches', 'No match']);
+      assert.equal(gs.sheets.Donations.colours[2], '#fecaca');
+      gs.sheetRows.push(decl('GA-00000003', 'Ali', ['new', 'example.org'].join('@')));
+      assert.equal(gs.context.matchDonations().matched, 1, 'a declaration added later is picked up');
+      assert.equal(gs.sheets.Donations.data[2][8], 'GA-00000003');
+      assert.equal(gs.sheets.Donations.colours[3], null, 'highlight cleared');
+    });
+
+    it('ignores cancelled declarations and brings a record flagged for deletion back into use', () => {
+      const gs = loadAppsScript({
+        rows: [decl('GA-00000001', 'Khan', DONOR_EMAIL, '', 'Cancelled'), decl('GA-00000002', 'Ali', OTHER_EMAIL, new Date('2021-01-01T00:00:00Z'), 'Review: over 4 years')],
+        donations: [donation('2026-11-01T00:00:00Z', { email: DONOR_EMAIL }), donation('2026-11-02T00:00:00Z', { email: OTHER_EMAIL })],
+      });
+      assert.deepEqual({ ...gs.context.matchDonations() }, { matched: 1, unmatched: 1 });
+      assert.equal(gs.sheetRows[2][12], 'Active');
+      assert.equal(gs.sheets.Declarations.colours[3], null);
+    });
+
+    it('emails a weekly count of unmatched donations only, and nothing when all are matched', () => {
+      const gs = loadAppsScript({ rows: [decl('GA-00000001', 'Khan', DONOR_EMAIL)], donations: [donation('2026-11-02T00:00:00Z', { email: OTHER_EMAIL })] });
+      gs.context.matchDonations();
+      assert.equal(gs.context.donationsSummary(), 1);
+      assert.match(gs.sent[0].body, /^1 donation\(s\) in the Donations tab could not be matched/);
+      for (const pii of [OTHER_EMAIL, 'Khan']) assert.ok(!gs.sent[0].body.includes(pii));
+      const quiet = loadAppsScript({ rows: [decl('GA-00000001', 'Khan', DONOR_EMAIL)], donations: [donation('2026-11-02T00:00:00Z', { email: DONOR_EMAIL })] });
+      quiet.context.matchDonations();
+      assert.equal(quiet.context.donationsSummary(), 0);
+      assert.equal(quiet.sent.length, 0);
+    });
+  });
 });
+
