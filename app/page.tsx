@@ -1,6 +1,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import { homeVideos } from '@/lib/content/videos';
+import { recentWork } from '@/lib/content/recentWork';
+import VideoTestimonial from '@/components/media/VideoTestimonial';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
@@ -16,6 +19,8 @@ export const metadata = pageMetadata({
 const FEATURED = ['madinah-project', 'ramadan-2027', 'ahlul-bayth-fund'];
 
 export default function HomePage() {
+  const videos = homeVideos();
+  const recent = recentWork();
   const featured = FEATURED.map((slug) => PROJECT_FUNDS.find((f) => f.slug === slug)).filter((f) => f?.summary);
 
   return (
@@ -54,7 +59,7 @@ export default function HomePage() {
             </p>
             <p>
               Through grassroots partnerships and local volunteers, we fund mobile medical clinics, nutritious meals,
-              classrooms, vocational training, clean water, and shelter and relief in times of disaster and conflict,
+              classrooms, vocational training, clean water, shelter, and relief during disasters and conflict,
               bringing hope, dignity and lasting change.
             </p>
             <p>
@@ -100,6 +105,69 @@ export default function HomePage() {
         </section>
       ) : null}
 
+      <section className="section" aria-labelledby="recent-heading">
+        <div className="container">
+          <p className="eyebrow">Your donations at work</p>
+          <h2 id="recent-heading">Recent work</h2>
+          <ul className="recent-work">
+            {recent.map((w) => (
+              <li key={w.src}>
+                <Link href={w.href} className="recent-work__link">
+                  <span className="fund-gallery__media">
+                    <Image
+                      src={w.src}
+                      alt={w.alt}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 340px"
+                      style={w.focus ? { objectPosition: w.focus } : undefined}
+                    />
+                  </span>
+                  <span className="recent-work__caption">{w.caption}</span>
+                  <span className="recent-work__fund">{w.fundName} →</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Quotes from the previous website, without names (CEO decision 2026-12-02; specs/02 §2). */}
+      <section className="section section--tint" aria-labelledby="voices-heading">
+        <div className="container">
+          <p className="eyebrow">In their words</p>
+          <h2 id="voices-heading">Hear from people we have supported</h2>
+          <div className={videos.length ? 'voices voices--with-video' : 'voices'}>
+            {videos.map((v) => (
+              <VideoTestimonial key={v.id} video={v} />
+            ))}
+            <ul className="testimonials">
+              <li>
+                <figure>
+                  <blockquote>
+                    <p>
+                      Mercy Welfare Trust helped our community in Gambia by building a mosque and giving us daily essentials
+                      during the month of Ramadan.
+                    </p>
+                  </blockquote>
+                  <figcaption>A community supported in The Gambia</figcaption>
+                </figure>
+              </li>
+              <li>
+                <figure>
+                  <blockquote>
+                    <p>
+                      Mercy Welfare Trust fed me and my children during the peak of COVID-19. It was difficult as a widow with
+                      everything becoming too expensive.
+                    </p>
+                  </blockquote>
+                  <figcaption>A widow supported during COVID-19</figcaption>
+                </figure>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <section className="section" aria-labelledby="give-heading">
         <div className="container">
           <p className="eyebrow">Make a difference</p>
@@ -108,7 +176,7 @@ export default function HomePage() {
             <li className="give-card">
               <h3>Choose a fund</h3>
               <p>
-                <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
+                <Link href="/donate/">Choose from our {FUNDS.length} funds</Link>, including Zakat, Sadaqah, Fidyah and the Ramadan 2027
                 appeal.
               </p>
             </li>
@@ -127,6 +195,7 @@ export default function HomePage() {
           </ul>
         </div>
       </section>
+
 
       <section className="section section--primary" aria-labelledby="contact-heading">
         <div className="container cta-band">

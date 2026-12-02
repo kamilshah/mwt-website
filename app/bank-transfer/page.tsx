@@ -40,12 +40,12 @@ export default function BankTransferPage() {
             <dd>{BANK_DETAILS.sortCode}</dd>
           </div>
           <div>
-            <dt>Account no</dt>
+            <dt>Account number</dt>
             <dd>{BANK_DETAILS.accountNumber}</dd>
           </div>
           <div>
             <dt>Reference</dt>
-            <dd>Please enter your project you would like to donate to</dd>
+            <dd>The name of the fund you are giving to</dd>
           </div>
         </dl>
         <p>
@@ -56,11 +56,11 @@ export default function BankTransferPage() {
         <h2>Gift Aid</h2>
         <p>Gift Aid is a simple way to make your donation go even further — at no extra cost to you.</p>
         <p>
-          When you donate and choose Gift Aid, we can reclaim an additional 25p for every £1 you give from the UK government.
+          When you donate and choose Gift Aid, we can reclaim an extra 25p from HMRC for every £1 you give.
           This means your generosity has a bigger impact, helping us support more people, fund vital projects, and extend our
           services to those who need them most.
         </p>
-        <p>For example: A £20 donation becomes £25 with Gift Aid — instantly increasing the value of your support.</p>
+        <p>For example, a £20 donation becomes £25 with Gift Aid — instantly increasing the value of your support.</p>
         <p>
           <Link href="/gift-aid-form/">Fill in a Gift Aid declaration</Link>
         </p>

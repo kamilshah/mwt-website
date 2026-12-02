@@ -81,10 +81,11 @@ describe('giving guides migrated from the old site (specs/02)', () => {
     assert.ok(read('kaffarah').includes('(Qur’an 2:160)'));
     assert.ok(read('lillah').includes('(Sahih Muslim)'));
   });
-  it('keep the Ahlul Bayth page (named beneficiaries) as a draft until consent is recorded', () => {
+  it('publish the Ahlul Bayt page (named beneficiaries) only with a consent reference (CEO, 2026-12-02)', () => {
     const page = read('ahlul-bayth-fund');
     assert.match(page, /^names_real_people: true$/m);
-    assert.match(page, /^published: false$/m);
+    assert.match(page, /^published: true$/m);
+    assert.match(page, /^consent_ref: "Consent given via the CEO, April 2023/m);
   });
 });
 

@@ -4,7 +4,7 @@
 /** Gift Aid adds 25p for every £1 donated by a UK taxpayer. */
 export const GIFT_AID_RATE = 0.25;
 
-/** Fidya: £7 per day (specs/02 §4, confirmed 2026-12-01). */
+/** Fidyah: £7 per day (specs/02 §4, confirmed 2026-12-01). */
 export const FIDYA_GBP_PER_DAY = 7;
 
 function roundPence(value: number): number {
@@ -23,7 +23,7 @@ export function totalWithGiftAid(donationGbp: number): number | null {
   return extra === null ? null : roundPence(donationGbp + extra);
 }
 
-/** Fidya due for a number of days, or null unless days is a whole number from 0 to 366. */
+/** Fidyah due for a number of days, or null unless days is a whole number from 0 to 366. */
 export function fidyaTotal(days: number): number | null {
   if (!Number.isInteger(days) || days < 0 || days > 366) return null;
   return days * FIDYA_GBP_PER_DAY;
