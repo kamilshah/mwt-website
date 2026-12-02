@@ -37,7 +37,7 @@
 /product-category/*              /donate/         308
 
 # The Zakat, Sadaqah, Fidiyah, Kaffarah and Lillah guides are now content pages at their old URLs.
-# Ahlul Bayth Fund guide: draft until its consent reference is added (content/pages/ahlul-bayth-fund.md).
-# Temporary: remove these two lines when that page is published.
-/ahlul-bayth-fund            /product/ahlul-bayth-fund/  302
-/ahlul-bayth-fund/           /product/ahlul-bayth-fund/  302
+# Kaffarah guide: hidden until a scholar confirms its text (CEO, 2026-12-02; content/pages/kaffarah.md).
+# Temporary: remove these two lines when that page is published again.
+/kaffarah                    /product/kaffarah/       302
+/kaffarah/                   /product/kaffarah/       302

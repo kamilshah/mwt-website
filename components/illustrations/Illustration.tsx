@@ -150,7 +150,7 @@ const SCENES = {
       <path d="M120 46C128 44 132 38 130 32C122 34 119 40 120 46Z" fill={C.primary} />
     </>
   ),
-  /** A bowl of food with dates: feeding someone in need (Fidya). */
+  /** A bowl of food with dates: feeding someone in need (Fidyah). */
   meal: (
     <>
       <circle cx="120" cy="78" r="62" fill={C.tint} />

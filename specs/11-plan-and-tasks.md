@@ -41,15 +41,17 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-002 | Layout, header, footer | 07 | T-001 | | Done |
 | T-010 | Write the Gift Aid storage user story and strategy (storage, access, retention, HMRC export) | 03 REQ-GA-STORE-001, 05 §3–§7 | | Treasurer | Done (2026-12-01; HMRC export still [TBD]) |
 | T-042 | Online Gift Aid declaration form prototype: private Google Sheet, confirmation to the donor and the Gift Aid mailbox from info@ (Gmail API) | 03 REQ-GA-FORM-001, 05 | T-010 | IT Director | Done (2026-12-01; switched off until T-043 to T-046) |
-| T-043 | Gift Aid wording check: Treasurer checks the declaration in 05 §2 against HMRC's current model declaration; if it changes, update 05 and `lib/giftaid/declaration.ts` together and bump `DECLARATION_VERSION` | 05 §2 | T-042 | Treasurer | Todo |
-| T-044 | Privacy policy: CEO approves the "Where it is stored" wording (Google Workspace Sheet, confirmation emails, Cloudflare hosting; draft in kamilshah/mwt-website#48) and it replaces the [To be confirmed] marker | 02 §5a, 05 §8 | T-042 | CEO | Todo |
+| T-043 | Gift Aid wording check: Treasurer checks the declaration in 05 §2 against HMRC's current model declaration; if it changes, update 05 and `lib/giftaid/declaration.ts` together and bump `DECLARATION_VERSION` | 05 §2 | T-042 | Treasurer | Done (2026-12-02; wording confirmed by the Treasurer) |
+| T-044 | Privacy policy: CEO approves the "Where it is stored" wording (Google Workspace Sheet, confirmation emails, Cloudflare hosting; draft in kamilshah/mwt-website#48) and it replaces the [To be confirmed] marker | 02 §5a, 05 §8 | T-042 | CEO | Done (2026-12-02; CEO approved; added to /privacy-policy/) |
 | T-045 | Turnstile spam check: create the widget in Cloudflare (hostnames: preview and mercywelfaretrust.com); GitHub variable `TURNSTILE_SITE_KEY`, Cloudflare secret `TURNSTILE_SECRET_KEY` (also protects the contact form) | 05 §4, 09 §7 | | IT Director | Todo |
 | T-046 | Gift Aid form setup and switch-on (`docs/GIFT-AID-SETUP.md` steps 1–7): private Sheet shared with the Treasurer, Apps Script and web app, Cloudflare `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` / `GIFTAID_NOTIFY_EMAIL`, rate limit on `/api/gift-aid`, GitHub variable `GIFTAID_FORM_ENABLED=true`, test declaration on a preview, then delete the test row | 05 §4, 09 §7 | T-043, T-044, T-045 | IT Director | Todo |
-| T-047 | Gift Aid follow-ups: HMRC claim export (format, frequency, owner) and clearing Gift Aid emails from the two mailboxes after 4 years | 05 §5, §6 | T-046 | Treasurer | Todo |
+| T-047 | Gift Aid follow-ups: HMRC claim export in the Charities Online schedule format (Treasurer, 2026-12-02); Gift Aid emails are kept, not deleted | 05 §5, §6 | T-046 | Treasurer | Todo |
+| T-049 | Automatic "last donation date": a "Donations" tab in the private Gift Aid Sheet for offline donations (online ones added by checkout, T-014); a daily Apps Script job matches each donation to a declaration by exact rules (same email, or surname + postcode), no AI and no data leaving Google; unmatched rows highlighted and counted in the weekly email | 05 §5 | T-046 | IT Director | Todo |
+| T-050 | Automatic nisab: a monthly job updates the silver nisab figure on the Zakat pages from a free UK silver price source (source to be approved by the owner) | 02 §4 | | IT Director | Todo |
 | T-011 | Save contact queries to a Google Sheet in a restricted Drive folder | 03 REQ-DATA-001 | approval of REQ-DATA-001; privacy policy update | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-012 | "Email me a copy" option on the contact form | 03 REQ-CONTACT-002 | T-011; Turnstile and rate limiting live | IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
 | T-013 | Weekly summary email to the accounts team (script in the spreadsheet) | 03 REQ-REPORT-001 | T-011; recipients and day decided | Treasurer, IT Director | Done (2026-12-01; off until set up per docs/QUERIES-SHEET-SETUP.md) |
-| T-014 | PayPal checkout and donation records (later phase) | 03 REQ-PAY-001, 04 | T-010 | Treasurer, IT Director | Todo |
+| T-014 | PayPal checkout, donation records and automatic receipts (later phase; PayPal account still current, Treasurer 2026-12-02) | 03 REQ-PAY-001, 04 | T-010 | Treasurer, IT Director | Todo |
 | T-020 | Per-PR quality report: Lighthouse CI budgets and page-weight comparison as a PR comment (dev dependency `@lhci/cli`) | 08 §7.1, constitution §4 | | IT Director | Done (2026-12-01) |
 | T-021 | Accessibility checks with axe-core in the E2E tests (dev dependency `@axe-core/playwright`); "Which KPI?" line in the PR template | 08 §7.1, 10 §5 | | IT Director | Done (2026-12-01) |
 | T-022 | `POST /api/event` function: allow-list, privacy checks, forward to PostHog EU without IP; production only | 08 §6.1–6.2 | | IT Director | Todo |
@@ -64,7 +66,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-033 | Dependabot for npm and GitHub Actions (weekly, grouped); pin all versions exactly | 09 §5 | | IT Director | Done (2026-12-01) |
 | T-034 | Secrets audit: delete unused secrets; narrow the editor sign-in scope (GitHub App for one repository) | 09 §7 | | IT Director | Todo |
 | T-035 | Alerts for `/api/*` errors and an uptime monitor; failed-query count in the weekly report | 08 §7 | | IT Director | Todo |
-| T-036 | Clear the visitor-facing "[To be confirmed]" markers (amounts, Zakat eligibility, seasonal dates) | 04 §2 | Treasurer and CEO decisions | Treasurer, CEO | Todo |
+| T-036 | Clear the visitor-facing "[To be confirmed]" markers (amounts, Zakat eligibility, seasonal dates) | 04 §2 | Treasurer and CEO decisions | Treasurer, CEO | In progress |
 | T-037 | One content model: one Markdown file per fund (data, photo, description) replacing `funds.json`; editor sections for funds, home and About | 06 | T-030 | IT Director | Todo |
 | T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Todo |
 | T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
@@ -77,7 +79,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 - **Payment integrations:** payment providers may send notifications to, or return donors to, WordPress addresses. Update them before WordPress is removed.
 - **Google Drive access for the website (T-011):** resolved by design: the website has no Google Drive credentials at all; it can only post signed queries to the Sheet's own Apps Script. The `GDRIVE_*` credentials stay with the Drive Preview workflow.
 - **Privacy policy before switching on T-011:** `/privacy-policy/` still says contact messages are not stored; it must be updated (CEO approval) before `SHEETS_WEBHOOK_URL` and `QUERIES_STORED` are set. `[TBD]`
-- **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. `[TBD]` Treasurer decision.
+- **Stored data in WordPress:** the database may hold form submissions or donor details. Export securely (never into the repository) before deletion; retention follows `05-gift-aid.md`. Decided 2026-12-02 (Treasurer): export it securely to the private Google Workspace Sheets, check it, then delete it from the old server.
 
 ## 5. Launch checklist and cutover plan
 
@@ -89,9 +91,9 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 - [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site.
 - [ ] Approved images and PDFs migrated from `/wp-content/uploads/` through the image pipeline (consent reference for photos of people).
 - [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped.
-- [ ] Payment provider links and settings checked against the new site.
+- [ ] Payment provider links and settings checked against the new site (PayPal account still current: Treasurer, 2026-12-02).
 - [ ] Treasurer has reviewed fund codes; CEO has signed off the whole site on the test environment.
-- [ ] Decisions recorded: test subdomain name, test site private or public, who approves production releases (`[TBD]`). Email hosting: Google Workspace for Nonprofits (decided).
+- [ ] Decisions recorded: test subdomain name (`[TBD]`); test site open to anyone with the link, noindex, during the trial (CEO, 2026-12-02; staff-only decided before launch); the CEO approves every production release (CEO, 2026-12-02). Email hosting: Google Workspace for Nonprofits (decided).
 
 ### 5.2 Environments (target)
 | | Dev | Test | Production |

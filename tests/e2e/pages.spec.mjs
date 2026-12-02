@@ -3,6 +3,13 @@ import { expect, test } from '@playwright/test';
 const PUBLIC_EMAIL = ['info', 'mercywelfaretrust.com'].join('@');
 
 test.describe('home, header and footer (REQ-HOME-001)', () => {
+  test('shows the two old-site testimonials without names (CEO, 2026-12-02)', async ({ page }) => {
+    await page.goto('/');
+    const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
+    await expect(voices.locator('blockquote')).toHaveCount(2);
+    await expect(voices.locator('figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
+  });
+
   test('shows the mission, contact email, charity number and a working local logo', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mercy Welfare Trust');
@@ -87,7 +94,7 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
     await page.getByLabel('Email address').fill(visitorEmail);
     await page.getByLabel('Subject').selectOption('Gift Aid');
     await page.getByLabel('Message', { exact: true }).fill('A question about Gift Aid');
-    await page.getByLabel(/twenty five plus three/i).fill('28');
+    await page.getByLabel(/twenty-five plus three/i).fill('28');
   }
 
   test('validates input in the browser, shows accessible errors and posts nothing', async ({ page }) => {
@@ -230,7 +237,6 @@ test.describe('pages migrated from the old site', () => {
     ['/zakat/', 'What is Zakat?', '/product/zakat/'],
     ['/sadaqah/', 'What is Sadaqah?', '/product/sadaqah/'],
     ['/fidiyah/', 'What is Fidyah?', '/product/fidya/'],
-    ['/kaffarah/', 'What is Kaffarah?', '/product/kaffarah/'],
     ['/lillah/', 'What is Lillah?', '/product/lillah/'],
   ]) {
     test(`guide ${path} is served at its old URL and links to its fund`, async ({ page }) => {
@@ -255,11 +261,14 @@ test.describe('pages migrated from the old site', () => {
     await expect(page.getByRole('link', { name: 'bank transfer or standing order' })).toHaveAttribute('href', '/bank-transfer/');
   });
 
-  test('old category and draft guide URLs redirect', async ({ page }) => {
+  test('old category URLs and the hidden Kaffarah guide redirect; the Ahlul Bayt guide is published', async ({ page }) => {
     await page.goto('/product-category/projects/');
     expect(new URL(page.url()).pathname).toBe('/our-projects/');
+    await page.goto('/kaffarah/');
+    expect(new URL(page.url()).pathname).toBe('/product/kaffarah/');
     await page.goto('/ahlul-bayth-fund/');
-    expect(new URL(page.url()).pathname).toBe('/product/ahlul-bayth-fund/');
+    expect(new URL(page.url()).pathname).toBe('/ahlul-bayth-fund/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('About the Ahlul Bayt Fund');
   });
 });
 
@@ -317,7 +326,7 @@ test.describe('illustrations (T-048)', () => {
     ['/zakat/', 'coinsScale'],
     ['/sadaqah/', 'openHands'],
     ['/fidiyah/', 'meal'],
-    ['/kaffarah/', 'meals'],
+    ['/ahlul-bayth-fund/', 'handsHeart'],
     ['/lillah/', 'mosqueSunset'],
   ];
   for (const [path, name] of pages) {
