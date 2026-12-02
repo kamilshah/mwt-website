@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import SiteFooter from '@/components/layout/SiteFooter';
 import SiteHeader from '@/components/layout/SiteHeader';
+import TestSiteBanner from '@/components/layout/TestSiteBanner';
 import JsonLd, { organizationJsonLd } from '@/components/seo/JsonLd';
 import { LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_URL } from '@/lib/site';
 import './globals.css';
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <JsonLd data={organizationJsonLd()} />
+        <TestSiteBanner />
         <SiteHeader />
         {children}
         <SiteFooter />
