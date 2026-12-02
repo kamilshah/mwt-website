@@ -23,7 +23,7 @@ export default function PrivacyPolicyPage() {
         <h2>What we collect</h2>
         <p>
           When you use our contact form, your title, name, email address, subject and message are sent to our inbox through
-          our email provider (<Tbd>provider to be confirmed</Tbd>) so we can reply; this website does not store or log them. We
+          our email provider (Google Workspace) so we can reply; this website does not store or log them. We
           use the details you send us (for example your name and email address and, for Gift Aid only, your home address) to
           reply to you, process donations and claim Gift Aid. Technical data such as IP address, pages visited and cookies:{' '}
           <Tbd />.
@@ -43,7 +43,10 @@ export default function PrivacyPolicyPage() {
 
         <h2>Where it is stored</h2>
         <p>
-          <Tbd>hosting, form and Gift Aid storage providers to be confirmed</Tbd>
+          Messages you send through our contact form are emailed to us through Google Workspace. Gift Aid declarations you
+          make on our website are kept in a private Google Sheet in Mercy Welfare Trust’s Google Workspace, which only our
+          Treasurer can open; we email a confirmation with your details to you and to our Gift Aid team. Our website is
+          hosted on Cloudflare and does not keep a copy of what you type.
         </p>
 
         <h2>How long we keep it</h2>

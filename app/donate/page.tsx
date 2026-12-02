@@ -10,7 +10,7 @@ import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Donate',
-  description: 'Choose from Mercy Welfare Trust’s 12 funds, including Zakat, Sadaqah, Fidya, Lillah and the Ramadan 2027 appeal.',
+  description: 'Choose from Mercy Welfare Trust’s 12 funds, including Zakat, Sadaqah, Fidyah, Lillah and the Ramadan 2027 appeal.',
   path: '/donate',
 });
 

@@ -2,7 +2,7 @@
   "_source": "specs/04-donation-and-payments.md §2 (12 canonical funds). Codes are set by the Treasurer; null = [TBD]. zakatEligible null = [TBD] (Treasurer/scholarly sign-off).",
   "funds": [
     {
-      "name": "Ahlul Bayth Fund",
+      "name": "Ahlul Bayt Fund",
       "slug": "ahlul-bayth-fund",
       "code": null,
       "zakatEligible": false,
@@ -14,13 +14,13 @@
       "name": "Education Fund",
       "slug": "education-fund",
       "code": null,
-      "zakatEligible": null,
+      "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing",
       "summary": "School supplies and learning resources that help underprivileged students reach their full potential."
     },
     {
-      "name": "Fidya",
+      "name": "Fidyah",
       "slug": "fidya",
       "legacySlugs": ["fidya-6-day"],
       "code": null,
@@ -28,13 +28,13 @@
       "amountRule": "£7 per day (£210 for 30 days)",
       "dailyRateGbp": 7,
       "availability": "ongoing",
-      "summary": "Fidya donations at £7 per day (£210 for 30 days)."
+      "summary": "Fidyah donations at £7 per day (£210 for 30 days)."
     },
     {
       "name": "General Donation",
       "slug": "general-donation",
       "code": null,
-      "zakatEligible": null,
+      "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing",
       "summary": "Flexible giving we direct where it is most urgently needed, such as emergency relief, clean water projects, educational support or medical aid.",
@@ -64,7 +64,7 @@
       "name": "Lillah",
       "slug": "lillah",
       "code": null,
-      "zakatEligible": null,
+      "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing",
       "summary": "Voluntary giving for causes such as mosques, Islamic education, orphanages and schools, medical care, clean water, helping the poor and humanitarian relief."
@@ -83,7 +83,7 @@
       "name": "Orphans / Needy Children Fund",
       "slug": "orphans-needy-children-fund",
       "code": null,
-      "zakatEligible": null,
+      "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing",
       "summary": "Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children."
@@ -93,7 +93,7 @@
       "slug": "ramadan-2027",
       "legacySlugs": ["ramadan-2026"],
       "code": null,
-      "zakatEligible": null,
+      "zakatEligible": true,
       "amountRule": null,
       "availability": "seasonal",
       "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027."

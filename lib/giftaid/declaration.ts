@@ -1,6 +1,6 @@
 // Gift Aid declaration wording (T-042). Copied verbatim from specs/05-gift-aid.md §2; do not edit here.
 // tests/unit/giftaid.test.mjs fails if this text and the spec drift apart.
-// Status: draft, pending the Treasurer's check against HMRC's current model declaration.
+// Status: confirmed by the Treasurer against HMRC's model declaration (2026-12-02, T-043).
 // No imports except the public address, so Node can run it in tests and Cloudflare in the function.
 
 import { CONTACT_EMAIL } from '../site.ts';

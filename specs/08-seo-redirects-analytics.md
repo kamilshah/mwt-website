@@ -32,8 +32,9 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 | `/product-category/projects` (and `/page/*`) | `/our-projects/` (308) | the old "Projects" category (every fund except Zakat and Sadaqah) |
 | `/product-category/donation`, other `/product-category/*` | `/donate/` (308) | Zakat/Sadaqah category and the removed Qurbani category |
 | `/about`, `/contact` | `/about-us/`, `/contact-us/` (308) | short aliases; the WordPress URLs stay canonical |
-| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | none: served at the same URL as content pages (`content/pages/<slug>.md`) | old-site wording verbatim with the §4 corrections in `02`; published after scholarly review of the PR (2026-12-01) |
-| `/ahlul-bayth-fund` | `/product/ahlul-bayth-fund/` (302, temporary) | guide page is a draft until the consent reference for the named beneficiaries is recorded; then remove the rule |
+| `/zakat`, `/sadaqah`, `/fidiyah`, `/lillah` | none: served at the same URL as content pages (`content/pages/<slug>.md`) | old-site wording verbatim with the §4 corrections in `02`; published after scholarly review of the PR (2026-12-01) |
+| `/kaffarah` | `/product/kaffarah/` (302, temporary) | guide hidden until a scholar confirms its text (CEO, 2026-12-02); remove the rule when it is published again |
+| `/ahlul-bayth-fund` | none: served as a content page | published 2026-12-02 with its consent reference (CEO) |
 
 **Implemented** in `public/_redirects` (both with and without a trailing slash). `tests/unit/redirects.test.mjs` checks that every destination exists, that there are no redirect chains, and that every `legacySlugs` entry in `content/funds.json` is covered. Query-string URLs (`?p=NNN`, `?kubio-preview=`) render the clean page with a clean canonical; dedicated host rules are `[TBD]`.
 

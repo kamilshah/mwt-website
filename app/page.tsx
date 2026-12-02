@@ -54,7 +54,7 @@ export default function HomePage() {
             </p>
             <p>
               Through grassroots partnerships and local volunteers, we fund mobile medical clinics, nutritious meals,
-              classrooms, vocational training, clean water, and shelter and relief in times of disaster and conflict,
+              classrooms, vocational training, clean water, shelter, and relief during disasters and conflict,
               bringing hope, dignity and lasting change.
             </p>
             <p>
@@ -108,7 +108,7 @@ export default function HomePage() {
             <li className="give-card">
               <h3>Choose a fund</h3>
               <p>
-                <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
+                <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidyah and the Ramadan 2027
                 appeal.
               </p>
             </li>
@@ -123,6 +123,38 @@ export default function HomePage() {
               <p>
                 <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
               </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      {/* Quotes from the previous website, without names (CEO decision 2026-12-02; specs/02 §2). */}
+      <section className="section section--tint" aria-labelledby="voices-heading">
+        <div className="container">
+          <p className="eyebrow">In their words</p>
+          <h2 id="voices-heading">Hear from people we have supported</h2>
+          <ul className="testimonials">
+            <li>
+              <figure>
+                <blockquote>
+                  <p>
+                    Mercy Welfare Trust helped our community in Gambia by building a mosque and giving us daily essentials
+                    during the month of Ramadan.
+                  </p>
+                </blockquote>
+                <figcaption>A community supported in The Gambia</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <blockquote>
+                  <p>
+                    Mercy Welfare Trust fed me and my children during the peak of COVID-19. It was difficult as a widow with
+                    everything becoming too expensive.
+                  </p>
+                </blockquote>
+                <figcaption>A widow supported during COVID-19</figcaption>
+              </figure>
             </li>
           </ul>
         </div>

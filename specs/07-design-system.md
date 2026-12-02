@@ -41,6 +41,7 @@ Scale: 16px body, 1.25 ratio for headings; line-height 1.6 body, 1.25 headings. 
 ## 4. Components
 Header, footer (charity no. 1147907), fund card, donation catalogue, Gift Aid form, contact form, testimonial, CTA banner. For each: anatomy, states, a11y notes.
 - Header (implemented): sticky; dark-green top bar (charity number, email; hidden below 640px); logo and name linking to `/`; main navigation in `components/layout/SiteNav.tsx` (client component): About us, **Projects ▾** (every project fund plus "All projects" → `/our-projects/`), **Giving guides ▾** (published guides), Gift Aid, Contact us, and a gold **Donate** button. Dropdowns follow the disclosure pattern (buttons with `aria-expanded`), one open at a time, closing on Escape, outside click and page change. Below 960px a **Menu** button opens a full-width panel. Skip link to `#main`.
+- Testimonials (implemented 2026-12-02): home page section "Hear from people we have supported", quotes in white cards with a gold left rule; anonymous captions only (no names or photos).
 - Footer (implemented): columns for brand and charity number, Projects, Give and About/policies.
 - Home (implemented): green hero with "Donate now" and "Our projects", mission, three featured projects, ways to give, contact band.
 - Previously implemented: `components/layout/SiteHeader.tsx` and `SiteFooter.tsx` (logo, charity no., domain, email, policy links); `FundCard`, `FundCatalog`, `GiftAidEstimator`, `FidyaCalculator`, `ContactForm`. Unconfirmed content uses the `Tbd` marker (italic, muted, "[To be confirmed]").

@@ -5,7 +5,7 @@ export const TITLES = ['', 'Mr', 'Mrs', 'Miss', 'Ms', 'Dr'];
 export const SUBJECTS = ['General enquiry', 'Donations and receipts', 'Gift Aid', 'Volunteering'];
 
 /** Simple human check (the old site used a sum). */
-export const VERIFY_QUESTION = 'What is twenty five plus three?';
+export const VERIFY_QUESTION = 'What is twenty-five plus three?';
 export const VERIFY_ANSWER = 28;
 
 export type ContactValues = {
