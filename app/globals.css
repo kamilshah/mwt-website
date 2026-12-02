@@ -1312,6 +1312,23 @@ select[aria-invalid='true'] {
   margin-top: var(--space-2);
 }
 
+.video-testimonial__lines {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text);
+}
+
+.video-testimonial__lines li + li {
+  margin-top: var(--space-2);
+}
+
+.video-testimonial__time,
+.video-testimonial__lang {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 
 /* Testimonials (home page): anonymous quotes from the previous website. */
 .testimonials {

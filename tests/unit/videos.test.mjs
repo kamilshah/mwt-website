@@ -33,9 +33,27 @@ describe('videos', () => {
     const slugs = new Set(funds.funds.map((f) => f.slug));
     for (const v of data.videos) {
       if (v.showsPeople) assert.ok(v.consentRef && v.consentRef.length > 10, `${v.id}: consent reference (constitution R6)`);
-      for (const text of [v.title, v.caption, v.transcript ?? '']) assert.ok(!/consent/i.test(text), v.id);
+      for (const text of [v.title, v.caption, ...(v.transcript ?? []).map((l) => l.text)]) assert.ok(!/consent/i.test(text), v.id);
       if (v.fund !== null) assert.ok(slugs.has(v.fund), `${v.id}: unknown fund ${v.fund}`);
-      assert.ok(v.transcript === null || v.transcript.length > 20, `${v.id}: transcript is null (to be confirmed) or real text`);
+      assert.ok(v.transcript === null || Array.isArray(v.transcript), `${v.id}: transcript is null (to be confirmed) or timed lines`);
+    }
+  });
+
+  it('have a timed transcript in order, within the video, with captions carrying the same words (WCAG 1.2.1, 1.2.2)', () => {
+    for (const v of data.videos.filter((x) => x.transcript)) {
+      let last = -1;
+      for (const line of v.transcript) {
+        assert.ok(['en', 'ur', 'note'].includes(line.lang), `${v.id}: lang`);
+        assert.ok(line.start >= last && line.end > line.start && line.end <= v.durationSeconds, `${v.id}: ${line.start}s is in order`);
+        assert.ok(line.text.trim().length > 0, `${v.id}: empty line`);
+        last = line.start;
+      }
+      assert.ok(v.transcriptSource && v.transcriptSource.length > 10, `${v.id}: say who transcribed and translated it`);
+      assert.match(v.captions, /^\/videos\/[a-z0-9-]+\.en\.vtt$/, v.id);
+      const vtt = readFileSync(`public${v.captions}`, 'utf8');
+      assert.ok(vtt.startsWith('WEBVTT'), `${v.captions}: WebVTT header`);
+      for (const line of v.transcript) assert.ok(vtt.includes(line.text), `${v.captions} is missing: ${line.text}`);
+      assert.equal((vtt.match(/-->/g) ?? []).length, v.transcript.length, `${v.captions}: one cue per transcript line`);
     }
   });
 });

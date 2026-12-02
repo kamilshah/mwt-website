@@ -1,16 +1,67 @@
 {
-  "_note": "Videos of our work (specs/06). Files in public/videos/, metadata removed. Videos of people need a consentRef, which is never shown on the site (constitution R6). transcript: null shows 'to be confirmed' until an approved English transcript exists.",
+  "_note": "Videos of our work (specs/06). Files in public/videos/, metadata removed. Videos of people need a consentRef, which is never shown on the site (constitution R6). transcript: timed segments (English, with Urdu speech given in translation as supplied by the charity) shown under the video; captions: the same text as a WebVTT file. transcript: null shows 'to be confirmed'.",
   "videos": [
     {
       "id": "ramadan-distribution-layyah-2025",
       "src": "/videos/ramadan-distribution-layyah-2025.mp4",
       "poster": "/images/projects/ramadan-distribution-layyah-2025-video-poster.jpg",
+      "captions": "/videos/ramadan-distribution-layyah-2025.en.vtt",
       "title": "A young man receives support at our Ramadan 2025 distribution in Layyah, Punjab",
       "caption": "A young man supported at our Ramadan 2025 distribution in Layyah, Punjab",
       "fund": "ramadan-2027",
       "onHome": true,
       "durationSeconds": 33,
-      "transcript": null,
+      "transcript": [
+        {
+          "start": 0,
+          "end": 1,
+          "lang": "ur",
+          "text": "Assalamu alaikum, beta."
+        },
+        {
+          "start": 2,
+          "end": 10,
+          "lang": "en",
+          "text": "So this is a disabled child. He’s 16 years of age. He’s got a brother who’s a Hafiz-ul-Quran, disabled, and he’s got a sister too."
+        },
+        {
+          "start": 10,
+          "end": 12,
+          "lang": "ur",
+          "text": "…also made a house…"
+        },
+        {
+          "start": 12,
+          "end": 15,
+          "lang": "en",
+          "text": "Yes, and we’ve also — Mercy Welfare Trust have made him a home as well."
+        },
+        {
+          "start": 15,
+          "end": 17,
+          "lang": "ur",
+          "text": "It’s nearby from here… Yes."
+        },
+        {
+          "start": 17,
+          "end": 19,
+          "lang": "en",
+          "text": "So we’ll go and visit his house, insha’Allah."
+        },
+        {
+          "start": 19,
+          "end": 24,
+          "lang": "en",
+          "text": "So we’re giving him some cash distribution here for his family."
+        },
+        {
+          "start": 24,
+          "end": 33,
+          "lang": "note",
+          "text": "Background conversation in Urdu, partly faint"
+        }
+      ],
+      "transcriptSource": "Supplied by the charity (2026-12-02): English speech as spoken; Urdu speech translated by the charity",
       "source": "Supplied by the charity (2026-12-02); re-encoded, metadata removed",
       "showsPeople": true,
       "consentRef": "Consent given 27 April 2025 (record held by the CEO)"

@@ -378,13 +378,19 @@ test.describe('fund photo gallery', () => {
       await expect(video).toHaveCount(1);
       await expect(video).toHaveAttribute('preload', 'none');
       await expect(video).toHaveAttribute('aria-label', /^Video: /);
-      await expect(page.locator('.video-testimonial')).toContainText('Transcript');
+      await expect(page.locator('video track[kind="captions"]')).toHaveAttribute('src', /\.en\.vtt$/);
+      await page.locator('.video-testimonial summary').click();
+      await expect(page.locator('.video-testimonial__lines li').first()).toBeVisible();
+      await expect(page.locator('.video-testimonial')).not.toContainText('to be confirmed');
       await expect(page.locator('main')).not.toContainText(/consent/i);
     }
     const src = await page.locator('video source').getAttribute('src');
     expect(src).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
     const res = await request.get(src);
     expect(res.status()).toBe(200);
+    const vtt = await request.get(await page.locator('video track').getAttribute('src'));
+    expect(vtt.status()).toBe(200);
+    expect(await vtt.text()).toMatch(/^WEBVTT/);
   });
 
   test('Orphans, Education and Ramadan 2027 funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
