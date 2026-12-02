@@ -410,8 +410,8 @@ test.describe('fund photo gallery', () => {
     }
   });
 
-  test('Orphans, Education and Ramadan 2027 funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
-    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2]]) {
+  test('Orphans, Education, Ramadan 2027 and Housing Project funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
+    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2], ['housing-project', 3]]) {
       await page.goto(`/product/${slug}/`);
       const gallery = page.getByRole('region', { name: 'Your donations at work' });
       await expect(gallery.getByRole('img')).toHaveCount(count);
