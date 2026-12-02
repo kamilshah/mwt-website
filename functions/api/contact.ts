@@ -111,7 +111,7 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
 
   // 2. Queries Sheet (best effort, even if the email failed, so the query is not lost).
   const sheet = await saveToSheet(
-    { title: values.title, name: values.name.trim(), email: visitor, subject: values.subject, message: values.message.trim(), copyRequested },
+    { title: values.title, name: values.name.trim(), email: visitor, subject: values.subject, message: values.message.trim(), copyRequested, emailed },
     env,
     fetchImpl,
   );

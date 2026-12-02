@@ -17,7 +17,8 @@
  */
 
 var SHEET_NAME = 'Queries';
-var HEADERS = ['Received', 'Reference', 'Title', 'Name', 'Email', 'Subject', 'Message', 'Copy requested', 'Status', 'Notes'];
+// 'Emailed' (T-035) is last so the columns of existing Sheets keep their positions.
+var HEADERS = ['Received', 'Reference', 'Title', 'Name', 'Email', 'Subject', 'Message', 'Copy requested', 'Status', 'Notes', 'Emailed'];
 var RETENTION_DAYS = 365; // 12 months (decided 2026-12-01)
 var MAX_AGE_MS = 5 * 60 * 1000; // signed requests older than 5 minutes are refused
 var REPORT_WEEKDAY = 'MONDAY';
@@ -90,6 +91,7 @@ function doPost(e) {
         r.copyRequested === true ? 'Yes' : 'No',
         'New',
         '',
+        r.emailed === false ? 'No' : r.emailed === true ? 'Yes' : '',
       ]);
     } finally {
       lock.releaseLock();
@@ -101,18 +103,20 @@ function doPost(e) {
   }
 }
 
-/** Counts only: queries received in the last 7 days, and how many are still marked "New". */
+/** Counts only: queries received in the last 7 days, how many are still "New", and how many were not emailed (T-035). */
 function weeklySummary_(now) {
   var rows = sheet_().getDataRange().getValues().slice(1);
   var weekAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
   var lastWeek = 0;
   var open = 0;
+  var notEmailed = 0;
   rows.forEach(function (row) {
     var received = row[0] instanceof Date ? row[0].getTime() : new Date(row[0]).getTime();
     if (received >= weekAgo) lastWeek++;
+    if (received >= weekAgo && row[10] === 'No') notEmailed++;
     if (row[8] === 'New') open++;
   });
-  return { lastWeek: lastWeek, open: open };
+  return { lastWeek: lastWeek, open: open, notEmailed: notEmailed };
 }
 
 function weeklyReport() {
@@ -124,7 +128,9 @@ function weeklyReport() {
   var body =
     'Website summary for the last 7 days\n\n' +
     'New contact queries: ' + summary.lastWeek + '\n' +
-    'Queries still marked "New": ' + summary.open + '\n\n' +
+    'Queries still marked "New": ' + summary.open + '\n' +
+    (summary.notEmailed ? 'Saved but not emailed to the inbox (follow these up in the Sheet): ' + summary.notEmailed + '\n' : '') +
+    '\n' +
     'Open the Sheet to follow them up: ' + url + '\n\n' +
     'This email contains counts only. Names and messages stay in the Sheet.';
   MailApp.sendEmail({ to: recipients, subject: 'Mercy Welfare Trust website: weekly summary', body: body });
