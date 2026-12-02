@@ -10,7 +10,7 @@ import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration, PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
-  title: 'Serving the poor since 2011',
+  title: 'Serving the needy since 2011',
   description:
     'Mercy Welfare Trust (UK Registered Charity 1147907) supports vulnerable communities through food distribution, healthcare, education and emergency relief.',
   path: '/',
@@ -30,9 +30,10 @@ export default function HomePage() {
           <Illustration name={PAGE_ILLUSTRATIONS['/']} className="home-hero__art" />
           <p className="eyebrow">UK Registered Charity 1147907</p>
           <h1 id="home-heading">Mercy Welfare Trust</h1>
-          <p className="tagline">Serving the poor since 2011</p>
+          <p className="tagline">Serving the needy since 2011</p>
           <p className="home-hero__lead">
-            Providing food, healthcare, education and emergency relief for families in need, since 2011.
+            Essential support for vulnerable communities through food distribution, healthcare, education and emergency
+            relief.
           </p>
           <div className="button-row">
             <Link href="/donate/" className="button button--gold button--large">
@@ -57,8 +58,9 @@ export default function HomePage() {
               emergency relief, combining short-term aid with sustainable development.
             </p>
             <p>
-              Working with local partners and volunteers, we fund ambulances in remote areas, provide meals, clean water
-              and shelter. We also respond to disasters and conflict.
+              Through grassroots partnerships and local volunteers, we fund mobile medical clinics, nutritious meals,
+              classrooms, vocational training, clean water, shelter, and relief during disasters and conflict,
+              bringing hope, dignity and lasting change.
             </p>
             <p>
               <Link href="/about-us/">Read our story</Link>
@@ -187,7 +189,7 @@ export default function HomePage() {
             <li className="give-card">
               <h3>Gift Aid</h3>
               <p>
-                UK taxpayer? <Link href="/gift-aid-form/">Gift Aid</Link> adds 25p to every £1 you give, at no cost to you.
+                <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
               </p>
             </li>
           </ul>
@@ -198,12 +200,15 @@ export default function HomePage() {
       <section className="section section--primary" aria-labelledby="contact-heading">
         <div className="container cta-band">
           <div>
-            <h2 id="contact-heading">Questions for Mercy Welfare Trust?</h2>
+            <h2 id="contact-heading">Contact us</h2>
             <p>
-              Email us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.{' '}
-              <Link href="/100-donation-policy/">100% of your donation goes to the cause you choose.</Link>
+              100% of your donation goes to the cause you choose. Read our{' '}
+              <Link href="/100-donation-policy/">100% Donation Policy</Link>.
             </p>
           </div>
+          <p>
+            Email: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          </p>
         </div>
       </section>
     </main>

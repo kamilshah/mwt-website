@@ -60,7 +60,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 ## 5b. Core pages (REQ-CORE-INFO-001)
 
 ### Page: `/about-us` (alias `/about` redirects 308)
-- **H1:** About us; tagline "Serving the poor since 2011"
+- **H1:** About us; tagline "Serving the needy since 2011"
 - **Sources:** `00-existing-site-content.md` §1 (registration since 2011, mission, grassroots partnerships and local volunteers, 100% Donation Policy) and the PO copy direction for REQ-CORE-INFO-001.
 - **Sections:** Our story (UK Registered Charity No. 1147907, active since 2011; food distribution, healthcare, education and emergency relief; short-term aid with sustainable development) · How we deliver (local organisations, community leaders and volunteers; mobile medical clinics, meals, classrooms, vocational training, clean water, shelter, disaster response and families displaced by conflict) · Transparency (100% of donations to the chosen cause; admin costs met by the general fund and Gift Aid; links to `/100-donation-policy/` and `/gift-aid-form/`) · Get in touch (contact email, contact form, website).
 - **Not included:** countries, beneficiary stories, or testimonials with names (the two old-site quotes are shown anonymously on the home page: CEO, 2026-12-02), any figures not in the specs.
@@ -74,7 +74,7 @@ Approved row by row in the "Website copy suggestions for approval" review; owner
 
 | Where | Now reads |
 |---|---|
-| Tagline (header, footer, home, About, home title) | Serving the poor since 2011 |
+| Tagline (header, footer, home, About, home title) | Serving the needy since 2011 |
 | Home banner | Providing food, healthcare, education and emergency relief for families in need, since 2011. |
 | Home mission, 2nd paragraph | Working with local partners and volunteers, we fund ambulances in remote areas, provide meals, clean water and shelter. We also respond to disasters and conflict. |
 | Madinah Project summary | Food for the poor and needy in Madinah. Give once or regularly. |
