@@ -35,7 +35,7 @@ var REVIEW_STATUS = 'Review: over 4 years';
 var MAX_AGE_MS = 5 * 60 * 1000; // signed requests older than 5 minutes are refused
 var DONATIONS_SHEET = 'Donations';
 var DONATION_HEADERS = ['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes'];
-var DCOL = { date: 0, email: 4, surname: 5, postcode: 6, matched: 8 };
+var DONATION_COL = { date: 0, email: 4, surname: 5, postcode: 6, matched: 8 };
 var NO_MATCH = 'No match';
 var SEVERAL = 'Several matches';
 var REQUIRED = ['firstName', 'surname', 'houseNameOrNumber', 'street', 'town', 'postcode', 'email', 'declarationVersion'];
@@ -155,18 +155,18 @@ function matchDonations() {
   var result = { matched: 0, unmatched: 0 };
   for (var i = 1; i < rows.length; i++) {
     var r = rows[i];
-    var when = time_(r[DCOL.date]);
+    var when = time_(r[DONATION_COL.date]);
     if (!when) continue;
-    if (/^GA-/.test(String(r[DCOL.matched] || ''))) continue; // already matched
-    var hits = declarationsFor_(declarations, text_(r[DCOL.email]), text_(r[DCOL.surname]), postcode_(r[DCOL.postcode]));
+    if (/^GA-/.test(String(r[DONATION_COL.matched] || ''))) continue; // already matched
+    var hits = declarationsFor_(declarations, text_(r[DONATION_COL.email]), text_(r[DONATION_COL.surname]), postcode_(r[DONATION_COL.postcode]));
     if (hits.length !== 1) {
-      donations.getRange(i + 1, DCOL.matched + 1).setValue(hits.length ? SEVERAL : NO_MATCH);
+      donations.getRange(i + 1, DONATION_COL.matched + 1).setValue(hits.length ? SEVERAL : NO_MATCH);
       donations.getRange(i + 1, 1, 1, DONATION_HEADERS.length).setBackground('#fecaca');
       result.unmatched++;
       continue;
     }
     var j = hits[0];
-    donations.getRange(i + 1, DCOL.matched + 1).setValue(declarations[j][1]);
+    donations.getRange(i + 1, DONATION_COL.matched + 1).setValue(declarations[j][1]);
     donations.getRange(i + 1, 1, 1, DONATION_HEADERS.length).setBackground(null);
     if (when > time_(declarations[j][COL.lastDonation])) {
       decl.getRange(j + 1, COL.lastDonation + 1).setValue(new Date(when));
@@ -188,7 +188,7 @@ function donationsSummary() {
   var rows = tab_(DONATIONS_SHEET, DONATION_HEADERS).getDataRange().getValues();
   var unmatched = 0;
   for (var i = 1; i < rows.length; i++) {
-    var m = rows[i][DCOL.matched];
+    var m = rows[i][DONATION_COL.matched];
     if (m === NO_MATCH || m === SEVERAL) unmatched++;
   }
   var recipients = PropertiesService.getScriptProperties().getProperty('REVIEW_RECIPIENTS');
