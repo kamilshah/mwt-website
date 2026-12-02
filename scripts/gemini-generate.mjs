@@ -10,7 +10,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { DEFAULT_GEMINI_MODELS as DEFAULT_MODELS } from './lib/ai-defaults.mjs';
+import { geminiModels } from './lib/ai-defaults.mjs';
 
 const argv = process.argv.slice(2);
 const jsonFiles = argv.includes('--json-files');
@@ -25,9 +25,7 @@ if (!apiKey) {
   process.exit(2);
 }
 
-const models = cliModels.length
-  ? cliModels
-  : (process.env.GEMINI_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+const models = cliModels.length ? cliModels : geminiModels();
 export const FILES_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -61,7 +59,7 @@ if (jsonFiles) {
 const body = JSON.stringify(request);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-for (const model of models.length ? models : DEFAULT_MODELS) {
+for (const model of models) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const res = await fetch(

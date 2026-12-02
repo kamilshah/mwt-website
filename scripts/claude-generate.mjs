@@ -6,12 +6,13 @@
 // Usage: node scripts/claude-generate.mjs <request.json> <out.json>
 //   request.json: { "system": "<role and rules>", "prompt": "<task and repository context>" }
 // Env:   ANTHROPIC_API_KEY (required)
-//        CLAUDE_MODEL  (optional, default claude-opus-5-5)
+//        CLAUDE_MODEL  (optional, default DEFAULT_CLAUDE_MODELS.agent in scripts/lib/ai-defaults.mjs)
 //        CLAUDE_EFFORT (optional, default high)
 // Exit:  0 JSON written, 2 bad usage/config, 3 no usable response (error, refusal, truncation).
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { claudeModel } from './lib/ai-defaults.mjs';
 
 export const FILES_SCHEMA = {
   type: 'object',
@@ -34,7 +35,7 @@ export const FILES_SCHEMA = {
 };
 
 /** Builds the Messages API request. Exported for tests. */
-export function buildRequest({ system, prompt }, { model = 'claude-opus-5-5', effort = 'high' } = {}) {
+export function buildRequest({ system, prompt }, { model = claudeModel('agent', {}), effort = 'high' } = {}) {
   return {
     model,
     max_tokens: 64000,
@@ -89,7 +90,7 @@ async function main() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ maxRetries: 4 });
   const params = buildRequest(input, {
-    model: process.env.CLAUDE_MODEL || undefined,
+    model: claudeModel('agent'),
     effort: process.env.CLAUDE_EFFORT || undefined,
   });
 

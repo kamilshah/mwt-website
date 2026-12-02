@@ -41,10 +41,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title || '' }}
           PR_BODY_PATH: .tmp/ai-summary.md
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
-          PR_DESCRIPTION_MODEL: ${{ vars.PR_DESCRIPTION_MODEL || vars.SPELLCHECK_MODEL }}
-          SPELLCHECK_MODEL: ${{ vars.SPELLCHECK_MODEL }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
         run: |
           set -euo pipefail
           mkdir -p .tmp
