@@ -18,6 +18,7 @@ const RECORD = {
   subject: 'Gift Aid',
   message: 'A question about receipts.',
   copyRequested: true,
+  emailed: true,
 };
 
 /** Loads Code.gs with fake Google services. Returns the script's functions and what it did. */
@@ -93,7 +94,7 @@ describe('website -> queries Sheet', () => {
     const gs = loadAppsScript({ now: body.ts + 1000 });
     assert.deepEqual(gs.post(body), { ok: true, id: 'Q-0a1b2c3d' });
     const row = gs.sheetRows.at(-1);
-    assert.deepEqual(Array.from(row.slice(1)), ['Q-0a1b2c3d', 'Dr', 'A Visitor', RECORD.email, 'Gift Aid', 'A question about receipts.', 'Yes', 'New', '']);
+    assert.deepEqual(Array.from(row.slice(1)), ['Q-0a1b2c3d', 'Dr', 'A Visitor', RECORD.email, 'Gift Aid', 'A question about receipts.', 'Yes', 'New', '', 'Yes']);
   });
 
   it('refuses a wrong signature, a tampered record, an old request or a missing secret', async () => {
@@ -127,7 +128,7 @@ describe('website -> queries Sheet', () => {
 describe('weekly report and 12-month retention (Code.gs)', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const now = Date.UTC(2026, 11, 7, 8); // a Monday
-  const row = (daysAgo, status = 'New') => [new Date(now - daysAgo * DAY), 'Q-00000000', '', 'A Visitor', 'v@x', 'Gift Aid', 'msg', 'No', status, ''];
+  const row = (daysAgo, status = 'New', emailed = 'Yes') => [new Date(now - daysAgo * DAY), 'Q-00000000', '', 'A Visitor', 'v@x', 'Gift Aid', 'msg', 'No', status, '', emailed];
 
   it('emails counts and a link only, never names, emails or messages', () => {
     const gs = loadAppsScript({ now, rows: [row(1), row(3, 'Done'), row(20)] });
@@ -140,6 +141,25 @@ describe('weekly report and 12-month retention (Code.gs)', () => {
     assert.match(body, /still marked "New": 2/);
     assert.match(body, /docs\.google\.com\/spreadsheets/);
     for (const pii of ['A Visitor', 'v@x', 'msg']) assert.ok(!body.includes(pii), pii);
+    assert.doesNotMatch(body, /not emailed/, 'no failure line when every query was emailed');
+  });
+
+  it('counts queries from the last week that were saved but not emailed (T-035)', () => {
+    const gs = loadAppsScript({ now, rows: [row(1, 'New', 'No'), row(2), row(30, 'New', 'No'), row(4, 'New', '')] });
+    gs.context.weeklyReport();
+    assert.match(gs.sent[0].body, /Saved but not emailed to the inbox \(follow these up in the Sheet\): 1\n/);
+  });
+
+  it('stores whether the notification email went out, and leaves it blank for older website versions', async () => {
+    const body = await websiteRequest({ ...RECORD, emailed: false });
+    const gs = loadAppsScript({ now: body.ts + 1000 });
+    gs.post(body);
+    assert.equal(gs.sheetRows.at(-1)[10], 'No');
+    const older = { ...RECORD };
+    delete older.emailed;
+    const body2 = await websiteRequest(older);
+    gs.post(body2);
+    assert.equal(gs.sheetRows.at(-1)[10], '');
   });
 
   it('sends nothing in a week with no new queries, or without recipients', () => {

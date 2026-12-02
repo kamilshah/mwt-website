@@ -63,7 +63,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-032 | CI builds once per PR and reuses the build (e2e, preview, quality report); remove the duplicate Unit Tests workflow | 09 §5 | | IT Director | Done (2026-12-01; Unit Tests workflow kept: see 09 §5) |
 | T-033 | Dependabot for npm and GitHub Actions (weekly, grouped); pin all versions exactly | 09 §5 | | IT Director | Done (2026-12-01) |
 | T-034 | Secrets audit: delete unused secrets; narrow the editor sign-in scope (GitHub App for one repository) | 09 §7 | | IT Director | Blocked (inventory done 2026-12-02, see 09 §7; owner deletes the secrets marked "Delete" and sets up a GitHub App for the editor) |
-| T-035 | Alerts for `/api/*` errors and an uptime monitor; failed-query count in the weekly report | 08 §7 | | IT Director | Todo |
+| T-035 | Alerts for `/api/*` errors and an uptime monitor; failed-query count in the weekly report | 08 §7 | | IT Director | Blocked (failed-query count done 2026-12-02; alerts and uptime monitor need the owner to choose a service) |
 | T-036 | Clear the visitor-facing "[To be confirmed]" markers (amounts, Zakat eligibility, seasonal dates) | 04 §2 | Treasurer and CEO decisions | Treasurer, CEO | Todo |
 | T-037 | One content model: one Markdown file per fund (data, photo, description) replacing `funds.json`; editor sections for funds, home and About | 06 | T-030 | IT Director | Todo |
 | T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Done (2026-12-01; delete the unused settings listed in the PR) |

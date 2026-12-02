@@ -108,6 +108,8 @@ GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship
 ## 7. Monitoring
 Search Console, broken links, Core Web Vitals.
 
+**Failed contact queries (T-035):** a query saved to the queries Sheet whose notification email failed is marked "Emailed: No", and the weekly report counts them (`integrations/google-sheet/Code.gs`, REQ-REPORT-001). Alerts for `/api/*` errors and an uptime monitor: `[TBD]` (needs a choice of service).
+
 ### 7.1 Per-PR quality report (tasks T-020, T-021, implemented)
 Job `report` in workflow *Build on Pass* (`.github/workflows/build-on-pass.yml`; it reuses the build and compares page weight with `main`'s cached weights; config `lighthouserc.cjs`, scripts `scripts/page-weight.mjs` and `scripts/quality-report.mjs`) posts one bot comment per PR, updated on every push, comparing the build with the base branch. Accessibility checks are `tests/e2e/a11y.spec.mjs`:
 - Lighthouse CI scores (performance, accessibility, SEO, best practices) for the home, donate, one fund, contact and about pages on mobile; fails below the budgets in the constitution §4 (mobile ≥ 90, LCP ≤ 2.5 s).
