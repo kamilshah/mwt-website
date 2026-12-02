@@ -25,7 +25,7 @@ Branch naming, PR template, merge rules, who may merge.
 ## 3. Content publishing flow
 Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code check → CEO approval → merge → deploy → revalidate.
 - Campaign media arrives through Google Drive `Campaigns/<slug>/` with alt text and a consent reference (`06-content-model.md` §5).
-- Periodic refresh: the Zakat page's silver nisab £ value (612.36g × current silver price) is refreshed `[TBD: monthly]` by `[TBD: owner]` and always shown with its "as of" date; seasonal funds (Ramadan 2027) are reviewed before each season.
+- Periodic refresh: the Zakat pages' silver nisab £ value (612.36g × current silver price) is refreshed **monthly** by workflow *Update nisab* (`.github/workflows/update-nisab.yml`, `scripts/update-nisab.mjs`, T-050): on the 1st it reads the silver spot price (api.gold-api.com, US$ per troy ounce) and the ECB US$→£ rate (api.frankfurter.app), both free and keyless, and opens a pull request changing only the £ value, £ per gram and date in `content/funds.json` and the dated sentence in the Zakat guide; a person checks and merges it. It refuses to update (the run fails, nothing changes) if a source answers oddly, silver is outside £0.30–£10/g, or the value moves more than 30%. The value is always shown with its "as of" date; seasonal funds (Ramadan 2027) are reviewed before each season.
 - Deferred until confirmed: checkout details (PayPal, Santander, JustGiving, MuslimGiving) and GA4/Google Ads conversion mappings.
 
 Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/EDITING.md`). Each saved page is a pull request ("draft" → "ready") that runs the checks above and gets a preview link; the CEO approves by merging.
@@ -39,7 +39,7 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 
 ## 5. CI checks
 - [x] Privacy scan (addresses/postcodes/email) — `npm run privacy:scan`, on source and built output
-- [x] CSpell — `npm run spellcheck`
+- [x] CSpell — `npm run spellcheck` (the same all-files command CI runs, so `.gs` and other files are checked locally too)
 - [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
 - [x] Unit and component tests — `npm test` (Vitest + `node:test` in `tests/unit/`)
 - [x] End-to-end tests — `npm run test:e2e` locally (builds first); in CI the `e2e` job runs `npx playwright test` on the build job's artifact, so the tested site is the deployed site

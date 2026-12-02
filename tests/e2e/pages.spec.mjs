@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import data from '../../content/funds.json' with { type: 'json' };
 
+const ZAKAT_NISAB_GBP = data.funds.find((f) => f.slug === 'zakat').nisab.approxGbp.toFixed(2);
+
 const PUBLIC_EMAIL = ['info', 'mercywelfaretrust.com'].join('@');
 /** Photos a fund page's gallery shows: published, not the banner photo, at most three (specs/07). */
 const shownGallery = (slug) => {
@@ -267,7 +269,7 @@ test.describe('pages migrated from the old site', () => {
     await page.goto('/fidiyah/');
     await expect(page.locator('main')).toContainText('£7 x 30 days = £210');
     await page.goto('/zakat/');
-    await expect(page.locator('main')).toContainText('approximately £651.55');
+    await expect(page.locator('main')).toContainText(`approximately £${ZAKAT_NISAB_GBP}`);
     await expect(page.locator('main')).not.toContainText('379.66');
   });
 
