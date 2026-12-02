@@ -12,7 +12,7 @@
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
 
 ## 1. Brand principles
-Tone: compassionate, transparent, dignified. Taglines: "Helping Humanity" (home), "Serving the poor" (inner pages).
+Tone: compassionate, transparent, dignified. Tagline: "Serving the needy since 2011", used everywhere: header, footer, home and About (owner, 2026-12-02).
 
 ## 2. Design tokens
 Define as CSS custom properties in `app/globals.css`; components use tokens, never raw colours.

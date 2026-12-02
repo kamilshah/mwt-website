@@ -20,7 +20,7 @@ export default function AboutPage() {
           <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" {...logoSize(120)} className="about-hero__logo" />
           <div>
             <h1 id="about-heading">About us</h1>
-            <p className="tagline">Serving the poor since 2011</p>
+            <p className="tagline">Serving the needy since 2011</p>
           </div>
           <Illustration name={PAGE_ILLUSTRATIONS['/about-us/']} className="about-hero__art" />
         </section>

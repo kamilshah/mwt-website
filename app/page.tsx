@@ -10,7 +10,7 @@ import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration, PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
-  title: 'Helping Humanity',
+  title: 'Serving the needy since 2011',
   description:
     'Mercy Welfare Trust (UK Registered Charity 1147907) supports vulnerable communities through food distribution, healthcare, education and emergency relief.',
   path: '/',
@@ -30,7 +30,7 @@ export default function HomePage() {
           <Illustration name={PAGE_ILLUSTRATIONS['/']} className="home-hero__art" />
           <p className="eyebrow">UK Registered Charity 1147907</p>
           <h1 id="home-heading">Mercy Welfare Trust</h1>
-          <p className="tagline">Helping Humanity</p>
+          <p className="tagline">Serving the needy since 2011</p>
           <p className="home-hero__lead">
             Essential support for vulnerable communities through food distribution, healthcare, education and emergency
             relief.
