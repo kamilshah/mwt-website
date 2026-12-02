@@ -1296,10 +1296,36 @@ select[aria-invalid='true'] {
 }
 
 .video-testimonial__frame video {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Desktop: a landscape 16:9 frame. The portrait video is shown whole in the middle, and a blurred, darkened
+   copy of its poster fills the sides, so the frame never looks empty and nothing is cropped. */
+@media (min-width: 900px) {
+  .video-testimonial {
+    max-width: 960px;
+  }
+
+  .video-testimonial__frame {
+    position: relative;
+    aspect-ratio: 16 / 9;
+  }
+
+  .video-testimonial__frame::before {
+    position: absolute;
+    inset: -24px;
+    content: '';
+    background: var(--video-poster) center / cover no-repeat;
+    filter: blur(24px) brightness(0.55);
+  }
+
+  .video-testimonial__frame video {
+    object-fit: contain;
+  }
 }
 
 .video-testimonial figcaption {
@@ -1370,24 +1396,15 @@ select[aria-invalid='true'] {
 /* Home "Hear from people we have supported": the video beside the quotes on wide screens. */
 .voices--with-video {
   display: grid;
-  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.voices--with-video .testimonials {
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
 }
 
 .voices--with-video .video-testimonial {
   margin: 0;
 }
 
-@media (max-width: 720px) {
-  .voices--with-video {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+@media (max-width: 899px) {
   .voices--with-video .video-testimonial {
     margin: 0 auto;
   }
@@ -1424,4 +1441,48 @@ select[aria-invalid='true'] {
 
 .test-site-banner a {
   color: var(--color-primary-deep);
+}
+
+/* Home "Recent work": three published gallery photos in the same 4:3 tiles as fund pages, each linking to its fund. */
+.recent-work {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-work__link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.recent-work__link .fund-gallery__media {
+  display: block;
+}
+
+.recent-work__caption {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--color-text);
+}
+
+.recent-work__fund {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.recent-work__link:hover .recent-work__fund,
+.recent-work__link:focus-visible .recent-work__fund {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .recent-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

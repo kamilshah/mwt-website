@@ -1,5 +1,5 @@
 {
-  "_note": "Videos of our work (specs/06). Files in public/videos/, metadata removed. Videos of people need a consentRef, which is never shown on the site (constitution R6). transcript: timed segments (English, with Urdu speech given in translation as supplied by the charity) shown under the video; captions: the same text as a WebVTT file. transcript: null shows 'to be confirmed'.",
+  "_note": "Videos of our work (specs/06). fund: the fund page that shows it (null = none); onHome: shown in the home page testimonials. Files in public/videos/, metadata removed. Videos of people need a consentRef, which is never shown on the site (constitution R6). transcript: timed segments (English, with Urdu speech given in translation as supplied by the charity) shown under the video; captions: the same text as a WebVTT file. transcript: null shows 'to be confirmed'.",
   "videos": [
     {
       "id": "ramadan-distribution-layyah-2025",
@@ -8,7 +8,7 @@
       "captions": "/videos/ramadan-distribution-layyah-2025.en.vtt",
       "title": "A young man receives support at our Ramadan 2025 distribution in Layyah, Punjab",
       "caption": "A young man supported at our Ramadan 2025 distribution in Layyah, Punjab",
-      "fund": "ramadan-2027",
+      "fund": null,
       "onHome": true,
       "durationSeconds": 33,
       "transcript": [

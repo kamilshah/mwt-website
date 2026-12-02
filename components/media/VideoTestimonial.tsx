@@ -1,14 +1,16 @@
+import type { CSSProperties } from 'react';
 import Tbd from '@/components/Tbd';
 import { clock, type Video } from '@/lib/content/videos';
 
 /**
- * A short portrait video in a fixed 9:16 frame, so videos look the same wherever they appear.
+ * A short video in one fixed frame, so videos look the same wherever they appear: 9:16 on phones and tablets,
+ * 16:9 on desktop, where a portrait video sits in the middle over a blurred copy of its poster (nothing is cropped).
  * Nothing loads until the visitor presses play (preload="none"); the file is served from this site.
  */
 export default function VideoTestimonial({ video }: { video: Video }) {
   return (
     <figure className="video-testimonial">
-      <div className="video-testimonial__frame">
+      <div className="video-testimonial__frame" style={{ '--video-poster': `url(${video.poster})` } as CSSProperties}>
         <video controls preload="none" playsInline poster={video.poster} aria-label={`Video: ${video.title}`}>
           <source src={video.src} type="video/mp4" />
           {video.captions ? <track kind="captions" src={video.captions} srcLang="en" label="English" default /> : null}

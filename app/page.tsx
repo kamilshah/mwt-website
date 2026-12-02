@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { homeVideos } from '@/lib/content/videos';
+import { recentWork } from '@/lib/content/recentWork';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
@@ -19,6 +20,7 @@ const FEATURED = ['madinah-project', 'ramadan-2027', 'ahlul-bayth-fund'];
 
 export default function HomePage() {
   const videos = homeVideos();
+  const recent = recentWork();
   const featured = FEATURED.map((slug) => PROJECT_FUNDS.find((f) => f.slug === slug)).filter((f) => f?.summary);
 
   return (
@@ -103,30 +105,28 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      <section className="section" aria-labelledby="give-heading">
+      <section className="section" aria-labelledby="recent-heading">
         <div className="container">
-          <p className="eyebrow">Make a difference</p>
-          <h2 id="give-heading">Ways to give</h2>
-          <ul className="give-grid">
-            <li className="give-card">
-              <h3>Choose a fund</h3>
-              <p>
-                <Link href="/donate/">Choose from our {FUNDS.length} funds</Link>, including Zakat, Sadaqah, Fidyah and the Ramadan 2027
-                appeal.
-              </p>
-            </li>
-            <li className="give-card">
-              <h3>Bank transfer</h3>
-              <p>
-                Give by <Link href="/bank-transfer/">bank transfer or monthly standing order</Link> from a UK bank account.
-              </p>
-            </li>
-            <li className="give-card">
-              <h3>Gift Aid</h3>
-              <p>
-                <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
-              </p>
-            </li>
+          <p className="eyebrow">Your donations at work</p>
+          <h2 id="recent-heading">Recent work</h2>
+          <ul className="recent-work">
+            {recent.map((w) => (
+              <li key={w.src}>
+                <Link href={w.href} className="recent-work__link">
+                  <span className="fund-gallery__media">
+                    <Image
+                      src={w.src}
+                      alt={w.alt}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 340px"
+                      style={w.focus ? { objectPosition: w.focus } : undefined}
+                    />
+                  </span>
+                  <span className="recent-work__caption">{w.caption}</span>
+                  <span className="recent-work__fund">{w.fundName} →</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
       </section>
@@ -167,6 +167,35 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <section className="section" aria-labelledby="give-heading">
+        <div className="container">
+          <p className="eyebrow">Make a difference</p>
+          <h2 id="give-heading">Ways to give</h2>
+          <ul className="give-grid">
+            <li className="give-card">
+              <h3>Choose a fund</h3>
+              <p>
+                <Link href="/donate/">Choose from our {FUNDS.length} funds</Link>, including Zakat, Sadaqah, Fidyah and the Ramadan 2027
+                appeal.
+              </p>
+            </li>
+            <li className="give-card">
+              <h3>Bank transfer</h3>
+              <p>
+                Give by <Link href="/bank-transfer/">bank transfer or monthly standing order</Link> from a UK bank account.
+              </p>
+            </li>
+            <li className="give-card">
+              <h3>Gift Aid</h3>
+              <p>
+                <Link href="/gift-aid-form/">Add Gift Aid</Link>: 25p extra for every £1 if you are a UK taxpayer.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
 
       <section className="section section--primary" aria-labelledby="contact-heading">
         <div className="container cta-band">
