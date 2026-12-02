@@ -57,6 +57,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 | 2026-12-02 | Ramadan 2025 video moved to the home testimonials only (off the Ramadan 2027 page), shown landscape (16:9) on desktop with the full portrait video in the middle, and given a soft background pad generated for the charity (no third-party music), mixed low under the speech. New home section "Recent work" reuses three published gallery photos, each linking to its fund | Owner request: a testimonial section for the video and a showcase of recent work | Owner |
 | 2026-12-02 | Housing Project page shows three photos of the 2025 house openings in Layyah (consent given 27 April 2025, the same consent as the Ramadan 2025 photos; record held by the CEO) | The owner confirmed the consent covers these photos | Owner |
 | 2026-12-02 | Approved copy revisions applied (26 rows; see `02` §5c): one tagline, "Serving the needy since 2011", across the site; shorter home, About and giving-page text; fund summaries for Fidyah, Kaffarah and Zakat; Housing Project description; shorter captions | Clearer, more accurate copy; facts confirmed by the owner (no classroom or per-week cost claims) | Owner |
+| 2026-12-02 | Repository made public. Editor sign-in narrowed to the `public_repo` scope; forks get no secrets (guardrail test); `SECURITY.md` and `.github/CODEOWNERS` added (`09` §7) | Free, unlimited CI minutes; the code holds no donor data, keys or addresses | Owner |
 
 ## 6. Change control
 Who may amend this document and how (PR + CEO approval).
