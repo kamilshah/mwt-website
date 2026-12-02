@@ -27,7 +27,7 @@ export default function AboutPage() {
               alt={SITE_PHOTOS.about.alt}
               fill
               priority
-              sizes="280px"
+              sizes="(max-width: 640px) 160px, 280px"
               style={{ objectPosition: SITE_PHOTOS.about.focus }}
             />
           </div>
