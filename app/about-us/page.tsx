@@ -35,18 +35,20 @@ export default function AboutPage() {
             We combine short-term aid with sustainable development, so that support today also builds a better tomorrow for the
             communities we serve.
           </p>
+          <p>
+            <strong>Where we work:</strong> Pakistan (including Layyah in Punjab, and Azad Kashmir), Madinah in Saudi Arabia,
+            The Gambia, India and Algeria.
+          </p>
         </section>
 
         <section aria-labelledby="delivery-heading">
-          <h2 id="delivery-heading">How we deliver: grassroots partnerships and local volunteers</h2>
+          <h2 id="delivery-heading">How we deliver to those in need</h2>
           <p>
             We work hand in hand with local organisations, community leaders and volunteers in impoverished regions. Working at
             grassroots level means help reaches people directly, with dignity, and in ways that make sense for their community.
           </p>
           <p>
-            Our dedicated teams on the ground listen closely to the unique needs and concerns of each community we serve. This
-            deep engagement allows us to provide targeted assistance that not only alleviates suffering but also strengthens
-            local capacities.
+            Our teams on the ground listen to each community, so our help meets real needs and builds local skills.
           </p>
           <p>Together, we bring hope, dignity and lasting change through:</p>
           <ul>
@@ -61,8 +63,8 @@ export default function AboutPage() {
         <section aria-labelledby="values-heading">
           <h2 id="values-heading">Our values</h2>
           <p>
-            Our work is guided by the principles of humanity, dignity, and respect, ensuring that every action we take brings
-            us closer to a world where basic needs are met and every person has the opportunity to thrive.
+            Our work is guided by humanity, dignity and respect. We want a world where everyone’s basic needs are met and every
+            person can thrive.
           </p>
         </section>
 
