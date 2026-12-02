@@ -1,4 +1,5 @@
-// Fund descriptions (content/funds/<slug>.md): migrated verbatim from the previous website, with source recorded.
+// Fund descriptions (content/funds/<slug>.md): migrated verbatim from the previous website (edits only with the
+// owner's dated approval) or written for the new site and approved, with the source recorded.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -13,7 +14,11 @@ describe('fund descriptions', () => {
     for (const file of files) {
       const text = readFileSync(`content/funds/${file}`, 'utf8');
       assert.ok(slugs.has(file.replace(/\.md$/, '')), file);
-      assert.match(text, /^---\nsource: "mercywelfaretrust\.com\/product\/[a-z0-9-]+ \(previous website\), wording copied verbatim"/, file);
+      assert.match(
+        text,
+        /^---\nsource: "(mercywelfaretrust\.com\/product\/[a-z0-9-]+ \(previous website\), wording copied verbatim(; edited with the owner’s approval \(\d{4}-\d{2}-\d{2}\))?|written for the new site; approved by the owner \(\d{4}-\d{2}-\d{2}\))"/,
+        file,
+      );
     }
   });
 
