@@ -137,7 +137,7 @@ describe('end to end with a mocked provider', () => {
       calls.push({ url, init });
       return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: reply([finding()]) }] }) };
     };
-    const { decision } = await review({ diff: DIFF, headSha: 'x', env: { AI_REVIEW_PROVIDER: 'claude', ANTHROPIC_API_KEY: 'a' }, fetchImpl });
+    const { decision } = await review({ diff: DIFF, headSha: 'x', env: { AI_PROVIDER: 'claude', ANTHROPIC_API_KEY: 'a' }, fetchImpl });
     assert.equal(decision.verdict, 'CHANGES_REQUESTED');
     assert.equal(calls[0].url, 'https://api.anthropic.com/v1/messages');
     assert.equal(calls[0].init.headers['x-api-key'], 'a');

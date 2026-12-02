@@ -66,7 +66,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-035 | Alerts for `/api/*` errors and an uptime monitor; failed-query count in the weekly report | 08 §7 | | IT Director | Todo |
 | T-036 | Clear the visitor-facing "[To be confirmed]" markers (amounts, Zakat eligibility, seasonal dates) | 04 §2 | Treasurer and CEO decisions | Treasurer, CEO | Todo |
 | T-037 | One content model: one Markdown file per fund (data, photo, description) replacing `funds.json`; editor sections for funds, home and About | 06 | T-030 | IT Director | Todo |
-| T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Todo |
+| T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Done (2026-12-01; delete the unused settings listed in the PR) |
 | T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
 | T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Done (2026-12-01; delete the `GDRIVE_*` secrets in GitHub) |
 | T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Done (2026-12-01) |
