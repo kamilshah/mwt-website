@@ -319,6 +319,57 @@ describe('Gift Aid Apps Script (integrations/google-sheet/GiftAid.gs)', () => {
     assert.ok(!gs.sent[0].body.includes('GA-00000000'));
   });
 
+  describe('HMRC claim export (T-047)', () => {
+    const pc = SAMPLE_POSTCODE;
+    const decl = (ref, { status = 'Active', house = 'C', received = '2023-01-01T00:00:00Z' } = {}) => [new Date(received), ref, 'Mrs', 'A', 'Khan', house, 'D', 'E', pc.toLowerCase(), DONOR_EMAIL, 'v', '', status, ''];
+    const gift = (date, ref, { amount = 25, giftAid = 'Yes', claimed = '' } = {}) => [new Date(date), amount, 'Zakat', 'Bank transfer', '', '', '', giftAid, ref, '', claimed];
+    const NOW_MS = Date.parse('2026-12-02T12:00:00Z');
+
+    it('puts matched, unclaimed Gift Aid donations in a new HMRC-shaped tab and marks them claimed', () => {
+      const gs = loadAppsScript({
+        now: NOW_MS,
+        rows: [decl('GA-00000001'), decl('GA-00000002', { status: 'Cancelled' })],
+        donations: [
+          gift('2026-11-20T10:00:00Z', 'GA-00000001'),
+          gift('2026-10-05T10:00:00Z', 'GA-00000001', { amount: 10.5 }),
+          gift('2026-10-06T10:00:00Z', 'GA-00000001', { giftAid: 'No' }),
+          gift('2026-10-07T10:00:00Z', 'GA-00000001', { claimed: 'HMRC claim 2026-06-01' }),
+          gift('2026-10-08T10:00:00Z', 'No match'),
+          gift('2026-10-09T10:00:00Z', 'GA-00000002'),
+        ],
+      });
+      const r = gs.context.exportGiftAidClaim();
+      assert.deepEqual({ ...r }, { rows: 2, totalPounds: '35.50', needsFixing: 1, waiting: 1, tab: 'HMRC claim 2026-12-02' });
+      const tab = gs.sheets['HMRC claim 2026-12-02'].data;
+      assert.deepEqual([...tab[0]], ['Item', 'Title', 'First name', 'Last name', 'House name or number', 'Postcode', 'Aggregated donations', 'Sponsored event', 'Donation date', 'Amount']);
+      assert.deepEqual([...tab[1]], [1, 'Mrs', 'A', 'Khan', 'C', pc.toUpperCase(), '', '', '20/11/26', '25.00']);
+      assert.deepEqual([...tab[2].slice(8)], ['05/10/26', '10.50']);
+      const d = gs.sheets.Donations.data;
+      assert.equal(d[0][10], 'Claimed in', 'the new column is added to an existing Donations tab');
+      assert.deepEqual([d[1][10], d[2][10], d[3][10], d[5][10]], ['HMRC claim 2026-12-02', 'HMRC claim 2026-12-02', '', '']);
+      assert.equal(gs.context.exportGiftAidClaim().rows, 0, 'a donation is never claimed twice');
+      assert.equal(gs.sent.length, 0, 'nothing is emailed');
+    });
+
+    it('holds back donations the declaration does not cover or that lack address details', () => {
+      const gs = loadAppsScript({
+        now: NOW_MS,
+        rows: [decl('GA-00000001', { received: '2026-01-01T00:00:00Z' }), decl('GA-00000002', { house: '' })],
+        donations: [
+          gift('2021-06-01T00:00:00Z', 'GA-00000001'), // more than 4 years before the declaration
+          gift('2026-11-01T00:00:00Z', 'GA-00000002'), // no house name or number
+          gift('2027-01-01T00:00:00Z', 'GA-00000001'), // dated in the future
+          gift('2026-11-01T00:00:00Z', 'GA-00000001', { amount: 0 }),
+          gift('2022-06-01T00:00:00Z', 'GA-00000001'), // within the 4 years before: covered
+        ],
+      });
+      const r = gs.context.exportGiftAidClaim();
+      assert.equal(r.rows, 1);
+      assert.equal(r.needsFixing, 4);
+      assert.ok(!JSON.stringify(r).includes('Khan'), 'the result carries counts only');
+    });
+  });
+
   describe('automatic last donation date (T-049)', () => {
     const OTHER_EMAIL = ['someone', 'example.net'].join('@');
     const pc = SAMPLE_POSTCODE;
