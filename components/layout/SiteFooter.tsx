@@ -10,7 +10,7 @@ export default function SiteFooter() {
       <div className="container site-footer__grid">
         <div className="site-footer__brand">
           <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" {...logoSize(72)} className="site-footer__logo" />
-          <p className="site-footer__tagline">Serving the poor since 2011</p>
+          <p className="site-footer__tagline">Serving the needy since 2011</p>
           <p>
             © {year} Mercy Welfare Trust. UK Registered Charity {CHARITY_NUMBER}
           </p>

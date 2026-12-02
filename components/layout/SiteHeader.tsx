@@ -36,7 +36,7 @@ export default function SiteHeader() {
           <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" {...logoSize(56)} priority className="site-header__logo" />
           <span className="site-header__name">
             Mercy Welfare Trust
-            <span className="site-header__tagline">Serving the poor since 2011</span>
+            <span className="site-header__tagline">Serving the needy since 2011</span>
           </span>
         </Link>
         <SiteNav items={navItems()} donate={{ href: '/donate/', label: 'Donate' }} />
