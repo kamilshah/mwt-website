@@ -1,13 +1,14 @@
 import { FUNDS, fundPath } from '@/lib/content/catalog';
 
 /**
- * "Recent work" on the home page: published gallery photos (with their consent and captions) chosen by the
- * owner on 2026-12-02, each linking to its fund. Photos stay defined once, in content/funds.json.
+ * "Recent work" on the home page: published gallery photos (with their consent and captions), each linking to
+ * its fund. Photos stay defined once, in content/funds.json. For variety (owner, 2026-12-02) these are never a
+ * fund's card photo, so the home page does not repeat what Donate and Our projects already show.
  */
 export const RECENT_WORK_PHOTOS = [
-  '/images/projects/ramadan-distribution-layyah-2025-1.jpg',
-  '/images/projects/ambulance-azad-kashmir-front.jpg',
-  '/images/projects/orphans-fund-family-support-layyah-1.jpg',
+  '/images/projects/ramadan-distribution-layyah-2025-2.jpg',
+  '/images/projects/ambulance-azad-kashmir-inside.jpg',
+  '/images/projects/orphans-fund-family-support-layyah-2.jpg',
 ] as const;
 
 /**
