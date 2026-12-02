@@ -1,5 +1,6 @@
 ---
-source: "mercywelfaretrust.com/product/ahlul-bayth-fund (previous website), wording copied verbatim"
+summary: A dedicated fund supporting Syed families, who cannot receive Zakat or regular Sadaqah. One-off or monthly support for identified families in countries such as Pakistan, India and Algeria.
+source: mercywelfaretrust.com/product/ahlul-bayth-fund (previous website), wording copied verbatim
 ---
 
 Mercy Welfare Trust has launched the Ahlul Bayt Fund to provide gifts to the descendants of the Prophet ﷺ by allocating funds for the Ahlul Bayt. Members of the Ahlul Bayt have been identified in many developing countries such as Pakistan, India and Algeria who will be provided with monthly support.

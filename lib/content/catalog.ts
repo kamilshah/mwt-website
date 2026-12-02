@@ -1,63 +1,33 @@
+// Fund catalogue (server only): the Treasurer-owned data in content/funds.json merged with the editor-owned
+// summary, photo and gallery in content/funds/<slug>.md (specs/06 §4). Browser code imports './fund' instead.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import matter from 'gray-matter';
 import data from '@/content/funds.json';
 import { DONATION_CATEGORY_SLUGS } from '@/lib/site';
+import type { Fund } from './fund';
 
-export type Fund = {
-  name: string;
-  slug: string;
-  legacySlugs?: string[];
-  /** Set by the Treasurer; null means [TBD]. */
-  code: string | null;
-  /** null means [TBD] (Treasurer/scholarly sign-off). */
-  zakatEligible: boolean | null;
-  amountRule: string | null;
-  dailyRateGbp?: number;
-  availability: 'ongoing' | 'seasonal';
-  summary: string | null;
-  /** Optional photo (no identifiable people unless a consent reference exists; specs/06 §5). */
-  image?: {
-    src: string;
-    alt: string;
-    source: string;
-    /** CSS object-position, e.g. "50% 25%", so the crop keeps faces in view. */
-    focus?: string;
-    /** Photos of people need a consent reference (kept in the data, never shown; constitution R6). */
-    showsPeople?: boolean;
-    consentRef?: string;
-  };
-  /**
-   * Optional photos of work this fund has paid for, with a caption (same rules as image). Photos showing people
-   * need `showsPeople: true` and a `consentRef` (kept with the data, never shown on the site; constitution R6).
-   */
-  gallery?: {
-    src: string;
-    alt: string;
-    caption: string;
-    source: string;
-    /** CSS object-position for the 4:3 tile, e.g. "50% 20%" to keep a face in view. */
-    focus?: string;
-    /** false = kept for later use (with a person's confirmation) but not shown. */
-    published?: boolean;
-    showsPeople?: boolean;
-    consentRef?: string;
-  }[];
-  nisab?: {
-    silverGrams: number;
-    goldGrams: number;
-    approxGbp: number;
-    silverGbpPerGram: number;
-    asOf: string;
-    note: string;
-  };
-};
+export { EDITOR_FUND_FIELDS, fundPath, type Fund } from './fund';
 
-export const FUNDS: readonly Fund[] = data.funds as Fund[];
+type FundContent = Pick<Fund, 'summary' | 'image' | 'gallery'>;
+
+function fundContent(slug: string): FundContent {
+  const file = path.join(process.cwd(), 'content', 'funds', `${slug}.md`);
+  const { data: fm } = matter(readFileSync(file, 'utf8'));
+  return {
+    summary: typeof fm.summary === 'string' && fm.summary.trim() ? fm.summary.trim() : null,
+    ...(fm.image ? { image: fm.image } : {}),
+    ...(Array.isArray(fm.gallery) && fm.gallery.length ? { gallery: fm.gallery } : {}),
+  };
+}
+
+export const FUNDS: readonly Fund[] = (data.funds as Omit<Fund, keyof FundContent>[]).map((f) => ({
+  ...f,
+  ...fundContent(f.slug),
+}));
 
 export function getFund(slug: string): Fund | undefined {
   return FUNDS.find((f) => f.slug === slug);
-}
-
-export function fundPath(slug: string): string {
-  return `/product/${slug}/`;
 }
 
 /** Funds shown as "Our projects" (the old site's Projects category: every fund except Zakat and Sadaqah). */

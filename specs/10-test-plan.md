@@ -18,7 +18,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 - Component and page tests (Vitest, `*.test.tsx`/`*.test.ts`) sit next to their code in `app/`, `components/` and `lib/`.
 - Node tests: `tests/unit/` for site code, content and functions; `tests/scripts/` for CI, tooling and guardrail tests. `tests/scripts/` is a sensitive area: AI agents can't write there, and a PR that changes it always needs a human.
 - End-to-end tests (Playwright): `tests/e2e/*.spec.mjs`.
-- Never commit `.only` (Playwright also refuses it in CI). A test may only skip for a documented reason: the image tests in the no-dependencies *Unit Tests* job (`NO_DEPS_TESTS=1`) and E2E checks scoped to desktop. Anywhere else a missing dependency or setting makes the test fail.
+- Never commit `.only` (Playwright also refuses it in CI). A test may only skip for a documented reason: the image tests (sharp) and the fund front-matter tests (gray-matter: `tests/unit/fund-files.test.mjs`, `tests/unit/fund-copy.test.mjs`, `tests/unit/fund-images.test.mjs`) in the no-dependencies *Unit Tests* job (`NO_DEPS_TESTS=1`; they run in full in *Build on Pass*) and E2E checks scoped to desktop. Anywhere else a missing dependency or setting makes the test fail.
 - Counts that depend on content (funds, project cards, photos, list items) are worked out from `content/` in the test, never hard-coded.
 
 ## 2. Acceptance tests (mapped to requirements)
@@ -44,6 +44,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | REQ-SEC-001 | `tests/unit/headers.test.mjs`, `tests/unit/contact-handler.test.mjs` (Turnstile), `components/forms/ContactForm.turnstile.test.tsx` | `tests/e2e/seo.spec.mjs` (headers, no CSP violations) |
 | REQ-DATA-001, REQ-CONTACT-002, REQ-REPORT-001 | `tests/unit/queries-sheet.test.mjs` (runs the real Apps Script in a sandbox), `tests/unit/contact-handler.test.mjs`, `components/forms/ContactForm.copy.test.tsx` | — |
 | Fund photos and descriptions | `tests/unit/fund-images.test.mjs`, `tests/unit/fund-copy.test.mjs` | `tests/e2e/pages.spec.mjs` (fund photos, descriptions, Ramadan parcel list) |
+| One file per fund (T-037): editors change text and photos only | `tests/unit/fund-files.test.mjs` (one Markdown file per fund; Markdown holds only `summary`, `image`, `gallery`, `source`; `content/funds.json` holds only Treasurer fields; editor Funds section has no code, eligibility, amount or rate fields; Home and About photo section; any “£N per day” matches the Treasurer’s rate) | `tests/e2e/pages.spec.mjs` (fund pages) |
 | Navigation | `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (Projects dropdown, mobile menu) |
 | Accessibility (constitution §4) | — | `tests/e2e/a11y.spec.mjs` (axe-core, 12 pages and the open menu) |
 | Dependency hygiene (T-033) | `tests/scripts/dependencies.test.mjs` (exact npm versions matching the lockfile, SHA-pinned actions, Dependabot config, Dependabot PRs skip only the jobs that need secrets) | `npm test` |

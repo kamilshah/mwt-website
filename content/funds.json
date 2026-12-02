@@ -1,5 +1,5 @@
 {
-  "_source": "specs/04-donation-and-payments.md §2 (12 canonical funds). Codes are set by the Treasurer; null = [TBD]. zakatEligible null = [TBD] (Treasurer/scholarly sign-off).",
+  "_source": "specs/04-donation-and-payments.md §2 (canonical funds). Treasurer-owned data only: codes (null = [TBD]), Zakat eligibility (null = [TBD], Treasurer/scholarly sign-off), amounts, rates and the nisab. Summaries, photos and descriptions live in content/funds/<slug>.md (editable in the website editor; specs/06).",
   "funds": [
     {
       "name": "Ahlul Bayt Fund",
@@ -7,8 +7,7 @@
       "code": null,
       "zakatEligible": false,
       "amountRule": "Any amount; one-off or monthly",
-      "availability": "ongoing",
-      "summary": "A dedicated fund supporting Syed families, who cannot receive Zakat or regular Sadaqah. One-off or monthly support for identified families in countries such as Pakistan, India and Algeria."
+      "availability": "ongoing"
     },
     {
       "name": "Education Fund",
@@ -16,12 +15,7 @@
       "code": null,
       "zakatEligible": false,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "School supplies and learning resources that help underprivileged students reach their full potential.",
-      "gallery": [
-        {"src": "/images/projects/education-fund-pupil-layyah.jpg", "alt": "A young boy in a blue school shirt and grey trousers, smiling outside a doorway", "caption": "A pupil supported by our Education Fund in Layyah, Punjab", "focus": "50% 20%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
-      ],
-      "image": {"src": "/images/projects/education-fund-pupil-layyah.jpg", "alt": "A young boy in a blue school shirt and grey trousers, smiling outside a doorway", "source": "Supplied by the charity (2026-12-02); metadata removed", "focus": "50% 20%", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      "availability": "ongoing"
     },
     {
       "name": "Fidyah",
@@ -33,8 +27,7 @@
       "zakatEligible": null,
       "amountRule": "£7 per day (£210 for 30 days)",
       "dailyRateGbp": 7,
-      "availability": "ongoing",
-      "summary": "Give your Fidyah through us. Our Fidyah guide explains who it is for."
+      "availability": "ongoing"
     },
     {
       "name": "General Donation",
@@ -42,13 +35,7 @@
       "code": null,
       "zakatEligible": true,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "Flexible giving we direct where it is most urgently needed, such as emergency relief, clean water projects, educational support or medical aid.",
-      "image": {"src": "/images/projects/ambulance-azad-kashmir-front.jpg", "alt": "A white ambulance van parked outside a building, with its front doors open", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred", "focus": "50% 33%"},
-      "gallery": [
-        {"src": "/images/projects/ambulance-azad-kashmir-front.jpg", "alt": "A white ambulance van parked outside a building, with its front doors open", "caption": "An ambulance our donors helped fund in Azad Kashmir", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred"},
-        {"src": "/images/projects/ambulance-azad-kashmir-inside.jpg", "alt": "The back of the ambulance, open to show a stretcher bed and a seat", "caption": "Inside the ambulance: a stretcher bed and a seat", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred"}
-      ]
+      "availability": "ongoing"
     },
     {
       "name": "Housing Project",
@@ -56,14 +43,7 @@
       "code": null,
       "zakatEligible": null,
       "amountRule": null,
-      "availability": "ongoing",
-      "summary": "Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there.",
-      "gallery": [
-        {"src": "/images/projects/housing-project-layyah-2025-1.jpg", "alt": "Four men standing outside a newly built white house with a house completion banner", "caption": "A new home completed in 2025 in Layyah, Punjab", "focus": "50% 60%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/housing-project-layyah-2025-2.jpg", "alt": "A boy receives an envelope from a man in a white prayer cap at the opening ceremony", "caption": "At the opening ceremony for new homes in Layyah, 2025", "focus": "40% 40%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/housing-project-layyah-2025-3.jpg", "alt": "Young children sitting on a wooden bench outside a newly built house with a blue door", "caption": "Children outside a newly built home in Layyah, 2025", "focus": "65% 70%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
-      ],
-      "image": {"src": "/images/projects/housing-project-layyah-2025-1.jpg", "alt": "Four men standing outside a newly built white house with a house completion banner", "source": "Supplied by the charity (2026-12-02); metadata removed", "focus": "50% 60%", "showsPeople": true, "consentRef": "Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      "availability": "ongoing"
     },
     {
       "name": "Interest Money",
@@ -71,9 +51,7 @@
       "code": null,
       "zakatEligible": false,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "Allocated strictly to non-religious causes such as sanitation, shelter reconstruction, emergency aid and medical supplies.",
-      "image": {"src": "/images/projects/pile-of-coins.jpg", "alt": "A close-up of a pile of coins", "source": "mercywelfaretrust.com media library; Pixabay image 3652814 (Pixabay Content License)"}
+      "availability": "ongoing"
     },
     {
       "name": "Kaffarah",
@@ -84,8 +62,7 @@
       "code": null,
       "zakatEligible": null,
       "amountRule": "£7 per day",
-      "availability": "ongoing",
-      "summary": "Give your Kaffarah through us."
+      "availability": "ongoing"
     },
     {
       "name": "Lillah",
@@ -93,8 +70,7 @@
       "code": null,
       "zakatEligible": false,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "Voluntary giving for causes such as mosques, Islamic education, orphanages and schools, medical care, clean water, helping the poor and humanitarian relief."
+      "availability": "ongoing"
     },
     {
       "name": "Madinah Project",
@@ -102,9 +78,7 @@
       "code": null,
       "zakatEligible": true,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "Food for the poor and needy in Madinah. Give once or regularly.",
-      "image": {"src": "/images/projects/masjid-an-nabawi-madinah.jpg", "alt": "The Prophet’s Mosque (Masjid an-Nabawi) in Madinah, with its green dome and minarets", "source": "mercywelfaretrust.com media library; Pixabay image 2262785 (Pixabay Content License)"}
+      "availability": "ongoing"
     },
     {
       "name": "Orphans / Needy Children Fund",
@@ -112,15 +86,7 @@
       "code": null,
       "zakatEligible": true,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children.",
-      "gallery": [
-        {"src": "/images/projects/orphans-fund-family-support-layyah-1.jpg", "alt": "A family with young children standing outside their home, one man holding a parcel", "caption": "A family we support in Layyah, Punjab", "focus": "50% 40%", "source": "Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/orphans-fund-family-support-layyah-2.jpg", "alt": "A family sitting together indoors, an older woman holding a box", "caption": "Another family we support in Layyah", "focus": "50% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/orphans-fund-young-person-layyah-1.jpg", "alt": "A teenage boy in a white kurta standing outdoors among trees", "caption": "A young person we support in Layyah", "focus": "50% 25%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/orphans-fund-young-person-layyah-2.jpg", "alt": "A teenage boy in a black kurta standing by a brick wall with green hills behind", "caption": "A young person we support in Layyah", "focus": "50% 25%", "published": false, "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
-      ],
-      "image": {"src": "/images/projects/orphans-fund-family-support-layyah-1.jpg", "alt": "A family with young children standing outside their home, one man holding a parcel", "source": "Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred", "focus": "50% 40%", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      "availability": "ongoing"
     },
     {
       "name": "Ramadan 2027",
@@ -131,13 +97,7 @@
       "code": null,
       "zakatEligible": true,
       "amountRule": null,
-      "availability": "seasonal",
-      "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027.",
-      "gallery": [
-        {"src": "/images/projects/ramadan-distribution-layyah-2025-1.jpg", "alt": "Two volunteers in Mercy Welfare Trust T-shirts hand an envelope to a young man under a 2025 distribution banner", "caption": "Handing out support at our Ramadan 2025 distribution in Layyah", "focus": "40% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/ramadan-distribution-layyah-2025-2.jpg", "alt": "A young boy in a cream kurta standing in a large patterned tent", "caption": "A young boy at our Ramadan 2025 distribution", "focus": "50% 18%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
-      ],
-      "image": {"src": "/images/projects/ramadan-distribution-layyah-2025-1.jpg", "alt": "Two volunteers in Mercy Welfare Trust T-shirts hand an envelope to a young man under a 2025 distribution banner", "source": "Supplied by the charity (2026-12-02); metadata removed", "focus": "40% 45%", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      "availability": "seasonal"
     },
     {
       "name": "Sadaqah",
@@ -145,8 +105,7 @@
       "code": null,
       "zakatEligible": null,
       "amountRule": "Any amount",
-      "availability": "ongoing",
-      "summary": "Voluntary charity, in any amount, at any time."
+      "availability": "ongoing"
     },
     {
       "name": "Zakat",
@@ -155,7 +114,6 @@
       "zakatEligible": true,
       "amountRule": "2.5% of qualifying wealth above the nisab",
       "availability": "ongoing",
-      "summary": "Give your Zakat through us. Our Zakat guide helps you work out what you owe.",
       "nisab": {
         "silverGrams": 612.36,
         "goldGrams": 87.48,
