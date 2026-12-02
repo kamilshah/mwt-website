@@ -109,7 +109,11 @@
       "zakatEligible": null,
       "amountRule": null,
       "availability": "seasonal",
-      "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027."
+      "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027.",
+      "gallery": [
+        {"src": "/images/projects/ramadan-distribution-layyah-2025-1.jpg", "alt": "Two volunteers in Mercy Welfare Trust T-shirts hand an envelope to a young man under a 2025 distribution banner", "caption": "Our Ramadan 2025 distribution in Layyah, Punjab", "source": "Supplied by the charity (2026-12-02); metadata removed", "landscape": true, "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/ramadan-distribution-layyah-2025-2.jpg", "alt": "A young boy in a cream kurta standing in a large patterned tent", "caption": "At our Ramadan 2025 distribution in Layyah, Punjab", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      ]
     },
     {
       "name": "Sadaqah",

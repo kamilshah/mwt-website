@@ -1268,7 +1268,7 @@ select[aria-invalid='true'] {
 }
 
 .fund-gallery__wide .fund-gallery__media {
-  aspect-ratio: 16 / 7;
+  aspect-ratio: 16 / 9; /* fallback; the page sets the photo's own ratio */
 }
 
 .fund-gallery figcaption {
