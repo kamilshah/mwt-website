@@ -10,7 +10,13 @@ export default function FundCard({ fund }: { fund: Fund }) {
     <article className="card card--media" aria-labelledby={`fund-${fund.slug}`}>
       <div className={fund.image ? 'card__media' : 'card__media card__media--art'}>
         {fund.image ? (
-          <Image src={fund.image.src} alt={fund.image.alt} fill sizes="(max-width: 640px) 100vw, 360px" />
+          <Image
+            src={fund.image.src}
+            alt={fund.image.alt}
+            fill
+            sizes="(max-width: 640px) 100vw, 360px"
+            style={fund.image.focus ? { objectPosition: fund.image.focus } : undefined}
+          />
         ) : (
           <Illustration name={fundIllustration(fund.slug)} className="card__media-art" />
         )}

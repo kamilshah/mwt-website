@@ -6,6 +6,11 @@ import data from '../../content/funds.json' with { type: 'json' };
 const ZAKAT_NISAB_GBP = data.funds.find((f) => f.slug === 'zakat').nisab.approxGbp.toFixed(2);
 
 const PUBLIC_EMAIL = ['info', 'mercywelfaretrust.com'].join('@');
+/** Photos a fund page's gallery shows: published, not the banner photo, at most three (specs/07). */
+const shownGallery = (slug) => {
+  const f = data.funds.find((x) => x.slug === slug);
+  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== f.image?.src).slice(0, 3);
+};
 // Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
 // Zakat and Sadaqah category (lib/content/catalog.ts PROJECT_FUNDS).
 const PROJECT_FUNDS = data.funds.filter((f) => !['zakat', 'sadaqah'].includes(f.slug));
@@ -324,8 +329,30 @@ test.describe('fund photos', () => {
     await page.goto('/our-projects/');
     await expect(page.locator('.card__media img')).toHaveCount(PROJECT_FUNDS.filter((f) => f.image).length);
     await expect(page.locator('.card__media--art svg.illustration').first()).toBeVisible();
-    await page.goto('/product/education-fund/');
-    await expect(page.locator('.fund-hero--art svg[data-illustration="books"]')).toBeVisible();
+    await page.goto('/product/sadaqah/');
+    await expect(page.locator('.fund-hero--art svg[data-illustration="openHands"]')).toBeVisible();
+  });
+
+  test('fund banners use real photos of that fund\'s work, never repeated in its gallery', async ({ page }) => {
+    for (const slug of ['education-fund', 'orphans-needy-children-fund', 'ramadan-2027', 'housing-project', 'general-donation']) {
+      await page.goto(`/product/${slug}/`);
+      const hero = page.locator('.fund-hero img');
+      await expect(hero).toHaveCount(1);
+      const src = await hero.getAttribute('src');
+      const galleryPaths = await page.locator('.fund-gallery img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')));
+      expect(galleryPaths.map((s) => s.replace(/-\d+\.webp$/, '')), slug).not.toContain(src.replace(/-\d+\.webp$/, ''));
+    }
+  });
+
+  test('home and About banners show photos of our work', async ({ page, isMobile }) => {
+    await page.goto('/about-us/');
+    const about = page.locator('.about-hero__photo img');
+    await expect(about).toHaveAttribute('alt', /.{10,}/);
+    expect(await about.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await page.goto('/');
+    const home = page.locator('.home-hero__photo img');
+    await expect(home).toHaveAttribute('alt', /.{10,}/);
+    if (!isMobile) expect(await home.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
   });
 });
 
@@ -358,15 +385,16 @@ test.describe('fund photo gallery', () => {
   test('General Donation shows the ambulance photos with captions', async ({ page }) => {
     await page.goto('/product/general-donation/');
     const gallery = page.getByRole('region', { name: 'Your donations at work' });
-    await expect(gallery.getByRole('img')).toHaveCount(2);
-    await expect(gallery.locator('figcaption').first()).toHaveText('An ambulance our donors helped fund in Azad Kashmir');
+    await expect(page.locator('.fund-hero img')).toHaveAttribute('alt', /ambulance/);
+    await expect(gallery.getByRole('img')).toHaveCount(shownGallery('general-donation').length);
+    await expect(gallery.locator('figcaption').first()).toHaveText(shownGallery('general-donation')[0].caption);
     for (const img of await gallery.getByRole('img').all()) expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
   });
 
   test('gallery photos share one 4:3 tile size, three across on desktop', async ({ page, isMobile }) => {
-    await page.goto('/product/orphans-needy-children-fund/');
+    await page.goto('/product/housing-project/');
     const tiles = page.locator('.fund-gallery__media');
-    await expect(tiles).toHaveCount(3);
+    await expect(tiles).toHaveCount(shownGallery('housing-project').length);
     const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.height]));
     for (const [w, h] of boxes) {
       expect(Math.abs(w / h - 4 / 3)).toBeLessThan(0.02);
@@ -399,6 +427,20 @@ test.describe('fund photo gallery', () => {
     expect(await vtt.text()).toMatch(/^WEBVTT/);
   });
 
+  test('no page shows the same picture twice', async ({ page, request }) => {
+    const sitemap = await (await request.get('/sitemap.xml')).text();
+    const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+    expect(paths.length).toBeGreaterThan(10);
+    for (const path of paths) {
+      await page.goto(path);
+      const imagePaths = await page.locator('main img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src') ?? ''));
+      // next/image variants differ only by width (photo-640.webp, photo-1280.webp): compare the photo itself.
+      const photos = imagePaths.map((s) => decodeURIComponent(s).replace(/-\d+\.webp.*$/, '').replace(/[?&].*$/, ''));
+      const repeats = photos.filter((p, i) => photos.indexOf(p) !== i);
+      expect(repeats, `${path} repeats ${repeats.join(', ')}`).toEqual([]);
+    }
+  });
+
   test('home page shows recent work: three photos, each linking to its fund', async ({ page }) => {
     await page.goto('/');
     const recent = page.getByRole('region', { name: 'Recent work' });
@@ -415,11 +457,12 @@ test.describe('fund photo gallery', () => {
   });
 
   test('Orphans, Education, Ramadan 2027 and Housing Project funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
-    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2], ['housing-project', 3]]) {
+    for (const slug of ['orphans-needy-children-fund', 'education-fund', 'ramadan-2027', 'housing-project']) {
       await page.goto(`/product/${slug}/`);
+      const shown = shownGallery(slug);
       const gallery = page.getByRole('region', { name: 'Your donations at work' });
-      await expect(gallery.getByRole('img')).toHaveCount(count);
-      await expect(gallery.locator('figcaption').first()).toContainText('Layyah');
+      await expect(gallery.getByRole('img')).toHaveCount(shown.length);
+      if (shown.length) await expect(gallery.locator('figcaption').first()).toHaveText(shown[0].caption);
       await expect(page.locator('main')).not.toContainText(/consent/i);
     }
   });

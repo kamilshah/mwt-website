@@ -50,7 +50,7 @@ export default async function FundPage({ params }: Props) {
   const guide = guideForFund(fund.slug);
   const copy = getFundCopy(fund.slug);
   // Hidden photos (published: false) are kept for later use; at most GALLERY_MAX are shown (specs/07).
-  const gallery = (fund.gallery ?? []).filter((g) => g.published !== false).slice(0, GALLERY_MAX);
+  const gallery = (fund.gallery ?? []).filter((g) => g.published !== false && g.src !== fund.image?.src).slice(0, GALLERY_MAX);
   const videos = videosForFund(fund.slug);
 
   return (
@@ -69,7 +69,14 @@ export default async function FundPage({ params }: Props) {
         <h1>{fund.name}</h1>
         {fund.image ? (
           <div className="fund-hero">
-            <Image src={fund.image.src} alt={fund.image.alt} fill priority sizes="(max-width: 1120px) 100vw, 1072px" />
+            <Image
+              src={fund.image.src}
+              alt={fund.image.alt}
+              fill
+              priority
+              sizes="(max-width: 1120px) 100vw, 1072px"
+              style={fund.image.focus ? { objectPosition: fund.image.focus } : undefined}
+            />
           </div>
         ) : (
           <div className="fund-hero fund-hero--art">
