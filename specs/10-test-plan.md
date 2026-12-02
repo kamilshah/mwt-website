@@ -51,6 +51,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Quality report (T-020) | `tests/scripts/quality-report.test.mjs` | job `report` in *Build on Pass* |
 | Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
 | Content decisions (2026-12-02) | `tests/unit/funds.test.mjs` (Zakat flags), `tests/unit/content-pages.test.mjs` (Ahlul Bayt consent), `tests/unit/redirects.test.mjs` (hidden Kaffarah guide) | `tests/e2e/pages.spec.mjs` (anonymous testimonials, Kaffarah redirect, Ahlul Bayt page) |
+| Secrets inventory (T-034) | `tests/scripts/secrets-inventory.test.mjs` (every workflow secret and variable, and every Pages Function setting, is listed in 09 §7) | — |
 | Trial site (11 §5.2) | `tests/unit/environment.test.mjs`, `tests/unit/contact-handler.test.mjs` ([TEST] subject), `components/layout/TestSiteBanner.test.tsx`, `tests/scripts/deploy-test.test.mjs` | — |
 | Old addresses (launch gate 5.1) | `tests/unit/legacy-urls.test.mjs`, `tests/scripts/legacy-url-inventory.test.mjs` | `tests/e2e/legacy-urls.spec.mjs` (every WordPress address ends on a real page) |
 | Illustrations (T-048) | `components/illustrations/Illustration.test.tsx` (token colours only, hidden from screen readers, every fund and page covered) | `tests/e2e/pages.spec.mjs` (banners on each page, fund card and page art) |

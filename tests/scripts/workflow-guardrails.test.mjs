@@ -130,7 +130,7 @@ describe('workflow hardening', () => {
   it('uses Claude for the agents, and jobs that run AI-written code never see a secret', () => {
     const { text } = workflows.find((w) => w.name === 'agent-dev-tester.yml');
     assert.ok((text.match(/scripts\/agent-generate\.sh /g) ?? []).length >= 2);
-    assert.match(text, /AGENT_PROVIDER: \$\{\{ vars\.AGENT_PROVIDER \|\| 'gemini' \}\}/, 'Gemini is the default provider');
+    assert.match(text, /AI_PROVIDER: \$\{\{ vars\.AI_PROVIDER \|\| vars\.AGENT_PROVIDER \|\| 'gemini' \}\}/, 'Gemini is the default provider');
     const job = (name) => {
       const m = text.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|$)`));
       assert.ok(m, `job ${name} not found`);
