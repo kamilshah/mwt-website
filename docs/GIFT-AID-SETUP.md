@@ -29,9 +29,9 @@ Task T-042 (`specs/05-gift-aid.md`). Switching it on is tracked as T-043 to T-04
 2. Delete the sample code, paste the whole of `integrations/google-sheet/GiftAid.gs`, and click **Save**.
 3. **Project Settings** (gear icon):
    - Set the **Time zone** to **(GMT+00:00) London**.
-   - Under **Script properties**, add `REVIEW_RECIPIENTS` = the Treasurer's email address, for the monthly review count.
+   - Under **Script properties**, add `REVIEW_RECIPIENTS` = the Treasurer's email address, for the monthly review count and the weekly count of unmatched donations.
 4. In the editor, choose **`generateSecret`** and click **Run**. Approve access when asked. Copy the long value from the **Execution log**. That's the shared secret: keep it private.
-5. Choose **`setup`** and click **Run**. This creates the "Declarations" tab and the monthly review schedule.
+5. Choose **`setup`** and click **Run**. This creates the "Declarations" and "Donations" tabs and the schedules: daily donation matching, a weekly unmatched-donations count and the monthly review. Run `setup` again after pasting a newer version of the script.
 
 ## 3. Publish the script as a web app
 1. **Deploy → New deployment** → gear → **Web app**.
@@ -70,7 +70,8 @@ Make a declaration on a preview with your own details. Check that:
 Then delete the test row.
 
 ## Day to day
-- **Last donation date:** fill this in when the donor gives again. The 4-year review counts from it, or from the declaration date if it's blank.
+- **Last donation date is automatic (T-049).** Add each offline donation as a row in the **Donations** tab: date, amount, fund, channel, and the donor's email, or their surname and postcode. Every morning the script matches each new row to one declaration (the same email, or the same surname and postcode), writes the declaration's reference in "Matched declaration", and moves that declaration's "Last donation date" forward. Online donations will be added automatically once online checkout exists (T-014). The 4-year review counts from this date, or from the declaration date if there has been no donation.
+- **Unmatched donations:** a donation with no match, or more than one, is highlighted red and marked "No match" or "Several matches". It's tried again every day, so adding the missing declaration fixes it. The Treasurer gets a count each Monday when any are left (no names in the email).
 - **Cancellations and changes:** donors email info@mercywelfaretrust.com. Set **Status** to "Cancelled" (keep the row for HMRC until the 4 years have passed) or correct their details, and note the date in **Notes**.
 - **Monthly review:** check highlighted rows. Delete a row once it's no longer needed for an HMRC claim.
 - **HMRC claims:** the columns match HMRC's Gift Aid schedule (title, first name, surname, house name or number, postcode). The claim export itself is not built yet (`specs/05-gift-aid.md` §6).
