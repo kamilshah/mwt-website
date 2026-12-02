@@ -97,3 +97,128 @@ collections:
         buttons: [bold, italic, link, heading-two, heading-three, bulleted-list, numbered-list, quote]
         editor_components: []
         hint: At least 50 characters. Images go in the Main image field above.
+
+  # Funds (T-037): editors change the summary, photos, captions and description only. Fund codes, Zakat
+  # eligibility, amounts, rates and the nisab live in content/funds.json and change only through a pull request
+  # reviewed by the Treasurer (owner decision, 2026-12-02; specs/06 §4).
+  - name: funds
+    label: Funds
+    label_singular: Fund
+    description: >-
+      Summary, photos and description of each fund. Fund codes, Zakat eligibility, amounts and rates are not
+      edited here: ask the Treasurer. Photos of people need a consent reference. No street addresses, postcodes,
+      phone numbers or personal details.
+    folder: content/funds
+    create: false
+    delete: false
+    extension: md
+    format: frontmatter
+    identifier_field: summary
+    summary: '{{filename}}'
+    preview_path: 'product/{{filename}}/'
+    fields:
+      - label: Summary
+        name: summary
+        widget: text
+        required: false
+        hint: One or two sentences, shown on the fund card and at the top of the fund page.
+      - label: Main photo
+        name: image
+        widget: object
+        required: false
+        collapsed: true
+        hint: Optional. Shown on the fund card and as the fund page banner. JPG, PNG or WebP, file name in lowercase with hyphens.
+        fields: &photo
+          - { label: Image, name: src, widget: image, choose_url: false }
+          - label: Image description (alt text)
+            name: alt
+            widget: string
+            hint: Describe what the photo shows for people who cannot see it.
+          - label: Crop focus
+            name: focus
+            widget: string
+            required: false
+            hint: Optional, e.g. "50% 25%" (across, down) to keep faces in view.
+          - label: Shows people
+            name: showsPeople
+            widget: boolean
+            default: false
+          - label: Consent reference
+            name: consentRef
+            widget: string
+            required: false
+            hint: Required if the photo shows people. Kept in the file, never shown on the website.
+          - label: Source
+            name: source
+            widget: string
+            hint: Where the photo came from and what was blurred, e.g. "Supplied by the charity (2026-12-02); metadata removed".
+      - label: Photos of our work
+        name: gallery
+        widget: list
+        required: false
+        collapsed: true
+        summary: '{{fields.caption}}'
+        hint: Up to three are shown under "Your donations at work". Switch off "Published" to keep a photo for later.
+        fields:
+          - { label: Image, name: src, widget: image, choose_url: false }
+          - label: Image description (alt text)
+            name: alt
+            widget: string
+          - label: Caption
+            name: caption
+            widget: string
+            hint: Shown under the photo.
+          - label: Published
+            name: published
+            widget: boolean
+            default: true
+            required: false
+          - label: Crop focus
+            name: focus
+            widget: string
+            required: false
+          - label: Shows people
+            name: showsPeople
+            widget: boolean
+            default: false
+          - label: Consent reference
+            name: consentRef
+            widget: string
+            required: false
+            hint: Required if the photo shows people. Kept in the file, never shown on the website.
+          - label: Source
+            name: source
+            widget: string
+      - label: Where the text came from
+        name: source
+        widget: string
+        required: false
+        hint: For example "previous website, edited with the owner's approval (date)".
+      - label: Description
+        name: body
+        widget: markdown
+        required: false
+        modes: [rich_text]
+        buttons: [bold, italic, link, heading-two, heading-three, bulleted-list, numbered-list, quote]
+        editor_components: []
+        hint: Longer description shown on the fund page under the summary.
+
+  # Home and About banner photos (T-037). Each must already be an approved photo in a fund's gallery, with the
+  # same consent reference; the checks on every pull request enforce this (specs/06).
+  - name: site
+    label: Home and About
+    delete: false
+    files:
+      - label: Banner photos
+        name: site-photos
+        file: content/site-photos.json
+        fields:
+          - { label: Note, name: _note, widget: hidden }
+          - label: Home page banner
+            name: homeHero
+            widget: object
+            fields: *photo
+          - label: About page banner
+            name: about
+            widget: object
+            fields: *photo

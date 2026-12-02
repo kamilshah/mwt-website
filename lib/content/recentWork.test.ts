@@ -1,4 +1,6 @@
+import { FUNDS } from './catalog';
 import { RECENT_WORK_PHOTOS, recentWork } from './recentWork';
+import { SITE_PHOTOS } from './sitePhotos';
 
 describe('recent work (home page)', () => {
   it('shows three published, captioned gallery photos, each linking to its fund page', () => {
@@ -30,5 +32,14 @@ describe('recent work (home page)', () => {
     const items = recentWork(allOfFirstFund);
     expect(items).toHaveLength(RECENT_WORK_PHOTOS.length - 1);
     for (const w of items) expect(allOfFirstFund).not.toContain(w.src);
+  });
+
+  it('uses a variety of photos: home and About photos are all different and never a fund card photo', () => {
+    const cardPhotos = FUNDS.flatMap((f) => (f.image ? [f.image.src] : []));
+    const homeAndAbout = [SITE_PHOTOS.homeHero.src, SITE_PHOTOS.about.src, ...RECENT_WORK_PHOTOS];
+    expect(new Set(homeAndAbout).size).toBe(homeAndAbout.length);
+    for (const src of homeAndAbout) expect(cardPhotos).not.toContain(src);
+    // Each fund has its own card photo.
+    expect(new Set(cardPhotos).size).toBe(cardPhotos.length);
   });
 });

@@ -1,5 +1,43 @@
 ---
-source: "mercywelfaretrust.com/product/orphans-needy-children-fund (previous website), wording copied verbatim; edited with the owner’s approval (2026-12-02)"
+summary: Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children.
+image:
+  src: /images/projects/orphans-fund-family-support-layyah-1.jpg
+  alt: A family with young children standing outside their home, one man holding a parcel
+  source: Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred
+  focus: 50% 40%
+  showsPeople: true
+  consentRef: Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)
+gallery:
+  - src: /images/projects/orphans-fund-family-support-layyah-1.jpg
+    alt: A family with young children standing outside their home, one man holding a parcel
+    caption: A family we support in Layyah, Punjab
+    focus: 50% 40%
+    source: Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred
+    showsPeople: true
+    consentRef: Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)
+  - src: /images/projects/orphans-fund-family-support-layyah-2.jpg
+    alt: A family sitting together indoors, an older woman holding a box
+    caption: Another family we support in Layyah
+    focus: 50% 45%
+    source: Supplied by the charity (2026-12-02); metadata removed
+    showsPeople: true
+    consentRef: Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)
+  - src: /images/projects/orphans-fund-young-person-layyah-1.jpg
+    alt: A teenage boy in a white kurta standing outdoors among trees
+    caption: A young person we support in Layyah
+    focus: 50% 25%
+    source: Supplied by the charity (2026-12-02); metadata removed
+    showsPeople: true
+    consentRef: Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)
+  - src: /images/projects/orphans-fund-young-person-layyah-2.jpg
+    alt: A teenage boy in a black kurta standing by a brick wall with green hills behind
+    caption: A young person we support in Layyah
+    focus: 50% 25%
+    published: false
+    source: Supplied by the charity (2026-12-02); metadata removed
+    showsPeople: true
+    consentRef: Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)
+source: mercywelfaretrust.com/product/orphans-needy-children-fund (previous website), wording copied verbatim; edited with the owner’s approval (2026-12-02)
 ---
 
 Every child deserves love, care, and the opportunity to thrive. But for millions of orphans and vulnerable children around the world, life is a daily struggle for survival. Lacking the basic necessities—food, shelter, healthcare, and education—these children face an uncertain future.

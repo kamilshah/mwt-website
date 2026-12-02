@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 import { readFileSync } from 'node:fs';
-import data from '../../content/funds.json' with { type: 'json' };
+import { FUNDS } from '../helpers/funds.mjs';
+
+const data = { funds: FUNDS };
 
 const ZAKAT_NISAB_GBP = data.funds.find((f) => f.slug === 'zakat').nisab.approxGbp.toFixed(2);
 

@@ -7,7 +7,7 @@ import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, logoSize } from '@/lib/site';
 export const metadata = pageMetadata({
   title: 'About us',
   description:
-    'Since 2011, Mercy Welfare Trust (UK Registered Charity No. 1147907) has worked with grassroots partners and local volunteers to deliver food, healthcare, education and emergency relief.',
+    'Since 2011, Mercy Welfare Trust (UK Registered Charity 1147907) has worked with local partners and volunteers to deliver food, healthcare, education and relief.',
   path: '/about-us',
 });
 

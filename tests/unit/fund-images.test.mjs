@@ -1,18 +1,20 @@
-// Fund photos (content/funds.json "image"): real files, descriptive alt text, documented source.
+// Fund photos ("image" and "gallery" in content/funds/<slug>.md): real files, descriptive alt text, documented source.
 // Photos of identifiable people are not used without a consent reference (constitution R6).
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import data from '../../content/funds.json' with { type: 'json' };
+import { FUNDS, needsMatter } from '../helpers/funds.mjs';
+
+const data = { funds: FUNDS };
 import sitePhotos from '../../content/site-photos.json' with { type: 'json' };
 
-describe('fund photos', () => {
+describe('fund photos', needsMatter, () => {
   const withImages = data.funds.filter((f) => f.image);
 
-  it('point at existing lowercase-hyphen files under /images/projects/', () => {
+  it('point at existing lowercase-hyphen files under /images/projects/ or /images/uploads/ (website editor)', () => {
     assert.ok(withImages.length > 0);
     for (const f of withImages) {
-      assert.match(f.image.src, /^\/images\/projects\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, f.slug);
+      assert.match(f.image.src, /^\/images\/(projects|uploads)\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, f.slug);
       assert.ok(existsSync(`public${f.image.src}`), f.image.src);
     }
   });
@@ -43,7 +45,7 @@ describe('fund photos', () => {
     const items = data.funds.flatMap((f) => (f.gallery ?? []).map((g) => ({ slug: f.slug, ...g })));
     assert.ok(items.length > 0);
     for (const g of items) {
-      assert.match(g.src, /^\/images\/projects\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, g.slug);
+      assert.match(g.src, /^\/images\/(projects|uploads)\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, g.slug);
       assert.ok(existsSync(`public${g.src}`), g.src);
       assert.ok(g.alt.length >= 10 && g.alt.length <= 150 && !/^(image|photo|picture)\b/i.test(g.alt), g.src);
       assert.ok(g.caption.length >= 10 && g.caption.length <= 120, g.src);

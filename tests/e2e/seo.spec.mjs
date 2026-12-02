@@ -49,6 +49,18 @@ test.describe('SEO (REQ-SEO-001)', () => {
     }
   });
 
+  test('every sitemap page has a description search engines show in full (50–160 characters), each one different', async ({ page, request }) => {
+    const seen = new Map();
+    for (const url of await sitemapUrls(request)) {
+      await page.goto(toLocalPath(url));
+      const d = await page.locator('meta[name="description"]').getAttribute('content');
+      expect(d.length, `${url}: ${d.length} characters`).toBeGreaterThanOrEqual(50);
+      expect(d.length, `${url}: ${d.length} characters`).toBeLessThanOrEqual(160);
+      expect(seen.get(d), `${url} repeats the description of ${seen.get(d)}`).toBeUndefined();
+      seen.set(d, url);
+    }
+  });
+
   test('fund pages carry a breadcrumb', async ({ page }) => {
     await page.goto('/product/fidya/');
     const blocks = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((b) => JSON.parse(b));
