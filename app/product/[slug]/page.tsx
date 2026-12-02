@@ -8,6 +8,7 @@ import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
 import { getFundCopy } from '@/lib/content/fundCopy';
 import { guideForFund } from '@/lib/content/guides';
+import { formatAsOf } from '@/lib/content/nisab';
 import ReactMarkdown from 'react-markdown';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
@@ -103,8 +104,9 @@ export default async function FundPage({ params }: Props) {
           <section className="note" aria-labelledby="nisab-heading">
             <h2 id="nisab-heading">Nisab</h2>
             <p>
-              Silver nisab: {fund.nisab.silverGrams}g of silver, about £{fund.nisab.approxGbp.toFixed(2)} as of 30 November
-              2026 (about £{fund.nisab.silverGbpPerGram.toFixed(3)} per gram). Gold nisab: {fund.nisab.goldGrams}g of gold.
+              Silver nisab: {fund.nisab.silverGrams}g of silver, about £{fund.nisab.approxGbp.toFixed(2)} as of{' '}
+              {formatAsOf(fund.nisab.asOf)} (about £{fund.nisab.silverGbpPerGram.toFixed(3)} per gram). Gold nisab:{' '}
+              {fund.nisab.goldGrams}g of gold.
             </p>
             <p>{fund.nisab.note}</p>
           </section>

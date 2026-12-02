@@ -47,6 +47,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 | 2026-12-01 | Specs are kept in step with the code by `scripts/spec-lint.mjs` (runs in `npm test`); planned work is marked "planned" or `[TBD]` | AI agents build from the specs, so stale specs produce wrong code | Owner |
 | 2026-12-01 | Gift Aid declarations (T-010/T-042): private Google Sheet (Treasurer only) via a signed Apps Script; confirmation to the donor and the Gift Aid mailbox from info@ through the Gmail API, both with full details; monthly flag for records over 4 years, Treasurer deletes | Reuses the Workspace and Gmail setup already in place; no new providers or dependencies | Owner |
 | 2026-12-01 | Central analytics: PostHog EU (server-side, cookieless); GA4 deferred until Google Ads; Lighthouse CI and axe-core as dev-only tools | Free, product analytics (CTR, funnels) without third-party scripts or cookies in visitors' browsers | Owner (pending CEO) |
+| 2026-12-02 | Nisab £ value refreshed monthly by an automatic pull request (T-050): silver from api.gold-api.com and the ECB rate via api.frankfurter.app (free, no key, no donor data sent); a person merges each update | Treasurer asked for automatic nisab and for the assistant to recommend a free source; the rule (612.36g silver) never changes automatically | Owner |
 
 ## 6. Change control
 Who may amend this document and how (PR + CEO approval).

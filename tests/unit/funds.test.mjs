@@ -45,8 +45,10 @@ describe('canonical fund catalogue (specs/04 §2)', () => {
   it('records the silver nisab as 612.36g with a dated £ value and a refresh note', () => {
     const { nisab } = bySlug('zakat');
     assert.equal(nisab.silverGrams, 612.36);
-    assert.equal(nisab.approxGbp, 651.55);
-    assert.equal(nisab.asOf, '2026-11-30');
+    // The £ value and date are refreshed monthly (T-050, scripts/update-nisab.mjs): check their shape, not a fixed figure.
+    assert.match(nisab.asOf, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(nisab.asOf >= '2026-11-30' && nisab.asOf <= new Date().toISOString().slice(0, 10), 'asOf is a real, past date');
+    assert.ok(nisab.silverGbpPerGram >= 0.3 && nisab.silverGbpPerGram <= 10);
     assert.equal(Math.round(nisab.silverGrams * nisab.silverGbpPerGram * 100) / 100, nisab.approxGbp);
     assert.match(nisab.note, /silver price/i);
     assert.ok(!JSON.stringify(nisab).includes('379.66'), 'March 2022 figure must not be used');

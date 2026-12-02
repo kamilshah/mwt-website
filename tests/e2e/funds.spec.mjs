@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import data from '../../content/funds.json' with { type: 'json' };
+import { formatAsOf } from '../../scripts/update-nisab.mjs';
 
 const names = data.funds.map((f) => f.name);
+const zakatNisab = data.funds.find((f) => f.slug === 'zakat').nisab;
 
 test.describe('funds catalogue (REQ-FUNDS-001)', () => {
   test('lists every canonical fund and no Qurbani', async ({ page }) => {
@@ -39,7 +41,7 @@ test.describe('funds catalogue (REQ-FUNDS-001)', () => {
     await page.goto('/product/zakat/');
     const nisab = page.getByRole('region', { name: 'Nisab' });
     await expect(nisab).toContainText('612.36g of silver');
-    await expect(nisab).toContainText('£651.55 as of 30 November 2026');
+    await expect(nisab).toContainText(`£${zakatNisab.approxGbp.toFixed(2)} as of ${formatAsOf(zakatNisab.asOf)}`);
     await expect(nisab).toContainText(/silver price/i);
     await expect(page.locator('body')).not.toContainText('379.66');
   });

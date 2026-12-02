@@ -1,0 +1,68 @@
+name: Update nisab
+
+# T-050: once a month, refresh the £ value of the silver nisab (612.36g of silver) from free price
+# sources (scripts/update-nisab.mjs) and open a pull request for a person to check and merge.
+# Nothing is published automatically. If a source answers oddly or the value jumps more than 30%,
+# the job fails instead and nothing changes.
+
+on:
+  schedule:
+    - cron: "17 6 1 * *" # 06:17 UTC on the 1st of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-nisab
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Work out the new nisab
+        run: node scripts/update-nisab.mjs
+
+      - name: Open a pull request if the value changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "Nisab unchanged; nothing to do."
+            exit 0
+          fi
+          BRANCH="nisab/$(date -u +%Y-%m)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add content/funds.json content/pages/zakat.md
+          git commit -m "Monthly nisab update (T-050)"
+          AUTH=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::${AUTH}"
+          git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+            push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
+          SUMMARY=$(git show --stat --format= HEAD | tail -1)
+          gh pr create --base main --head "$BRANCH" \
+            --title "Monthly nisab update ($(date -u +%B\ %Y))" \
+            --body "Automatic monthly refresh of the silver nisab £ value (T-050, \`scripts/update-nisab.mjs\`). Sources: api.gold-api.com (silver, US\$ per troy ounce) and the European Central Bank rate via api.frankfurter.app. Only the £ value, the price per gram and the date change; the 612.36g / 87.48g rule does not. Please check the figure looks right, then merge. ${SUMMARY}" \
+            || echo "A pull request for ${BRANCH} already exists."
+          # Pull requests opened with GITHUB_TOKEN do not start other workflows, so start CI by hand.
+          gh workflow run build-on-pass.yml --ref "$BRANCH" || echo "WARNING: could not start CI" >&2
