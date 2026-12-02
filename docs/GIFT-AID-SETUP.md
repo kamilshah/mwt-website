@@ -74,6 +74,12 @@ Then delete the test row.
 - **Unmatched donations:** a donation with no match, or more than one, is highlighted red and marked "No match" or "Several matches". It's tried again every day, so adding the missing declaration fixes it. The Treasurer gets a count each Monday when any are left (no names in the email).
 - **Cancellations and changes:** donors email info@mercywelfaretrust.com. Set **Status** to "Cancelled" (keep the row for HMRC until the 4 years have passed) or correct their details, and note the date in **Notes**.
 - **Monthly review:** check highlighted rows. Delete a row once it's no longer needed for an HMRC claim.
-- **HMRC claims:** the columns match HMRC's Gift Aid schedule (title, first name, surname, house name or number, postcode). The claim export itself is not built yet (`specs/05-gift-aid.md` §6).
+- **HMRC claims (T-047):** in the Sheet, choose **Gift Aid → Prepare HMRC claim** (the menu appears when the Sheet opens; the first time, Google asks you to approve the script).
+  - It gathers every donation in the **Donations** tab marked Gift Aid "Yes" that is matched to a declaration and not yet claimed, and puts them in a new tab, **HMRC claim <date>**. The columns are laid out like HMRC's Charities Online Gift Aid schedule spreadsheet: Item, Title, First name, Last name, House name or number, Postcode, Aggregated donations, Sponsored event, Donation date (DD/MM/YY), Amount. There are up to 1,000 rows per claim; any extra donations go in the next one.
+  - Each donation included is marked **Claimed in "HMRC claim <date>"**, so it is never claimed twice.
+  - It leaves out, and counts, donations that need fixing first: a missing date, amount, name, house name or number, or postcode; a date in the future; or a donation more than 4 years before the declaration.
+  - Copy the rows into HMRC's Gift Aid schedule spreadsheet and upload it through Charities Online. **Before the first claim, check the columns against HMRC's current template.**
+  - If a claim is abandoned, delete its tab and clear its name from the "Claimed in" column.
+  - Nothing is emailed or sent anywhere by the script.
 - **To switch the form off:** set `GIFTAID_FORM_ENABLED` to anything other than `true` and redeploy, or delete `GIFTAID_SHEETS_WEBHOOK_URL` in Cloudflare.
 - **To change the secret:** delete `WEBHOOK_SECRET` in Script properties, run `generateSecret` again, and update Cloudflare.
