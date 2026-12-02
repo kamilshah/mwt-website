@@ -310,7 +310,7 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     assert.deepEqual(await res.json(), { ok: true });
     assert.equal(g.mails.length, 1);
     assert.equal(g.sheet.length, 1);
-    assert.deepEqual(g.sheet[0].record, { title: 'Dr', name: 'A Visitor', email: VISITOR_EMAIL, subject: 'Gift Aid', message: VALID.message, copyRequested: false });
+    assert.deepEqual(g.sheet[0].record, { title: 'Dr', name: 'A Visitor', email: VISITOR_EMAIL, subject: 'Gift Aid', message: VALID.message, copyRequested: false, emailed: true });
     assert.match(g.sheet[0].id, /^Q-[0-9a-f]{8}$/);
     assert.match(g.sheet[0].sig, /^[0-9a-f]{64}$/);
     assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), []);
@@ -329,6 +329,7 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     const res = await handleContact(request(VALID), SHEET_ENV, g);
     assert.equal(res.status, 502);
     assert.equal(g.sheet.length, 1);
+    assert.equal(g.sheet[0].record.emailed, false, 'the Sheet records that the email failed (T-035)');
   });
 
   it('does not call the Sheet when it is not set up', async () => {
