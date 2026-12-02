@@ -87,10 +87,10 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 > Until then, anyone (human or AI agent) asked to work on DNS, IONOS or go-live must remind the owner that the new site does not yet match today's website.
 
 ### 5.1 Launch gate (the new site matches today's website)
-- [ ] Every page and section in `00-existing-site-content.md` exists on the new site with approved copy from `02-content-migration.md`.
+- [ ] Every page and section in `00-existing-site-content.md` exists on the new site with approved copy from `02-content-migration.md`. *Audited 2026-12-02 (`docs/LAUNCH-GATE-AUDIT.md`, checked by `tests/unit/old-site-parity.test.mjs`): all present except the Kaffarah guide (scholar).*
 - [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site. *Sitemap part done 2026-12-01 (`tests/fixtures/legacy-urls.json`, 38 addresses, checked in unit and E2E tests); Google Search Console export still needed.*
-- [ ] Approved images and PDFs migrated from `/wp-content/uploads/` through the image pipeline (consent reference for photos of people).
-- [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped.
+- [ ] Approved images and PDFs migrated from `/wp-content/uploads/` through the image pipeline (consent reference for photos of people). *Inventory 2026-12-02 (`docs/LAUNCH-GATE-AUDIT.md` §3): three photos await the owner's consent decision; nothing else needs migrating.*
+- [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped. *Audited 2026-12-02 (`docs/LAUNCH-GATE-AUDIT.md` §2): open items are online checkout (T-014), the Gift Aid form switch-on (T-046) and analytics (T-022).*
 - [ ] Payment provider links and settings checked against the new site (PayPal account still current: Treasurer, 2026-12-02).
 - [ ] Treasurer has reviewed fund codes; CEO has signed off the whole site on the test environment.
 - [ ] Decisions recorded: test subdomain name (`[TBD]`); test site open to anyone with the link, noindex, during the trial (CEO, 2026-12-02; staff-only decided before launch); the CEO approves every production release (CEO, 2026-12-02). Email hosting: Google Workspace for Nonprofits (decided).
