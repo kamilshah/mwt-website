@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+import { readFileSync } from 'node:fs';
+import data from '../../content/funds.json' with { type: 'json' };
+
 const PUBLIC_EMAIL = ['info', 'mercywelfaretrust.com'].join('@');
+// Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
+// Zakat and Sadaqah category (lib/content/catalog.ts PROJECT_FUNDS).
+const PROJECT_FUNDS = data.funds.filter((f) => !['zakat', 'sadaqah'].includes(f.slug));
+const RAMADAN_ITEMS = readFileSync(new URL('../../content/funds/ramadan-2027.md', import.meta.url), 'utf8')
+  .split('\n')
+  .filter((l) => /^[-*] /.test(l)).length;
 
 test.describe('home, header and footer (REQ-HOME-001)', () => {
   test('shows the mission, contact email, charity number and a working local logo', async ({ page }) => {
@@ -221,7 +230,7 @@ test.describe('pages migrated from the old site', () => {
   test('our projects lists every fund except Zakat and Sadaqah', async ({ page }) => {
     await page.goto('/our-projects/');
     const cards = page.getByRole('list', { name: 'Projects' }).getByRole('listitem');
-    await expect(cards).toHaveCount(10);
+    await expect(cards).toHaveCount(PROJECT_FUNDS.length);
     for (const name of ['Zakat', 'Sadaqah']) await expect(page.getByRole('list', { name: 'Projects' }).getByRole('link', { name, exact: true })).toHaveCount(0);
     await expect(page.locator('main').getByRole('link', { name: 'Madinah Project' })).toHaveAttribute('href', '/product/madinah-project/');
   });
@@ -293,16 +302,43 @@ test.describe('main navigation', () => {
 });
 
 test.describe('fund photos', () => {
-  test('a fund with a photo shows it on its page and card; others show the patterned header', async ({ page }) => {
+  test('a fund with a photo shows it on its page and card; others show their illustration (T-048)', async ({ page }) => {
     await page.goto('/product/madinah-project/');
     const hero = page.locator('.fund-hero img');
     await expect(hero).toHaveAttribute('alt', /Masjid an-Nabawi/);
     expect(await hero.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
     expect(await hero.getAttribute('src')).toMatch(/^\/img\/projects\/masjid-an-nabawi-madinah-\d+\.webp$/);
     await page.goto('/our-projects/');
-    await expect(page.locator('.card__media img')).toHaveCount(3);
-    await expect(page.locator('.card__media-fallback').first()).toBeVisible();
+    await expect(page.locator('.card__media img')).toHaveCount(PROJECT_FUNDS.filter((f) => f.image).length);
+    await expect(page.locator('.card__media--art svg.illustration').first()).toBeVisible();
+    await page.goto('/product/education-fund/');
+    await expect(page.locator('.fund-hero--art svg[data-illustration="books"]')).toBeVisible();
   });
+});
+
+test.describe('illustrations (T-048)', () => {
+  const pages = [
+    ['/donate/', 'donationBox'],
+    ['/our-projects/', 'projects'],
+    ['/gift-aid-form/', 'giftAid'],
+    ['/bank-transfer/', 'bank'],
+    ['/contact-us/', 'envelope'],
+    ['/zakat/', 'coinsScale'],
+    ['/sadaqah/', 'openHands'],
+    ['/fidiyah/', 'meal'],
+    ['/kaffarah/', 'meals'],
+    ['/lillah/', 'mosqueSunset'],
+  ];
+  for (const [path, name] of pages) {
+    test(`${path} shows its heading with the ${name} illustration, hidden from screen readers`, async ({ page }) => {
+      await page.goto(path);
+      const banner = page.locator('.page-banner');
+      await expect(banner.getByRole('heading', { level: 1 })).toBeVisible();
+      const art = banner.locator(`svg[data-illustration="${name}"]`);
+      await expect(art).toBeVisible();
+      await expect(art).toHaveAttribute('aria-hidden', 'true');
+    });
+  }
 });
 
 test.describe('fund descriptions (content/funds)', () => {
@@ -315,7 +351,8 @@ test.describe('fund descriptions (content/funds)', () => {
   test('Ramadan 2027 lists the food parcel contents', async ({ page }) => {
     await page.goto('/product/ramadan-2027/');
     const list = page.locator('.fund-copy ul li');
-    await expect(list).toHaveCount(13);
+    expect(RAMADAN_ITEMS).toBeGreaterThan(0);
+    await expect(list).toHaveCount(RAMADAN_ITEMS);
     await expect(page.locator('.fund-copy')).toContainText('The Ramadan 2027 Food Parcel');
     await expect(page.locator('main')).not.toContainText('2026');
   });

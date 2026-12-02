@@ -28,6 +28,14 @@
 /product/kaffarah-6-day      /product/kaffarah/       308
 /product/kaffarah-6-day/     /product/kaffarah/       308
 
+# WooCommerce shop pages (permanent): there is no basket, checkout or account on the new site
+/basket                      /donate/                 308
+/basket/                     /donate/                 308
+/checkout                    /donate/                 308
+/checkout/                   /donate/                 308
+/my-account                  /donate/                 308
+/my-account/                 /donate/                 308
+
 # Category archives (permanent): projects -> /our-projects/, everything else -> /donate/
 /product-category/projects       /our-projects/   308
 /product-category/projects/      /our-projects/   308

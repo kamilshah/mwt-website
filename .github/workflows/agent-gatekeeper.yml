@@ -52,7 +52,7 @@ jobs:
     steps:
       # Trusted code only: workflow_run checks out the default branch, never the PR's code.
       - name: Checkout shared privacy rules from main
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: scripts
@@ -147,7 +147,7 @@ jobs:
             add_reason "Large change (${FILE_COUNT} files, limit ${MAX_FILES}); confirm it matches the assigned task."
           fi
 
-          SENSITIVE_PATHS='^\.github/|^functions/|^integrations/|^public/_headers$|^public/admin/|^next\.config|^middleware\.|^package(-lock)?\.json$|^scripts/(validate-agent-patch|apply-agent-files|gemini-generate|claude-generate|agent-generate|dump-source|lib/ai-defaults|ai-review|ai-spellcheck|ai-dictionary-sync|spec-lint)|^AGENTS\.md$|^GEMINI\.md$|^specs/constitution|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
+          SENSITIVE_PATHS='^\.github/|^functions/|^integrations/|^public/_headers$|^public/admin/|^next\.config|^middleware\.|^package(-lock)?\.json$|^scripts/(validate-agent-patch|apply-agent-files|gemini-generate|claude-generate|agent-generate|dump-source|lib/ai-defaults|ai-review|ai-spellcheck|ai-dictionary-sync|spec-lint)|^tests/scripts/|^AGENTS\.md$|^GEMINI\.md$|^specs/constitution|payment|giftaid|gift-aid|reconcil|privacy|security|stripe|checkout'
           SENSITIVE=$(grep -Ei "$SENSITIVE_PATHS" files.txt | head -5 | paste -sd, - || true)
           if [ -n "$SENSITIVE" ]; then
             add_reason "Touches payments / Gift Aid / privacy / security / CI workflow paths: ${SENSITIVE}"

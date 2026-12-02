@@ -52,6 +52,11 @@ Breakpoints, grid, mobile-first rules.
 ## 6. Imagery
 Images are served as pre-resized WebP through `next/image` (custom loader); give each `<Image>` its display size so the browser downloads the right variant (`logoSize(height)` in `lib/site.ts` for the logo). Photo guidelines, consent, dignity of beneficiaries, alt text standards, logo usage. Images are local only (`next/image` with local files); Google Drive intake, naming, alt-text and consent conventions are in `06-content-model.md` §5.
 
+**Illustrations (T-048, implemented).** Original flat scenes drawn as inline SVG in `components/illustrations/Illustration.tsx`, using only the colour tokens in §2 (a test fails on any hard-coded colour). No people's faces and no text inside the art. They are decorative (`aria-hidden`), because each sits beside a heading that names the topic. Themes echo the previous website's imagery (Ramadan lantern, mosque at sunset, coins, housing) without reusing its photos:
+- **Page banners** (`components/illustrations/PageBanner.tsx`): the page's h1 with its scene, on the warm surface; on narrow screens the scene sits above the heading. Used on Our Projects, Donate, Gift Aid, Bank Transfer, Contact us and every editor-managed page without a hero photo. The home hero and the About hero show their scene beside the text (the home scene is hidden below 960px).
+- **Funds:** a fund without a photo shows its scene on its card (warm background instead of the old initial letter) and on its page. A photo in `content/funds.json` always takes priority.
+- Which page or fund uses which scene: `lib/illustrations.ts`. Policy pages have none.
+
 ## 7. Accessibility
 Focus states, motion preferences, form errors, WCAG 2.2 AA checklist.
 

@@ -69,7 +69,8 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-038 | AI agents: one provider configuration and one instruction file (AGENTS.md) ready for Gemini BAU; retire unused provider secrets | AGENTS §8a | T-031 | IT Director | Done (2026-12-01; delete the unused settings listed in the PR) |
 | T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
 | T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Todo |
-| T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Todo |
+| T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Done (2026-12-01) |
+| T-048 | Illustrations: original token-coloured SVG scenes for page banners and funds without photos, echoing the previous website's imagery | 07 §6 | | IT Director | Done (2026-12-01) |
 
 ## 4. Risks and dependencies
 - **Email:** the info@mercywelfaretrust.com mailbox is hosted by Google Workspace for Nonprofits (confirmed 2026-12-01), not IONOS, so removing the IONOS hosting package does not delete it. Risks that remain: (1) when DNS moves to Cloudflare, every Google mail record (MX, SPF, DKIM `google._domainkey`, DMARC and any `google-site-verification` TXT) must be copied exactly from IONOS before the nameservers change; (2) the contact form sends through the Gmail API of the same Workspace, so it needs no extra DNS or SPF records (keep a single SPF record if another sender is ever added); (3) check IONOS for mail forwarding or aliases that would stop working.
@@ -85,7 +86,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 
 ### 5.1 Launch gate (the new site matches today's website)
 - [ ] Every page and section in `00-existing-site-content.md` exists on the new site with approved copy from `02-content-migration.md`.
-- [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site.
+- [ ] Full URL inventory of the WordPress site (its sitemap and Google Search Console) taken, and every old address either redirects (`public/_redirects`) or is deliberately retired; checked automatically against the new site. *Sitemap part done 2026-12-01 (`tests/fixtures/legacy-urls.json`, 38 addresses, checked in unit and E2E tests); Google Search Console export still needed.*
 - [ ] Approved images and PDFs migrated from `/wp-content/uploads/` through the image pipeline (consent reference for photos of people).
 - [ ] Every WordPress plugin and form (donations, contact, newsletter, anything that stores data) is replaced on the new site or deliberately dropped.
 - [ ] Payment provider links and settings checked against the new site.

@@ -10,7 +10,7 @@ import {
   DEFAULT_GEMINI_MODELS,
   GEMINI_CHAT_ENDPOINT,
   geminiModels,
-} from '../scripts/lib/ai-defaults.mjs';
+} from '../../scripts/lib/ai-defaults.mjs';
 
 describe('ai-defaults', () => {
   it('uses Gemini unless AI_PROVIDER says claude, and rejects anything else', () => {
