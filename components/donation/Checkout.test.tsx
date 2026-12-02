@@ -19,6 +19,19 @@ const seed = (lines: unknown) => window.localStorage.setItem(BASKET_KEY, JSON.st
 
 afterEach(() => window.localStorage.clear());
 
+function fillDetails({ postcode = SAMPLE_POSTCODE } = {}) {
+  const values: Record<string, string> = {
+    'First name': 'Aisha',
+    Surname: 'Khan',
+    'Email address (for your receipt)': DONOR_EMAIL,
+    'House name or number': 'Rose Cottage',
+    Street: 'Example Lane',
+    'Town or city': 'Example Town',
+  };
+  for (const [label, value] of Object.entries(values)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  if (postcode) fireEvent.change(screen.getByLabelText('Postcode'), { target: { value: postcode } });
+}
+
 describe('AddToBasket', () => {
   it('adds a typed amount, then updates the same fund instead of adding it twice', () => {
     render(<AddToBasket slug="zakat" name="Zakat" knownSlugs={SLUGS} settings={TBD} />);
@@ -75,42 +88,54 @@ describe('Checkout', () => {
     expect(screen.getByText(/Total to pay/)).toHaveTextContent('£50.00');
   });
 
-  it('requires name and email, never stores them, and explains that payment is not switched on yet', () => {
+  it('requires name, email and home address from every donor, never stores them, and explains that payment is not switched on yet', () => {
     seed([{ slug: 'zakat', amountPence: 4000 }]);
     render(<Checkout funds={FUNDS} settings={TBD} />);
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Enter your first name.');
-    expect(alert).toHaveTextContent('Enter your surname.');
+    for (const message of ['Enter your first name.', 'Enter your surname.', 'Enter your house name or number.', 'Enter your street.', 'Enter your town or city.'])
+      expect(alert).toHaveTextContent(message);
     expect(alert).toHaveTextContent(/Enter an email address/);
-    expect(alert).not.toHaveTextContent(/postcode/i);
-    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Aisha' } });
-    fireEvent.change(screen.getByLabelText('Surname'), { target: { value: 'Khan' } });
-    fireEvent.change(screen.getByLabelText('Email address (for your receipt)'), { target: { value: DONOR_EMAIL } });
+    expect(alert).toHaveTextContent(/Enter a UK postcode/);
+    expect(alert).not.toHaveTextContent(/Gift Aid declaration/);
+    fillDetails();
     expect(screen.getByLabelText(/Send me updates/)).not.toBeChecked();
+    expect(screen.getByLabelText('Please don’t send me updates or appeals by post')).not.toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText(/Online payment is not switched on yet/)).toBeInTheDocument();
     const everything = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
-    expect(everything).not.toContain('Aisha');
-    expect(everything).not.toContain(DONOR_EMAIL);
+    for (const personal of ['Aisha', DONOR_EMAIL, 'Rose Cottage', SAMPLE_POSTCODE]) expect(everything).not.toContain(personal);
   });
 
-  it('Gift Aid shows the extra 25% and asks for the home address and declaration', () => {
+  it('takes an overseas address with its own postal code, but Gift Aid then asks for a UK address', () => {
     seed([{ slug: 'zakat', amountPence: 4000 }]);
     render(<Checkout funds={FUNDS} settings={TBD} />);
-    expect(screen.queryByLabelText('Postcode')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'other' } });
+    fillDetails({ postcode: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter your country.');
+    fireEvent.change(screen.getByLabelText('Country name'), { target: { value: 'Ireland' } });
+    fireEvent.change(screen.getByLabelText('Postal code (if you have one)'), { target: { value: 'D02 XY45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Boost my donation/));
+    fireEvent.click(screen.getByLabelText(DECLARATION));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Gift Aid needs a UK home address.');
+  });
+
+  it('Gift Aid shows the extra 25% and asks for the declaration, using the address above', () => {
+    seed([{ slug: 'zakat', amountPence: 4000 }]);
+    render(<Checkout funds={FUNDS} settings={TBD} />);
+    expect(screen.getByLabelText('Postcode')).toBeInTheDocument();
+    expect(screen.queryByLabelText(DECLARATION)).toBeNull();
     fireEvent.click(screen.getByLabelText(/Boost my donation by 25% with Gift Aid \(adds £10\.00/));
     expect(screen.getByLabelText(DECLARATION)).not.toBeChecked();
-    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Aisha' } });
-    fireEvent.change(screen.getByLabelText('Surname'), { target: { value: 'Khan' } });
-    fireEvent.change(screen.getByLabelText('Email address (for your receipt)'), { target: { value: DONOR_EMAIL } });
+    expect(screen.getAllByLabelText('Postcode')).toHaveLength(1);
+    fillDetails();
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Tick the box to make your Gift Aid declaration.');
-    fireEvent.change(screen.getByLabelText('House name or number'), { target: { value: 'Rose Cottage' } });
-    fireEvent.change(screen.getByLabelText('Street'), { target: { value: 'Example Lane' } });
-    fireEvent.change(screen.getByLabelText('Town or city'), { target: { value: 'Example Town' } });
-    fireEvent.change(screen.getByLabelText('Postcode'), { target: { value: SAMPLE_POSTCODE } });
     fireEvent.click(screen.getByLabelText(DECLARATION));
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.queryByRole('alert')).toBeNull();

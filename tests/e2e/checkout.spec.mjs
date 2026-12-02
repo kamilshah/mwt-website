@@ -28,11 +28,12 @@ test.describe('donation basket and checkout (T-051)', () => {
     await page.getByLabel('First name').fill('Aisha');
     await page.getByLabel('Surname').fill('Khan');
     await page.getByLabel('Email address (for your receipt)').fill(DONOR_EMAIL);
-    await page.getByLabel(/Boost my donation by 25% with Gift Aid/).check();
     await page.getByLabel('House name or number').fill('Rose Cottage');
     await page.getByLabel('Street').fill('Example Lane');
     await page.getByLabel('Town or city').fill('Example Town');
     await page.getByLabel('Postcode').fill(SAMPLE_POSTCODE);
+    await expect(page.getByLabel('Please don’t send me updates or appeals by post')).not.toBeChecked();
+    await page.getByLabel(/Boost my donation by 25% with Gift Aid/).check();
     await page.getByRole('checkbox', { name: /I want to Gift Aid my donation/ }).check();
     await page.getByRole('button', { name: 'Continue to payment' }).click();
     await expect(page.getByText(/Online payment is not switched on yet/)).toBeVisible();

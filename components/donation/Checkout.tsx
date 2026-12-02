@@ -1,6 +1,7 @@
 'use client';
 
-// T-051: the basket and checkout form (REQ-PAY-001). Payment is not built yet (T-052): the form checks the
+// T-051: the basket and checkout form (REQ-PAY-001). Name, email and home address are required from every donor
+// (owner, 2026-12-02) for receipts and, unless they opt out, updates and appeals by post. Payment is not built yet (T-052): the form checks the
 // details and then explains how to give today. Personal details stay in this component's memory only:
 // they are never written to browser storage, put in a URL or sent anywhere by this page.
 import Link from 'next/link';
@@ -17,15 +18,14 @@ import {
   totalPence,
 } from '@/lib/donation/basket';
 import { DECLARATION, DECLARATION_NOTES, RETENTION_NOTE } from '@/lib/giftaid/declaration';
-import { GIFT_AID_TITLES, type GiftAidErrors, type GiftAidField, type GiftAidValues, normaliseGiftAid, validateGiftAid } from '@/lib/giftaid/validate';
+import { GIFT_AID_TITLES } from '@/lib/giftaid/validate';
+import { type DonorErrors, type DonorField, type DonorValues, EMPTY_DONOR, normaliseDonor, UK, validateDonor } from '@/lib/donation/donor';
 import { CONTACT_EMAIL } from '@/lib/site';
 import { useBasket } from './useBasket';
 
 type FundRef = { slug: string; name: string; path: string };
-type Field = { key: keyof GiftAidValues; label: string; autoComplete: string; type?: string };
-type Errors = GiftAidErrors & { basket?: string };
-
-const EMPTY: GiftAidValues = { title: '', firstName: '', surname: '', houseNameOrNumber: '', street: '', town: '', postcode: '', email: '' };
+type Field = { key: keyof DonorValues; label: string; autoComplete: string; type?: string };
+type Errors = DonorErrors & { basket?: string };
 const DETAIL_FIELDS: Field[] = [
   { key: 'firstName', label: 'First name', autoComplete: 'given-name' },
   { key: 'surname', label: 'Surname', autoComplete: 'family-name' },
@@ -35,10 +35,7 @@ const ADDRESS_FIELDS: Field[] = [
   { key: 'houseNameOrNumber', label: 'House name or number', autoComplete: 'address-line1' },
   { key: 'street', label: 'Street', autoComplete: 'address-line2' },
   { key: 'town', label: 'Town or city', autoComplete: 'address-level2' },
-  { key: 'postcode', label: 'Postcode', autoComplete: 'postal-code' },
 ];
-/** Fields checked when the donor does not add Gift Aid. */
-const BASIC: GiftAidField[] = ['firstName', 'surname', 'email'];
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const copy = { ...record };
@@ -48,8 +45,10 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 
 export default function Checkout({ funds, settings }: { funds: FundRef[]; settings: CheckoutSettings }) {
   const { lines, ready, update } = useBasket(funds.map((f) => f.slug));
-  const [values, setValues] = useState<GiftAidValues>(EMPTY);
+  const [values, setValues] = useState<DonorValues>(EMPTY_DONOR);
+  const [overseas, setOverseas] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [noPost, setNoPost] = useState(false);
   const [giftAid, setGiftAid] = useState(false);
   const [declaration, setDeclaration] = useState(false);
   // Owner's decision (2026-12-02): ticked by default, with the fee and total always shown by the button.
@@ -65,7 +64,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
   const fee = coverFeePence(donation, settings.processingFee);
   const total = donation + (coverFee && fee ? fee : 0);
 
-  const set = (key: keyof GiftAidValues) => (e: { target: { value: string } }) => {
+  const set = (key: keyof DonorValues) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [key]: e.target.value }));
     setChecked(false);
   };
@@ -89,8 +88,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const all = validateGiftAid(normaliseGiftAid(values), declaration);
-    const found: Errors = giftAid ? all : Object.fromEntries(Object.entries(all).filter(([k]) => BASIC.includes(k as GiftAidField)));
+    const found: Errors = validateDonor(normaliseDonor(values), { giftAid, declared: declaration });
     if (!lines.length) found.basket = 'Your basket is empty. Add a fund before you check out.';
     else if (Object.keys(lineErrors).length) found.basket = 'Check the amounts in your basket.';
     setErrors(found);
@@ -99,9 +97,9 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
   if (!ready) return <p>Loading your basket…</p>;
 
-  const errorList = Object.entries(errors) as [GiftAidField | 'basket', string][];
-  const describe = (key: GiftAidField) => (errors[key] ? `checkout-${key}-error` : undefined);
-  const fieldError = (key: GiftAidField) =>
+  const errorList = Object.entries(errors) as [DonorField | 'basket', string][];
+  const describe = (key: DonorField) => (errors[key] ? `checkout-${key}-error` : undefined);
+  const fieldError = (key: DonorField) =>
     errors[key] ? (
       <p id={`checkout-${key}-error`} className="field-error">
         {errors[key]}
@@ -197,11 +195,41 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
       <fieldset className="card">
         <legend>Your details</legend>
-        <p className="note">We need your name and email for your receipt and our donation records.</p>
+        <p className="note">
+          We need your name, email and home address for your receipt and our donation records. We may also send you updates
+          and appeals by post, unless you tick the box below.
+        </p>
         {DETAIL_FIELDS.map(input)}
+        <fieldset className="checkout__address">
+          <legend>Your home address</legend>
+          <div className="field">
+            <label htmlFor="checkout-country-choice">Country</label>
+            <select
+              id="checkout-country-choice"
+              autoComplete="country-name"
+              value={overseas ? 'other' : 'uk'}
+              onChange={(e) => {
+                const other = e.target.value === 'other';
+                setOverseas(other);
+                setValues((v) => ({ ...v, country: other ? '' : UK }));
+                setChecked(false);
+              }}
+            >
+              <option value="uk">{UK}</option>
+              <option value="other">Another country</option>
+            </select>
+          </div>
+          {overseas ? input({ key: 'country', label: 'Country name', autoComplete: 'country-name' }) : null}
+          {ADDRESS_FIELDS.map(input)}
+          {input({ key: 'postcode', label: overseas ? 'Postal code (if you have one)' : 'Postcode', autoComplete: 'postal-code' })}
+        </fieldset>
         <div className="field field--checkbox">
           <input id="checkout-marketing" type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
           <label htmlFor="checkout-marketing">Send me updates about Mercy Welfare Trust’s work by email</label>
+        </div>
+        <div className="field field--checkbox">
+          <input id="checkout-no-post" type="checkbox" checked={noPost} onChange={(e) => setNoPost(e.target.checked)} />
+          <label htmlFor="checkout-no-post">Please don’t send me updates or appeals by post</label>
         </div>
       </fieldset>
 
@@ -226,8 +254,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
               </select>
               {fieldError('title')}
             </div>
-            <p className="note">HMRC needs your home address to match your declaration to your tax record. UK addresses only.</p>
-            {ADDRESS_FIELDS.map(input)}
+            <p className="note">HMRC matches your declaration to your tax record using the UK home address above.</p>
             <div className="field field--checkbox">
               <input
                 id="checkout-declaration"
@@ -274,7 +301,8 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
           ) : null}
         </div>
         <p className="note">
-          Your details are used for your receipt, our donation records and, if you add it, your Gift Aid declaration. See our{' '}
+          Your details are used for your receipt, our donation records, post about our work (unless you opt out) and, if you
+          add it, your Gift Aid declaration. We keep them for 4 years from your last donation. See our{' '}
           <Link href="/privacy-policy/">Privacy Policy</Link> and <Link href="/100-donation-policy/">100% Donation Policy</Link>.
         </p>
       </section>
