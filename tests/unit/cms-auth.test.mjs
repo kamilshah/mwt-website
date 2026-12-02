@@ -40,7 +40,7 @@ describe('/api/auth', () => {
     assert.equal(location.searchParams.get('client_id'), 'client-id');
     assert.equal(location.searchParams.get('redirect_uri'), `${ORIGIN}/api/callback`);
     assert.equal(location.searchParams.get('state'), 'state-123');
-    assert.equal(location.searchParams.get('scope'), 'repo');
+    assert.equal(location.searchParams.get('scope'), 'public_repo');
     const cookie = res.headers.get('set-cookie');
     assert.match(cookie, new RegExp(`^${STATE_COOKIE}=state-123;`));
     for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/api/callback']) assert.ok(cookie.includes(flag), flag);
