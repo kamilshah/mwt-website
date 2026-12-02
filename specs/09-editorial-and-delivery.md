@@ -77,7 +77,28 @@ Contact form function settings (Cloudflare Pages → Settings → Variables and 
 | `GIFTAID_NOTIFY_EMAIL` | Variable | Internal Gift Aid mailbox that gets a copy of each declaration (never in code or on the site) |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | Sign-in for the website editor (`/admin/`); callback URL `https://<host>/api/callback` |
 
-GitHub repository variables: `QUERIES_STORED`, `CONTACT_COPY_ENABLED` and `GIFTAID_FORM_ENABLED` (build-time form switches), `PRODUCTION_DEPLOY_ENABLED` (`true` turns on production deploys), `CF_PRODUCTION_PROJECT` (default `mwt-website`), `TURNSTILE_SITE_KEY`.
+### GitHub secrets and variables (inventory, T-034)
+Every secret and variable the workflows use (Settings → Secrets and variables → Actions). `tests/scripts/secrets-inventory.test.mjs` fails if a workflow uses a name that is not in this table, or a Pages Function reads a setting missing from the table above. "Delete" rows are no longer used once the named PR is merged; delete them in GitHub then. The values are never in the repository.
+
+| Name | Kind | Used by | Status |
+|---|---|---|---|
+| `GITHUB_TOKEN` | Built-in | Every workflow (PR comments, labels, API reads) | Keep (automatic) |
+| `GEMINI_API_KEY` | Secret | AI review, spell check, PR description, Dev & Tester, review-fix, comment responder | Keep (BAU provider) |
+| `ANTHROPIC_API_KEY` | Secret | AI review and Dev & Tester when `AI_PROVIDER=claude` | Keep only if Claude is used |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up, production (and trial) deploy | Keep |
+| `AGENT_TOKEN` | Secret | Dev & Tester and review-fix pushes, so CI runs on agent commits (falls back to `GITHUB_TOKEN`) | Keep only if the paused agents are re-enabled; a fine-grained token for this repository only |
+| `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `GDRIVE_PREVIEW_FOLDER_ID` | Secret | Drive Preview workflows | Delete after T-040 (kamilshah/mwt-website#58); also revoke the Google OAuth client |
+| `OPENAI_API_KEY` | Secret | Old fallback for spell check and PR description | Delete after T-038 (kamilshah/mwt-website#59) |
+| `AI_PROVIDER` | Variable | `gemini` (default) or `claude` for the AI review and Dev & Tester | Added by T-038; set only for Claude |
+| `GEMINI_MODELS`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Variable | Model choice (`scripts/lib/ai-defaults.mjs`) | Keep (optional) |
+| `AGENT_PROVIDER`, `AI_REVIEW_PROVIDER`, `CLAUDE_REVIEW_MODEL`, `SPELLCHECK_MODEL`, `PR_DESCRIPTION_MODEL`, `OPENAI_BASE_URL` | Variable | Older AI settings | Delete after T-038 (set `AI_PROVIDER` first if any was `claude`) |
+| `AI_DICTIONARY_SUGGESTIONS` | Variable | `true` turns on AI dictionary suggestions | Keep (optional) |
+| `GATEKEEPER_MERGE_ENABLED` | Variable | `true` lets the Merge Gatekeeper auto-merge | Keep unset (auto-merge off) |
+| `TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED` | Variable | Build-time form switches | Keep |
+| `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production deploy switch and Pages project (default `mwt-website`) | Keep |
+| `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy switch (`false` turns it off) and Pages project (default `mwt-website-test`) | Keep (added with the trial site, kamilshah/mwt-website#56) |
+
+**Website editor sign-in (`functions/api/auth.ts`):** the repository is private, so the GitHub OAuth app needs the `repo` scope, which covers every private repository the signed-in account can reach. `[TBD]` Replace it with a GitHub App installed on this repository only (Contents and Pull requests: read and write) when the editor is used by people other than the owner.
 
 The preview deploy job checks out `functions/`, `lib/contact/` and `lib/giftaid/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
 ## 8. DNS and hosting runbook (IONOS)
