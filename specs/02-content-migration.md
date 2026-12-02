@@ -48,7 +48,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 | Item | Conflict | Decision | Date |
 |---|---|---|---|
 | Fidyah rate | £6/day vs £7/day | **£7 per day (£210 for 30 days).** Replace the £6/£180 text on `/fidiyah`. | 2026-12-01 |
-| Nisab figure | dated March 2022 (≈£379.66) | **Silver nisab 612.36g of silver ≈ £651.55 as of 30 Nov 2026 (≈£1.064/g).** Show the weight as the rule and the £ value with its "as of" date; refresh the £ value periodically from a current silver price (see `09-editorial-and-delivery.md` §3). Do not publish the March 2022 figure. Gold standard (87.48g) unchanged. | 2026-12-01 |
+| Nisab figure | dated March 2022 (≈£379.66) | **Silver nisab 612.36g of silver ≈ £651.55 as of 30 Nov 2026 (≈£1.064/g).** Show the weight as the rule and the £ value with its "as of" date; refresh the £ value monthly from the current silver price (T-050, see `09-editorial-and-delivery.md` §3). Do not publish the March 2022 figure. Gold standard (87.48g) unchanged. | 2026-12-01 |
 | Ramadan 2026 / Qurbani | seasonal, out of stock | **Remove both Qurbani items. Rename Ramadan 2026 to Ramadan 2027** (slug `ramadan-2027`); parcel contents carry over unless the CEO changes them. | 2026-12-01 |
 
 ## 5. Content to remove or rewrite
