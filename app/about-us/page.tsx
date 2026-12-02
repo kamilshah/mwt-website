@@ -26,6 +26,7 @@ export default function AboutPage() {
               src={SITE_PHOTOS.about.src}
               alt={SITE_PHOTOS.about.alt}
               fill
+              priority
               sizes="280px"
               style={{ objectPosition: SITE_PHOTOS.about.focus }}
             />
