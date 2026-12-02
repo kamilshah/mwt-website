@@ -70,6 +70,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-039 | Deploy the Apps Script with clasp from CI (versioned), so the live script matches `integrations/google-sheet/Code.gs` | 09 | | IT Director | Todo |
 | T-040 | Remove the Google Drive preview channel (Cloudflare previews cover it) | 09 §1 | T-032 | IT Director | Done (2026-12-01; delete the `GDRIVE_*` secrets in GitHub) |
 | T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Todo |
+| T-048 | Illustrations: original token-coloured SVG scenes for page banners and funds without photos, echoing the previous website's imagery | 07 §6 | | IT Director | Done (2026-12-01) |
 
 ## 4. Risks and dependencies
 - **Email:** the info@mercywelfaretrust.com mailbox is hosted by Google Workspace for Nonprofits (confirmed 2026-12-01), not IONOS, so removing the IONOS hosting package does not delete it. Risks that remain: (1) when DNS moves to Cloudflare, every Google mail record (MX, SPF, DKIM `google._domainkey`, DMARC and any `google-site-verification` TXT) must be copied exactly from IONOS before the nameservers change; (2) the contact form sends through the Gmail API of the same Workspace, so it needs no extra DNS or SPF records (keep a single SPF record if another sender is ever added); (3) check IONOS for mail forwarding or aliases that would stop working.

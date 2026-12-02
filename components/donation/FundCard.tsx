@@ -2,17 +2,17 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Tbd from '@/components/Tbd';
 import { type Fund, fundPath } from '@/lib/content/catalog';
+import Illustration from '@/components/illustrations/Illustration';
+import { fundIllustration } from '@/lib/illustrations';
 
 export default function FundCard({ fund }: { fund: Fund }) {
   return (
     <article className="card card--media" aria-labelledby={`fund-${fund.slug}`}>
-      <div className="card__media">
+      <div className={fund.image ? 'card__media' : 'card__media card__media--art'}>
         {fund.image ? (
           <Image src={fund.image.src} alt={fund.image.alt} fill sizes="(max-width: 640px) 100vw, 360px" />
         ) : (
-          <span className="card__media-fallback" aria-hidden="true">
-            {fund.name.charAt(0)}
-          </span>
+          <Illustration name={fundIllustration(fund.slug)} className="card__media-art" />
         )}
       </div>
       <h2 id={`fund-${fund.slug}`}>

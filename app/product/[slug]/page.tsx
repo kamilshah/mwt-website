@@ -11,6 +11,8 @@ import { guideForFund } from '@/lib/content/guides';
 import ReactMarkdown from 'react-markdown';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
+import Illustration from '@/components/illustrations/Illustration';
+import { fundIllustration } from '@/lib/illustrations';
 
 export const dynamicParams = false;
 
@@ -62,7 +64,11 @@ export default async function FundPage({ params }: Props) {
           <div className="fund-hero">
             <Image src={fund.image.src} alt={fund.image.alt} fill priority sizes="(max-width: 1120px) 100vw, 1072px" />
           </div>
-        ) : null}
+        ) : (
+          <div className="fund-hero fund-hero--art">
+            <Illustration name={fundIllustration(fund.slug)} />
+          </div>
+        )}
         {fund.summary ? <p className="lead">{fund.summary}</p> : <p>Details: <Tbd /></p>}
         {copy ? (
           <div className="fund-copy">
