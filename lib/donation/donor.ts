@@ -38,10 +38,7 @@ export function validateDonor(v: DonorValues, { giftAid, declared }: { giftAid: 
   // validateGiftAid checks names, email, the address and (for UK addresses) the postcode format.
   const all: GiftAidErrors = validateGiftAid(v, declared);
   const errors: DonorErrors = { ...all };
-  if (!giftAid) {
-    delete errors.declaration;
-    delete errors.title;
-  }
+  if (!giftAid) delete errors.declaration;
   if (!uk) {
     delete errors.postcode;
     if (v.postcode.length > 20) errors.postcode = 'Postal code must be 20 characters or fewer.';

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { SAMPLE_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { BASKET_KEY, type CheckoutSettings } from '@/lib/donation/basket';
 import { DECLARATION } from '@/lib/giftaid/declaration';
@@ -98,6 +98,10 @@ describe('Checkout', () => {
     expect(alert).toHaveTextContent(/Enter an email address/);
     expect(alert).toHaveTextContent(/Enter a UK postcode/);
     expect(alert).not.toHaveTextContent(/Gift Aid declaration/);
+    // The optional title is part of the donor's details, not the Gift Aid box.
+    const details = screen.getByRole('group', { name: 'Your details' });
+    expect(within(details).getByLabelText('Title (optional)')).toHaveValue('');
+    expect(screen.getAllByLabelText('Title (optional)')).toHaveLength(1);
     fillDetails();
     expect(screen.getByLabelText(/Send me updates/)).not.toBeChecked();
     expect(screen.getByLabelText('Please don’t send me updates or appeals by post')).not.toBeChecked();
@@ -133,6 +137,7 @@ describe('Checkout', () => {
     fireEvent.click(screen.getByLabelText(/Boost my donation by 25% with Gift Aid \(adds £10\.00/));
     expect(screen.getByLabelText(DECLARATION)).not.toBeChecked();
     expect(screen.getAllByLabelText('Postcode')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Title (optional)')).toHaveLength(1);
     fillDetails();
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Tick the box to make your Gift Aid declaration.');

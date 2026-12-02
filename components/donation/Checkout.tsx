@@ -199,6 +199,17 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
           We need your name, email and home address for your receipt and our donation records. We may also send you updates
           and appeals by post, unless you tick the box below.
         </p>
+        <div className="field">
+          <label htmlFor="checkout-title">Title (optional)</label>
+          <select id="checkout-title" autoComplete="honorific-prefix" value={values.title} onChange={set('title')} aria-describedby={describe('title')}>
+            {GIFT_AID_TITLES.map((t) => (
+              <option key={t || 'none'} value={t}>
+                {t || 'Choose a title'}
+              </option>
+            ))}
+          </select>
+          {fieldError('title')}
+        </div>
         {DETAIL_FIELDS.map(input)}
         <fieldset className="checkout__address">
           <legend>Your home address</legend>
@@ -243,17 +254,6 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
         </div>
         {giftAid ? (
           <div id="checkout-giftaid-details">
-            <div className="field">
-              <label htmlFor="checkout-title">Title (optional)</label>
-              <select id="checkout-title" autoComplete="honorific-prefix" value={values.title} onChange={set('title')} aria-describedby={describe('title')}>
-                {GIFT_AID_TITLES.map((t) => (
-                  <option key={t || 'none'} value={t}>
-                    {t || 'Choose a title'}
-                  </option>
-                ))}
-              </select>
-              {fieldError('title')}
-            </div>
             <p className="note">HMRC matches your declaration to your tax record using the UK home address above.</p>
             <div className="field field--checkbox">
               <input
