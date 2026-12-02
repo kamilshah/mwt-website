@@ -5,11 +5,11 @@ import { FUNDS } from '@/lib/content/catalog';
 const names = () => within(screen.getByRole('list', { name: 'Funds' })).getAllByRole('heading').map((h) => h.textContent);
 
 describe('FundCatalog', () => {
-  it('lists all 12 canonical funds, A to Z by default', () => {
+  it('lists every canonical fund, A to Z by default', () => {
     render(<FundCatalog funds={FUNDS} />);
-    expect(names()).toHaveLength(12);
+    expect(names()).toHaveLength(FUNDS.length);
     expect(names()[0]).toBe('Ahlul Bayth Fund');
-    expect(screen.getByRole('status')).toHaveTextContent('Showing 12 of 12 funds');
+    expect(screen.getByRole('status')).toHaveTextContent(`Showing ${FUNDS.length} of ${FUNDS.length} funds`);
   });
 
   it('sorts Z to A', () => {

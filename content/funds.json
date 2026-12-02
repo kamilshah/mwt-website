@@ -48,6 +48,15 @@
       ]
     },
     {
+      "name": "Housing Project",
+      "slug": "housing-project",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": null,
+      "availability": "ongoing",
+      "summary": "Building houses for families in need in Layyah, Punjab, Pakistan."
+    },
+    {
       "name": "Interest Money",
       "slug": "interest-money",
       "code": null,

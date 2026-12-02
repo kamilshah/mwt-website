@@ -32,6 +32,7 @@ export const FUND_ILLUSTRATIONS: Record<string, IllustrationName> = {
   'education-fund': 'books',
   fidya: 'meal',
   'general-donation': 'donationBox',
+  'housing-project': 'houseSapling',
   'interest-money': 'coinsScale',
   kaffarah: 'meals',
   lillah: 'mosqueSunset',

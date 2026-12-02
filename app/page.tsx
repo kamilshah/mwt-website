@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
@@ -108,7 +108,7 @@ export default function HomePage() {
             <li className="give-card">
               <h3>Choose a fund</h3>
               <p>
-                <Link href="/donate/">Choose from our 12 funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
+                <Link href="/donate/">Choose from our {FUNDS.length} funds</Link>, including Zakat, Sadaqah, Fidya and the Ramadan 2027
                 appeal.
               </p>
             </li>

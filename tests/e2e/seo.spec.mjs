@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { CANONICAL_ORIGIN, sitemapUrls, toLocalPath } from './helpers.mjs';
+import data from '../../content/funds.json' with { type: 'json' };
+
+const funds = data.funds;
 
 test.describe('SEO (REQ-SEO-001)', () => {
   test('robots.txt allows crawling and points to the sitemap', async ({ request }) => {
@@ -10,14 +13,14 @@ test.describe('SEO (REQ-SEO-001)', () => {
     expect(text).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
   });
 
-  test('sitemap lists every page, all 12 funds and every published content page', async ({ request }) => {
+  test('sitemap lists every page, every fund and every published content page', async ({ request }) => {
     const urls = await sitemapUrls(request);
     const contentPages = readdirSync('content/pages').filter(
       (f) => f.endsWith('.md') && !/^published:\s*false\s*$/m.test(readFileSync(`content/pages/${f}`, 'utf8')),
     );
-    expect(urls).toHaveLength(9 + 12 + contentPages.length); // 9 app pages incl. /bank-transfer/ and /our-projects/
+    expect(urls).toHaveLength(9 + funds.length + contentPages.length); // 9 app pages incl. /bank-transfer/ and /our-projects/
     for (const f of contentPages) expect(urls).toContain(`${CANONICAL_ORIGIN}/${f.replace(/\.md$/, '')}/`);
-    expect(urls.filter((u) => u.includes('/product/'))).toHaveLength(12);
+    expect(urls.filter((u) => u.includes('/product/'))).toHaveLength(funds.length);
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);
   });
 
