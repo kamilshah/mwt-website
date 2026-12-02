@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run && node --test \"tests/**/*.test.mjs\"",
     "test:watch": "vitest",
-    "spellcheck": "cspell --no-progress \"**/*.{md,ts,tsx,mjs,json,yml}\"",
+    "spellcheck": "cspell --config cspell.json --no-progress \"**/*\"",
     "privacy:scan": "node scripts/privacy-scan.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run spellcheck && npm run privacy:scan && npm run images:check && npm run content:check",
     "preview:local": "node scripts/serve-local-preview.mjs dist",

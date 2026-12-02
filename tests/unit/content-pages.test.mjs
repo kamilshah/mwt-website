@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { RESERVED_SLUGS, validatePage } from '../../lib/content/validatePage.ts';
+import funds from '../../content/funds.json' with { type: 'json' };
+import { formatAsOf } from '../../scripts/update-nisab.mjs';
 
 const GOOD = {
   title: 'Our water projects',
@@ -66,7 +68,9 @@ describe('giving guides migrated from the old site (specs/02)', () => {
   it('apply the approved corrections and never the old figures', () => {
     const zakat = read('zakat');
     assert.ok(zakat.includes('612.36 grams of silver'));
-    assert.ok(zakat.includes('As of 30 November 2026, the nisab based on the silver standard was approximately £651.55.'));
+    const { nisab } = funds.funds.find((f) => f.slug === 'zakat');
+    const sentence = `As of ${formatAsOf(nisab.asOf)}, the nisab based on the silver standard was approximately £${nisab.approxGbp.toFixed(2)}.`;
+    assert.ok(zakat.includes(sentence), 'the Zakat guide shows the same dated nisab as content/funds.json');
     assert.ok(!zakat.includes('379.66') && !zakat.includes('March 2022'));
     const fidyah = read('fidiyah');
     assert.ok(fidyah.includes('£7 per day') && fidyah.includes('£7 x 30 days = £210'));
