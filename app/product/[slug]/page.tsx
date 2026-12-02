@@ -174,8 +174,7 @@ export default async function FundPage({ params }: Props) {
           settings={CHECKOUT_SETTINGS}
         />
         <p className="note">
-          Online payment: <Tbd>coming soon</Tbd>. You can give now by{' '}
-          <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
+          You can also give by <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
           email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
         <p>

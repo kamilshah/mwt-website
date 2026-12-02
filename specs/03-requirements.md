@@ -24,7 +24,7 @@
   - `/donate/` lists exactly the 12 canonical funds from `04-donation-and-payments.md` §2 (no Qurbani), sorted A to Z by default, with a Z to A option.
   - Search narrows the list by name or summary; "Confirmed Zakat-eligible funds only" shows only funds marked Yes (Madinah Project, Zakat).
   - Each fund has a page at `/product/<slug>/`; Fidyah shows "£7 per day (£210 for 30 days)" and its basket form works out the total from the number of days (T-051); Zakat shows the 612.36g silver nisab with its dated £ value (refreshed monthly, T-050) and a note to check the current silver price.
-  - Unconfirmed values (fund codes, Zakat eligibility, summaries, dates) show "[To be confirmed]"; each fund page can add the fund to the basket (`/donate/basket/`, T-051); online payment is shown as coming soon until T-052.
+  - Unconfirmed values (fund codes, Zakat eligibility, summaries, dates) show "[To be confirmed]"; each fund page can add the fund to the basket (`/donate/basket/`, T-051), with bank transfer and standing order offered as other ways to give (no "coming soon" note, owner 2026-12-02).
 
 ### REQ-GA-001 – Gift Aid information and estimator
 - **Acceptance criteria:**

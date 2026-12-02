@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import Tbd from '@/components/Tbd';
 import FundCatalog from '@/components/donation/FundCatalog';
 import { FUNDS } from '@/lib/content/catalog';
 import { publishedGuides } from '@/lib/content/guides';
@@ -25,7 +24,7 @@ export default function DonatePage() {
           <Link href="/100-donation-policy/">100% Donation Policy</Link>.
         </p>
         <p className="note">
-          Choose a fund to add it to <Link href="/donate/basket/">your basket</Link>. Online payment: <Tbd>coming soon</Tbd>. You can give now by{' '}
+          Choose a fund below and add it to <Link href="/donate/basket/">your basket</Link>. You can also give by{' '}
           <Link href="/bank-transfer/">bank transfer or standing order</Link>. For help with giving, email{' '}
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>

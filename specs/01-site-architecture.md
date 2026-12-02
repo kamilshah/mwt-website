@@ -56,7 +56,7 @@
 | `/` | `app/page.tsx` | Hero, mission, featured projects, ways to give, contact band |
 | `/about-us/` | `app/about-us/page.tsx` | Story since 2011, delivery, values, 100% commitment |
 | `/our-projects/` | `app/our-projects/page.tsx` | Every fund except Zakat and Sadaqah (the old "Projects" category) |
-| `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link, link to the basket; online payment `[TBD]` until T-052 |
+| `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link, link to the basket (online payment itself arrives with T-052) |
 | `/donate/basket/` | `app/donate/basket/page.tsx` | Basket and checkout form (`components/donation/Checkout.tsx`, T-051); `noindex`, not in the sitemap |
 | `/product/<slug>/` | `app/product/[slug]/page.tsx` | One page per fund: Treasurer data from `content/funds.json`, summary, photos and description from `content/funds/<slug>.md` (T-037) |
 | `/bank-transfer/` | `app/bank-transfer/page.tsx` | Santander account details (`lib/site.ts` `BANK_DETAILS`), Gift Aid section |
