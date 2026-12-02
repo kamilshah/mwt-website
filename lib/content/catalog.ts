@@ -24,7 +24,10 @@ export type Fund = {
     alt: string;
     caption: string;
     source: string;
-    landscape?: boolean;
+    /** CSS object-position for the 4:3 tile, e.g. "50% 20%" to keep a face in view. */
+    focus?: string;
+    /** false = kept for later use (with a person's confirmation) but not shown. */
+    published?: boolean;
     showsPeople?: boolean;
     consentRef?: string;
   }[];

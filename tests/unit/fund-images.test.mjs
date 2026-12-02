@@ -35,6 +35,16 @@ describe('fund photos', () => {
       if (g.showsPeople) assert.ok(g.consentRef && g.consentRef.length > 10, `${g.src}: photos of people need a consent reference (constitution R6)`);
       else assert.match(g.source, /blurred|no people/i, `${g.src}: say how identifying details were handled`);
       assert.ok(!/consent/i.test(g.caption), 'the consent reference is never shown on the site');
+      if (g.focus !== undefined) assert.match(g.focus, /^\d{1,3}% \d{1,3}%$/, `${g.src}: focus is "x% y%"`);
+      if (g.published !== undefined) assert.equal(g.published, false, `${g.src}: only published: false is used`);
+      assert.equal(g.landscape, undefined, `${g.src}: every photo uses the same 4:3 tile (no landscape flag)`);
+    }
+  });
+
+  it('shows at most three photos per fund page, so photos never outweigh the text (specs/07)', () => {
+    for (const f of data.funds) {
+      const shown = (f.gallery ?? []).filter((g) => g.published !== false);
+      assert.ok(shown.length <= 3, `${f.slug}: ${shown.length} published photos; set "published": false on the extras`);
     }
   });
 });
