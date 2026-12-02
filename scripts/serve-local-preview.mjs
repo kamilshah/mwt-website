@@ -99,6 +99,13 @@ const server = http.createServer((req, res) => {
   }
 
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+    // Like Cloudflare Pages: a folder address without its trailing slash redirects to the slash form.
+    if (!urlPath.endsWith("/")) {
+      const query = (req.url || "").includes("?") ? (req.url || "").slice((req.url || "").indexOf("?")) : "";
+      res.writeHead(308, { Location: `${urlPath}/${query}` });
+      res.end();
+      return;
+    }
     filePath = path.join(filePath, "index.html");
   }
 

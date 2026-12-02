@@ -46,6 +46,7 @@ Node.js 22 or later. Run `npm run check` before every PR.
 | Image variants / upload check | `npm run images` / `npm run images:check` |
 | Content page check   | `npm run content:check`       |
 | Spec lint (docs match code) | `npm run spec:lint`   |
+| Old-address check (network) | `npm run legacy:check` |
 | **Run everything**   | `npm run check`               |
 
 ## 5. Code conventions
