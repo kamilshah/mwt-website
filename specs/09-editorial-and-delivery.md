@@ -16,6 +16,7 @@
 |---|---|---|
 | Local | `npm run dev` (http://localhost:3000) or `npm run preview:local` for the built site | Development |
 | Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review. Deleted automatically when the PR is merged or closed (workflow *Clean Up Cloudflare Preview*, `scripts/delete-branch-previews.mjs`) |
+| Trial (test) | `https://mwt-website-test.pages.dev` (noindex) | User trials. Deployed from `main` by *Deploy Trial Site* on every merge (off with `TEST_DEPLOY_ENABLED=false`; project name `CF_TEST_PROJECT`, default `mwt-website-test`). Shows a "Test version" banner (`components/layout/TestSiteBanner.tsx`, build variable `NEXT_PUBLIC_SITE_ENV=test`). Emails from any `*.pages.dev` or local host get "[TEST]" in the subject (`lib/contact/environment.ts`). Its forms need the production Cloudflare settings added to this project. |
 | Production | `https://mercywelfaretrust.com` (until DNS is switched: `https://<CF_PRODUCTION_PROJECT>.pages.dev`, noindex) | Deployed from `main` by *Deploy Production* once `PRODUCTION_DEPLOY_ENABLED=true`; DNS switch at IONOS `[TBD]` |
 
 ## 2. Branching and release

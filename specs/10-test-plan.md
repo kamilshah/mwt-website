@@ -50,6 +50,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | AI review verdict rules (T-031) | `tests/scripts/ai-review.test.mjs` (evidence check, verdict rules, untrusted diff fencing, reply schema sent to Gemini and Claude, fall-through to the next Gemini model on an invalid reply, no reply text in logs, the reviewer and agent rules are sensitive; providers mocked); `tests/scripts/workflow-guardrails.test.mjs` (reviewer runs from the base branch; gatekeeper escalates reviewer and agent-rule changes) | workflow *AI PR Reviewer* |
 | Quality report (T-020) | `tests/scripts/quality-report.test.mjs` | job `report` in *Build on Pass* |
 | Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
+| Trial site (11 §5.2) | `tests/unit/environment.test.mjs`, `tests/unit/contact-handler.test.mjs` ([TEST] subject), `components/layout/TestSiteBanner.test.tsx`, `tests/scripts/deploy-test.test.mjs` | — |
 | Old addresses (launch gate 5.1) | `tests/unit/legacy-urls.test.mjs`, `tests/scripts/legacy-url-inventory.test.mjs` | `tests/e2e/legacy-urls.spec.mjs` (every WordPress address ends on a real page) |
 | Illustrations (T-048) | `components/illustrations/Illustration.test.tsx` (token colours only, hidden from screen readers, every fund and page covered) | `tests/e2e/pages.spec.mjs` (banners on each page, fund card and page art) |
 | Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/scripts/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
