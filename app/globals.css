@@ -1237,10 +1237,11 @@ select[aria-invalid='true'] {
   }
 }
 
-/* Fund page photo gallery ("Your donations at work"). */
+/* Fund page photo gallery ("Your donations at work"): every photo in the same 4:3 tile, three across on
+   desktop and two on phones, at most three per page (GALLERY_MAX), so photos and text stay in balance. */
 .fund-gallery ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
   margin: 0 0 var(--space-5);
   padding: 0;
@@ -1253,7 +1254,7 @@ select[aria-invalid='true'] {
 
 .fund-gallery__media {
   position: relative;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
@@ -1263,17 +1264,153 @@ select[aria-invalid='true'] {
   object-fit: cover;
 }
 
-.fund-gallery__wide {
-  grid-column: 1 / -1;
-}
-
-.fund-gallery__wide .fund-gallery__media {
-  aspect-ratio: 16 / 9; /* fallback; the page sets the photo's own ratio */
-}
-
 .fund-gallery figcaption {
   margin-top: var(--space-2);
+  font-size: 0.9rem;
   color: var(--color-text-muted);
+}
+
+@media (max-width: 640px) {
+  .fund-gallery ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .fund-gallery figcaption {
+    font-size: 0.8rem;
+  }
+}
+
+/* Portrait video (VideoTestimonial): one fixed 9:16 frame, the same on fund pages and the home page. */
+.video-testimonial {
+  max-width: 280px;
+  margin: 0 0 var(--space-5);
+}
+
+.video-testimonial__frame {
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  background: var(--color-primary-deep);
+}
+
+.video-testimonial__frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.video-testimonial figcaption {
+  margin-top: var(--space-2);
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+.video-testimonial__transcript {
+  margin-top: var(--space-2);
+}
+
+.video-testimonial__lines {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text);
+}
+
+.video-testimonial__lines li + li {
+  margin-top: var(--space-2);
+}
+
+.video-testimonial__time,
+.video-testimonial__lang {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* Testimonials (home page): anonymous quotes from the previous website. */
+.testimonials {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.testimonials figure {
+  height: 100%;
+  margin: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.testimonials blockquote {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-4);
+  border-left: 4px solid var(--color-gold);
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  color: var(--color-text);
+}
+
+.testimonials blockquote p {
+  margin: 0;
+}
+
+.testimonials figcaption {
+  color: var(--color-text-muted);
+}
+
+
+/* Home "Hear from people we have supported": the video beside the quotes on wide screens. */
+.voices--with-video {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.voices--with-video .testimonials {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.voices--with-video .video-testimonial {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .voices--with-video {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .voices--with-video .video-testimonial {
+    margin: 0 auto;
+  }
+}
+
+/* Fund facts (amount, availability, Zakat): a compact two-column list instead of loose lines. */
+.fund-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  max-width: 36rem;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-warm);
+}
+
+.fund-facts dt {
+  font-weight: 600;
+}
+
+.fund-facts dd {
+  margin: 0;
 }
 
 /* Trial site banner (specs/11 §5.2): only rendered when built with NEXT_PUBLIC_SITE_ENV=test. */

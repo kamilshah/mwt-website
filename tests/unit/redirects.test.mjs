@@ -62,7 +62,7 @@ describe('legacy WordPress redirects (public/_redirects)', () => {
   });
 
   it('no longer redirects the guide pages that are now published', () => {
-    for (const slug of ['zakat', 'sadaqah', 'fidiyah', 'kaffarah', 'lillah']) {
+    for (const slug of ['zakat', 'sadaqah', 'fidiyah', 'lillah', 'ahlul-bayth-fund']) {
       assert.ok(!rules.some((r) => r.from === `/${slug}` || r.from === `/${slug}/`), slug);
       assert.ok(existsSync(`content/pages/${slug}.md`), slug);
     }
@@ -75,5 +75,12 @@ describe('legacy WordPress redirects (public/_redirects)', () => {
         assert.equal(rule?.to, `/product/${f.slug}/`);
       }
     }
+  });
+
+  it('sends the hidden Kaffarah guide to its fund page, temporarily, while a scholar checks it (CEO, 2026-12-02)', () => {
+    const rule = rules.find((r) => r.from === '/kaffarah/');
+    assert.equal(rule?.to, '/product/kaffarah/');
+    assert.equal(rule?.status, 302);
+    assert.match(readFileSync('content/pages/kaffarah.md', 'utf8'), /^published: false$/m);
   });
 });

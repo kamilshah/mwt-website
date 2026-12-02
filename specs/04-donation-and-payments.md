@@ -17,7 +17,7 @@ Checkout and channel details are **deferred**; do not implement or publish them 
 | Channel | Purpose | Reference format | Receipt process |
 |---|---|---|---|
 | PayPal (website) | Online card/PayPal checkout | `[TBD – deferred]` | `[TBD – deferred]` |
-| Bank transfer / standing order (Santander UK) | One-off or monthly giving | project name in reference; account details on `/bank-transfer/` (`lib/site.ts` `BANK_DETAILS`, approved 2026-12-01) | email `info@mercywelfaretrust.com` |
+| Bank transfer / standing order (Santander UK) | One-off or monthly giving | fund name as the reference (Treasurer, 2026-12-02); account details on `/bank-transfer/` (`lib/site.ts` `BANK_DETAILS`, approved 2026-12-01) | email `info@mercywelfaretrust.com` |
 | JustGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 | MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 
@@ -26,23 +26,23 @@ The 12 canonical funds. Slugs follow the existing `/product/<slug>` URLs. Qurban
 
 | Fund | Slug | Fund code | Zakat-eligible? | Amount rules | Active dates / stock |
 |---|---|---|---|---|---|
-| Ahlul Bayth Fund | `ahlul-bayth-fund` | `[TBD – Treasurer]` | No (Ahlul Bayt / Syed families cannot receive Zakat) | Any amount; one-off or monthly | Ongoing |
-| Education Fund | `education-fund` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
-| Fidya | `fidya` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (£210 for 30 days) | Ongoing |
-| General Donation | `general-donation` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Ahlul Bayt Fund | `ahlul-bayth-fund` | `[TBD – Treasurer]` | No (Ahlul Bayt / Syed families cannot receive Zakat) | Any amount; one-off or monthly | Ongoing |
+| Education Fund | `education-fund` | `[TBD – Treasurer]` | No (Treasurer, 2026-12-02) | Any amount | Ongoing |
+| Fidyah | `fidya` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (£210 for 30 days) | Ongoing |
+| General Donation | `general-donation` | `[TBD – Treasurer]` | Yes (Treasurer, 2026-12-02) | Any amount | Ongoing |
 | Housing Project | `housing-project` | `[TBD – Treasurer]` | `[TBD]` | `[TBD]` | Ongoing |
 | Interest Money | `interest-money` | `[TBD – Treasurer]` | No (separate fund; non-religious causes only) | Any amount | Ongoing |
-| Kaffarah | `kaffarah` | `[TBD – Treasurer]` | `[TBD]` | £7 per day | Ongoing |
-| Lillah | `lillah` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Kaffarah | `kaffarah` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (confirmed by the Treasurer, 2026-12-02; the guide is hidden pending a scholar's check) | Ongoing |
+| Lillah | `lillah` | `[TBD – Treasurer]` | No (Treasurer, 2026-12-02) | Any amount | Ongoing |
 | Madinah Project | `madinah-project` | `[TBD – Treasurer]` | Yes (one-off, recurring, Sadaqah or Zakat) | Any amount | Ongoing |
-| Orphans / Needy Children Fund | `orphans-needy-children-fund` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
-| Ramadan 2027 | `ramadan-2027` | `[TBD – Treasurer]` | `[TBD]` | `[TBD]` | Seasonal: Ramadan 2027 (dates `[TBD]`) |
+| Orphans / Needy Children Fund | `orphans-needy-children-fund` | `[TBD – Treasurer]` | Yes (Treasurer, 2026-12-02) | Any amount | Ongoing |
+| Ramadan 2027 | `ramadan-2027` | `[TBD – Treasurer]` | Yes (Treasurer, 2026-12-02) | `[TBD]` | Seasonal: Ramadan 2027 (dates `[TBD]`) |
 | Sadaqah | `sadaqah` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
 | Zakat | `zakat` | `[TBD – Treasurer]` | Yes | 2.5% of qualifying wealth above nisab (see `02` §4) | Ongoing |
 
 Legacy product slugs `fidya-6-day` and `kaffarah-6-day` redirect to `fidya` and `kaffarah` (`08` §2).
 
-**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unknown codes stay `null` and unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidya at £7/day (£210 for 30 days), the dated nisab, and that no fund code has been invented.
+**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unknown codes stay `null` and unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidyah at £7/day (£210 for 30 days), the dated nisab, and that no fund code has been invented.
 
 ## 3. Donation flow
 1. Selection → 2. Basket/express → 3. Checkout (`[TBD – deferred]`) → 4. Confirmation (`/donate/thank-you`) → 5. Optional Gift Aid prompt.

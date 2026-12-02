@@ -1,7 +1,7 @@
 ---
 title: "What is Kaffarah?"
 description: "What Kaffarah is, when it is due for breaking a Ramadan fast without a valid reason, and how it is fulfilled."
-published: true
+published: false
 ---
 
 Kaffarah is a form of penance or atonement prescribed in Islam for serious violations of religious obligations. It serves as a spiritual and social means to make amends for deliberate transgressions, offering a path to repentance, correction, and moral accountability. Derived from the Arabic root k-f-r, meaning “to cover” or “to conceal,” Kaffarah is intended to “cover” the sin and earn forgiveness from Allah (SWT) through sincere action and sacrifice.

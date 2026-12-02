@@ -13,7 +13,9 @@ import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration } from '@/lib/illustrations';
-import { imageSize } from '@/lib/images/dimensions';
+import VideoTestimonial from '@/components/media/VideoTestimonial';
+import { GALLERY_MAX } from '@/lib/content/gallery';
+import { videosForFund } from '@/lib/content/videos';
 
 export const dynamicParams = false;
 
@@ -46,10 +48,9 @@ export default async function FundPage({ params }: Props) {
   if (!fund) notFound();
   const guide = guideForFund(fund.slug);
   const copy = getFundCopy(fund.slug);
-  // Wide photos keep their own shape, so nothing is cropped out of them.
-  const gallery = await Promise.all(
-    (fund.gallery ?? []).map(async (g) => ({ ...g, size: g.landscape ? await imageSize(g.src) : null })),
-  );
+  // Hidden photos (published: false) are kept for later use; at most GALLERY_MAX are shown (specs/07).
+  const gallery = (fund.gallery ?? []).filter((g) => g.published !== false).slice(0, GALLERY_MAX);
+  const videos = videosForFund(fund.slug);
 
   return (
     <main id="main" className="site-main">
@@ -82,24 +83,32 @@ export default async function FundPage({ params }: Props) {
             </ReactMarkdown>
           </div>
         ) : null}
-        {gallery.length ? (
+        {gallery.length || videos.length ? (
           <section className="fund-gallery" aria-labelledby="fund-gallery-heading">
             <h2 id="fund-gallery-heading">Your donations at work</h2>
-            <ul>
-              {gallery.map((g) => (
-                <li key={g.src} className={g.landscape ? 'fund-gallery__wide' : undefined}>
-                  <figure>
-                    <div
-                      className="fund-gallery__media"
-                      style={g.size ? { aspectRatio: `${g.size.width} / ${g.size.height}` } : undefined}
-                    >
-                      <Image src={g.src} alt={g.alt} fill sizes={g.landscape ? '(max-width: 1120px) 100vw, 1072px' : '(max-width: 640px) 100vw, 520px'} />
-                    </div>
-                    <figcaption>{g.caption}</figcaption>
-                  </figure>
-                </li>
-              ))}
-            </ul>
+            {gallery.length ? (
+              <ul>
+                {gallery.map((g) => (
+                  <li key={g.src}>
+                    <figure>
+                      <div className="fund-gallery__media">
+                        <Image
+                          src={g.src}
+                          alt={g.alt}
+                          fill
+                          sizes="(max-width: 640px) 50vw, 340px"
+                          style={g.focus ? { objectPosition: g.focus } : undefined}
+                        />
+                      </div>
+                      <figcaption>{g.caption}</figcaption>
+                    </figure>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {videos.map((v) => (
+              <VideoTestimonial key={v.id} video={v} />
+            ))}
           </section>
         ) : null}
         {guide ? (
@@ -107,7 +116,7 @@ export default async function FundPage({ params }: Props) {
             <Link href={guide.path}>Read our guide: {guide.title}</Link>
           </p>
         ) : null}
-        <dl>
+        <dl className="fund-facts">
           <dt>Amount</dt>
           <dd>{fund.amountRule ?? <Tbd />}</dd>
           <dt>Availability</dt>

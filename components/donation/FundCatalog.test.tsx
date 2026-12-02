@@ -8,7 +8,7 @@ describe('FundCatalog', () => {
   it('lists every canonical fund, A to Z by default', () => {
     render(<FundCatalog funds={FUNDS} />);
     expect(names()).toHaveLength(FUNDS.length);
-    expect(names()[0]).toBe('Ahlul Bayth Fund');
+    expect(names()[0]).toBe('Ahlul Bayt Fund');
     expect(screen.getByRole('status')).toHaveTextContent(`Showing ${FUNDS.length} of ${FUNDS.length} funds`);
   });
 
@@ -21,13 +21,15 @@ describe('FundCatalog', () => {
   it('filters by search text and by confirmed Zakat eligibility', () => {
     render(<FundCatalog funds={FUNDS} />);
     fireEvent.change(screen.getByLabelText('Search funds'), { target: { value: 'fidya' } });
-    expect(names()).toEqual(['Fidya']);
+    expect(names()).toEqual(['Fidyah']);
     fireEvent.change(screen.getByLabelText('Search funds'), { target: { value: '' } });
     fireEvent.click(screen.getByLabelText(/confirmed zakat-eligible funds only/i));
-    expect(names()).toEqual(['Madinah Project', 'Zakat']);
+    const eligible = FUNDS.filter((f) => f.zakatEligible === true).map((f) => f.name).sort((x, y) => x.localeCompare(y));
+    expect(eligible).toContain('Zakat');
+    expect(names()).toEqual(eligible);
   });
 
-  it('shows Fidya at £7 per day and marks missing details as to be confirmed', () => {
+  it('shows Fidyah at £7 per day and marks missing details as to be confirmed', () => {
     render(<FundCatalog funds={FUNDS} />);
     expect(screen.getByText('£7 per day (£210 for 30 days)')).toBeInTheDocument();
     expect(screen.getAllByText('[To be confirmed]').length).toBeGreaterThan(0);

@@ -28,7 +28,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 | `/product/ramadan-2026` | redirect 308 | `/product/ramadan-2027` | | |
 | `/bank-transfer` | keep | `/bank-transfer` (app page) | old wording; bank details published (constitution decision 2026-12-01) | Treasurer |
 | `/our-projects` | keep | `/our-projects` (app page) | lists every fund except Zakat and Sadaqah (old "Projects" category) | CEO |
-| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | keep | same URL (content pages) | old wording verbatim, formatting only, with the §4 nisab and Fidya corrections | scholarly reviewer (PR approval) |
+| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | keep | same URL (content pages) | old wording verbatim, formatting only, with the §4 nisab and Fidyah corrections | scholarly reviewer (PR approval) |
 | `/ahlul-bayth-fund` | keep (draft) | same URL once published | old wording verbatim; names four beneficiaries, so publishing needs their consent reference (R6) | CEO |
 | `/product-category/projects`, `/product-category/donation` | redirect 308 | `/our-projects`, `/donate` | | |
 
@@ -47,7 +47,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 ## 4. Facts requiring normalisation
 | Item | Conflict | Decision | Date |
 |---|---|---|---|
-| Fidya rate | £6/day vs £7/day | **£7 per day (£210 for 30 days).** Replace the £6/£180 text on `/fidiyah`. | 2026-12-01 |
+| Fidyah rate | £6/day vs £7/day | **£7 per day (£210 for 30 days).** Replace the £6/£180 text on `/fidiyah`. | 2026-12-01 |
 | Nisab figure | dated March 2022 (≈£379.66) | **Silver nisab 612.36g of silver ≈ £651.55 as of 30 Nov 2026 (≈£1.064/g).** Show the weight as the rule and the £ value with its "as of" date; refresh the £ value periodically from a current silver price (see `09-editorial-and-delivery.md` §3). Do not publish the March 2022 figure. Gold standard (87.48g) unchanged. | 2026-12-01 |
 | Ramadan 2026 / Qurbani | seasonal, out of stock | **Remove both Qurbani items. Rename Ramadan 2026 to Ramadan 2027** (slug `ramadan-2027`); parcel contents carry over unless the CEO changes them. | 2026-12-01 |
 
@@ -63,7 +63,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 - **H1:** About us; tagline "Serving the poor since 2011"
 - **Sources:** `00-existing-site-content.md` §1 (registration since 2011, mission, grassroots partnerships and local volunteers, 100% Donation Policy) and the PO copy direction for REQ-CORE-INFO-001.
 - **Sections:** Our story (UK Registered Charity No. 1147907, active since 2011; food distribution, healthcare, education and emergency relief; short-term aid with sustainable development) · How we deliver (local organisations, community leaders and volunteers; mobile medical clinics, meals, classrooms, vocational training, clean water, shelter, disaster response and families displaced by conflict) · Transparency (100% of donations to the chosen cause; admin costs met by the general fund and Gift Aid; links to `/100-donation-policy/` and `/gift-aid-form/`) · Get in touch (contact email, contact form, website).
-- **Not included:** countries, beneficiary stories or testimonials (personal data; consent `[TBD]`), any figures not in the specs.
+- **Not included:** countries, beneficiary stories, or testimonials with names (the two old-site quotes are shown anonymously on the home page: CEO, 2026-12-02), any figures not in the specs.
 
 ### Page: `/contact-us` (alias `/contact` redirects 308)
 - Contact form fields: Title (optional), Name, Email address, Subject, Message and a simple check ("What is twenty five plus three?", from the old site). No phone, address, city, postcode or country fields.
