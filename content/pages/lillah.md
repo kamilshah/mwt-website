@@ -19,11 +19,11 @@ The primary condition of Lillah is that it must be given voluntarily, with a pur
 
 ## The Everlasting Rewards of Sadaqah Jariyah
 
-The Prophet Muhammad (peace be upon him) said:
+The Prophet Muhammad ﷺ said:
 
 > “When a man passes away, his good deeds will also come to an end, except for three: Sadaqah Jariyah (continual charity), (religious) knowledge from which others benefit, or a virtuous child who prays for one (for the deceased).” (Sahih Muslim)
 
-This profound Hadith teaches us that although life is temporary, some actions have lasting rewards that continue to benefit us even after death. Among these is Sadaqah Jariyah, or ongoing charity —a form of giving that continues to help people over time, long after the original act has been carried out.
+This profound Hadith teaches us that although life is temporary, some actions have lasting rewards that continue to benefit us even after death. Among these is Sadaqah Jariyah, or ongoing charity—a form of giving that continues to help people over time, long after the original act has been carried out.
 
 Examples of Sadaqah Jariyah include:
 
@@ -37,7 +37,7 @@ When someone benefits from these acts—even years later—the donor continues t
 
 ## How Lillah and Sadaqah Jariyah Intersect
 
-Lillah can also be classified as Sadaqah Jariyah when the donation is used for long-term benefit. For example, if someone donates Lillah towards the building of a school or hospital that will serve the community for years to come, then that Lillah becomes a Sadaqah Jariyah —a continuous charity that earns rewards even after the donor has passed away.
+Lillah can also be classified as Sadaqah Jariyah when the donation is used for long-term benefit. For example, if someone donates Lillah towards the building of a school or hospital that will serve the community for years to come, then that Lillah becomes a Sadaqah Jariyah—a continuous charity that earns rewards even after the donor has passed away.
 
 The difference lies not in the amount or form of the donation, but in the intention and impact. When Lillah is given to support causes that have lasting effects, it transforms into a charity that keeps multiplying in reward.
 

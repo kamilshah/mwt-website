@@ -29,7 +29,7 @@ describe('ContactForm with Turnstile switched on', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'A Visitor' } });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: VISITOR_EMAIL } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'A question about Gift Aid.' } });
-    fireEvent.change(screen.getByLabelText(/twenty five plus three/i), { target: { value: '28' } });
+    fireEvent.change(screen.getByLabelText(/twenty-five plus three/i), { target: { value: '28' } });
     await waitFor(() => expect(post).not.toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 5));
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
@@ -47,7 +47,7 @@ describe('ContactForm with Turnstile switched on', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'A Visitor' } });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: VISITOR_EMAIL } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'A question about Gift Aid.' } });
-    fireEvent.change(screen.getByLabelText(/twenty five plus three/i), { target: { value: '28' } });
+    fireEvent.change(screen.getByLabelText(/twenty-five plus three/i), { target: { value: '28' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(await screen.findByText('Please complete the verification check.')).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();

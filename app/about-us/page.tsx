@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { pageMetadata } from '@/lib/seo/metadata';
-import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, SITE_URL, logoSize } from '@/lib/site';
+import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, logoSize } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
 import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
@@ -28,7 +28,7 @@ export default function AboutPage() {
         <section aria-labelledby="story-heading">
           <h2 id="story-heading">Our story</h2>
           <p>
-            Mercy Welfare Trust is a UK registered charity (UK Registered Charity No. {CHARITY_NUMBER}), active since 2011. We
+            Mercy Welfare Trust (UK Registered Charity No. {CHARITY_NUMBER}) has been active since 2011. We
             are dedicated to helping the poor and needy through food distribution, healthcare, education and emergency relief.
           </p>
           <p>
@@ -62,7 +62,7 @@ export default function AboutPage() {
           <h2 id="values-heading">Our values</h2>
           <p>
             Our work is guided by the principles of humanity, dignity, and respect, ensuring that every action we take brings
-            us closer to a world where basic needs are met, and every person has the opportunity to thrive.
+            us closer to a world where basic needs are met and every person has the opportunity to thrive.
           </p>
         </section>
 
@@ -78,8 +78,8 @@ export default function AboutPage() {
         <section aria-labelledby="about-contact-heading">
           <h2 id="about-contact-heading">Get in touch</h2>
           <p>
-            Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, use our <Link href="/contact-us/">contact form</Link>,
-            or visit <a href={SITE_URL}>mercywelfaretrust.com</a>.
+            Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, or use our{' '}
+            <Link href="/contact-us/">contact form</Link>.
           </p>
           <p>
             <Link href="/donate/" className="button">

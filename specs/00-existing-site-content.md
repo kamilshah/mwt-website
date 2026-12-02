@@ -48,7 +48,7 @@
 - **Additional Funds & Services:** `Education Fund` (`/product/education-fund`), `General Donation` (`/product/general-donation`), `Interest Money` (`/product/interest-money`, allocated strictly to non-religious causes such as sanitation, shelter reconstruction, emergency aid, and medical supplies), `Orphans / Needy Children Fund` (`/product/orphans-needy-children-fund`), and `Counselling and Psychotherapy` (`/counselling-and-psychotherapy`, covering stress, anxiety, depression, grief, and trauma).
 
 ## 4. Testimonials
-- The old site showed two testimonials: a community in The Gambia supported with a mosque and daily essentials during Ramadan, and a widow supported with food for her children during COVID-19. **Names are personal data and are not migrated**; re-use needs consent (constitution R6). `[TBD]`
+- The old site showed two testimonials: a community in The Gambia supported with a mosque and daily essentials during Ramadan, and a widow supported with food for her children during COVID-19. **Names are personal data and are not migrated**; re-use needs consent (constitution R6). Decided 2026-12-02 (CEO): both quotes are shown on the home page without names.
 
 ## 5. Navigation and Contact Structure
 - **Primary / Menu Links:** `Home`, `Donate Now`, `Donate Online`, `Donate via Bank Transfer`, `Gift Aid Form`, `Our Projects`, `Zakat`, `Sadaqah`, `Fidiyah`, `Ahlul Bayth Fund`, `Kaffarah`, `Lillah`, `Madinah Project`, `Contact Us`.

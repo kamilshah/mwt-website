@@ -3,10 +3,11 @@ import { describe, it } from 'node:test';
 import data from '../../content/funds.json' with { type: 'json' };
 
 const CANONICAL = [
-  'Ahlul Bayth Fund',
+  'Ahlul Bayt Fund',
   'Education Fund',
-  'Fidya',
+  'Fidyah',
   'General Donation',
+  'Housing Project',
   'Interest Money',
   'Kaffarah',
   'Lillah',
@@ -21,7 +22,7 @@ const funds = data.funds;
 const bySlug = (slug) => funds.find((f) => f.slug === slug);
 
 describe('canonical fund catalogue (specs/04 §2)', () => {
-  it('has exactly the 12 canonical funds, in order', () => {
+  it('has exactly the 13 canonical funds, in order', () => {
     assert.deepEqual(funds.map((f) => f.name), CANONICAL);
   });
 
@@ -35,7 +36,7 @@ describe('canonical fund catalogue (specs/04 §2)', () => {
     assert.deepEqual(bySlug('ramadan-2027').legacySlugs, ['ramadan-2026']);
   });
 
-  it('prices Fidya at £7 per day (£210 for 30 days)', () => {
+  it('prices Fidyah at £7 per day (£210 for 30 days)', () => {
     const fidya = bySlug('fidya');
     assert.equal(fidya.dailyRateGbp, 7);
     assert.equal(fidya.amountRule, '£7 per day (£210 for 30 days)');
@@ -58,6 +59,17 @@ describe('canonical fund catalogue (specs/04 §2)', () => {
 
   it('only states Zakat eligibility where the specs confirm it', () => {
     const confirmed = Object.fromEntries(funds.filter((f) => f.zakatEligible !== null).map((f) => [f.slug, f.zakatEligible]));
-    assert.deepEqual(confirmed, { 'ahlul-bayth-fund': false, 'interest-money': false, 'madinah-project': true, zakat: true });
+    // Treasurer, 2026-12-02 (specs/04 §2).
+    assert.deepEqual(confirmed, {
+      'ahlul-bayth-fund': false,
+      'education-fund': false,
+      'general-donation': true,
+      'interest-money': false,
+      lillah: false,
+      'madinah-project': true,
+      'orphans-needy-children-fund': true,
+      'ramadan-2027': true,
+      zakat: true,
+    });
   });
 });

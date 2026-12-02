@@ -34,7 +34,7 @@ Zakat serves as a powerful social safety net, protecting the poorest members of 
 
 ### 4. A Source of Blessing and Protection
 
-Zakat doesn’t reduce wealth—it multiplies it. The Prophet Muhammad (SAW) said: “Charity does not decrease wealth.” (Muslim) Rather, it brings barakah (blessings), protects wealth from misfortune, and acts as a shield against calamity. The sincere payment of Zakat attracts Allah’s mercy and increases one’s reward in both this life and the Hereafter.
+Zakat doesn’t reduce wealth—it multiplies it. The Prophet Muhammad ﷺ said: “Charity does not decrease wealth.” (Muslim) Rather, it brings barakah (blessings), protects wealth from misfortune, and acts as a shield against calamity. The sincere payment of Zakat attracts Allah’s mercy and increases one’s reward in both this life and the Hereafter.
 
 ### 5. A Pathway to Jannah (Paradise)
 

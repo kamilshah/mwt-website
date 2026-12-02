@@ -20,7 +20,7 @@ function fill(values: Partial<ContactValues>) {
     email: 'Email address',
     subject: 'Subject',
     message: 'Message',
-    verify: /twenty five plus three/i,
+    verify: /twenty-five plus three/i,
   };
   for (const [key, value] of Object.entries(values) as [keyof ContactValues, string][]) {
     fireEvent.change(screen.getByLabelText(labels[key]), { target: { value } });
