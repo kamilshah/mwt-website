@@ -82,10 +82,10 @@ export default async function FundPage({ params }: Props) {
             <h2 id="fund-gallery-heading">Your donations at work</h2>
             <ul>
               {fund.gallery.map((g) => (
-                <li key={g.src}>
+                <li key={g.src} className={g.landscape ? 'fund-gallery__wide' : undefined}>
                   <figure>
                     <div className="fund-gallery__media">
-                      <Image src={g.src} alt={g.alt} fill sizes="(max-width: 640px) 100vw, 520px" />
+                      <Image src={g.src} alt={g.alt} fill sizes={g.landscape ? '(max-width: 1120px) 100vw, 1072px' : '(max-width: 640px) 100vw, 520px'} />
                     </div>
                     <figcaption>{g.caption}</figcaption>
                   </figure>

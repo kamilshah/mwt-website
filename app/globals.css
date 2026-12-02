@@ -1263,6 +1263,14 @@ select[aria-invalid='true'] {
   object-fit: cover;
 }
 
+.fund-gallery__wide {
+  grid-column: 1 / -1;
+}
+
+.fund-gallery__wide .fund-gallery__media {
+  aspect-ratio: 16 / 7;
+}
+
 .fund-gallery figcaption {
   margin-top: var(--space-2);
   color: var(--color-text-muted);

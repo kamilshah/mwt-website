@@ -340,6 +340,16 @@ test.describe('fund photo gallery', () => {
     await expect(gallery.locator('figcaption').first()).toHaveText('An ambulance our donors helped fund in Azad Kashmir');
     for (const img of await gallery.getByRole('img').all()) expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
   });
+
+  test('Orphans and Education funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
+    for (const [slug, count] of [['orphans-needy-children-fund', 4], ['education-fund', 1]]) {
+      await page.goto(`/product/${slug}/`);
+      const gallery = page.getByRole('region', { name: 'Your donations at work' });
+      await expect(gallery.getByRole('img')).toHaveCount(count);
+      await expect(gallery.locator('figcaption').first()).toContainText('Layyah, Punjab');
+      await expect(page.locator('main')).not.toContainText(/consent/i);
+    }
+  });
 });
 
 test.describe('fund descriptions (content/funds)', () => {

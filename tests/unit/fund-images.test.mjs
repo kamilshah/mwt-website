@@ -32,7 +32,9 @@ describe('fund photos', () => {
       assert.ok(existsSync(`public${g.src}`), g.src);
       assert.ok(g.alt.length >= 10 && g.alt.length <= 150 && !/^(image|photo|picture)\b/i.test(g.alt), g.src);
       assert.ok(g.caption.length >= 10 && g.caption.length <= 120, g.src);
-      assert.match(g.source, /blurred|no people|consent/i, `${g.src}: say how identifying details were handled`);
+      if (g.showsPeople) assert.ok(g.consentRef && g.consentRef.length > 10, `${g.src}: photos of people need a consent reference (constitution R6)`);
+      else assert.match(g.source, /blurred|no people/i, `${g.src}: say how identifying details were handled`);
+      assert.ok(!/consent/i.test(g.caption), 'the consent reference is never shown on the site');
     }
   });
 });
