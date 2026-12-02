@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { FUNDS } from '../helpers/funds.mjs';
 
 const data = { funds: FUNDS };
@@ -8,11 +9,21 @@ const data = { funds: FUNDS };
 const ZAKAT_NISAB_GBP = data.funds.find((f) => f.slug === 'zakat').nisab.approxGbp.toFixed(2);
 
 const PUBLIC_EMAIL = ['info', 'mercywelfaretrust.com'].join('@');
+// Landscape gallery photos, from the files themselves (the banner rule in specs/07 §6).
+const LANDSCAPE = new Set();
+for (const g of data.funds.flatMap((f) => f.gallery ?? [])) {
+  const { width, height } = await sharp(new URL(`../../public${g.src}`, import.meta.url).pathname).metadata();
+  if (width > height) LANDSCAPE.add(g.src);
+}
+/** A fund page's banner: another published landscape photo than the card's if there is one, else the card photo. */
+const bannerPhoto = (f) =>
+  (f.gallery ?? []).find((g) => g.published !== false && g.src !== f.image?.src && LANDSCAPE.has(g.src)) ?? f.image;
 /** Photos a fund page's gallery shows: published, not the banner photo, at most three (specs/07). */
 const shownGallery = (slug) => {
   const f = data.funds.find((x) => x.slug === slug);
-  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== f.image?.src).slice(0, 3);
+  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== bannerPhoto(f)?.src).slice(0, 3);
 };
+const variant = (src) => src.replace(/^\/images\//, '/img/').replace(/\.(jpe?g|png|webp)$/i, '');
 // Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
 // Zakat and Sadaqah category (lib/content/catalog.ts PROJECT_FUNDS).
 const PROJECT_FUNDS = data.funds.filter((f) => !['zakat', 'sadaqah'].includes(f.slug));
@@ -343,6 +354,17 @@ test.describe('fund photos', () => {
       const src = await hero.getAttribute('src');
       const galleryPaths = await page.locator('.fund-gallery img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')));
       expect(galleryPaths.map((s) => s.replace(/-\d+\.webp$/, '')), slug).not.toContain(src.replace(/-\d+\.webp$/, ''));
+    }
+  });
+
+  test('a fund page banner is a different photo from its card where another landscape photo exists (owner, 2026-12-02)', async ({ page }) => {
+    const withOther = data.funds.filter((f) => f.image && bannerPhoto(f).src !== f.image.src);
+    expect(withOther.length).toBeGreaterThan(0);
+    for (const f of withOther) {
+      await page.goto(`/product/${f.slug}/`);
+      const src = (await page.locator('.fund-hero img').getAttribute('src')).replace(/-\d+\.webp$/, '');
+      expect(src, f.slug).toBe(variant(bannerPhoto(f).src));
+      expect(src, f.slug).not.toBe(variant(f.image.src));
     }
   });
 
