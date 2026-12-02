@@ -371,26 +371,43 @@ test.describe('fund photo gallery', () => {
     if (!isMobile) expect(boxes[0][0]).toBeLessThan(400);
   });
 
-  test('the Ramadan 2025 video plays from this site on the Ramadan 2027 page and the home page', async ({ page, request }) => {
-    for (const path of ['/product/ramadan-2027/', '/']) {
-      await page.goto(path);
-      const video = page.locator('video');
-      await expect(video).toHaveCount(1);
-      await expect(video).toHaveAttribute('preload', 'none');
-      await expect(video).toHaveAttribute('aria-label', /^Video: /);
-      await expect(page.locator('video track[kind="captions"]')).toHaveAttribute('src', /\.en\.vtt$/);
-      await page.locator('.video-testimonial summary').click();
-      await expect(page.locator('.video-testimonial__lines li').first()).toBeVisible();
-      await expect(page.locator('.video-testimonial')).not.toContainText('to be confirmed');
-      await expect(page.locator('main')).not.toContainText(/consent/i);
-    }
-    const src = await page.locator('video source').getAttribute('src');
+  test('the Ramadan 2025 video is in the home testimonials (not on a fund page), landscape on desktop', async ({ page, request, isMobile }) => {
+    await page.goto('/product/ramadan-2027/');
+    await expect(page.locator('video')).toHaveCount(0);
+    await page.goto('/');
+    const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
+    const video = voices.locator('video');
+    await expect(video).toHaveCount(1);
+    await expect(video).toHaveAttribute('preload', 'none');
+    await expect(video).toHaveAttribute('aria-label', /^Video: /);
+    await expect(video.locator('track[kind="captions"]')).toHaveAttribute('src', /\.en\.vtt$/);
+    const box = await voices.locator('.video-testimonial__frame').boundingBox();
+    if (isMobile) expect(box.height).toBeGreaterThan(box.width);
+    else expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.02);
+    await voices.locator('.video-testimonial summary').click();
+    await expect(voices.locator('.video-testimonial__lines li').first()).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/consent/i);
+    const src = await video.locator('source').getAttribute('src');
     expect(src).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
-    const res = await request.get(src);
-    expect(res.status()).toBe(200);
-    const vtt = await request.get(await page.locator('video track').getAttribute('src'));
+    expect((await request.get(src)).status()).toBe(200);
+    const vtt = await request.get(await video.locator('track').getAttribute('src'));
     expect(vtt.status()).toBe(200);
     expect(await vtt.text()).toMatch(/^WEBVTT/);
+  });
+
+  test('home page shows recent work: three photos, each linking to its fund', async ({ page }) => {
+    await page.goto('/');
+    const recent = page.getByRole('region', { name: 'Recent work' });
+    const links = recent.getByRole('link');
+    await expect(links).toHaveCount(3);
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('href', /^\/product\/[a-z0-9-]+\/$/);
+      await expect(link.getByRole('img')).toHaveAttribute('alt', /.{10,}/);
+    }
+    for (const img of await recent.getByRole('img').all()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    }
   });
 
   test('Orphans, Education and Ramadan 2027 funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
