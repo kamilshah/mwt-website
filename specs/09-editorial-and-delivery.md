@@ -39,7 +39,7 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 
 ## 5. CI checks
 - [x] Privacy scan (addresses/postcodes/email) — `npm run privacy:scan`, on source and built output
-- [x] CSpell — `npm run spellcheck`
+- [x] CSpell — `npm run spellcheck` (the same all-files command CI runs, so `.gs` and other files are checked locally too)
 - [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
 - [x] Unit and component tests — `npm test` (Vitest + `node:test` in `tests/unit/`)
 - [x] End-to-end tests — `npm run test:e2e` locally (builds first); in CI the `e2e` job runs `npx playwright test` on the build job's artifact, so the tested site is the deployed site
