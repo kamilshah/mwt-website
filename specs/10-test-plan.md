@@ -25,7 +25,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Requirement | Unit (`npm test`) | E2E (`npm run test:e2e`) |
 |---|---|---|
 | REQ-HOME-001 | `app/page.test.tsx`, `components/layout/*.test.tsx` | `tests/e2e/pages.spec.mjs` (home, header logo, footer) |
-| REQ-FUNDS-001 | `tests/unit/funds.test.mjs`, `components/donation/FundCatalog.test.tsx`, `components/calculators/calculators.test.tsx` | `tests/e2e/funds.spec.mjs` (12 funds, sort/filter, Fidya £7/day, Zakat nisab) |
+| REQ-FUNDS-001 | `tests/unit/funds.test.mjs`, `components/donation/FundCatalog.test.tsx`, `components/calculators/calculators.test.tsx` | `tests/e2e/funds.spec.mjs` (13 funds, sort/filter, Fidya £7/day, Zakat nisab) |
 | REQ-GA-001 | `tests/unit/calculators.test.mjs`, `components/calculators/calculators.test.tsx` | `tests/e2e/pages.spec.mjs` (25p/£1, 4-year rules, estimator) |
 | REQ-GA-FORM-001 (T-042) | `tests/unit/giftaid.test.mjs` (wording matches spec 05, validation, Sheet first then emails, full details in both emails, escaping, no personal data in logs, Apps Script signing and 4-year review), `components/forms/GiftAidForm.test.tsx`, `scripts/build-on-pass.test.mjs` (function libraries deployed) | `tests/e2e/pages.spec.mjs` (form off by default: "coming soon") |
 | REQ-CONTACT-001 | `components/forms/ContactForm.test.tsx` | `tests/e2e/pages.spec.mjs` (mailto, no PII fields, nothing sent) |

@@ -30,6 +30,7 @@ The 12 canonical funds. Slugs follow the existing `/product/<slug>` URLs. Qurban
 | Education Fund | `education-fund` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
 | Fidya | `fidya` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (£210 for 30 days) | Ongoing |
 | General Donation | `general-donation` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
+| Housing Project | `housing-project` | `[TBD – Treasurer]` | `[TBD]` | `[TBD]` | Ongoing |
 | Interest Money | `interest-money` | `[TBD – Treasurer]` | No (separate fund; non-religious causes only) | Any amount | Ongoing |
 | Kaffarah | `kaffarah` | `[TBD – Treasurer]` | `[TBD]` | £7 per day | Ongoing |
 | Lillah | `lillah` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
@@ -41,7 +42,7 @@ The 12 canonical funds. Slugs follow the existing `/product/<slug>` URLs. Qurban
 
 Legacy product slugs `fidya-6-day` and `kaffarah-6-day` redirect to `fidya` and `kaffarah` (`08` §2).
 
-**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unknown codes stay `null` and unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 12 names, unique slugs, no Qurbani, Fidya at £7/day (£210 for 30 days), the dated nisab, and that no fund code has been invented.
+**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unknown codes stay `null` and unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidya at £7/day (£210 for 30 days), the dated nisab, and that no fund code has been invented.
 
 ## 3. Donation flow
 1. Selection → 2. Basket/express → 3. Checkout (`[TBD – deferred]`) → 4. Confirmation (`/donate/thank-you`) → 5. Optional Gift Aid prompt.

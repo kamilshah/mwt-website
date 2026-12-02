@@ -32,7 +32,7 @@
 
 ### Treasurer (Multi-Channel Donation Reconciliation & Reporting)
 
-- **Canonical Fund Mapping:** Every fund and campaign uses a standardized canonical fund slug/code aligned with `specs/00-existing-site-content.md` and the donation catalogue (the 12 funds in `content/funds.json`, listed in `04-donation-and-payments.md` §2) so website orders, bank transfer references, JustGiving, and MuslimGiving campaigns map consistently.
+- **Canonical Fund Mapping:** Every fund and campaign uses a standardized canonical fund slug/code aligned with `specs/00-existing-site-content.md` and the donation catalogue (the 13 funds in `content/funds.json`, listed in `04-donation-and-payments.md` §2) so website orders, bank transfer references, JustGiving, and MuslimGiving campaigns map consistently.
 - **Multi-Channel Reporting (planned, `[TBD]`):** Supports exporting structured reconciliation data (such as CSV reports for Microsoft 365 Excel / Google Sheets workflows) broken down by canonical fund, giving channel (website checkout, bank transfer, JustGiving, MuslimGiving), and reporting period.
 - **PII & Gift Aid Separation:** Donor financial reconciliation and HMRC Gift Aid records stay in restricted, access-controlled accounting/reporting flows—never exposed in public pages, static builds, CI/PR logs, or analytics events.
 
@@ -74,7 +74,7 @@ Legacy WordPress URLs are redirected by `public/_redirects` (Cloudflare), listed
 ### Technical SEO Architecture
 
 - **Metadata & Canonicals:** Set `metadataBase` to `new URL("https://mercywelfaretrust.com")` and define a title template in `app/layout.tsx`, and export route-specific metadata via `generateMetadata` on content and dynamic routes with unique titles, meta descriptions, Open Graph URLs, and explicit `alternates.canonical` URLs under `https://mercywelfaretrust.com`.
-- **Sitemap & Robots:** Implement `app/sitemap.ts` (canonical `https://mercywelfaretrust.com/...` URLs for the app pages, the 12 fund pages and every published content page, from `lib/seo/routes.ts`) and `app/robots.ts` (allowing public pages, pointing to `https://mercywelfaretrust.com/sitemap.xml`, and setting `noindex` / disallow rules on internal or preview paths).
+- **Sitemap & Robots:** Implement `app/sitemap.ts` (canonical `https://mercywelfaretrust.com/...` URLs for the app pages, every fund page and every published content page, from `lib/seo/routes.ts`) and `app/robots.ts` (allowing public pages, pointing to `https://mercywelfaretrust.com/sitemap.xml`, and setting `noindex` / disallow rules on internal or preview paths).
 - **Structured Data (JSON-LD):** Render server-side JSON-LD `<script type="application/ld+json">` nodes (escaping `<` as `\u003c`) for `NGO` / `Organization` (Mercy Welfare Trust, UK Registered Charity No. 1147907, `url: "https://mercywelfaretrust.com"`, `email: "info@mercywelfaretrust.com"`, `logo: "https://mercywelfaretrust.com/images/mwt-logo.png"`—with no UK street address or postcode) and `BreadcrumbList` on subpages using `https://mercywelfaretrust.com` URLs, matching visible page content.
 
 ## 4. Google Ad Grants Landing Page & Conversion Tracking Requirements
@@ -119,7 +119,7 @@ components/
 ├── illustrations/                    # Illustration (inline SVG scenes), PageBanner (T-048)
 └── Tbd.tsx                           # "[To be confirmed]" marker
 content/
-├── funds.json                        # The 12 funds (04 §2): single source of truth
+├── funds.json                        # The 13 funds (04 §2): single source of truth
 ├── funds/                            # Optional long descriptions per fund (source recorded)
 └── pages/                            # Editor-managed pages (06 §4a)
 functions/

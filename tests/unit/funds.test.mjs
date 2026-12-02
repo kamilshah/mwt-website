@@ -7,6 +7,7 @@ const CANONICAL = [
   'Education Fund',
   'Fidya',
   'General Donation',
+  'Housing Project',
   'Interest Money',
   'Kaffarah',
   'Lillah',
@@ -21,13 +22,13 @@ const funds = data.funds;
 const bySlug = (slug) => funds.find((f) => f.slug === slug);
 
 describe('canonical fund catalogue (specs/04 §2)', () => {
-  it('has exactly the 12 canonical funds, in order', () => {
+  it('has exactly the 13 canonical funds, in order', () => {
     assert.deepEqual(funds.map((f) => f.name), CANONICAL);
   });
 
   it('has unique, URL-safe slugs and no Qurbani or Ramadan 2026 entries', () => {
     const slugs = funds.map((f) => f.slug);
-    assert.equal(new Set(slugs).size, 12);
+    assert.equal(new Set(slugs).size, CANONICAL.length);
     for (const s of slugs) assert.match(s, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     const text = JSON.stringify(funds).toLowerCase();
     assert.ok(!text.includes('qurbani'));

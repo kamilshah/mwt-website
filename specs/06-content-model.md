@@ -20,7 +20,7 @@ Campaign files do not exist yet; seasonal appeals are currently funds in `conten
 ---
 title: ""
 slug: ""
-fundCode: ""          # must exist in 04 fund catalogue (12 funds; codes set by the Treasurer)
+fundCode: ""          # must exist in 04 fund catalogue (13 funds; codes set by the Treasurer)
 category: ""
 startDate: YYYY-MM-DD
 endDate: YYYY-MM-DD
@@ -36,7 +36,7 @@ status: draft         # draft | review | published | archived
 Required headings and order: Overview, Impact, How to give, Policy links.
 
 ## 4. Fund / product schema
-Fields: name, slug, code, description, price options, stock, category, Zakat-eligible. Values come only from the canonical catalogue in `04-donation-and-payments.md` §2 (12 funds; no Qurbani; seasonal fund Ramadan 2027).
+Fields: name, slug, code, description, price options, stock, category, Zakat-eligible. Values come only from the canonical catalogue in `04-donation-and-payments.md` §2 (13 funds; no Qurbani; seasonal fund Ramadan 2027).
 
 Implemented in `content/funds.json` as: `name`, `slug`, `legacySlugs?`, `code` (`null` = `[TBD – Treasurer]`), `zakatEligible` (`true` / `false` / `null` = `[TBD]`), `amountRule`, `dailyRateGbp?` (Fidya: 7), `availability` (`ongoing` | `seasonal`), `summary` (`null` = copy `[TBD]`), `image?` (`{ src, alt, source }`, photo in `public/images/projects/`), `gallery?` (`[{ src, alt, caption, source, landscape?, showsPeople?, consentRef? }]`: photos of work the fund has paid for, shown on the fund page as "Your donations at work"; `landscape` photos span the full width at their own aspect ratio; photos of people need `showsPeople: true` and a `consentRef`, which stays in the data and is never shown on the site; other photos say in `source` how identifying details such as number plates, phone numbers and names were handled), and for Zakat `nisab` (`silverGrams` 612.36, `goldGrams` 87.48, `approxGbp` 651.55, `silverGbpPerGram`, `asOf` 2026-11-30, refresh `note`). Price options, stock and category are `[TBD]`. Longer descriptions live in `content/funds/<slug>.md` (body Markdown plus a `source` front-matter line; read by `lib/content/fundCopy.ts`). The "projects" category is every fund except those in `DONATION_CATEGORY_SLUGS` (`lib/site.ts`).
 

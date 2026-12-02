@@ -221,7 +221,7 @@ test.describe('pages migrated from the old site', () => {
   test('our projects lists every fund except Zakat and Sadaqah', async ({ page }) => {
     await page.goto('/our-projects/');
     const cards = page.getByRole('list', { name: 'Projects' }).getByRole('listitem');
-    await expect(cards).toHaveCount(10);
+    await expect(cards).toHaveCount(11);
     for (const name of ['Zakat', 'Sadaqah']) await expect(page.getByRole('list', { name: 'Projects' }).getByRole('link', { name, exact: true })).toHaveCount(0);
     await expect(page.locator('main').getByRole('link', { name: 'Madinah Project' })).toHaveAttribute('href', '/product/madinah-project/');
   });
