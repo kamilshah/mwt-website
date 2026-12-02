@@ -1273,3 +1273,15 @@ select[aria-invalid='true'] {
   color: var(--color-text-muted);
 }
 
+/* Trial site banner (specs/11 §5.2): only rendered when built with NEXT_PUBLIC_SITE_ENV=test. */
+.test-site-banner {
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+  color: var(--color-primary-deep);
+  background: var(--color-gold-soft);
+  border-bottom: 2px solid var(--color-gold);
+}
+
+.test-site-banner a {
+  color: var(--color-primary-deep);
+}
