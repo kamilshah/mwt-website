@@ -1,7 +1,7 @@
 // Launch gate: helpers of scripts/legacy-url-inventory.mjs (no network).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { locations, missing, toPath } from './legacy-url-inventory.mjs';
+import { locations, missing, toPath } from '../../scripts/legacy-url-inventory.mjs';
 
 describe('legacy URL inventory', () => {
   it('reads <loc> entries from a sitemap', () => {
