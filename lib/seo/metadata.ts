@@ -25,3 +25,13 @@ export function pageMetadata({ title, description, path }: { title: string; desc
     },
   };
 }
+
+/** Search results cut descriptions at about 160 characters: the longest of the options that fits, else the last trimmed at a word. */
+export const MAX_DESCRIPTION = 160;
+export function fitDescription(options: string[], max = MAX_DESCRIPTION): string {
+  const fits = options.filter((o) => o.length <= max);
+  if (fits.length) return fits.reduce((a, b) => (b.length > a.length ? b : a));
+  const last = options[options.length - 1];
+  const cut = last.slice(0, max - 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,;:]$/, '')}…`;
+}
