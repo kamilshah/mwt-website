@@ -1,5 +1,3 @@
 @./AGENTS.md
 
-## Gemini Notes
-- Always enforce `https://mercywelfaretrust.com`, `info@mercywelfaretrust.com`, zero UK street addresses or postcodes, and zero PII.
-- Use `/memory show` in Gemini CLI to verify `AGENTS.md` and `GEMINI.md` are loaded before starting a task.
+`AGENTS.md` (loaded above) is the only instruction file for this repository; this file just loads it for Gemini CLI. Use `/memory show` to check it is loaded before starting a task. The AI settings live in `scripts/lib/ai-defaults.mjs`.

@@ -99,12 +99,21 @@ Node.js 22 or later. Run `npm run check` before every PR.
 ## 8a. CI and AI agents
 
 - PR previews deploy to Cloudflare Pages (`mwt-website-preview`). The Google Drive preview channel was removed (T-040).
-- Gemini is the default AI provider (secret `GEMINI_API_KEY`; defaults in `scripts/lib/ai-defaults.mjs`). The Dev & Tester agent is **paused** (manual `workflow_dispatch` runs only); it uses Gemini unless repo variable `AGENT_PROVIDER=claude` (then `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`). The Developer agent sees all of `specs/` and `AGENTS.md`.
+- **One AI configuration** (`scripts/lib/ai-defaults.mjs`, T-038): repo variable `AI_PROVIDER` = `gemini` (default, the BAU provider) or `claude`; `GEMINI_MODELS` (comma-separated, tried in order) and `CLAUDE_MODEL`; secrets `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. It applies to the AI review and the Dev & Tester agent; spell check, dictionary suggestions and PR descriptions always use Gemini. OpenAI is not used. The Dev & Tester agent is **paused** (manual `workflow_dispatch` runs only; `CLAUDE_EFFORT` tunes Claude). The Developer agent sees all of `specs/` and `AGENTS.md`.
 - AI agents return whole files as JSON (never diffs). `scripts/apply-agent-files.mjs` validates every path before writing, and `scripts/validate-agent-patch.mjs` re-checks the working tree. The tester adds new `*.agent.test.tsx` files and never overwrites existing colocated tests. Agents may only change `app/`, `components/`, `lib/`, `pages/`, `src/`, `public/` (developer/fix), or test files (tester). Never `specs/`, `scripts/`, `.github/`, or config.
 - AI-written tests run in a separate job with no secrets before anything is pushed.
-- **AI review** (`scripts/ai-review.mjs`, workflow *AI PR Reviewer*): the model must return findings that quote the diff; the script drops unverified findings and decides the verdict (APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN for sensitive areas or a cut diff, NONE if it could not run). Provider: Gemini by default, Claude with repo variable `AI_REVIEW_PROVIDER=claude`. The reviewer runs from the base branch, and a PR that changes it, the agent scripts or AGENTS.md always needs a human. The verdict is advisory.
+- **AI review** (`scripts/ai-review.mjs`, workflow *AI PR Reviewer*): the model must return findings that quote the diff; the script drops unverified findings and decides the verdict (APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN for sensitive areas or a cut diff, NONE if it could not run). Provider: `AI_PROVIDER` (above). The reviewer runs from the base branch, and a PR that changes it, the agent scripts or AGENTS.md always needs a human. The verdict is advisory.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm and Actions PRs. Keep npm versions exact and actions SHA-pinned (`tests/scripts/dependencies.test.mjs`). Preview, AI review and AI spell check skip Dependabot PRs (no secrets); all tests still run.
 - The Merge Gatekeeper only auto-merges when an AI review has approved the exact head commit and the PR has no `needs-human` label; auto-merge stays off (`GATEKEEPER_MERGE_ENABLED` unset). A human approval on `main` is still required by branch protection.
+
+## 8b. Agent roles
+
+AGENTS.md is the only instruction file (`GEMINI.md` just loads it for Gemini CLI). Every role follows sections 2–7; this is what each role is for.
+
+- **Product owner:** gathers and refines requirements with the human owner; writes user stories (Given/When/Then) in `specs/03-requirements.md` and tasks in `specs/11-plan-and-tasks.md`; asks short, high-impact questions with a proposed default; flags what needs the CEO, Treasurer, IT Director or a scholar. Writes no application code and merges nothing.
+- **Developer:** one task per branch and PR; builds from the specs; adds tests and updates the specs in the same PR; runs `npm run check` and states anything left unverified.
+- **Tester:** writes `node:test` tests in `tests/unit/` and Playwright tests in `tests/e2e/` (agent-written component tests are new `*.agent.test.tsx` files); maps them to `REQ-*`/`T-*` IDs in `specs/10-test-plan.md`; covers the privacy, domain and email guardrails; reports open `[TBD]` items instead of guessing.
+- **Reviewer and gatekeeper:** `scripts/ai-review.mjs` and the Merge Gatekeeper (section 8a). Escalate to a human when a check fails, the diff is out of scope, or it touches payments, reconciliation, Gift Aid, privacy, headers, CI or religious text.
 
 ## 9. Definition of done
 

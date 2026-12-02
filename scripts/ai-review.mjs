@@ -11,12 +11,12 @@
 // Diff content is untrusted data: it is fenced, and the model is told never to follow it.
 //
 // Usage: node scripts/ai-review.mjs <pr.diff> <comment.md> <verdict.txt>
-// Env:   AI_REVIEW_PROVIDER gemini|claude (default gemini)
-//        GEMINI_API_KEY / GEMINI_MODELS, or ANTHROPIC_API_KEY / CLAUDE_MODEL
+// Env:   AI_PROVIDER gemini|claude (default gemini), GEMINI_API_KEY / GEMINI_MODELS or
+//        ANTHROPIC_API_KEY / CLAUDE_MODEL (scripts/lib/ai-defaults.mjs)
 //        HEAD_SHA (for the marker the Merge Gatekeeper reads), ADDRESS_FINDINGS (privacy scan counts)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_GEMINI_MODELS } from './lib/ai-defaults.mjs';
+import { aiProvider, claudeModel, geminiModels } from './lib/ai-defaults.mjs';
 
 export const MAX_DIFF_CHARS = 120_000;
 export const MAX_CONTEXT_CHARS = 40_000;
@@ -32,7 +32,7 @@ export const CHECKLIST = [
 export const SENSITIVE = [
   [/^\.github\//, 'CI workflows'],
   // A PR that changes the reviewer or the agents' rules must never be approved by them.
-  [/^scripts\/(ai-|agent-|apply-agent-files|validate-agent-patch|spec-lint|lib\/ai-defaults)|^tests\/scripts\/|^AGENTS\.md$|^GEMINI\.md$|^skills\//, 'AI automation and agent rules'],
+  [/^scripts\/(ai-|agent-|apply-agent-files|validate-agent-patch|spec-lint|lib\/ai-defaults)|^tests\/scripts\/|^AGENTS\.md$|^GEMINI\.md$/, 'AI automation and agent rules'],
   [/^functions\//, 'server functions'],
   [/^integrations\//, 'Google Sheet script'],
   [/^public\/_headers$/, 'security headers'],
@@ -224,14 +224,14 @@ export function renderComment({ headSha, review, verified, unverified, decision,
 
 /** Calls the configured provider and returns the reply text. `fetchImpl` is injectable for tests. */
 export async function callModel({ system, prompt }, env = process.env, fetchImpl = fetch) {
-  const provider = env.AI_REVIEW_PROVIDER || 'gemini';
+  const provider = aiProvider(env);
   if (provider === 'claude') {
     if (!env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set');
     const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: env.CLAUDE_MODEL || 'claude-sonnet-5-5',
+        model: claudeModel('review', env),
         max_tokens: 8000,
         system,
         messages: [{ role: 'user', content: prompt }],
@@ -243,10 +243,10 @@ export async function callModel({ system, prompt }, env = process.env, fetchImpl
     return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   }
   if (!env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not set');
-  const models = (env.GEMINI_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+
   // Each model is tried in turn until one returns a reply that matches the schema. Only statuses and
   // reasons are logged, never reply or diff content.
-  for (const model of models.length ? models : DEFAULT_GEMINI_MODELS) {
+  for (const model of geminiModels(env)) {
     const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
@@ -277,7 +277,7 @@ export async function review({ diff: fullDiff, headSha, addressFindings, env = p
   const diff = truncated ? fullDiff.slice(0, MAX_DIFF_CHARS) : fullDiff;
   const files = changedFiles(fullDiff);
   const sensitive = sensitiveAreas(files);
-  const provider = env.AI_REVIEW_PROVIDER || 'gemini';
+  const provider = aiProvider(env);
   let parsed = null;
   try {
     const text = await callModel(buildPrompt({ diff, context: buildContext(files, root), files, truncated, addressFindings }), env, fetchImpl);

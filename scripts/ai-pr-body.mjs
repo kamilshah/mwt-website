@@ -206,7 +206,7 @@ function buildFallbackBody(context) {
 }
 
 async function generateBodyWithAi(context, title, template) {
-  const ai = chatCompletionsConfig(["PR_DESCRIPTION_MODEL", "SPELLCHECK_MODEL"]);
+  const ai = chatCompletionsConfig();
   if (!ai) {
     return null;
   }

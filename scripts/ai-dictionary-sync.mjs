@@ -71,7 +71,7 @@ function loadDictionary(dictPath) {
 }
 
 async function sanityCheckWordsWithAi(words) {
-  const ai = chatCompletionsConfig(['SPELLCHECK_MODEL']);
+  const ai = chatCompletionsConfig();
   if (!ai || words.length === 0) {
     return [];
   }
