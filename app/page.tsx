@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import { homeVideos } from '@/lib/content/videos';
+import VideoTestimonial from '@/components/media/VideoTestimonial';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
@@ -16,6 +18,7 @@ export const metadata = pageMetadata({
 const FEATURED = ['madinah-project', 'ramadan-2027', 'ahlul-bayth-fund'];
 
 export default function HomePage() {
+  const videos = homeVideos();
   const featured = FEATURED.map((slug) => PROJECT_FUNDS.find((f) => f.slug === slug)).filter((f) => f?.summary);
 
   return (
@@ -133,30 +136,35 @@ export default function HomePage() {
         <div className="container">
           <p className="eyebrow">In their words</p>
           <h2 id="voices-heading">Hear from people we have supported</h2>
-          <ul className="testimonials">
-            <li>
-              <figure>
-                <blockquote>
-                  <p>
-                    Mercy Welfare Trust helped our community in Gambia by building a mosque and giving us daily essentials
-                    during the month of Ramadan.
-                  </p>
-                </blockquote>
-                <figcaption>A community supported in The Gambia</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <blockquote>
-                  <p>
-                    Mercy Welfare Trust fed me and my children during the peak of COVID-19. It was difficult as a widow with
-                    everything becoming too expensive.
-                  </p>
-                </blockquote>
-                <figcaption>A widow supported during COVID-19</figcaption>
-              </figure>
-            </li>
-          </ul>
+          <div className={videos.length ? 'voices voices--with-video' : 'voices'}>
+            {videos.map((v) => (
+              <VideoTestimonial key={v.id} video={v} />
+            ))}
+            <ul className="testimonials">
+              <li>
+                <figure>
+                  <blockquote>
+                    <p>
+                      Mercy Welfare Trust helped our community in Gambia by building a mosque and giving us daily essentials
+                      during the month of Ramadan.
+                    </p>
+                  </blockquote>
+                  <figcaption>A community supported in The Gambia</figcaption>
+                </figure>
+              </li>
+              <li>
+                <figure>
+                  <blockquote>
+                    <p>
+                      Mercy Welfare Trust fed me and my children during the peak of COVID-19. It was difficult as a widow with
+                      everything becoming too expensive.
+                    </p>
+                  </blockquote>
+                  <figcaption>A widow supported during COVID-19</figcaption>
+                </figure>
+              </li>
+            </ul>
+          </div>
         </div>
       </section>
 

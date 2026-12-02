@@ -7,7 +7,7 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
     await page.goto('/');
     const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
     await expect(voices.locator('blockquote')).toHaveCount(2);
-    await expect(voices.locator('figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
+    await expect(voices.locator('.testimonials figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
   });
 
   test('shows the mission, contact email, charity number and a working local logo', async ({ page }) => {
@@ -350,8 +350,36 @@ test.describe('fund photo gallery', () => {
     for (const img of await gallery.getByRole('img').all()) expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
   });
 
+  test('gallery photos share one 4:3 tile size, three across on desktop', async ({ page, isMobile }) => {
+    await page.goto('/product/orphans-needy-children-fund/');
+    const tiles = page.locator('.fund-gallery__media');
+    await expect(tiles).toHaveCount(3);
+    const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.height]));
+    for (const [w, h] of boxes) {
+      expect(Math.abs(w / h - 4 / 3)).toBeLessThan(0.02);
+      expect(Math.abs(w - boxes[0][0])).toBeLessThan(1);
+    }
+    if (!isMobile) expect(boxes[0][0]).toBeLessThan(400);
+  });
+
+  test('the Ramadan 2025 video plays from this site on the Ramadan 2027 page and the home page', async ({ page, request }) => {
+    for (const path of ['/product/ramadan-2027/', '/']) {
+      await page.goto(path);
+      const video = page.locator('video');
+      await expect(video).toHaveCount(1);
+      await expect(video).toHaveAttribute('preload', 'none');
+      await expect(video).toHaveAttribute('aria-label', /^Video: /);
+      await expect(page.locator('.video-testimonial')).toContainText('Transcript');
+      await expect(page.locator('main')).not.toContainText(/consent/i);
+    }
+    const src = await page.locator('video source').getAttribute('src');
+    expect(src).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
+    const res = await request.get(src);
+    expect(res.status()).toBe(200);
+  });
+
   test('Orphans, Education and Ramadan 2027 funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
-    for (const [slug, count] of [['orphans-needy-children-fund', 4], ['education-fund', 1], ['ramadan-2027', 2]]) {
+    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2]]) {
       await page.goto(`/product/${slug}/`);
       const gallery = page.getByRole('region', { name: 'Your donations at work' });
       await expect(gallery.getByRole('img')).toHaveCount(count);

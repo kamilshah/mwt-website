@@ -1,0 +1,19 @@
+{
+  "_note": "Videos of our work (specs/06). Files in public/videos/, metadata removed. Videos of people need a consentRef, which is never shown on the site (constitution R6). transcript: null shows 'to be confirmed' until an approved English transcript exists.",
+  "videos": [
+    {
+      "id": "ramadan-distribution-layyah-2025",
+      "src": "/videos/ramadan-distribution-layyah-2025.mp4",
+      "poster": "/images/projects/ramadan-distribution-layyah-2025-video-poster.jpg",
+      "title": "A young man receives support at our Ramadan 2025 distribution in Layyah, Punjab",
+      "caption": "A young man supported at our Ramadan 2025 distribution in Layyah, Punjab",
+      "fund": "ramadan-2027",
+      "onHome": true,
+      "durationSeconds": 33,
+      "transcript": null,
+      "source": "Supplied by the charity (2026-12-02); re-encoded, metadata removed",
+      "showsPeople": true,
+      "consentRef": "Consent given 27 April 2025 (record held by the CEO)"
+    }
+  ]
+}
