@@ -1,6 +1,6 @@
 ---
 title: Counselling and Psychotherapy
-description: Mercy Welfare Trust's counselling and psychotherapy support for mental and emotional well-being, including stress, anxiety, depression, grief and trauma.
+description: Mercy Welfare Trust’s counselling and psychotherapy support for mental and emotional well-being, including stress, anxiety, depression, grief and trauma.
 published: true
 ---
 
