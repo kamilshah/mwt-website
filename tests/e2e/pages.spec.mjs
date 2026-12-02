@@ -427,6 +427,20 @@ test.describe('fund photo gallery', () => {
     expect(await vtt.text()).toMatch(/^WEBVTT/);
   });
 
+  test('no page shows the same picture twice', async ({ page, request }) => {
+    const sitemap = await (await request.get('/sitemap.xml')).text();
+    const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+    expect(paths.length).toBeGreaterThan(10);
+    for (const path of paths) {
+      await page.goto(path);
+      const imagePaths = await page.locator('main img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src') ?? ''));
+      // next/image variants differ only by width (photo-640.webp, photo-1280.webp): compare the photo itself.
+      const photos = imagePaths.map((s) => decodeURIComponent(s).replace(/-\d+\.webp.*$/, '').replace(/[?&].*$/, ''));
+      const repeats = photos.filter((p, i) => photos.indexOf(p) !== i);
+      expect(repeats, `${path} repeats ${repeats.join(', ')}`).toEqual([]);
+    }
+  });
+
   test('home page shows recent work: three photos, each linking to its fund', async ({ page }) => {
     await page.goto('/');
     const recent = page.getByRole('region', { name: 'Recent work' });

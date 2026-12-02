@@ -21,8 +21,9 @@ const FEATURED = ['madinah-project', 'ramadan-2027', 'ahlul-bayth-fund'];
 
 export default function HomePage() {
   const videos = homeVideos();
-  const recent = recentWork();
   const featured = FEATURED.map((slug) => PROJECT_FUNDS.find((f) => f.slug === slug)).filter((f) => f?.summary);
+  // No picture appears twice on the page: recent work skips the banner and featured-card photos.
+  const recent = recentWork([SITE_PHOTOS.homeHero.src, ...featured.flatMap((f) => (f?.image ? [f.image.src] : []))]);
 
   return (
     <main id="main" className="site-main site-main--flush">
