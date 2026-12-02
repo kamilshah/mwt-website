@@ -18,7 +18,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 - Component and page tests (Vitest, `*.test.tsx`/`*.test.ts`) sit next to their code in `app/`, `components/` and `lib/`.
 - Node tests: `tests/unit/` for site code, content and functions; `tests/scripts/` for CI, tooling and guardrail tests. `tests/scripts/` is a sensitive area: AI agents can't write there, and a PR that changes it always needs a human.
 - End-to-end tests (Playwright): `tests/e2e/*.spec.mjs`.
-- Never commit `.only` (Playwright also refuses it in CI). A test may only skip for a documented reason: the image tests in the no-dependencies *Unit Tests* job (`NO_DEPS_TESTS=1`) and E2E checks scoped to desktop. Anywhere else a missing dependency or setting makes the test fail.
+- Never commit `.only` (Playwright also refuses it in CI). A test may only skip for a documented reason: the image tests (sharp) and the fund front-matter tests (gray-matter: `tests/unit/fund-files.test.mjs`, `tests/unit/fund-copy.test.mjs`, `tests/unit/fund-images.test.mjs`) in the no-dependencies *Unit Tests* job (`NO_DEPS_TESTS=1`; they run in full in *Build on Pass*) and E2E checks scoped to desktop. Anywhere else a missing dependency or setting makes the test fail.
 - Counts that depend on content (funds, project cards, photos, list items) are worked out from `content/` in the test, never hard-coded.
 
 ## 2. Acceptance tests (mapped to requirements)

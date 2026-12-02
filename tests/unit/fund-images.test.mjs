@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { FUNDS } from '../helpers/funds.mjs';
+import { FUNDS, needsMatter } from '../helpers/funds.mjs';
 
 const data = { funds: FUNDS };
 import sitePhotos from '../../content/site-photos.json' with { type: 'json' };
 
-describe('fund photos', () => {
+describe('fund photos', needsMatter, () => {
   const withImages = data.funds.filter((f) => f.image);
 
   it('point at existing lowercase-hyphen files under /images/projects/ or /images/uploads/ (website editor)', () => {

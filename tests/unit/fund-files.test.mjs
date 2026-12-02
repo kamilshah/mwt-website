@@ -4,18 +4,17 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import matter from 'gray-matter';
 import data from '../../content/funds.json' with { type: 'json' };
-import { fundFile, fundFrontMatter } from '../helpers/funds.mjs';
+import { fundFile, fundFrontMatter, matter, needsMatter } from '../helpers/funds.mjs';
 
 const EDITOR_FIELDS = ['summary', 'image', 'gallery', 'source'];
 const TREASURER_FIELDS = ['name', 'slug', 'legacySlugs', 'code', 'zakatEligible', 'amountRule', 'dailyRateGbp', 'availability', 'nisab'];
 
 /** The website editor's config, parsed with the same YAML reader the site uses for front matter. */
-const cms = matter(`---\n${readFileSync('public/admin/config.yml', 'utf8')}\n---\n`).data;
+const cms = matter ? matter(`---\n${readFileSync('public/admin/config.yml', 'utf8')}\n---\n`).data : {};
 const fieldNames = (fields) => fields.flatMap((f) => [f.name, ...(f.fields ? fieldNames(f.fields) : [])]);
 
-describe('one file per fund', () => {
+describe('one file per fund', needsMatter, () => {
   it('every fund has exactly one content file, and every content file is a fund', () => {
     const slugs = data.funds.map((f) => f.slug).sort();
     const files = readdirSync('content/funds').filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, '')).sort();

@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import matter from 'gray-matter';
+import { matter, needsMatter } from '../helpers/funds.mjs';
 import data from '../../content/funds.json' with { type: 'json' };
 
 const slugs = new Set(data.funds.map((f) => f.slug));
 const files = readdirSync('content/funds').filter((f) => f.endsWith('.md'));
 
-describe('fund descriptions', () => {
+describe('fund descriptions', needsMatter, () => {
   it('belong to a catalogue fund, and every description records its source', () => {
     assert.ok(files.length > 0);
     for (const file of files) {
