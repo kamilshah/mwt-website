@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { scanLine } from '../scripts/lib/privacy-patterns.mjs';
-import { scanPaths } from '../scripts/privacy-scan.mjs';
-import { SAMPLE_LOOKALIKE_EMAIL, SAMPLE_OTHER_EMAIL, SAMPLE_POSTCODE, SAMPLE_STREET_ADDRESS } from './helpers/privacy-samples.mjs';
+import { scanLine } from '../../scripts/lib/privacy-patterns.mjs';
+import { scanPaths } from '../../scripts/privacy-scan.mjs';
+import { SAMPLE_LOOKALIKE_EMAIL, SAMPLE_OTHER_EMAIL, SAMPLE_POSTCODE, SAMPLE_STREET_ADDRESS } from '../helpers/privacy-samples.mjs';
 
 describe('privacy scan (T-PRIV-001..003)', () => {
   it('T-PRIV-001 flags a UK postcode', () => {

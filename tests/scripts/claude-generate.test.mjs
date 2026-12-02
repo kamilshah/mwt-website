@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildRequest, extractJson, FILES_SCHEMA } from '../scripts/claude-generate.mjs';
+import { buildRequest, extractJson, FILES_SCHEMA } from '../../scripts/claude-generate.mjs';
 
 describe('claude-generate', () => {
   it('builds a request with the JSON files schema, fallbacks and a cacheable system prompt', () => {
