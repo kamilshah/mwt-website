@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import SiteHeader from './SiteHeader';
+import { PROJECT_FUNDS } from '@/lib/content/catalog';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
@@ -28,7 +29,7 @@ describe('SiteHeader', () => {
     expect(within(panel).getByRole('link', { name: 'Madinah Project' })).toHaveAttribute('href', expect.stringMatching(/^\/product\/madinah-project\/?$/));
     expect(within(panel).getByRole('link', { name: /All projects/ })).toHaveAttribute('href', expect.stringMatching(/^\/our-projects\/?$/));
     expect(within(panel).queryByRole('link', { name: 'Zakat' })).toBeNull();
-    expect(within(panel).getAllByRole('link')).toHaveLength(11); // 10 projects + "All projects"
+    expect(within(panel).getAllByRole('link')).toHaveLength(PROJECT_FUNDS.length + 1); // every project + "All projects"
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');

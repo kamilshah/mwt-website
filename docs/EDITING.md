@@ -42,7 +42,7 @@ This guide is for staff and volunteers who add or update pages on the Mercy Welf
 
 - **Never** include street addresses, postcodes, phone numbers or anyone's personal details.
 - The only email address on the website is info@mercywelfaretrust.com.
-- Do not write or change religious guidance (Zakat, Fidya, Kaffarah rules, Qur'an or Hadith). Changes that mention these are always sent for scholarly review.
+- Do not write or change religious guidance (Zakat, Fidyah, Kaffarah rules, Qur'an or Hadith). Changes that mention these are always sent for scholarly review.
 - Do not invent facts such as amounts, dates, fund codes or bank details. If you are not sure, ask.
 - Some page names are already used by the website (for example `donate`, `about-us`, `contact-us`). The check tells you if you need a different title.
 

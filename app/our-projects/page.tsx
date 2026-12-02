@@ -8,7 +8,7 @@ import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Our Projects',
-  description: 'Mercy Welfare Trust projects you can support, including orphans and needy children, education, Madinah Project and the Ahlul Bayth Fund.',
+  description: 'Mercy Welfare Trust projects you can support, including orphans and needy children, education, Madinah Project and the Ahlul Bayt Fund.',
   path: '/our-projects',
 });
 
@@ -26,8 +26,8 @@ export default function OurProjectsPage() {
       <div className="container">
         <PageBanner title="Our Projects" illustration={PAGE_ILLUSTRATIONS['/our-projects/']} />
         <p>
-          Mercy Welfare Trust helps Needy Children and Orphans around the world. Please donate generously to help us achieve
-          our cause.
+          Mercy Welfare Trust helps needy children and orphans around the world. Please donate generously to help us achieve
+          our aims.
         </p>
         <p>
           You can also give <Link href="/product/zakat/">Zakat</Link> or <Link href="/product/sadaqah/">Sadaqah</Link>, or see

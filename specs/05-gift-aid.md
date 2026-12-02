@@ -23,7 +23,7 @@ Draft (Treasurer to check against HMRC's current model declaration before use):
 
 **Implemented:** `/gift-aid-form/` shows the rules above and a Gift Aid estimator (`lib/calculators.ts`: 25p per £1, rounded to the penny).
 
-**Online declaration form (T-042, prototype):** `components/forms/GiftAidForm.tsx` posts to `functions/api/gift-aid.ts`. The wording above is copied verbatim into `lib/giftaid/declaration.ts` (`DECLARATION_VERSION` 05-v0.2); a unit test fails if the two drift apart. The form is shown only when the GitHub variable `GIFTAID_FORM_ENABLED` is `true` and Turnstile is set up; otherwise the page says "coming soon". The wording is still a draft: the Treasurer checks it against HMRC's model declaration before the form is switched on. Setup: `docs/GIFT-AID-SETUP.md`.
+**Online declaration form (T-042, prototype):** `components/forms/GiftAidForm.tsx` posts to `functions/api/gift-aid.ts`. The wording above is copied verbatim into `lib/giftaid/declaration.ts` (`DECLARATION_VERSION` 05-v0.2); a unit test fails if the two drift apart. The form is shown only when the GitHub variable `GIFTAID_FORM_ENABLED` is `true` and Turnstile is set up; otherwise the page says "coming soon". The Treasurer confirmed the wording against HMRC's model declaration on 2026-12-02 (T-043). Setup: `docs/GIFT-AID-SETUP.md`.
 
 ## 3. Form fields
 Validation is shared by the browser and the server (`lib/giftaid/validate.ts`); lengths follow HMRC's Gift Aid schedule. Error messages are fixed and never repeat what the donor typed.

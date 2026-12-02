@@ -12,6 +12,13 @@ const RAMADAN_ITEMS = readFileSync(new URL('../../content/funds/ramadan-2027.md'
   .filter((l) => /^[-*] /.test(l)).length;
 
 test.describe('home, header and footer (REQ-HOME-001)', () => {
+  test('shows the two old-site testimonials without names (CEO, 2026-12-02)', async ({ page }) => {
+    await page.goto('/');
+    const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
+    await expect(voices.locator('blockquote')).toHaveCount(2);
+    await expect(voices.locator('.testimonials figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
+  });
+
   test('shows the mission, contact email, charity number and a working local logo', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mercy Welfare Trust');
@@ -96,7 +103,7 @@ test.describe('contact (REQ-CORE-INFO-001, REQ-CONTACT-001)', () => {
     await page.getByLabel('Email address').fill(visitorEmail);
     await page.getByLabel('Subject').selectOption('Gift Aid');
     await page.getByLabel('Message', { exact: true }).fill('A question about Gift Aid');
-    await page.getByLabel(/twenty five plus three/i).fill('28');
+    await page.getByLabel(/twenty-five plus three/i).fill('28');
   }
 
   test('validates input in the browser, shows accessible errors and posts nothing', async ({ page }) => {
@@ -239,7 +246,6 @@ test.describe('pages migrated from the old site', () => {
     ['/zakat/', 'What is Zakat?', '/product/zakat/'],
     ['/sadaqah/', 'What is Sadaqah?', '/product/sadaqah/'],
     ['/fidiyah/', 'What is Fidyah?', '/product/fidya/'],
-    ['/kaffarah/', 'What is Kaffarah?', '/product/kaffarah/'],
     ['/lillah/', 'What is Lillah?', '/product/lillah/'],
   ]) {
     test(`guide ${path} is served at its old URL and links to its fund`, async ({ page }) => {
@@ -264,11 +270,14 @@ test.describe('pages migrated from the old site', () => {
     await expect(page.getByRole('link', { name: 'bank transfer or standing order' })).toHaveAttribute('href', '/bank-transfer/');
   });
 
-  test('old category and draft guide URLs redirect', async ({ page }) => {
+  test('old category URLs and the hidden Kaffarah guide redirect; the Ahlul Bayt guide is published', async ({ page }) => {
     await page.goto('/product-category/projects/');
     expect(new URL(page.url()).pathname).toBe('/our-projects/');
+    await page.goto('/kaffarah/');
+    expect(new URL(page.url()).pathname).toBe('/product/kaffarah/');
     await page.goto('/ahlul-bayth-fund/');
-    expect(new URL(page.url()).pathname).toBe('/product/ahlul-bayth-fund/');
+    expect(new URL(page.url()).pathname).toBe('/ahlul-bayth-fund/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('About the Ahlul Bayt Fund');
   });
 });
 
@@ -326,7 +335,7 @@ test.describe('illustrations (T-048)', () => {
     ['/zakat/', 'coinsScale'],
     ['/sadaqah/', 'openHands'],
     ['/fidiyah/', 'meal'],
-    ['/kaffarah/', 'meals'],
+    ['/ahlul-bayth-fund/', 'handsHeart'],
     ['/lillah/', 'mosqueSunset'],
   ];
   for (const [path, name] of pages) {
@@ -339,6 +348,77 @@ test.describe('illustrations (T-048)', () => {
       await expect(art).toHaveAttribute('aria-hidden', 'true');
     });
   }
+});
+
+test.describe('fund photo gallery', () => {
+  test('General Donation shows the ambulance photos with captions', async ({ page }) => {
+    await page.goto('/product/general-donation/');
+    const gallery = page.getByRole('region', { name: 'Your donations at work' });
+    await expect(gallery.getByRole('img')).toHaveCount(2);
+    await expect(gallery.locator('figcaption').first()).toHaveText('An ambulance our donors helped fund in Azad Kashmir');
+    for (const img of await gallery.getByRole('img').all()) expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  });
+
+  test('gallery photos share one 4:3 tile size, three across on desktop', async ({ page, isMobile }) => {
+    await page.goto('/product/orphans-needy-children-fund/');
+    const tiles = page.locator('.fund-gallery__media');
+    await expect(tiles).toHaveCount(3);
+    const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.height]));
+    for (const [w, h] of boxes) {
+      expect(Math.abs(w / h - 4 / 3)).toBeLessThan(0.02);
+      expect(Math.abs(w - boxes[0][0])).toBeLessThan(1);
+    }
+    if (!isMobile) expect(boxes[0][0]).toBeLessThan(400);
+  });
+
+  test('the Ramadan 2025 video is in the home testimonials (not on a fund page), landscape on desktop', async ({ page, request, isMobile }) => {
+    await page.goto('/product/ramadan-2027/');
+    await expect(page.locator('video')).toHaveCount(0);
+    await page.goto('/');
+    const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
+    const video = voices.locator('video');
+    await expect(video).toHaveCount(1);
+    await expect(video).toHaveAttribute('preload', 'none');
+    await expect(video).toHaveAttribute('aria-label', /^Video: /);
+    await expect(video.locator('track[kind="captions"]')).toHaveAttribute('src', /\.en\.vtt$/);
+    const box = await voices.locator('.video-testimonial__frame').boundingBox();
+    if (isMobile) expect(box.height).toBeGreaterThan(box.width);
+    else expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.02);
+    await voices.locator('.video-testimonial summary').click();
+    await expect(voices.locator('.video-testimonial__lines li').first()).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/consent/i);
+    const src = await video.locator('source').getAttribute('src');
+    expect(src).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
+    expect((await request.get(src)).status()).toBe(200);
+    const vtt = await request.get(await video.locator('track').getAttribute('src'));
+    expect(vtt.status()).toBe(200);
+    expect(await vtt.text()).toMatch(/^WEBVTT/);
+  });
+
+  test('home page shows recent work: three photos, each linking to its fund', async ({ page }) => {
+    await page.goto('/');
+    const recent = page.getByRole('region', { name: 'Recent work' });
+    const links = recent.getByRole('link');
+    await expect(links).toHaveCount(3);
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('href', /^\/product\/[a-z0-9-]+\/$/);
+      await expect(link.getByRole('img')).toHaveAttribute('alt', /.{10,}/);
+    }
+    for (const img of await recent.getByRole('img').all()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    }
+  });
+
+  test('Orphans, Education and Ramadan 2027 funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
+    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2]]) {
+      await page.goto(`/product/${slug}/`);
+      const gallery = page.getByRole('region', { name: 'Your donations at work' });
+      await expect(gallery.getByRole('img')).toHaveCount(count);
+      await expect(gallery.locator('figcaption').first()).toContainText('Layyah, Punjab');
+      await expect(page.locator('main')).not.toContainText(/consent/i);
+    }
+  });
 });
 
 test.describe('fund descriptions (content/funds)', () => {
