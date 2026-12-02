@@ -31,7 +31,7 @@
       "amountRule": "£7 per day (£210 for 30 days)",
       "dailyRateGbp": 7,
       "availability": "ongoing",
-      "summary": "Fidyah donations at £7 per day (£210 for 30 days)."
+      "summary": "Give your Fidyah through us. Our Fidyah guide explains who it is for."
     },
     {
       "name": "General Donation",
@@ -54,7 +54,7 @@
       "zakatEligible": null,
       "amountRule": null,
       "availability": "ongoing",
-      "summary": "Building houses for families in need in Layyah, Punjab, Pakistan.",
+      "summary": "Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there.",
       "gallery": [
         {"src": "/images/projects/housing-project-layyah-2025-1.jpg", "alt": "Four men standing outside a newly built white house with a house completion banner", "caption": "A new home completed in 2025 in Layyah, Punjab", "focus": "50% 60%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
         {"src": "/images/projects/housing-project-layyah-2025-2.jpg", "alt": "A boy receives an envelope from a man in a white prayer cap at the opening ceremony", "caption": "At the opening ceremony for new homes in Layyah, 2025", "focus": "40% 40%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
@@ -79,7 +79,7 @@
       "zakatEligible": null,
       "amountRule": "£7 per day",
       "availability": "ongoing",
-      "summary": "Kaffarah donations at £7 per day."
+      "summary": "Give your Kaffarah through us."
     },
     {
       "name": "Lillah",
@@ -97,7 +97,7 @@
       "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": "Supports food distribution to the poor and needy in Madinah, as a one-off or recurring contribution.",
+      "summary": "Food for the poor and needy in Madinah. Give once or regularly.",
       "image": {"src": "/images/projects/masjid-an-nabawi-madinah.jpg", "alt": "The Prophet’s Mosque (Masjid an-Nabawi) in Madinah, with its green dome and minarets", "source": "mercywelfaretrust.com media library; Pixabay image 2262785 (Pixabay Content License)"}
     },
     {
@@ -109,10 +109,10 @@
       "availability": "ongoing",
       "summary": "Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children.",
       "gallery": [
-        {"src": "/images/projects/orphans-fund-family-support-layyah-1.jpg", "alt": "A family with young children standing outside their home, one man holding a parcel", "caption": "Families supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 40%", "source": "Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/orphans-fund-family-support-layyah-2.jpg", "alt": "A family sitting together indoors, an older woman holding a box", "caption": "A family supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/orphans-fund-young-person-layyah-1.jpg", "alt": "A teenage boy in a white kurta standing outdoors among trees", "caption": "A young person supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 25%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/orphans-fund-young-person-layyah-2.jpg", "alt": "A teenage boy in a black kurta standing by a brick wall with green hills behind", "caption": "A young person supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 25%", "published": false, "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+        {"src": "/images/projects/orphans-fund-family-support-layyah-1.jpg", "alt": "A family with young children standing outside their home, one man holding a parcel", "caption": "A family we support in Layyah, Punjab", "focus": "50% 40%", "source": "Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/orphans-fund-family-support-layyah-2.jpg", "alt": "A family sitting together indoors, an older woman holding a box", "caption": "Another family we support in Layyah", "focus": "50% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/orphans-fund-young-person-layyah-1.jpg", "alt": "A teenage boy in a white kurta standing outdoors among trees", "caption": "A young person we support in Layyah", "focus": "50% 25%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/orphans-fund-young-person-layyah-2.jpg", "alt": "A teenage boy in a black kurta standing by a brick wall with green hills behind", "caption": "A young person we support in Layyah", "focus": "50% 25%", "published": false, "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
       ]
     },
     {
@@ -125,8 +125,8 @@
       "availability": "seasonal",
       "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027.",
       "gallery": [
-        {"src": "/images/projects/ramadan-distribution-layyah-2025-1.jpg", "alt": "Two volunteers in Mercy Welfare Trust T-shirts hand an envelope to a young man under a 2025 distribution banner", "caption": "Our Ramadan 2025 distribution in Layyah, Punjab", "focus": "40% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
-        {"src": "/images/projects/ramadan-distribution-layyah-2025-2.jpg", "alt": "A young boy in a cream kurta standing in a large patterned tent", "caption": "At our Ramadan 2025 distribution in Layyah, Punjab", "focus": "50% 18%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+        {"src": "/images/projects/ramadan-distribution-layyah-2025-1.jpg", "alt": "Two volunteers in Mercy Welfare Trust T-shirts hand an envelope to a young man under a 2025 distribution banner", "caption": "Handing out support at our Ramadan 2025 distribution in Layyah", "focus": "40% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/ramadan-distribution-layyah-2025-2.jpg", "alt": "A young boy in a cream kurta standing in a large patterned tent", "caption": "A young boy at our Ramadan 2025 distribution", "focus": "50% 18%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
       ]
     },
     {
@@ -145,7 +145,7 @@
       "zakatEligible": true,
       "amountRule": "2.5% of qualifying wealth above the nisab",
       "availability": "ongoing",
-      "summary": "Zakat donations.",
+      "summary": "Give your Zakat through us. Our Zakat guide helps you work out what you owe.",
       "nisab": {
         "silverGrams": 612.36,
         "goldGrams": 87.48,
