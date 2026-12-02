@@ -1,0 +1,16 @@
+# Changes to these paths need the owner's review (specs/09 §7). Content and page changes do not.
+# Takes effect when the "Protect Main Production" ruleset has "Require review from Code Owners" turned on.
+/.github/                  @kamilshah
+/scripts/                  @kamilshah
+/functions/                @kamilshah
+/integrations/             @kamilshah
+/lib/giftaid/              @kamilshah
+/lib/contact/              @kamilshah
+/public/_headers           @kamilshah
+/public/admin/             @kamilshah
+/AGENTS.md                 @kamilshah
+/GEMINI.md                 @kamilshah
+/SECURITY.md               @kamilshah
+/specs/constitution.md     @kamilshah
+/package.json              @kamilshah
+/package-lock.json         @kamilshah
