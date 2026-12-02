@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { scanLine } from '../scripts/lib/privacy-patterns.mjs';
-import { SAMPLE_LOOKALIKE_EMAIL, SAMPLE_POSTCODE, SAMPLE_STREET_ADDRESS } from './helpers/privacy-samples.mjs';
-import { validatePatch } from '../scripts/validate-agent-patch.mjs';
+import { scanLine } from '../../scripts/lib/privacy-patterns.mjs';
+import { SAMPLE_LOOKALIKE_EMAIL, SAMPLE_POSTCODE, SAMPLE_STREET_ADDRESS } from '../helpers/privacy-samples.mjs';
+import { validatePatch } from '../../scripts/validate-agent-patch.mjs';
 
 const WORKFLOW_DIR = join(process.cwd(), '.github', 'workflows');
 const workflows = readdirSync(WORKFLOW_DIR)
@@ -130,7 +130,7 @@ describe('workflow hardening', () => {
   it('uses Claude for the agents, and jobs that run AI-written code never see a secret', () => {
     const { text } = workflows.find((w) => w.name === 'agent-dev-tester.yml');
     assert.ok((text.match(/scripts\/agent-generate\.sh /g) ?? []).length >= 2);
-    assert.match(text, /AGENT_PROVIDER: \$\{\{ vars\.AGENT_PROVIDER \|\| 'gemini' \}\}/, 'Gemini is the default provider');
+    assert.match(text, /AI_PROVIDER: \$\{\{ vars\.AI_PROVIDER \|\| vars\.AGENT_PROVIDER \|\| 'gemini' \}\}/, 'Gemini is the default provider');
     const job = (name) => {
       const m = text.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|$)`));
       assert.ok(m, `job ${name} not found`);
@@ -173,7 +173,7 @@ describe('workflow hardening', () => {
   it('escalates PRs that change the reviewer or the agents\' rules', () => {
     const { text } = workflows.find((w) => w.name === 'agent-gatekeeper.yml');
     const re = new RegExp(text.match(/SENSITIVE_PATHS='([^']+)'/)[1], 'i');
-    for (const f of ['scripts/ai-review.mjs', 'scripts/ai-review.test.mjs', 'scripts/spec-lint.mjs', 'scripts/ai-spellcheck.mjs', 'AGENTS.md', 'GEMINI.md', 'scripts/lib/privacy-patterns.mjs', '.github/workflows/x.yml', 'package.json'])
+    for (const f of ['scripts/ai-review.mjs', 'tests/scripts/ai-review.test.mjs', 'scripts/spec-lint.mjs', 'scripts/ai-spellcheck.mjs', 'tests/scripts/dependencies.test.mjs', 'AGENTS.md', 'GEMINI.md', 'scripts/lib/privacy-patterns.mjs', '.github/workflows/x.yml', 'package.json'])
       assert.ok(re.test(f), f);
     assert.ok(!re.test('app/page.tsx'));
   });

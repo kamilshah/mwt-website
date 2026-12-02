@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { END, mergePrBody, START } from '../scripts/merge-pr-body.mjs';
+import { END, mergePrBody, START } from '../../scripts/merge-pr-body.mjs';
 
 describe('merge-pr-body', () => {
   it('uses only the AI block when the body is empty', () => {

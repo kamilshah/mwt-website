@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 import sizes from './lib/images/sizes.json';
 
 // Static export: `next build` writes the site to `out/`, which
-// scripts/package-preview.mjs copies to `dist/` for Cloudflare Pages / Drive previews.
+// scripts/package-preview.mjs copies to `dist/` for Cloudflare Pages.
 const nextConfig: NextConfig = {
   output: 'export',
   trailingSlash: true,

@@ -49,7 +49,7 @@ function runCspell(files) {
 }
 
 async function triageWithAi(rawFindings, files) {
-  const ai = chatCompletionsConfig(["SPELLCHECK_MODEL"]);
+  const ai = chatCompletionsConfig();
   if (!ai || !rawFindings.trim()) {
     return null;
   }

@@ -6,6 +6,7 @@
 // Logs contain status codes only, never anything the visitor typed.
 
 import { COPY_SUBJECT, emailSubject, renderContactEmail, renderCopyEmail } from '../../lib/contact/emailTemplate.ts';
+import { subjectFor } from '../../lib/contact/environment.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
 import { type SheetEnv, saveToSheet } from '../../lib/contact/sheet.ts';
 import { turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
@@ -98,7 +99,7 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   const { html, text } = renderContactEmail(values);
   try {
     await sendWithGmail(
-      { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL, replyTo: visitor, subject: emailSubject(values), html, text },
+      { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL, replyTo: visitor, subject: subjectFor(request.url, emailSubject(values)), html, text },
       env,
       fetchImpl,
     );
@@ -125,7 +126,7 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     const copy = renderCopyEmail(values, CONTACT_EMAIL);
     try {
       await sendWithGmail(
-        { from: env.CONTACT_FROM_EMAIL, to: visitor, replyTo: CONTACT_EMAIL, subject: COPY_SUBJECT, html: copy.html, text: copy.text },
+        { from: env.CONTACT_FROM_EMAIL, to: visitor, replyTo: CONTACT_EMAIL, subject: subjectFor(request.url, COPY_SUBJECT), html: copy.html, text: copy.text },
         env,
         fetchImpl,
       );

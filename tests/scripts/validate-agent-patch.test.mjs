@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { validateFiles, validatePatch } from '../scripts/validate-agent-patch.mjs';
+import { validateFiles, validatePatch } from '../../scripts/validate-agent-patch.mjs';
 
 const edit = (p) => `diff --git a/${p} b/${p}\nindex 1..2 100644\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
 const create = (p) => `diff --git a/${p} b/${p}\nnew file mode 100644\n--- /dev/null\n+++ b/${p}\n@@ -0,0 +1 @@\n+b\n`;
@@ -12,7 +12,7 @@ describe('validate-agent-patch', () => {
   });
 
   it('rejects specs, tests, workflows and package files for the developer', () => {
-    for (const p of ['specs/03-requirements.md', 'tests/workflow-guardrails.test.mjs', '.github/workflows/x.yml', 'package.json']) {
+    for (const p of ['specs/03-requirements.md', 'tests/scripts/workflow-guardrails.test.mjs', '.github/workflows/x.yml', 'package.json']) {
       assert.notDeepEqual(validatePatch(edit(p), 'developer'), [], p);
     }
   });
@@ -23,7 +23,7 @@ describe('validate-agent-patch', () => {
     assert.notDeepEqual(validatePatch(create('specs/home.test.tsx'), 'tester'), []);
     assert.notDeepEqual(validatePatch(create('.github/x.test.ts'), 'tester'), []);
     assert.notDeepEqual(validatePatch(edit('app/page.tsx'), 'tester'), []);
-    assert.notDeepEqual(validatePatch(edit('tests/workflow-guardrails.test.mjs'), 'tester'), []);
+    assert.notDeepEqual(validatePatch(edit('tests/scripts/workflow-guardrails.test.mjs'), 'tester'), []);
   });
 
   it('checks ---/+++ paths, not just the diff --git header', () => {
@@ -49,7 +49,7 @@ describe('validate-agent-patch', () => {
   it('lets the fixer change app code and agent tests, but never human-written tests', () => {
     assert.deepEqual(validateFiles(['app/page.tsx', 'app/page.agent.test.tsx', 'tests/unit/a.test.mjs'], 'fixer'), []);
     assert.notDeepEqual(validateFiles(['app/page.test.tsx'], 'fixer'), []);
-    assert.notDeepEqual(validateFiles(['tests/workflow-guardrails.test.mjs'], 'fixer'), []);
+    assert.notDeepEqual(validateFiles(['tests/scripts/workflow-guardrails.test.mjs'], 'fixer'), []);
     assert.notDeepEqual(validateFiles(['specs/03-requirements.md'], 'fixer'), []);
   });
 

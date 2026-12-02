@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Copies the Next.js static export (out/) to dist/, adds BUILD_VERSION.txt when
-// BUILD_VERSION is set, then zips dist/ into dist/preview.zip for Drive previews.
+// BUILD_VERSION is set, then zips dist/ into dist/preview.zip, the artifact the Build on Pass jobs (E2E, quality report, preview deploy) share.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

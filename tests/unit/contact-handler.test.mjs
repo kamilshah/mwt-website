@@ -114,6 +114,14 @@ describe('POST /api/contact', () => {
     assertNoPiiLogged();
   });
 
+  it('marks emails sent from a test or preview address with [TEST] (trial site, specs/11 §5.2)', async () => {
+    const send = fakeFetch(200);
+    const host = 'https://mwt-website-test.pages.dev';
+    const req = new Request(`${host}/api/contact`, { method: 'POST', headers: { 'content-type': 'application/json', origin: host }, body: JSON.stringify(VALID) });
+    assert.equal((await handleContact(req, ENV, send)).status, 200);
+    assert.equal(send.calls[0].email.headers.Subject, '[TEST] Website enquiry: Gift Aid');
+  });
+
   it('HTML-escapes every visitor field in the email', async () => {
     const send = fakeFetch(200);
     await handleContact(request({ ...VALID, name: '<script>alert(1)</script>' }), ENV, send);

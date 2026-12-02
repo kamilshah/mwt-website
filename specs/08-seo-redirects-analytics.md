@@ -31,11 +31,14 @@ These are legacy WordPress issues: the new app never links to or canonicalises t
 | `/product/fidya-6-day`, `/product/kaffarah-6-day` | `/product/fidya`, `/product/kaffarah` | slug cleanup |
 | `/product-category/projects` (and `/page/*`) | `/our-projects/` (308) | the old "Projects" category (every fund except Zakat and Sadaqah) |
 | `/product-category/donation`, other `/product-category/*` | `/donate/` (308) | Zakat/Sadaqah category and the removed Qurbani category |
+| `/basket`, `/checkout`, `/my-account` | `/donate/` (308) | WooCommerce shop pages; no basket, checkout or account on the new site |
 | `/about`, `/contact` | `/about-us/`, `/contact-us/` (308) | short aliases; the WordPress URLs stay canonical |
 | `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | none: served at the same URL as content pages (`content/pages/<slug>.md`) | old-site wording verbatim with the §4 corrections in `02`; published after scholarly review of the PR (2026-12-01) |
 | `/ahlul-bayth-fund` | `/product/ahlul-bayth-fund/` (302, temporary) | guide page is a draft until the consent reference for the named beneficiaries is recorded; then remove the rule |
 
 **Implemented** in `public/_redirects` (both with and without a trailing slash). `tests/unit/redirects.test.mjs` checks that every destination exists, that there are no redirect chains, and that every `legacySlugs` entry in `content/funds.json` is covered. Query-string URLs (`?p=NNN`, `?kubio-preview=`) render the clean page with a clean canonical; dedicated host rules are `[TBD]`.
+
+**Old-address inventory (launch gate, 2026-12-01).** `tests/fixtures/legacy-urls.json` lists every address in the WordPress sitemap (pages, fund pages, shop categories) plus `/contact-us/privacy-policy`, each with the page it must end on. `tests/unit/legacy-urls.test.mjs` checks each against `public/_redirects` and the built routes; `tests/e2e/legacy-urls.spec.mjs` requests each from the built site and expects a real page. `npm run legacy:check` (`scripts/legacy-url-inventory.mjs`, needs network) compares the live sitemap with the inventory and lists anything new; run it again just before cutover. Folder addresses without a trailing slash redirect to the slash form, on Cloudflare Pages and in the local preview server. Still `[TBD]`: addresses from Google Search Console that are not in the sitemap (needs owner access).
 
 ## 3. Sitemap and robots
 Included routes, `lastModified` source, preview/internal exclusions.
