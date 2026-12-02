@@ -8,6 +8,8 @@ import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { contentPagePath, getPage, listPages } from '@/lib/content/pages';
 import { imageSize } from '@/lib/images/dimensions';
 import { pageMetadata } from '@/lib/seo/metadata';
+import PageBanner from '@/components/illustrations/PageBanner';
+import { guideIllustration } from '@/lib/illustrations';
 
 export const dynamicParams = false;
 
@@ -37,7 +39,7 @@ export default async function ContentPageRoute({ params }: Props) {
         ])}
       />
       <article className="container content-page">
-        <h1>{page.title}</h1>
+        {hero ? <h1>{page.title}</h1> : <PageBanner title={page.title} illustration={guideIllustration(page.slug)} />}
         {hero ? (
           <Image
             src={hero.image}

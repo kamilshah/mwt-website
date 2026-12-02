@@ -293,7 +293,7 @@ test.describe('main navigation', () => {
 });
 
 test.describe('fund photos', () => {
-  test('a fund with a photo shows it on its page and card; others show the patterned header', async ({ page }) => {
+  test('a fund with a photo shows it on its page and card; others show their illustration (T-048)', async ({ page }) => {
     await page.goto('/product/madinah-project/');
     const hero = page.locator('.fund-hero img');
     await expect(hero).toHaveAttribute('alt', /Masjid an-Nabawi/);
@@ -301,8 +301,35 @@ test.describe('fund photos', () => {
     expect(await hero.getAttribute('src')).toMatch(/^\/img\/projects\/masjid-an-nabawi-madinah-\d+\.webp$/);
     await page.goto('/our-projects/');
     await expect(page.locator('.card__media img')).toHaveCount(3);
-    await expect(page.locator('.card__media-fallback').first()).toBeVisible();
+    await expect(page.locator('.card__media--art svg.illustration').first()).toBeVisible();
+    await page.goto('/product/education-fund/');
+    await expect(page.locator('.fund-hero--art svg[data-illustration="books"]')).toBeVisible();
   });
+});
+
+test.describe('illustrations (T-048)', () => {
+  const pages = [
+    ['/donate/', 'donationBox'],
+    ['/our-projects/', 'projects'],
+    ['/gift-aid-form/', 'giftAid'],
+    ['/bank-transfer/', 'bank'],
+    ['/contact-us/', 'envelope'],
+    ['/zakat/', 'coinsScale'],
+    ['/sadaqah/', 'openHands'],
+    ['/fidiyah/', 'meal'],
+    ['/kaffarah/', 'meals'],
+    ['/lillah/', 'mosqueSunset'],
+  ];
+  for (const [path, name] of pages) {
+    test(`${path} shows its heading with the ${name} illustration, hidden from screen readers`, async ({ page }) => {
+      await page.goto(path);
+      const banner = page.locator('.page-banner');
+      await expect(banner.getByRole('heading', { level: 1 })).toBeVisible();
+      const art = banner.locator(`svg[data-illustration="${name}"]`);
+      await expect(art).toBeVisible();
+      await expect(art).toHaveAttribute('aria-hidden', 'true');
+    });
+  }
 });
 
 test.describe('fund descriptions (content/funds)', () => {
