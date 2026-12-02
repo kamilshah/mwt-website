@@ -32,7 +32,7 @@ export const CHECKLIST = [
 export const SENSITIVE = [
   [/^\.github\//, 'CI workflows'],
   // A PR that changes the reviewer or the agents' rules must never be approved by them.
-  [/^scripts\/(ai-|agent-|apply-agent-files|validate-agent-patch|spec-lint|lib\/ai-defaults)|^AGENTS\.md$|^GEMINI\.md$|^skills\//, 'AI automation and agent rules'],
+  [/^scripts\/(ai-|agent-|apply-agent-files|validate-agent-patch|spec-lint|lib\/ai-defaults)|^tests\/scripts\/|^AGENTS\.md$|^GEMINI\.md$|^skills\//, 'AI automation and agent rules'],
   [/^functions\//, 'server functions'],
   [/^integrations\//, 'Google Sheet script'],
   [/^public\/_headers$/, 'security headers'],

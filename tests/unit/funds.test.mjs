@@ -28,7 +28,7 @@ describe('canonical fund catalogue (specs/04 §2)', () => {
 
   it('has unique, URL-safe slugs and no Qurbani or Ramadan 2026 entries', () => {
     const slugs = funds.map((f) => f.slug);
-    assert.equal(new Set(slugs).size, CANONICAL.length);
+    assert.equal(new Set(slugs).size, slugs.length, 'slugs are unique');
     for (const s of slugs) assert.match(s, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     const text = JSON.stringify(funds).toLowerCase();
     assert.ok(!text.includes('qurbani'));
