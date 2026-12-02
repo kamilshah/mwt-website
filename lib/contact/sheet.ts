@@ -17,6 +17,8 @@ export type SheetRecord = {
   subject: string;
   message: string;
   copyRequested: boolean;
+  /** T-035: false when the notification email to the inbox failed, so the weekly report can flag it. */
+  emailed: boolean;
 };
 
 export type SheetFetch = (
@@ -62,6 +64,7 @@ export async function saveToSheet(
     subject: record.subject,
     message: record.message,
     copyRequested: record.copyRequested,
+    emailed: record.emailed,
   };
   return postSignedRecord(env.SHEETS_WEBHOOK_URL as string, env.SHEETS_WEBHOOK_SECRET as string, ts, id, ordered, fetchImpl);
 }

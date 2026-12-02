@@ -112,6 +112,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - Contains counts and totals only (new queries, new Gift Aid declarations and, once checkout exists, donations by fund) and a link to the spreadsheet. No names, emails or addresses in the email.
   - Runs inside Google (script attached to the spreadsheet), so the data never passes through GitHub or CI.
   - Recipients: the `REPORT_RECIPIENTS` script property inside the spreadsheet, never in the repository.
+  - Failed queries (T-035, implemented 2026-12-02): the function records in the Sheet's last column ("Emailed") whether the notification to the inbox went out; the report adds a line counting last week's queries that were saved but not emailed, so they are followed up from the Sheet.
 
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
 - **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).
