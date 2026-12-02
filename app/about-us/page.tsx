@@ -2,6 +2,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, SITE_URL, logoSize } from '@/lib/site';
+import Illustration from '@/components/illustrations/Illustration';
+import { PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'About us',
@@ -20,6 +22,7 @@ export default function AboutPage() {
             <h1 id="about-heading">About us</h1>
             <p className="tagline">Serving the poor since 2011</p>
           </div>
+          <Illustration name={PAGE_ILLUSTRATIONS['/about-us/']} className="about-hero__art" />
         </section>
 
         <section aria-labelledby="story-heading">
