@@ -54,6 +54,7 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `SHEETS_WEBHOOK_URL`, `SHEETS_WEBHOOK_SECRET`, `CONTACT_COPY_ENABLED` | Cloudflare Pages variables (`SHEETS_WEBHOOK_SECRET` secret) | Queries Sheet and "Email me a copy" (off until set); setup in `docs/QUERIES-SHEET-SETUP.md` |
 | `GIFTAID_SHEETS_WEBHOOK_URL`, `GIFTAID_SHEETS_WEBHOOK_SECRET`, `GIFTAID_NOTIFY_EMAIL`; GitHub variable `GIFTAID_FORM_ENABLED` | Cloudflare Pages variables (`GIFTAID_SHEETS_WEBHOOK_SECRET` secret) | Online Gift Aid declaration form `functions/api/gift-aid.ts` (off until set); setup in `docs/GIFT-AID-SETUP.md` |
 | `QUERIES_STORED`, `CONTACT_COPY_ENABLED` | GitHub variables | Build-time switches for the form's stored-queries notice and the "Email me a copy" box |
+| `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | GitHub variables | Turn off the trial site deploy (`false`) and name its Pages project (default `mwt-website-test`) |
 | `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | GitHub variables | Turn on the Deploy Production workflow (`true`) and name the production Pages project (default `mwt-website`) |
 | `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Cloudflare Pages variables (the `GMAIL_*` values as secrets) | Contact form function `functions/api/contact.ts` sends through the Gmail API; setup in `docs/GMAIL-SETUP.md` |
 | `GEMINI_API_KEY` | Secret | Default provider: AI reviewer, review-fix, `/ai-fix`, Dev & Tester, spell check, PR description |
@@ -64,6 +65,7 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
 | `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
+| Deploy Trial Site | Push to `main` (unless `TEST_DEPLOY_ENABLED=false`) | Tests, builds (with the "Test version" banner) and deploys to `https://mwt-website-test.pages.dev` for user trials |
 | Deploy Production | Push to `main` (when `PRODUCTION_DEPLOY_ENABLED=true`) | Tests, builds and deploys the site and its functions to the production Pages project |
 | Clean Up Cloudflare Preview | PR merged or closed (or manual, by branch) | Deletes that branch's Cloudflare Pages preview deployments to stay within the free tier; never touches production |
 | Drive Preview / Clean Up Drive Preview | Manual | Stage or remove a preview archive in Google Drive |

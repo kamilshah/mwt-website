@@ -96,12 +96,12 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 ### 5.2 Environments (target)
 | | Dev | Test | Production |
 |---|---|---|---|
-| Address | Local and PR previews (`*.mwt-website-preview.pages.dev`) | `test.mercywelfaretrust.com` `[TBD: name]` | `mercywelfaretrust.com` and `www.` |
+| Address | Local and PR previews (`*.mwt-website-preview.pages.dev`) | `mwt-website-test.pages.dev` now (built); `test.mercywelfaretrust.com` after the gate `[TBD: name]` | `mercywelfaretrust.com` and `www.` |
 | Deployed from | Each PR (deleted on merge) | Automatically on merge to `main` | Manual promotion of a commit already on test, approved by the CEO `[TBD: approvers]` |
 | Cloudflare Pages project | `mwt-website-preview` | `mwt-website-test` | `mwt-website` |
 | Visibility | Link only, `noindex` | Staff only (Cloudflare Access) `[TBD]`, `noindex` | Public |
 
-Code changes needed (one PR, after the gate's decisions are made): deploy `main` to test and add a manual, approved promote-to-production step; `noindex` header for the test host; a "[TEST]" subject prefix for contact emails from test; update `09-editorial-and-delivery.md` and the README.
+**Built for user trials (2026-12-01):** `main` deploys to `mwt-website-test` (`.github/workflows/deploy-test.yml`), `noindex` through the existing `*.pages.dev` header rule, a "Test version" banner, and "[TEST]" in the subject of contact and Gift Aid emails from test hosts. Still needed after the gate's decisions: the custom test subdomain, staff-only access `[TBD]`, and a manual, approved promote-to-production step.
 
 ### 5.3 Cutover and WordPress removal (after the gate)
 1. **Test subdomain:** create the test Pages project and custom domain; add one CNAME at IONOS; run UAT. The live WordPress site is untouched.
