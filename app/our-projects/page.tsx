@@ -26,8 +26,7 @@ export default function OurProjectsPage() {
       <div className="container">
         <PageBanner title="Our Projects" illustration={PAGE_ILLUSTRATIONS['/our-projects/']} />
         <p>
-          Mercy Welfare Trust helps needy children and orphans around the world. Please donate generously to help us achieve
-          our aims.
+          Choose a project to support. 100% of your donation goes to the project you choose.
         </p>
         <p>
           You can also give <Link href="/product/zakat/">Zakat</Link> or <Link href="/product/sadaqah/">Sadaqah</Link>, or see

@@ -61,7 +61,7 @@ test.describe('Gift Aid (REQ-GA-001)', () => {
 });
 
 test.describe('about us (REQ-CORE-INFO-001)', () => {
-  test('tells the story since 2011, grassroots delivery and transparency, with the logo and contact email', async ({ page }) => {
+  test('tells the story since 2011, how we deliver, where we work and transparency, with the logo and contact email', async ({ page }) => {
     for (const path of ['/about-us/', '/about']) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/about-us\/$/);
@@ -71,7 +71,9 @@ test.describe('about us (REQ-CORE-INFO-001)', () => {
     await expect(main).toContainText('UK Registered Charity No. 1147907');
     await expect(main).toContainText('active since 2011');
     await expect(main).toContainText('food distribution, healthcare, education and emergency relief');
-    await expect(page.getByRole('heading', { name: /grassroots partnerships and local volunteers/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How we deliver to those in need' })).toBeVisible();
+    await expect(main).toContainText('Where we work:');
+    await expect(main).toContainText('Madinah in Saudi Arabia');
     await expect(main.getByRole('link', { name: '100% Donation Policy' })).toHaveAttribute('href', '/100-donation-policy/');
     await expect(main.getByRole('link', { name: PUBLIC_EMAIL })).toHaveAttribute('href', `mailto:${PUBLIC_EMAIL}`);
     const logo = main.getByRole('img', { name: 'Mercy Welfare Trust logo' });
@@ -410,12 +412,12 @@ test.describe('fund photo gallery', () => {
     }
   });
 
-  test('Orphans, Education and Ramadan 2027 funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
-    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2]]) {
+  test('Orphans, Education, Ramadan 2027 and Housing Project funds show their beneficiary photos, captioned, with no consent details', async ({ page }) => {
+    for (const [slug, count] of [['orphans-needy-children-fund', 3], ['education-fund', 1], ['ramadan-2027', 2], ['housing-project', 3]]) {
       await page.goto(`/product/${slug}/`);
       const gallery = page.getByRole('region', { name: 'Your donations at work' });
       await expect(gallery.getByRole('img')).toHaveCount(count);
-      await expect(gallery.locator('figcaption').first()).toContainText('Layyah, Punjab');
+      await expect(gallery.locator('figcaption').first()).toContainText('Layyah');
       await expect(page.locator('main')).not.toContainText(/consent/i);
     }
   });

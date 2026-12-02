@@ -24,7 +24,7 @@ export default function BankTransferPage() {
       <div className="container">
         <PageBanner title="Bank Transfer" illustration={PAGE_ILLUSTRATIONS['/bank-transfer/']} />
         <p>
-          If you have a UK bank account, you may wish to donate by setting up a transfer or a monthly standing order to:
+          From a UK bank account, you can give by one-off transfer or monthly standing order:
         </p>
         <dl className="bank-details">
           <div>
@@ -60,7 +60,7 @@ export default function BankTransferPage() {
           This means your generosity has a bigger impact, helping us support more people, fund vital projects, and extend our
           services to those who need them most.
         </p>
-        <p>For example, a £20 donation becomes £25 with Gift Aid — instantly increasing the value of your support.</p>
+        <p>For example, with Gift Aid a £20 donation is worth £25 to us.</p>
         <p>
           <Link href="/gift-aid-form/">Fill in a Gift Aid declaration</Link>
         </p>

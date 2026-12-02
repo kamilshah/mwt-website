@@ -22,7 +22,7 @@ export default function DonationPolicyPage() {
         </p>
         <p>If a campaign raises more than it needs, we reserve the right to use the excess where it is most needed.</p>
         <p>
-          Questions: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          Questions? Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
         <p>
           <Link href="/donate/">Donate</Link> · <Link href="/gift-aid-form/">Gift Aid</Link> · <Link href="/privacy-policy/">Privacy Policy</Link>
