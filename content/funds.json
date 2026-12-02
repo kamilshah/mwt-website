@@ -38,7 +38,11 @@
       "amountRule": "Any amount",
       "availability": "ongoing",
       "summary": "Flexible giving we direct where it is most urgently needed, such as emergency relief, clean water projects, educational support or medical aid.",
-      "image": {"src": "/images/projects/hand-water-pump.jpg", "alt": "A hand water pump beside a wooden fence", "source": "mercywelfaretrust.com media library; Pixabay image 6509531 (Pixabay Content License)"}
+      "image": {"src": "/images/projects/hand-water-pump.jpg", "alt": "A hand water pump beside a wooden fence", "source": "mercywelfaretrust.com media library; Pixabay image 6509531 (Pixabay Content License)"},
+      "gallery": [
+        {"src": "/images/projects/ambulance-azad-kashmir-front.jpg", "alt": "A white ambulance van parked outside a building, with its front doors open", "caption": "An ambulance our donors helped fund in Azad Kashmir", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred"},
+        {"src": "/images/projects/ambulance-azad-kashmir-inside.jpg", "alt": "The back of the ambulance, open to show a stretcher bed and a seat", "caption": "Inside the ambulance: a stretcher bed and a seat", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred"}
+      ]
     },
     {
       "name": "Interest Money",

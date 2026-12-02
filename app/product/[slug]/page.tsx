@@ -77,6 +77,23 @@ export default async function FundPage({ params }: Props) {
             </ReactMarkdown>
           </div>
         ) : null}
+        {fund.gallery?.length ? (
+          <section className="fund-gallery" aria-labelledby="fund-gallery-heading">
+            <h2 id="fund-gallery-heading">Your donations at work</h2>
+            <ul>
+              {fund.gallery.map((g) => (
+                <li key={g.src}>
+                  <figure>
+                    <div className="fund-gallery__media">
+                      <Image src={g.src} alt={g.alt} fill sizes="(max-width: 640px) 100vw, 520px" />
+                    </div>
+                    <figcaption>{g.caption}</figcaption>
+                  </figure>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         {guide ? (
           <p>
             <Link href={guide.path}>Read our guide: {guide.title}</Link>

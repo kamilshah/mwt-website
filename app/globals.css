@@ -1236,3 +1236,35 @@ select[aria-invalid='true'] {
     transform: none;
   }
 }
+
+/* Fund page photo gallery ("Your donations at work"). */
+.fund-gallery ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.fund-gallery figure {
+  margin: 0;
+}
+
+.fund-gallery__media {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.fund-gallery__media img {
+  object-fit: cover;
+}
+
+.fund-gallery figcaption {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+

@@ -332,6 +332,16 @@ test.describe('illustrations (T-048)', () => {
   }
 });
 
+test.describe('fund photo gallery', () => {
+  test('General Donation shows the ambulance photos with captions', async ({ page }) => {
+    await page.goto('/product/general-donation/');
+    const gallery = page.getByRole('region', { name: 'Your donations at work' });
+    await expect(gallery.getByRole('img')).toHaveCount(2);
+    await expect(gallery.locator('figcaption').first()).toHaveText('An ambulance our donors helped fund in Azad Kashmir');
+    for (const img of await gallery.getByRole('img').all()) expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  });
+});
+
 test.describe('fund descriptions (content/funds)', () => {
   test('a fund page shows its full description from the previous website', async ({ page }) => {
     await page.goto('/product/education-fund/');

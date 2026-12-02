@@ -23,4 +23,17 @@ describe('fund photos', () => {
       assert.ok(f.image.source && f.image.source.length > 10, f.slug);
     }
   });
+
+  it('gallery photos (photos of completed work) follow the same rules, with a caption', () => {
+    const items = data.funds.flatMap((f) => (f.gallery ?? []).map((g) => ({ slug: f.slug, ...g })));
+    assert.ok(items.length > 0);
+    for (const g of items) {
+      assert.match(g.src, /^\/images\/projects\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, g.slug);
+      assert.ok(existsSync(`public${g.src}`), g.src);
+      assert.ok(g.alt.length >= 10 && g.alt.length <= 150 && !/^(image|photo|picture)\b/i.test(g.alt), g.src);
+      assert.ok(g.caption.length >= 10 && g.caption.length <= 120, g.src);
+      assert.match(g.source, /blurred|no people|consent/i, `${g.src}: say how identifying details were handled`);
+    }
+  });
 });
+
