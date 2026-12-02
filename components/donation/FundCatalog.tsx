@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import FundCard from '@/components/donation/FundCard';
-import type { Fund } from '@/lib/content/catalog';
+import type { Fund } from '@/lib/content/fund';
 
 type Sort = 'name-asc' | 'name-desc';
 

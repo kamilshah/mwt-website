@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import Tbd from '@/components/Tbd';
-import { type Fund, fundPath } from '@/lib/content/catalog';
+import { type Fund, fundPath } from '@/lib/content/fund';
 import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration } from '@/lib/illustrations';
 

@@ -57,7 +57,7 @@
 | `/about-us/` | `app/about-us/page.tsx` | Story since 2011, delivery, values, 100% commitment |
 | `/our-projects/` | `app/our-projects/page.tsx` | Every fund except Zakat and Sadaqah (the old "Projects" category) |
 | `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link; online checkout `[TBD – deferred]` |
-| `/product/<slug>/` | `app/product/[slug]/page.tsx` | One page per fund in `content/funds.json`, with optional photo and description (`content/funds/<slug>.md`) |
+| `/product/<slug>/` | `app/product/[slug]/page.tsx` | One page per fund: Treasurer data from `content/funds.json`, summary, photos and description from `content/funds/<slug>.md` (T-037) |
 | `/bank-transfer/` | `app/bank-transfer/page.tsx` | Santander account details (`lib/site.ts` `BANK_DETAILS`), Gift Aid section |
 | `/gift-aid-form/` | `app/gift-aid-form/page.tsx` | Rules and estimator; online declaration form (`components/forms/GiftAidForm.tsx`, posting to `/api/gift-aid`) when `GIFTAID_FORM_ENABLED` is on, otherwise "coming soon" (T-042) |
 | `/contact-us/` | `app/contact-us/page.tsx` | Contact form posting to `/api/contact` |
