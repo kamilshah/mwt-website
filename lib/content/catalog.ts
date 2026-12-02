@@ -14,7 +14,16 @@ export type Fund = {
   availability: 'ongoing' | 'seasonal';
   summary: string | null;
   /** Optional photo (no identifiable people unless a consent reference exists; specs/06 §5). */
-  image?: { src: string; alt: string; source: string };
+  image?: {
+    src: string;
+    alt: string;
+    source: string;
+    /** CSS object-position, e.g. "50% 25%", so the crop keeps faces in view. */
+    focus?: string;
+    /** Photos of people need a consent reference (kept in the data, never shown; constitution R6). */
+    showsPeople?: boolean;
+    consentRef?: string;
+  };
   /**
    * Optional photos of work this fund has paid for, with a caption (same rules as image). Photos showing people
    * need `showsPeople: true` and a `consentRef` (kept with the data, never shown on the site; constitution R6).

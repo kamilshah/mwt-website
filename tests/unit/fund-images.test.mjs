@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import data from '../../content/funds.json' with { type: 'json' };
+import sitePhotos from '../../content/site-photos.json' with { type: 'json' };
 
 describe('fund photos', () => {
   const withImages = data.funds.filter((f) => f.image);
@@ -13,6 +14,20 @@ describe('fund photos', () => {
     for (const f of withImages) {
       assert.match(f.image.src, /^\/images\/projects\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, f.slug);
       assert.ok(existsSync(`public${f.image.src}`), f.image.src);
+    }
+  });
+
+  it('main photos of people carry a consent reference, like gallery photos', () => {
+    for (const f of withImages) if (f.image.showsPeople) assert.ok(f.image.consentRef && f.image.consentRef.length > 10, f.slug);
+  });
+
+  it('home and About banner photos are approved gallery photos with their consent reference', () => {
+    const gallery = new Map(data.funds.flatMap((f) => (f.gallery ?? []).map((g) => [g.src, g])));
+    for (const [key, photo] of Object.entries(sitePhotos).filter(([k]) => !k.startsWith('_'))) {
+      assert.ok(gallery.has(photo.src), `${key}: must be a photo already approved for a fund gallery`);
+      assert.ok(existsSync(`public${photo.src}`), photo.src);
+      assert.equal(photo.consentRef, gallery.get(photo.src).consentRef, `${key}: same consent reference as the gallery photo`);
+      assert.ok(photo.alt.length >= 10, key);
     }
   });
 

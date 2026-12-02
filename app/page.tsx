@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { homeVideos } from '@/lib/content/videos';
 import { recentWork } from '@/lib/content/recentWork';
+import { SITE_PHOTOS } from '@/lib/content/sitePhotos';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
-import { fundIllustration, PAGE_ILLUSTRATIONS } from '@/lib/illustrations';
+import { fundIllustration } from '@/lib/illustrations';
 
 export const metadata = pageMetadata({
   title: 'Serving the needy since 2011',
@@ -27,7 +28,16 @@ export default function HomePage() {
     <main id="main" className="site-main site-main--flush">
       <section className="home-hero" aria-labelledby="home-heading">
         <div className="container home-hero__inner">
-          <Illustration name={PAGE_ILLUSTRATIONS['/']} className="home-hero__art" />
+          <div className="home-hero__photo">
+            <Image
+              src={SITE_PHOTOS.homeHero.src}
+              alt={SITE_PHOTOS.homeHero.alt}
+              fill
+              priority
+              sizes="340px"
+              style={{ objectPosition: SITE_PHOTOS.homeHero.focus }}
+            />
+          </div>
           <p className="eyebrow">UK Registered Charity 1147907</p>
           <h1 id="home-heading">Mercy Welfare Trust</h1>
           <p className="tagline">Serving the needy since 2011</p>
@@ -80,7 +90,13 @@ export default function HomePage() {
                   <li key={f.slug} className="feature-card">
                     <div className={f.image ? 'card__media feature-card__media' : 'card__media card__media--art feature-card__media'}>
                       {f.image ? (
-                        <Image src={f.image.src} alt={f.image.alt} fill sizes="(max-width: 800px) 100vw, 360px" />
+                        <Image
+                          src={f.image.src}
+                          alt={f.image.alt}
+                          fill
+                          sizes="(max-width: 800px) 100vw, 360px"
+                          style={f.image.focus ? { objectPosition: f.image.focus } : undefined}
+                        />
                       ) : (
                         <Illustration name={fundIllustration(f.slug)} className="card__media-art" />
                       )}

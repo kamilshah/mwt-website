@@ -4,10 +4,8 @@
 
 import type { IllustrationName } from '@/components/illustrations/Illustration';
 
-/** Fixed routes, keyed by path. */
+/** Fixed routes, keyed by path. The home and About banners use photos instead (content/site-photos.json). */
 export const PAGE_ILLUSTRATIONS: Record<string, IllustrationName> = {
-  '/': 'handsHeart',
-  '/about-us/': 'houseSapling',
   '/our-projects/': 'projects',
   '/donate/': 'donationBox',
   '/gift-aid-form/': 'giftAid',
