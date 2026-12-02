@@ -69,13 +69,36 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 - Contact form fields: Title (optional), Name, Email address, Subject, Message and a simple check ("What is twenty five plus three?", from the old site). No phone, address, city, postcode or country fields.
 - Validation runs in the browser with accessible errors (error summary plus messages on each field), and again on the server (`functions/api/contact.ts`, shared rules in `lib/contact/validate.ts`). A valid form is posted to `/api/contact`, which sends an internal email to info@mercywelfaretrust.com (via `CONTACT_TO_EMAIL`) using the HTML template in `lib/contact/emailTemplate.ts` (every field HTML-escaped, plain-text alternative, visitor as reply-to). Nothing is stored, and logs contain status codes only. If sending fails, the page offers the public email address.
 
+## 5c. Approved copy revisions (owner, 2026-12-02)
+Approved row by row in the "Website copy suggestions for approval" review; owner edits are used as written (one grammar fix: "ambulance" → "ambulances"). Religious text, the Gift Aid declaration, the privacy policy, the Madinah description and the testimonial quotes were not changed.
+
+| Where | Now reads |
+|---|---|
+| Tagline (header, footer, home, About, home title) | Serving the needy since 2011 |
+| Home banner | Providing food, healthcare, education and emergency relief for families in need, since 2011. |
+| Home mission, 2nd paragraph | Working with local partners and volunteers, we fund ambulances in remote areas, provide meals, clean water and shelter. We also respond to disasters and conflict. |
+| Madinah Project summary | Food for the poor and needy in Madinah. Give once or regularly. |
+| Home ways to give: Gift Aid | UK taxpayer? Gift Aid adds 25p to every £1 you give, at no cost to you. |
+| Home contact band | Questions for Mercy Welfare Trust? Email us at info@mercywelfaretrust.com. 100% of your donation goes to the cause you choose. |
+| About: heading | How we deliver to those in need |
+| About: teams paragraph | Our teams on the ground listen to each community, so our help meets real needs and builds local skills. |
+| About: values | Our work is guided by humanity, dignity and respect. We want a world where everyone’s basic needs are met and every person can thrive. |
+| About: where we work | Pakistan (including Layyah in Punjab, and Azad Kashmir), Madinah in Saudi Arabia, The Gambia, India and Algeria. |
+| Our Projects intro | Choose a project to support. 100% of your donation goes to the project you choose. |
+| Fidyah / Kaffarah / Zakat summaries | Give your Fidyah through us. Our Fidyah guide explains who it is for. · Give your Kaffarah through us. · Give your Zakat through us. Our Zakat guide helps you work out what you owe. |
+| Bank transfer intro and Gift Aid example | From a UK bank account, you can give by one-off transfer or monthly standing order: · For example, with Gift Aid a £20 donation is worth £25 to us. |
+| 100% Donation Policy, last line | Questions? Email info@mercywelfaretrust.com. |
+| Education, Orphans, General Donation, Ramadan 2027 descriptions | One sentence each, as approved (classroom and "feed a child for a week" claims removed; plainer wording; "MWT" replaced). |
+| Housing Project | Summary: Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there. Description in `content/funds/housing-project.md`. |
+| Photo captions | Orphans: A family we support in Layyah, Punjab · Another family we support in Layyah · A young person we support in Layyah. Ramadan 2027: Handing out support at our Ramadan 2025 distribution in Layyah · A young boy at our Ramadan 2025 distribution. |
+
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 
 Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.tsx` from the drafts below. Unconfirmed parts render visibly as "[… to be confirmed]" (`components/Tbd.tsx`) and must be resolved before production.
 
 ### Page: `/100-donation-policy`
 - **H1:** 100% Donation Policy
-- **Draft body:** Mercy Welfare Trust (UK Registered Charity No. 1147907) delivers 100% of your donation to the cause you choose, with no deductions. Our low administration costs are met from our general fund and from Gift Aid reclaimed from HMRC. If a campaign raises more than it needs, we reserve the right to use the excess where it is most needed. Questions: info@mercywelfaretrust.com.
+- **Draft body:** Mercy Welfare Trust (UK Registered Charity No. 1147907) delivers 100% of your donation to the cause you choose, with no deductions. Our low administration costs are met from our general fund and from Gift Aid reclaimed from HMRC. If a campaign raises more than it needs, we reserve the right to use the excess where it is most needed. Questions? Email info@mercywelfaretrust.com.
 - **Links:** `/donate`, `/gift-aid-form`, `/privacy-policy`.
 
 ### Page: `/privacy-policy`
