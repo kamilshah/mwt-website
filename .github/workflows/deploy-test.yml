@@ -23,6 +23,7 @@ jobs:
   deploy:
     if: vars.TEST_DEPLOY_ENABLED != 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       PROJECT: ${{ vars.CF_TEST_PROJECT || 'mwt-website-test' }}
       NEXT_PUBLIC_SITE_ENV: test

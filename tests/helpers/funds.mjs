@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import data from '../../content/funds.json' with { type: 'json' };
 
-// gray-matter is a dependency. The "Unit Tests" workflow runs without installing dependencies and sets
-// NO_DEPS_TESTS=1, so only there the front-matter tests skip (the T-041 pattern in images.test.mjs).
+// gray-matter is a dependency. When the guardrail tests are run without installing dependencies, set
+// NO_DEPS_TESTS=1 and only then the front-matter tests skip (the T-041 pattern in images.test.mjs).
 // Anywhere else a missing package fails the tests instead of hiding them.
 let loaded;
 try {

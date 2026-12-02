@@ -32,9 +32,9 @@ export function placementProblem(file) {
 }
 
 // Each allowed skip: the file and a pattern its skip must match. Device scoping is fine; skipping because a
-// dependency, setting or file is missing is not (except the no-dependencies Unit Tests job).
+// dependency, setting or file is missing is not (except a run without installed dependencies, NO_DEPS_TESTS=1).
 const ALLOWED_SKIPS = [
-  { file: 'tests/unit/images.test.mjs', pattern: /NO_DEPS/, why: 'the Unit Tests job installs no dependencies' },
+  { file: 'tests/unit/images.test.mjs', pattern: /NO_DEPS/, why: 'a run without npm ci (NO_DEPS_TESTS=1)' },
   { file: /^tests\/e2e\//, pattern: /test\.skip\(\(\{ isMobile \}\) => isMobile,/, why: 'checked once, on desktop' },
 ];
 const SKIP_RE = /\b(?:it|test|describe)\.skip\(|\b(?:it|test|describe)\([^)]*\{\s*skip:|\b(?:x)(?:it|describe)\(/;

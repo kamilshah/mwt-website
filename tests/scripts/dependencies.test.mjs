@@ -35,10 +35,10 @@ describe('dependency pinning', () => {
 });
 
 describe('Dependabot', () => {
-  it('updates npm and GitHub Actions weekly, grouped', () => {
+  it('updates npm and GitHub Actions monthly, grouped (T-059)', () => {
     assert.match(dependabot, /^version: 2$/m);
     for (const eco of ['npm', 'github-actions']) assert.match(dependabot, new RegExp(`package-ecosystem: ${eco}\\n`));
-    assert.equal(dependabot.match(/interval: weekly/g)?.length, 2);
+    assert.equal(dependabot.match(/interval: monthly/g)?.length, 2);
     assert.equal(dependabot.match(/^ {4}groups:$/gm)?.length, 2);
     assert.match(dependabot, /versioning-strategy: increase/);
     assert.match(dependabot, /dependency-name: typescript\n\s+update-types: \[version-update:semver-major\]/, 'TypeScript majors held until typescript-eslint supports them');
@@ -52,7 +52,7 @@ describe('Dependabot', () => {
     const commentStep = report.slice(report.indexOf('- name: Post or update the PR comment'));
     assert.ok(commentStep.split('\n').slice(0, 4).join('\n').includes(SKIP_DEPENDABOT), 'quality report comment');
     assert.ok(read('ai-pr-reviewer.yml').includes(SKIP_DEPENDABOT), 'AI review');
-    assert.ok(read('ai-spellcheck.yml').includes(SKIP_DEPENDABOT), 'AI spell check');
+    assert.ok(bop.slice(bop.indexOf('  ai-spellcheck:')).split('runs-on:')[0].includes(SKIP_DEPENDABOT), 'AI spell check');
   });
 
   it('still runs every test, the build and the privacy scan on Dependabot PRs', () => {

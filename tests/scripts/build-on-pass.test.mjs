@@ -79,7 +79,7 @@ describe("build-on-pass workflow configuration", () => {
     assert.equal((yaml.match(/npm run build\b/g) ?? []).length, 1, "exactly one build per run");
     assert.ok(!yaml.includes("npm run test:e2e"), "e2e must not rebuild");
     assert.match(yaml, /\n  e2e:\n(?:.*\n)*?    needs: build\n/);
-    assert.match(yaml, /\n  report:\n(?:.*\n)*?    needs: build\n/);
+    assert.match(yaml, /\n  report:\n(?:.*\n)*?    needs: \[verify, build\]\n/);
     assert.ok(yaml.includes("run: npx playwright test"));
     for (const job of ["e2e", "report", "deploy-preview-comment"]) {
       const block = yaml.split(`\n  ${job}:\n`)[1].split(/\n  [a-z-]+:\n/)[0];
