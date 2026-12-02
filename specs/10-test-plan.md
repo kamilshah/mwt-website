@@ -14,6 +14,13 @@
 ## 1. Strategy
 Unit, component, end-to-end, accessibility, performance, privacy scanning, manual UAT.
 
+**Test layout and rules (T-041), enforced by `tests/scripts/test-hygiene.test.mjs`:**
+- Component and page tests (Vitest, `*.test.tsx`/`*.test.ts`) sit next to their code in `app/`, `components/` and `lib/`.
+- Node tests: `tests/unit/` for site code, content and functions; `tests/scripts/` for CI, tooling and guardrail tests. `tests/scripts/` is a sensitive area: AI agents can't write there, and a PR that changes it always needs a human.
+- End-to-end tests (Playwright): `tests/e2e/*.spec.mjs`.
+- Never commit `.only` (Playwright also refuses it in CI). A test may only skip for a documented reason: the image tests in the no-dependencies *Unit Tests* job (`NO_DEPS_TESTS=1`) and E2E checks scoped to desktop. Anywhere else a missing dependency or setting makes the test fail.
+- Counts that depend on content (funds, project cards, photos, list items) are worked out from `content/` in the test, never hard-coded.
+
 ## 2. Acceptance tests (mapped to requirements)
 | Test ID | Requirement | Steps | Expected result | Type | Status |
 |---|---|---|---|---|---|
@@ -27,7 +34,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | REQ-HOME-001 | `app/page.test.tsx`, `components/layout/*.test.tsx` | `tests/e2e/pages.spec.mjs` (home, header logo, footer) |
 | REQ-FUNDS-001 | `tests/unit/funds.test.mjs`, `components/donation/FundCatalog.test.tsx`, `components/calculators/calculators.test.tsx` | `tests/e2e/funds.spec.mjs` (12 funds, sort/filter, Fidya £7/day, Zakat nisab) |
 | REQ-GA-001 | `tests/unit/calculators.test.mjs`, `components/calculators/calculators.test.tsx` | `tests/e2e/pages.spec.mjs` (25p/£1, 4-year rules, estimator) |
-| REQ-GA-FORM-001 (T-042) | `tests/unit/giftaid.test.mjs` (wording matches spec 05, validation, Sheet first then emails, full details in both emails, escaping, no personal data in logs, Apps Script signing and 4-year review), `components/forms/GiftAidForm.test.tsx`, `scripts/build-on-pass.test.mjs` (function libraries deployed) | `tests/e2e/pages.spec.mjs` (form off by default: "coming soon") |
+| REQ-GA-FORM-001 (T-042) | `tests/unit/giftaid.test.mjs` (wording matches spec 05, validation, Sheet first then emails, full details in both emails, escaping, no personal data in logs, Apps Script signing and 4-year review), `components/forms/GiftAidForm.test.tsx`, `tests/scripts/build-on-pass.test.mjs` (function libraries deployed) | `tests/e2e/pages.spec.mjs` (form off by default: "coming soon") |
 | REQ-CONTACT-001 | `components/forms/ContactForm.test.tsx` | `tests/e2e/pages.spec.mjs` (mailto, no PII fields, nothing sent) |
 | REQ-CORE-INFO-001 | `tests/unit/contact-handler.test.mjs` (server validation, same-origin, internal send payload, HTML escaping, header-safe values, 503/502 paths, zero PII in logs), `components/forms/ContactForm.test.tsx` (client validation, POST to `/api/contact`, no storage/logging), `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (About story, `/about` and `/contact` redirects, accessible errors, internal POST only, server errors and fallback, no PII in browser console) |
 | REQ-POLICY-001 | — | `tests/e2e/pages.spec.mjs` (policy copy, `[TBD]` markers) |
@@ -39,13 +46,14 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Fund photos and descriptions | `tests/unit/fund-images.test.mjs`, `tests/unit/fund-copy.test.mjs` | `tests/e2e/pages.spec.mjs` (fund photos, descriptions, Ramadan parcel list) |
 | Navigation | `components/layout/SiteHeader.test.tsx` | `tests/e2e/pages.spec.mjs` (Projects dropdown, mobile menu) |
 | Accessibility (constitution §4) | — | `tests/e2e/a11y.spec.mjs` (axe-core, 12 pages and the open menu) |
-| Dependency hygiene (T-033) | `scripts/dependencies.test.mjs` (exact npm versions matching the lockfile, SHA-pinned actions, Dependabot config, Dependabot PRs skip only the jobs that need secrets) | `npm test` |
-| AI review verdict rules (T-031) | `scripts/ai-review.test.mjs` (evidence check, verdict rules, untrusted diff fencing, reply schema sent to Gemini and Claude, fall-through to the next Gemini model on an invalid reply, no reply text in logs, the reviewer and agent rules are sensitive; providers mocked); `tests/workflow-guardrails.test.mjs` (reviewer runs from the base branch; gatekeeper escalates reviewer and agent-rule changes) | workflow *AI PR Reviewer* |
-| Quality report (T-020) | `scripts/quality-report.test.mjs` | job `report` in *Build on Pass* |
+| Dependency hygiene (T-033) | `tests/scripts/dependencies.test.mjs` (exact npm versions matching the lockfile, SHA-pinned actions, Dependabot config, Dependabot PRs skip only the jobs that need secrets) | `npm test` |
+| AI review verdict rules (T-031) | `tests/scripts/ai-review.test.mjs` (evidence check, verdict rules, untrusted diff fencing, reply schema sent to Gemini and Claude, fall-through to the next Gemini model on an invalid reply, no reply text in logs, the reviewer and agent rules are sensitive; providers mocked); `tests/scripts/workflow-guardrails.test.mjs` (reviewer runs from the base branch; gatekeeper escalates reviewer and agent-rule changes) | workflow *AI PR Reviewer* |
+| Quality report (T-020) | `tests/scripts/quality-report.test.mjs` | job `report` in *Build on Pass* |
 | Specs match code (T-030) | `tests/unit/spec-lint.test.mjs` | — |
 | Fund photo gallery | `tests/unit/fund-images.test.mjs` (files exist, alt text, caption, photos of people need a consent reference that is never shown, other photos say what was blurred) | `tests/e2e/pages.spec.mjs` (General Donation ambulance photos; Orphans, Education and Ramadan 2027 beneficiary photos, no consent details on the page) |
+| Old addresses (launch gate 5.1) | `tests/unit/legacy-urls.test.mjs`, `tests/scripts/legacy-url-inventory.test.mjs` | `tests/e2e/legacy-urls.spec.mjs` (every WordPress address ends on a real page) |
 | Illustrations (T-048) | `components/illustrations/Illustration.test.tsx` (token colours only, hidden from screen readers, every fund and page covered) | `tests/e2e/pages.spec.mjs` (banners on each page, fund card and page art) |
-| Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
+| Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/scripts/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
 
 ## 3. Privacy guardrail tests
 | ID | Input | Expected |
@@ -63,6 +71,6 @@ Each row of 08 redirect map returns 308 to the expected URL.
 
 ## 5. Accessibility and performance gates
 - axe-core in the E2E tests (`tests/e2e/a11y.spec.mjs`, 12 key pages plus the open Projects menu, desktop and mobile): no serious or critical WCAG 2.x A/AA issues (T-021, implemented).
-- Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: job `report` in *Build on Pass*; unit tests `scripts/quality-report.test.mjs`).
+- Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: job `report` in *Build on Pass*; unit tests `tests/scripts/quality-report.test.mjs`).
 ## 6. UAT checklist (CEO, Treasurer)
 ## 7. Defect triage

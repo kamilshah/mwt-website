@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { assetRefs, measure } from './page-weight.mjs';
-import { MARKER, buildReport, lighthouseRows } from './quality-report.mjs';
+import { assetRefs, measure } from '../../scripts/page-weight.mjs';
+import { MARKER, buildReport, lighthouseRows } from '../../scripts/quality-report.mjs';
 
 describe('page weight', () => {
   it('finds same-site scripts and stylesheets only', () => {

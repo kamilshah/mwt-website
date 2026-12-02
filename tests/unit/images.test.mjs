@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { imageVariantPath } from '../../lib/images/loader.ts';
 
-// sharp is a dev dependency. The "Unit Tests" workflow runs without installing dependencies,
-// so the sharp-based tests skip there; `npm test` (Build on Pass) runs them all.
+// sharp is a dev dependency. The "Unit Tests" workflow runs without installing dependencies and sets
+// NO_DEPS_TESTS=1, so only there the sharp-based tests skip. Anywhere else a missing sharp fails the
+// tests instead of hiding them (T-041).
 let sharp;
 let buildImages;
 let WIDTHS = [];
@@ -19,7 +20,14 @@ try {
 } catch {
   sharp = undefined;
 }
-const needsSharp = { skip: sharp ? false : 'sharp is not installed' };
+const NO_DEPS = process.env.NO_DEPS_TESTS === '1';
+const needsSharp = { skip: !sharp && NO_DEPS ? 'dependencies are not installed in this job (NO_DEPS_TESTS=1)' : false };
+
+describe('image test dependencies (T-041)', () => {
+  it('has sharp installed, unless this is the no-dependencies job', () => {
+    assert.ok(sharp || NO_DEPS, 'sharp is missing: run npm ci (the image tests must not be skipped silently)');
+  });
+});
 
 let dir;
 before(async () => {
