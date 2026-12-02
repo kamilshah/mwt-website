@@ -17,7 +17,10 @@
       "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": "School supplies and learning resources that help underprivileged students reach their full potential."
+      "summary": "School supplies and learning resources that help underprivileged students reach their full potential.",
+      "gallery": [
+        {"src": "/images/projects/education-fund-pupil-layyah.jpg", "alt": "A young boy in a blue school shirt and grey trousers, smiling outside a doorway", "caption": "A pupil supported by our Education Fund in Layyah, Punjab", "focus": "50% 20%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      ]
     },
     {
       "name": "Fidyah",
@@ -38,7 +41,20 @@
       "amountRule": "Any amount",
       "availability": "ongoing",
       "summary": "Flexible giving we direct where it is most urgently needed, such as emergency relief, clean water projects, educational support or medical aid.",
-      "image": {"src": "/images/projects/hand-water-pump.jpg", "alt": "A hand water pump beside a wooden fence", "source": "mercywelfaretrust.com media library; Pixabay image 6509531 (Pixabay Content License)"}
+      "image": {"src": "/images/projects/hand-water-pump.jpg", "alt": "A hand water pump beside a wooden fence", "source": "mercywelfaretrust.com media library; Pixabay image 6509531 (Pixabay Content License)"},
+      "gallery": [
+        {"src": "/images/projects/ambulance-azad-kashmir-front.jpg", "alt": "A white ambulance van parked outside a building, with its front doors open", "caption": "An ambulance our donors helped fund in Azad Kashmir", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred"},
+        {"src": "/images/projects/ambulance-azad-kashmir-inside.jpg", "alt": "The back of the ambulance, open to show a stretcher bed and a seat", "caption": "Inside the ambulance: a stretcher bed and a seat", "source": "mercywelfaretrust.com, supplied by the charity (2026-12-02); number plate, phone number and windscreen text blurred"}
+      ]
+    },
+    {
+      "name": "Housing Project",
+      "slug": "housing-project",
+      "code": null,
+      "zakatEligible": null,
+      "amountRule": null,
+      "availability": "ongoing",
+      "summary": "Building houses for families in need in Layyah, Punjab, Pakistan."
     },
     {
       "name": "Interest Money",
@@ -86,7 +102,13 @@
       "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing",
-      "summary": "Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children."
+      "summary": "Nutritious meals, safe housing, clothing, access to education and emotional support for orphans and vulnerable children.",
+      "gallery": [
+        {"src": "/images/projects/orphans-fund-family-support-layyah-1.jpg", "alt": "A family with young children standing outside their home, one man holding a parcel", "caption": "Families supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 40%", "source": "Supplied by the charity (2026-12-02); metadata removed; writing on the wall blurred", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/orphans-fund-family-support-layyah-2.jpg", "alt": "A family sitting together indoors, an older woman holding a box", "caption": "A family supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/orphans-fund-young-person-layyah-1.jpg", "alt": "A teenage boy in a white kurta standing outdoors among trees", "caption": "A young person supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 25%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/orphans-fund-young-person-layyah-2.jpg", "alt": "A teenage boy in a black kurta standing by a brick wall with green hills behind", "caption": "A young person supported through our Orphans / Needy Children Fund in Layyah, Punjab", "focus": "50% 25%", "published": false, "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given to the CEO, 12 June 2023, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      ]
     },
     {
       "name": "Ramadan 2027",
@@ -96,7 +118,11 @@
       "zakatEligible": true,
       "amountRule": null,
       "availability": "seasonal",
-      "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027."
+      "summary": "Food packages for families in Southern Punjab, Pakistan, during Ramadan 2027.",
+      "gallery": [
+        {"src": "/images/projects/ramadan-distribution-layyah-2025-1.jpg", "alt": "Two volunteers in Mercy Welfare Trust T-shirts hand an envelope to a young man under a 2025 distribution banner", "caption": "Our Ramadan 2025 distribution in Layyah, Punjab", "focus": "40% 45%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"},
+        {"src": "/images/projects/ramadan-distribution-layyah-2025-2.jpg", "alt": "A young boy in a cream kurta standing in a large patterned tent", "caption": "At our Ramadan 2025 distribution in Layyah, Punjab", "focus": "50% 18%", "source": "Supplied by the charity (2026-12-02); metadata removed", "showsPeople": true, "consentRef": "Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)"}
+      ]
     },
     {
       "name": "Sadaqah",

@@ -15,6 +15,22 @@ export type Fund = {
   summary: string | null;
   /** Optional photo (no identifiable people unless a consent reference exists; specs/06 §5). */
   image?: { src: string; alt: string; source: string };
+  /**
+   * Optional photos of work this fund has paid for, with a caption (same rules as image). Photos showing people
+   * need `showsPeople: true` and a `consentRef` (kept with the data, never shown on the site; constitution R6).
+   */
+  gallery?: {
+    src: string;
+    alt: string;
+    caption: string;
+    source: string;
+    /** CSS object-position for the 4:3 tile, e.g. "50% 20%" to keep a face in view. */
+    focus?: string;
+    /** false = kept for later use (with a person's confirmation) but not shown. */
+    published?: boolean;
+    showsPeople?: boolean;
+    consentRef?: string;
+  }[];
   nisab?: {
     silverGrams: number;
     goldGrams: number;

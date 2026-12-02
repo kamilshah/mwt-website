@@ -20,7 +20,7 @@ Campaign files do not exist yet; seasonal appeals are currently funds in `conten
 ---
 title: ""
 slug: ""
-fundCode: ""          # must exist in 04 fund catalogue (12 funds; codes set by the Treasurer)
+fundCode: ""          # must exist in 04 fund catalogue (13 funds; codes set by the Treasurer)
 category: ""
 startDate: YYYY-MM-DD
 endDate: YYYY-MM-DD
@@ -36,9 +36,9 @@ status: draft         # draft | review | published | archived
 Required headings and order: Overview, Impact, How to give, Policy links.
 
 ## 4. Fund / product schema
-Fields: name, slug, code, description, price options, stock, category, Zakat-eligible. Values come only from the canonical catalogue in `04-donation-and-payments.md` §2 (12 funds; no Qurbani; seasonal fund Ramadan 2027).
+Fields: name, slug, code, description, price options, stock, category, Zakat-eligible. Values come only from the canonical catalogue in `04-donation-and-payments.md` §2 (13 funds; no Qurbani; seasonal fund Ramadan 2027).
 
-Implemented in `content/funds.json` as: `name`, `slug`, `legacySlugs?`, `code` (`null` = `[TBD – Treasurer]`), `zakatEligible` (`true` / `false` / `null` = `[TBD]`), `amountRule`, `dailyRateGbp?` (Fidyah: 7), `availability` (`ongoing` | `seasonal`), `summary` (`null` = copy `[TBD]`), `image?` (`{ src, alt, source }`, photo in `public/images/projects/`), and for Zakat `nisab` (`silverGrams` 612.36, `goldGrams` 87.48, `approxGbp` 651.55, `silverGbpPerGram`, `asOf` 2026-11-30, refresh `note`). Price options, stock and category are `[TBD]`. Longer descriptions live in `content/funds/<slug>.md` (body Markdown plus a `source` front-matter line; read by `lib/content/fundCopy.ts`). The "projects" category is every fund except those in `DONATION_CATEGORY_SLUGS` (`lib/site.ts`).
+Implemented in `content/funds.json` as: `name`, `slug`, `legacySlugs?`, `code` (`null` = `[TBD – Treasurer]`), `zakatEligible` (`true` / `false` / `null` = `[TBD]`), `amountRule`, `dailyRateGbp?` (Fidyah: 7), `availability` (`ongoing` | `seasonal`), `summary` (`null` = copy `[TBD]`), `image?` (`{ src, alt, source }`, photo in `public/images/projects/`), `gallery?` (`[{ src, alt, caption, source, focus?, published?, showsPeople?, consentRef? }]`: photos of work the fund has paid for, shown on the fund page as "Your donations at work"; every photo is shown in the same 4:3 tile, with `focus` (CSS object-position such as `50% 20%`) keeping faces in view; at most three photos per fund are shown, and extras are kept with `published: false` for later use once a person confirms where they go; photos of people need `showsPeople: true` and a `consentRef`, which stays in the data and is never shown on the site; other photos say in `source` how identifying details such as number plates, phone numbers and names were handled), and for Zakat `nisab` (`silverGrams` 612.36, `goldGrams` 87.48, `approxGbp` 651.55, `silverGbpPerGram`, `asOf` 2026-11-30, refresh `note`). Price options, stock and category are `[TBD]`. Videos live in `content/videos.json` (`id`, `src` in `public/videos/`, `poster`, `title`, `caption`, `fund` (fund page that shows it; `null` = none), `onHome` (home testimonials), `durationSeconds`, `captions` (WebVTT in `public/videos/`, same words as the transcript), `transcript` (timed lines `{ start, end, lang: en | ur | note, text }`; Urdu speech in the charity's translation; `null` = to be confirmed), `transcriptSource`, `source`, `showsPeople`, `consentRef`), read by `lib/content/videos.ts`; files are re-encoded MP4 under 10 MB with metadata removed (stereo AAC 48 kHz; the Ramadan 2025 video has a soft background pad, generated for the charity rather than taken from a music library, mixed low and ducked under speech). Longer descriptions live in `content/funds/<slug>.md` (body Markdown plus a `source` front-matter line; read by `lib/content/fundCopy.ts`). The "projects" category is every fund except those in `DONATION_CATEGORY_SLUGS` (`lib/site.ts`).
 
 ## 4a. Editor-managed pages (implemented)
 `content/pages/<slug>.md`, edited in the CMS at `/admin/` (`public/admin/config.yml`). Front matter:

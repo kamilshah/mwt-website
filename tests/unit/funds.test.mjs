@@ -7,6 +7,7 @@ const CANONICAL = [
   'Education Fund',
   'Fidyah',
   'General Donation',
+  'Housing Project',
   'Interest Money',
   'Kaffarah',
   'Lillah',
@@ -21,7 +22,7 @@ const funds = data.funds;
 const bySlug = (slug) => funds.find((f) => f.slug === slug);
 
 describe('canonical fund catalogue (specs/04 §2)', () => {
-  it('has exactly the 12 canonical funds, in order', () => {
+  it('has exactly the 13 canonical funds, in order', () => {
     assert.deepEqual(funds.map((f) => f.name), CANONICAL);
   });
 
