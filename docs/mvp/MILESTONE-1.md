@@ -2,7 +2,9 @@
 
 Status: **architecture and approach approved in principle by the owner (3 December 2026); final refinement before implementation.** No application code, repository, cloud account or database is created until the decisions in §6 are approved by the people named there.
 
-**The 18-day effort (§3) is a planning estimate, not a deadline.** Work proceeds one small PR at a time, and each PR is reviewed before the next starts.
+**The 18-day effort (§3) is an indicative effort estimate, not a delivery commitment.** Work proceeds one small PR at a time, and each PR is reviewed before the next starts.
+
+**Real donor data is prohibited** until MWT's trustees approve the DPIA, the data processing arrangements, the data residency arrangement and the security controls (§4.7).
 
 Part of the MVP specification (`docs/mvp/README.md`). It refines MVP-01 to MVP-05 in `docs/mvp/BACKLOG.md`.
 
@@ -328,7 +330,7 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | Contingency | | 1 |
 | **Total** | | **18** (backlog estimate: 21) |
 
-**This is a planning estimate, not a deadline.** The stronger isolation tests (M1-3) and the independent recovery tooling (M1-8) add a day between them, taken from contingency. If the work needs longer, the sequence stays the same and the PRs stay small; scope isn't cut to fit the estimate.
+**This is an indicative effort estimate, not a delivery commitment.** The stronger isolation tests (M1-3) and the independent recovery tooling (M1-8) add a day between them, taken from contingency. If the work needs longer, the sequence stays the same and the PRs stay small; scope isn't cut to fit the estimate.
 
 The saving against the backlog comes from:
 - leaving R2 to MVP-18
@@ -389,7 +391,7 @@ The saving against the backlog comes from:
 - **An unscheduled opening** (anything other than a drill) means the keys are rotated and new envelopes issued within 30 days, and MWT's trustees are told.
 - **The register is reviewed each year** by MWT's trustees: custodians, the deputy operator, and everyone with account access. A custodian who leaves triggers re-issue to a new custodian and rotation.
 
-**Periodic independent recovery tests:**
+**Periodic independent recovery and restoration tests:**
 - **Rehearsal in Milestone 1,** on staging keys (M1-8).
 - **Before any real data,** a full drill with production envelopes. The independent test is part of gate G5, together with the backup restore in MVP-18.
 - **After that, every 6 months,** and after any key rotation, custodian change or unscheduled opening.
@@ -420,11 +422,12 @@ The saving against the backlog comes from:
 - **Uploads:** imported files (later milestones) are processed in memory and not kept.
 
 ### 4.7 Delivery safeguards
-- **Synthetic data only.** No real MWT donor data, not even a sample, until **all** of these are done (gate G5 in `docs/mvp/BACKLOG.md` §1):
+- **Real donor data is prohibited.** Development and testing use synthetic data only. No real MWT donor data, not even a sample or an anonymised extract, is loaded, imported, copied to a developer's machine or used in a test until **all** of these are done (gate G5 in `docs/mvp/BACKLOG.md` §1):
   1. MWT's trustees approve the **data protection impact assessment**, with specialist data protection advice.
-  2. MWT's trustees approve the **data processing agreement** between MWT (controller) and the platform (processor), including Cloudflare as a sub-processor.
+  2. MWT's trustees approve the **data processing arrangements**: the data processing agreement between MWT (controller) and the platform (processor), including Cloudflare as a sub-processor.
   3. MWT's trustees approve the **data residency arrangement** (D3): EU storage, and request processing at Cloudflare's edge.
-  4. MWT's trustees confirm the **operational safeguards** are in place:
+  4. MWT's trustees approve the **security controls and operational safeguards**:
+     - the Milestone 1 security controls in §4.1 to §4.6, working on staging
      - key custodians appointed and the independent recovery drill passed (§4.3a)
      - backups and a tested restore (MVP-18)
      - access reviewed (only invited MWT users; operator access by grant only)
@@ -463,7 +466,7 @@ The saving against the backlog comes from:
 - the Milestone 1 approach and small-PR sequence
 - one tenant-aware D1 database (§1.8)
 - Free plans first (§1.7)
-- the 18 days as a planning estimate
+- the 18 days as an indicative effort estimate, not a delivery commitment
 
 **Who decides what.** The founder approves what the bootstrap controls: the founder's own time, money, accounts and the platform's engineering. MWT's trustees approve anything about MWT's data, MWT's accounts or MWT's people; they are the data controller. Specialist advice informs decisions that carry legal or data protection risk.
 

@@ -14,7 +14,7 @@ Part of the MVP specification (`docs/mvp/README.md`). Requirements are in `docs/
 1. **A modular monolith.** One deployable app with clear internal modules. No microservices, queues or separate front-end build unless one is needed.
 2. **The fewest providers.** The MWT website already runs on Cloudflare, so the MVP stays on Cloudflare: Workers, D1 and R2. It adds no new paid services.
 3. **The Gift Aid rules are a pure library.** They take records in and give results out, with no I/O. They are tested exhaustively with synthetic data and are reusable by any future front end or tenant.
-4. **Multi-charity ready, not multi-charity built.** Every table has `charity_id`, and every query is scoped by it in one data-access layer. The MVP has no tenant sign-up, billing, per-tenant branding or cross-tenant admin.
+4. **Multi-charity ready, not multi-charity built.** One shared, tenant-aware database: every tenant-owned record has `charity_id`, every query is scoped by it in one data-access layer, and automated cross-tenant isolation tests prove it. A database per charity is not the default. The MVP has no tenant sign-up, billing, per-tenant branding or cross-tenant admin.
 5. **Boring and portable.** Standard SQL. Money in whole pence. UTC timestamps. Plain CSV export of everything.
 
 ## 2. Modules
@@ -82,12 +82,12 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
 - **Database:** Cloudflare D1 (SQLite).
   - The Free plan allows 500 MB per database, 5 GB in total, 5 million rows read and 100,000 rows written a day.
   - Time Travel restores to any minute in the last 7 days on Workers Free, or 30 days on Workers Paid.
-  - A database can be restricted to a jurisdiction at creation, so it stores data only in that region. This can't be changed later, so set it on day one [verify the EU option for MWT].
+  - A database can be restricted to a jurisdiction at creation, so it stores data only in that region. This can't be changed later, so set it on day one. Checked on 3 December 2026: the options are `eu`, `fedramp` and `us`, with no UK option, so the plan uses `eu`. MWT's trustees approve this residency before any real data (`docs/mvp/MILESTONE-1.md` §1.2, §4.7).
 - **Files:**
   - **Uploads:** imported CSVs are processed in memory and **not kept**; only their hash and the counts are kept.
   - **Schedule files:** if an attachment is chosen (W8), it is stored encrypted in R2.
   - **Backups:** nightly encrypted exports go to R2. The R2 free tier is 10 GB-month of storage.
-- **Workers Free limits:** 100,000 requests a day and 10 ms of CPU time per request. Large imports are processed in chunks of a few hundred rows per request. If that proves too tight, Workers Paid (P1, US$5 a month) gives 30 million CPU-milliseconds a month.
+- **Workers Free limits:** 100,000 requests a day and 10 ms of CPU time per request. Large imports are processed in chunks of a few hundred rows per request. If that proves too tight, Workers Paid (P1, US$5 a month) gives 30 million CPU-milliseconds a month. Free plans come first: Workers Paid is justified only by the measured thresholds T1 to T6 in `docs/mvp/MILESTONE-1.md` §1.7, with the founder's written approval.
 - **Where it lives:**
   - **A new repository for the platform,** as the strategy proposes (`docs/PRODUCT-STRATEGY.md` §5.1), owned according to the IP decision (§6b).
   - **This repository stays MWT's website.** MWT-specific content (declaration wording, funds) is imported as data, not copied in as code.
@@ -139,7 +139,7 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
 | Point-in-time restore | D1 Time Travel: 7 days on Workers Free | £0 |
 | Longer-term backups | Nightly cron exports every table (personal fields stay encrypted) to R2, keeping 35 daily and 12 monthly copies [Proposed] | Within the R2 free tier |
 | MWT's own copy | The administrator can download a full CSV export at any time, and is reminded monthly | £0 |
-| Restore test | Quarterly: restore last night's export into a scratch database and run the checks (row counts, audit chain, claim totals) | Volunteer time |
+| Restore test | Quarterly: restore last night's export into a scratch database and run the checks (row counts, audit chain, claim totals). Every 6 months, and before any real data, the test is run by an independent MWT key custodian using the sealed keys, without the founder's help (`docs/mvp/MILESTONE-1.md` §4.3a) | Volunteer time |
 | Monitoring | Built-in Workers logs and analytics; a daily health check (cron) writes a status record. Overdue backups or a broken audit chain show on the administrator's home page | £0 |
 | Error reporting | Built-in Workers logs. Sentry Developer (P36, free, one user) only if needed, with personal data scrubbing | £0 |
 | Incidents | A runbook covers restore from Time Travel, restore from an R2 export, and rotating keys and secrets. Recovery time target: 2 working days | |
@@ -155,8 +155,10 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
 | Cloudflare R2 (backups) | £0 within the 10 GB-month free tier | R2 pricing page (§10) |
 | Sign-in | £0 with Google sign-in through MWT's existing Workspace. Cloudflare Access free plan [verify user limit] | |
 | Email | £0: none needed in the MVP | |
-| Domain or subdomain for the platform | About £50 a year (A44, assumed) | |
-| **Total cash** | **About £50 to £100 a year** | |
+| Domain or subdomain for the platform | £0 in Milestone 1 (free `workers.dev` address). About £50 a year (A44, assumed) if the pilot needs one, only with approval | |
+| **Total cash** | **£0 in Milestone 1.** At most about £50 to £100 a year in the pilot, and only if a domain or Workers Paid is approved | |
+
+**No additional paid service** (monitoring, email, AI, R2 beyond the free tier, or any add-on) is introduced without the founder's written approval, and, for anything that would process MWT's data, MWT's trustees' approval too (`docs/mvp/MILESTONE-1.md` §1.7).
 
 This is lower than the commercial model's bootstrap figure (£194; `docs/COMMERCIAL-VIABILITY.md` §13). That figure assumed Neon and Postmark Basic. This proposal uses D1 and no email.
 
@@ -169,6 +171,8 @@ This is lower than the commercial model's bootstrap figure (£194; `docs/COMMERC
 **When other charities join**, costs move to the commercial model's Costs sheet: about £1,623 a year of fixed infrastructure, plus per-charity costs, insurance and paid labour (`docs/COMMERCIAL-VIABILITY.md` §13). Moving from D1 Free to Workers Paid (US$5 a month) is the first cost step.
 
 ## 9. Architecture decisions for the owner
+
+The Milestone 1 decision register, which says who approves each decision (founder, MWT trustees, or specialist advice), is in `docs/mvp/MILESTONE-1.md` §6.
 
 | # | Decision | Proposed default | Alternative |
 |---|---|---|---|

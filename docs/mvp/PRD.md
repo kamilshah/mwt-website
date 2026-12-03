@@ -390,11 +390,11 @@ Every rule has an ID. The platform stores the result of each rule for each donat
 
 | ID | Requirement |
 |---|---|
-| N1 | **Cost:** running cost during the MWT pilot within free plans plus email and domain, about £200 a year (`docs/mvp/ARCHITECTURE.md` §8) |
+| N1 | **Cost:** free plans first; £0 in Milestone 1. A paid plan or service only with the founder's written approval, on the measured thresholds in `docs/mvp/MILESTONE-1.md` §1.7 (`docs/mvp/ARCHITECTURE.md` §8) |
 | N2 | **Availability:** office-hours use and no on-call. A planned outage is fine with notice; data loss is not |
-| N3 | **Recovery:** recovery point under 24 hours (nightly encrypted backup) plus the provider's point-in-time restore where the plan offers it. Recovery time under 2 working days. A restore test every quarter |
-| N4 | **Security:** single sign-on with multi-factor authentication through MWT's Google Workspace accounts; least privilege; donor address and email fields encrypted at the application level; TLS everywhere; UK or EU data residency [verify region] |
-| N5 | **Privacy:** no donor personal data in logs, analytics, error reports or AI calls; a data protection impact assessment before go-live; a data processing agreement between MWT and the platform owner (`docs/PRODUCT-STRATEGY.md` §6c) |
+| N3 | **Recovery:** recovery point under 24 hours (nightly encrypted backup) plus the provider's point-in-time restore where the plan offers it. Recovery time under 2 working days. A restore test every quarter, and an independent key-recovery and restore test every 6 months that doesn't depend on the founder (`docs/mvp/MILESTONE-1.md` §4.3a) |
+| N4 | **Security:** single sign-on with multi-factor authentication through MWT's Google Workspace accounts; least privilege; donor address and email fields encrypted at the application level; TLS everywhere; EU data residency (D1 has no UK option), approved by MWT's trustees before real data (`docs/mvp/MILESTONE-1.md` §1.2) |
+| N5 | **Privacy:** no donor personal data in logs, analytics, error reports or AI calls; a data protection impact assessment before go-live; a data processing agreement between MWT and the platform owner (`docs/PRODUCT-STRATEGY.md` §6c). **No real donor data** until MWT's trustees approve the DPIA, data processing arrangements, residency and security controls (`docs/mvp/MILESTONE-1.md` §4.7) |
 | N6 | **Accessibility:** WCAG 2.2 AA, keyboard-only use, visible focus, labelled controls |
 | N7 | **Retention:** HMRC requires tax records to be kept 6 years after the end of the accounting period (charitable company) or, for a trust, the later of 6 years after the tax year and 12 months after the claim. Enduring declarations are kept while donations continue (HMRC ch. 3.30). MWT's current rule is 4 years from the last donation (`specs/05-gift-aid.md` §5). **The MVP deletes nothing** until the Treasurer resolves this conflict [TBD] |
 | N8 | **Performance:** pages load in under 2 seconds for MWT's volumes [TBD volumes]. An import of 10,000 rows completes in under 1 minute |
