@@ -182,6 +182,7 @@ The Milestone 1 decision register, which says who approves each decision (founde
 | 4 | Libraries | **None at runtime** in the MVP. Development tools only: TypeScript, Wrangler and the test runner | A small router or templating library, approved case by case |
 | 5 | Schedule output | **Rows to paste into HMRC's `.ods` template** (today's process) | Generate the `.ods` file directly; needs a library and testing against HMRC's template |
 | 6 | Telemetry and observability | **Cloudflare native, three layers:** authoritative records in D1 (never sampled), per-charity metrics in Analytics Engine, diagnostics in Workers Logs and Traces; alerts from an in-platform job via GitHub issues and in-app banners; no personal data in telemetry. Full record: `docs/mvp/OBSERVABILITY.md` | OpenTelemetry export to Grafana Cloud or Sentry: longer retention and richer tools, but a new sub-processor; deferred to a measured need |
+| 7 | Testing | **Vitest** (unit in Node; integration in the Workers runtime with a local D1 through Cloudflare's Vitest plugin), **Istanbul** coverage (V8 isn't supported in the Workers runtime), **Playwright** with **axe** against `wrangler dev`, two synthetic tenants, a cost-conscious CI with path filters and a nightly full run. No React Testing Library (no React in the platform). Full record: `docs/mvp/TESTING.md`; two-person plan: `docs/mvp/EXECUTION-PLAN.md` | `node:test` with `node:sqlite` (fewer tools, but SQLite in Node isn't D1); Jest (no Workers-runtime integration) |
 
 ## 10. Sources
 

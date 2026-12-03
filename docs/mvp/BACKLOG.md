@@ -54,7 +54,11 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 | MVP-20 | Parallel run: one claim cycle prepared in both the Sheet and the platform and compared line by line; the Sheet is retired only after the Treasurer signs off | Go-live | H | L | H | L | 3 |
 | | **Total** | | | | | | **85** |
 
-**Milestone 1 is refined** into 8 small PRs in `docs/mvp/MILESTONE-1.md`: about 18 days, an indicative effort estimate, not a delivery commitment. All day figures in this backlog are indicative in the same way.
+**Milestone 1 is refined** into 8 small PRs in `docs/mvp/MILESTONE-1.md`: about 20 person-days (about 13 working days elapsed with two contributors, `docs/mvp/EXECUTION-PLAN.md`), an indicative effort estimate, not a delivery commitment. All day figures in this backlog are indicative in the same way.
+
+**Testing** is decided in `docs/mvp/TESTING.md`: each feature carries its unit and integration tests and its end-to-end journey (E1 to E15) in the milestone that builds it.
+
+**Prototype cleanup** is in `docs/mvp/PROTOTYPE-AUDIT.md` §6 (C1 to C7, prototype repository).
 
 **Observability** is decided in `docs/mvp/OBSERVABILITY.md`: its Milestone 1 parts are inside M1-1 to M1-4, and the rest is added in the milestone that needs it (Analytics Engine metrics and the front-end error reporter in Milestone 2, Gift Aid process alerts in Milestones 3 and 4, backup alerts in MVP-18, AI usage and budgets with the first AI feature).
 
@@ -62,7 +66,7 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 
 | Milestone | Items | Days | What MWT can do afterwards |
 |---|---|---|---|
-| 1. Foundations | MVP-01 to MVP-05 | 21 (refined to about 18) | Sign in safely (no Gift Aid features yet) |
+| 1. Foundations | MVP-01 to MVP-05 | 21 (refined to about 20) | Sign in safely (no Gift Aid features yet) |
 | 2. Data in | MVP-06 to MVP-10 | 25 | Load MWT's history and see every record checked by the rules |
 | 3. **First value** | MVP-11 to MVP-13 | 15 | **See how much Gift Aid is recoverable, what's blocked and what's near its deadline.** This is the first measurable result, before any claim |
 | 4. Claims and money | MVP-14 to MVP-17 | 15 | Prepare, approve, submit, record payment and reconcile |

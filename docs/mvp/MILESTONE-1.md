@@ -2,7 +2,7 @@
 
 Status: **architecture and approach approved in principle by the owner (3 December 2026); final refinement before implementation.** No application code, repository, cloud account or database is created until the decisions in §6 are approved by the people named there.
 
-**The 18-day effort (§3) is an indicative effort estimate, not a delivery commitment.** Work proceeds one small PR at a time, and each PR is reviewed before the next starts.
+**The effort in §3 (about 20 person-days, up from 18 after the observability and testing decisions) is an indicative effort estimate, not a delivery commitment.** Work proceeds one small PR at a time, and each PR is reviewed before the next starts.
 
 **Real donor data is prohibited** until MWT's trustees approve the DPIA, the data processing arrangements, the data residency arrangement and the security controls (§4.7).
 
@@ -78,9 +78,9 @@ Facts below come from the providers' official pages (sources in §8). Anything n
 | Sentry, Grafana Cloud or other external observability | **Don't add** | Cloudflare's Workers Logs, Traces and Analytics Engine are enough, and avoid a new processor (`docs/mvp/OBSERVABILITY.md`) |
 | Email provider | **Don't add** | Sign-in through Google needs no email. Invitations are shown to the administrator as a link to pass on |
 | Lint toolchain (ESLint and plugins) | **Don't add yet** | `tsc --strict`, tests and the privacy scan catch what matters; avoids about 100 transitive packages. Revisit if code review needs it |
-| Test framework (Vitest or Jest) | **Don't add** | Node's built-in `node:test` runs TypeScript directly (as this repository does), and `node:sqlite` tests the SQL. Node 22 marks `node:sqlite` experimental, so it is used in tests only, with Node pinned in CI |
+| Test framework | **Superseded by `docs/mvp/TESTING.md`:** Vitest with Cloudflare's Workers-runtime plugin and Istanbul coverage, Playwright and axe. Earlier position: don't add | Node's built-in `node:test` runs TypeScript directly (as this repository does), and `node:sqlite` tests the SQL. Node 22 marks `node:sqlite` experimental, so it is used in tests only, with Node pinned in CI |
 | Full Gift Aid data model | **Build each table in the milestone that uses it** | Milestone 1 creates only the charity, user, membership, invitation, session, audit, access-grant, job-run and alert tables |
-| AI review and agent workflows, Lighthouse, Playwright | **Don't copy** from this repository | They cost API money and CI minutes, and none is needed for a back-office app at this stage |
+| AI review and agent workflows, Lighthouse | **Don't copy** from this repository | They cost API money and CI minutes, and none is needed for a back-office app at this stage. Playwright and axe are adopted with a new, smaller harness (`docs/mvp/TESTING.md`) |
 | Production environment | **Not created** in Milestone 1 | Production waits for explicit approval and G5 (`docs/mvp/BACKLOG.md` §1) |
 
 ### 1.6 Cheapest viable alternatives compared
@@ -208,12 +208,13 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 |---|---|
 | Purpose | A Worker that answers a health page with security headers, plus CI. No database, no deploy |
 | Files | Planned, in the platform repository: `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml` (no bindings yet), `src/index.ts`, `src/http/headers.ts`, `src/http/router.ts` (a few lines; no library), `scripts/privacy-scan.mjs`, `scripts/lib/privacy-patterns.mjs`, `tests/unit/headers.test.ts`, `tests/scripts/dependencies.test.mjs`, `.github/workflows/ci.yml`, `.github/dependabot.yml`, `AGENTS.md`, `README.md`, `SECURITY.md`, `docs/` (a copy of the MVP spec) |
-| Dependencies | **Development only, exact versions:** `typescript`, `wrangler`, `@cloudflare/workers-types` (types). No runtime dependencies |
+| Dependencies | **Development only, exact versions:** `typescript`, `wrangler`, `@cloudflare/workers-types`, `vitest`, `@cloudflare/vitest-plugin`, `@vitest/coverage-istanbul`, `@playwright/test`, `@axe-core/playwright` (D5, revised by `docs/mvp/TESTING.md`). No runtime dependencies |
+| Testing | Vitest `unit` and `integration` projects, Istanbul coverage with thresholds and ratchet, the outbound-network guard, and CI jobs `changes`, `check`, `e2e-smoke` and `gate` (`docs/mvp/TESTING.md` §7, T1 and T6) |
 | Observability | Planned `src/telemetry/log.ts`: the telemetry module with the envelope and allow-list (`docs/mvp/OBSERVABILITY.md` §3); a `request_id` on every request, returned as `X-Request-Id`; Workers Logs on with structured JSON |
 | Acceptance criteria | `npm run check` passes locally and in CI in under 3 minutes. Every log line has `env`, `service`, `release`, `request_id` and `tenant`; unknown fields are rejected. Every response carries CSP (`default-src 'none'` plus what pages need), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Unknown routes return 404 |
 | Tests | Headers on every route; 404 handling; privacy scan of `src/`, `tests/`, `docs/`; exact pins and SHA-pinned actions; the telemetry envelope; sentinel values never appear in captured logs |
 | Security | CI has read-only `contents` permission and no secrets. Actions pinned by SHA. Monthly Dependabot |
-| Effort | 2 days (0.5 day for the telemetry module) |
+| Effort | 2.5 days (0.5 day for the telemetry module, 0.5 day for the test harness) |
 | Ongoing cost | £0. CI is about 2 minutes per push [check the private repository's included Actions minutes]. Dependency updates about 1 hour a month |
 
 ### M1-2. Staging deployment (MVP-01, part 2)
@@ -234,7 +235,7 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | | |
 |---|---|
 | Purpose | Migrations, a data-access layer that requires a `charity_id`, and a synthetic data generator |
-| Files | Planned, in the platform repository: `migrations/0001_foundation.sql` (tables: `charity`, `app_user`, `membership`, `invitation`, `session`, `audit_event`, `access_grant`), `src/db/client.ts` (a small interface over D1's `prepare`, `bind` and `batch`; records each query's duration and rows read, logging slow queries without SQL values), `src/db/charity.ts`, `src/db/users.ts`, `tests/helpers/sqlite-d1.ts` (the same interface on `node:sqlite`, with atomic batches), `tests/helpers/synthetic.ts` (seeded generator: fictional names, `ZZ99` pseudo-postcodes assembled at runtime, `example.invalid` emails, all assembled at runtime so the privacy scanner never sees a literal postcode or email), `tests/unit/db.test.ts`, `scripts/seed-staging.mjs` |
+| Files | Planned, in the platform repository: `migrations/0001_foundation.sql` (tables: `charity`, `app_user`, `membership`, `invitation`, `session`, `audit_event`, `access_grant`), `src/db/client.ts` (a small interface over D1's `prepare`, `bind` and `batch`; records each query's duration and rows read, logging slow queries without SQL values), `src/db/charity.ts`, `src/db/users.ts`, `test/support/d1.ts` (fresh local D1 per test file in the Workers runtime, migrations applied with `applyD1Migrations()`), `test/factories/` (`docs/mvp/TESTING.md` §4.4), `tests/helpers/synthetic.ts` (seeded generator: fictional names, `ZZ99` pseudo-postcodes assembled at runtime, `example.invalid` emails, all assembled at runtime so the privacy scanner never sees a literal postcode or email), `tests/unit/db.test.ts`, `scripts/seed-staging.mjs` |
 | Dependencies | M1-1 |
 | Acceptance criteria | Migrations apply cleanly to an empty database, and again with no change. Tenancy follows §1.8: every tenant-owned table has `charity_id NOT NULL`, composite foreign keys and charity-scoped unique constraints. Every data-access function takes `charityId` and adds it to the query. Roles are limited to `admin`, `approver`, `volunteer` and `viewer` by a `CHECK` constraint. Staging is seeded with two synthetic charities ("Example Charity A" and "B") and synthetic users only, so isolation can be shown on staging too |
 | Tests | Migrations; constraints (unique membership, role check); the §1.8 isolation suite (schema test, two-charity data-access tests, static SQL check, cross-charity foreign key test); foreign-key enforcement checked once against staging D1; a check that the synthetic generator emits no literal postcode pattern into files |
@@ -252,7 +253,7 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | Dependencies | M1-3 |
 | Observability | Every scheduled run writes a `job_run` row. The alert job raises P1 for a failed audit check, P2 for repeated job failures and missed runs (`docs/mvp/OBSERVABILITY.md` §6), and opens a GitHub issue with codes and IDs only. The hourly external check opens an issue if `/health` fails or reports the alert job as stale |
 | Acceptance criteria | A change and its audit event commit together, or neither does. A failed or missed audit check produces an alert and a GitHub issue on staging; the issue holds no personal data. Updating or deleting an event fails. Altering any stored event, or removing one from the middle, is reported by the verifier, with the first bad sequence number. Concurrent writes produce a single unbroken chain. A synthetic sentinel value placed in a personal field never appears in `audit_event` |
-| Tests | All of the above, plus a check on staging D1 that triggers behave as in `node:sqlite` |
+| Tests | All of the above, run against a local D1 in the Workers runtime, plus a one-off check on staging D1 that the triggers behave the same |
 | Security | `AUDIT_KEY` is generated offline, stored as a secret, and included in key recovery (M1-8). The verifier's result is shown to administrators (later, on the home page) |
 | Effort | 3 days (0.5 day for job runs, alerts and the health check) |
 | Ongoing cost | £0. Uses 1 of the 5 free cron triggers. Alert review about 1 hour a month |
@@ -269,7 +270,8 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | Acceptance criteria | A valid invited MWT user signs in. Each of these is refused and logged with a reason code only: wrong state, reused code, wrong audience, expired token, wrong nonce, missing or other `hd`, unverified email, no invitation. Idle and absolute expiry work. A stolen cookie value doesn't match a database row unless it is the real token |
 | Tests | Every refusal case above against the fake Google key; cookie flags; session expiry and rotation |
 | Security | No library. Client secret and keys in Worker secrets. No ID token or email in logs. The redirect URL is fixed and not taken from the request |
-| Effort | 3 days |
+| Testing | The Playwright and axe harness against `wrangler dev`, using the fake Google sign-in server; journey E1 (`docs/mvp/TESTING.md` §5, T4) |
+| Effort | 3.5 days (0.5 day for the end-to-end harness) |
 | Ongoing cost | £0 (Google OAuth client is free) |
 
 ### M1-6. Roles, server-side authorisation, CSRF protection and operator separation (MVP-04, part 2)
@@ -283,7 +285,8 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | Acceptance criteria | AC-W1-2 and AC-W1-3 (`docs/mvp/PRD.md` W1). A volunteer's request to an approver action returns 403 from the server even if crafted by hand. A POST without a valid CSRF token or with a foreign `Origin` returns 403. Operator access without an active grant returns 403; with a grant it works until expiry, and every request is audited |
 | Tests | The permission matrix, every role against every route; CSRF; grant expiry; last-administrator protection; the §1.8 route tests (another charity's record ID returns 404; a user in two charities sees each only in its own context) |
 | Security | Authorisation on the server only. Pages render only data the role may see |
-| Effort | 3 days |
+| Testing | Journeys E2 and E3; scenarios S4, S5, S6 and S9 (`docs/mvp/TESTING.md` §4.2, T5) |
+| Effort | 3.5 days (0.5 day for the journeys) |
 | Ongoing cost | £0 |
 
 ### M1-7. Field encryption and blind indexes (MVP-05, part 1)
@@ -321,25 +324,25 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | PR | Backlog item | Effort (days) |
 |---|---|---|
 | M1-0 (owner set-up) | All | 0.5 |
-| M1-1 Skeleton, CI and telemetry module | MVP-01 | 2 |
+| M1-1 Skeleton, CI, telemetry module and test harness | MVP-01 | 2.5 |
 | M1-2 Staging deploy | MVP-01 | 1 |
 | M1-3 Database foundations, tenant isolation and synthetic data | MVP-02 | 2.5 |
 | M1-4 Audit log, job runs and alerts | MVP-03 | 3 |
-| M1-5 Google sign-in and sessions | MVP-04 | 3 |
-| M1-6 Roles, CSRF and operator separation | MVP-04 | 3 |
+| M1-5 Google sign-in, sessions and the end-to-end harness | MVP-04 | 3.5 |
+| M1-6 Roles, CSRF, operator separation and journeys E2 and E3 | MVP-04 | 3.5 |
 | M1-7 Field encryption | MVP-05 | 1.5 |
 | M1-8 Key management and independent recovery | MVP-05 | 1.5 |
-| Contingency | | 0 |
-| **Total** | | **18** (backlog estimate: 21) |
+| Contingency | | 0.5 |
+| **Total** | | **About 20 person-days** (was 18; backlog estimate: 21). With two contributors, about 13 working days elapsed (`docs/mvp/EXECUTION-PLAN.md`) |
 
-**This is an indicative effort estimate, not a delivery commitment.** The stronger isolation tests (M1-3) and the independent recovery tooling (M1-8) add a day between them, and the observability foundations (M1-1, M1-4) another day; both came from contingency, which is now used up, so overrun is more likely than before. If the work needs longer, the sequence stays the same and the PRs stay small; scope isn't cut to fit the estimate.
+**This is an indicative effort estimate, not a delivery commitment.** The stronger isolation tests (M1-3) and the independent recovery tooling (M1-8) add a day between them, and the observability foundations (M1-1, M1-4) another day; both came from contingency. The testing decision (`docs/mvp/TESTING.md`) adds 1.5 days for the test and end-to-end harness (M1-1, M1-5, M1-6), and half a day of contingency is restored, giving about 20 person-days. If the work needs longer, the sequence stays the same and the PRs stay small; scope isn't cut to fit the estimate.
 
 The saving against the backlog comes from:
 - leaving R2 to MVP-18
 - adding no lint or test frameworks
 - creating only the foundation tables now; donor, declaration and donation tables move to the Milestone 2 items that use them (about 1 day moves there)
 
-**Order and parallel work.** M1-1, then M1-2 and M1-3 in either order, then M1-4, then M1-5, then M1-6. M1-7 can start any time after M1-1. M1-8 comes last.
+**Order and parallel work.** M1-1, then M1-2 and M1-3 in either order, then M1-4, then M1-5, then M1-6. M1-7 can start any time after M1-1. M1-8 comes last. The two-person schedule is in `docs/mvp/EXECUTION-PLAN.md`.
 
 **Ongoing cost after Milestone 1:**
 - **Cash:** £0 a year.
@@ -455,7 +458,7 @@ The saving against the backlog comes from:
 | Costs creep through unapproved services | Low | Medium | §1.7: only the listed free services; measured triggers and written approval for anything else |
 | No UK-only hosting; requests may be processed outside the EU in transit | Certain (a fact of the platform) | Medium (compliance) | EU storage relies on UK adequacy for the EEA. Record it in the DPIA; MWT trustees decide (D3) |
 | MWT's Workspace blocks the platform's OAuth client | Medium | Low | The Workspace administrator allows it, or use Cloudflare Access instead |
-| `node:sqlite` behaves differently from D1 | Low | Medium | A staging check of migrations and triggers in M1-3 and M1-4; tests against real D1 before each milestone ends |
+| Local D1 in tests behaves differently from hosted D1 | Low | Medium | Tests run in the Workers runtime with a local D1 (`docs/mvp/TESTING.md`), plus a staging check of migrations and triggers in M1-3 and M1-4 |
 | A database export blocks queries | Certain during export | Low | Exports run at night (MVP-18) |
 | Private repository CI minutes run out | Low | Low | One small job; docs-only changes skip tests; check the plan's included minutes |
 | Founder's dual role (MWT trustee and platform operator) | Certain | Medium (governance) | Operator identity separated; MWT-granted access; independent trustee approvals (`docs/PRODUCT-STRATEGY.md` §6c) |
@@ -468,7 +471,7 @@ The saving against the backlog comes from:
 - the Milestone 1 approach and small-PR sequence
 - one tenant-aware D1 database (§1.8)
 - Free plans first (§1.7)
-- the 18 days as an indicative effort estimate, not a delivery commitment
+- the effort as an indicative estimate, not a delivery commitment (18 days then; about 20 after the observability and testing decisions)
 
 **Who decides what.** The founder approves what the bootstrap controls: the founder's own time, money, accounts and the platform's engineering. MWT's trustees approve anything about MWT's data, MWT's accounts or MWT's people; they are the data controller. Specialist advice informs decisions that carry legal or data protection risk.
 
@@ -478,7 +481,7 @@ The saving against the backlog comes from:
 | D2 | **Cloudflare account for the platform**, separate from MWT's website account, on Free plans | **Yes** | No; MWT's website account isn't touched | No | Approve |
 | D3 | **Data residency:** D1 (and later R2) in the `eu` jurisdiction, with request processing at Cloudflare's edge | **Yes, for synthetic-data development only** | **Yes, before real data:** recorded in the DPIA and data processing agreement | **Data protection:** DPIA, the processing agreement, and Cloudflare's processing terms and sub-processors | Approve for synthetic data now; trustees decide before real data |
 | D4 | **Sign-in:** Google OpenID Connect restricted to MWT's Workspace domain, with Cloudflare Access as the fallback | **Yes:** the technical option, and a Google Cloud project with no billing | **Yes:** MWT's Workspace administrator allows the app. Trustees decide whether the Google Cloud project sits under the founder or MWT | No | Option A; project owner confirmed by MWT |
-| D5 | **Development dependencies only:** `typescript`, `wrangler`, `@cloudflare/workers-types`. No runtime libraries | **Yes** | No | No | Approve |
+| D5 | **Development dependencies only:** `typescript`, `wrangler`, `@cloudflare/workers-types`, plus the test tools in `docs/mvp/TESTING.md` §1 (Vitest, Cloudflare's Vitest plugin, Istanbul coverage, Playwright, axe). No runtime libraries | **Yes** | No | No | Approve |
 | D6 | **Key custody and recovery** (§4.3a) | **Yes:** the design, and appointing a deputy operator | **Yes:** appoint the two MWT key custodians; approve where MWT keeps its export copies; receive drill results | **Optional security review** of the recovery model before real data | Approve the design; trustees appoint custodians |
 | D7 | **Cost limit:** Free plans only; Workers Paid (about £48 a year) only on a measured trigger (§1.7, T1 to T6) with the founder's written approval; nothing else without approval | **Yes**: the founder funds it | Only if a service would process MWT's data (a new sub-processor) | No | Approve |
 | D8 | **Staging only:** no production environment, real data or custom domain in Milestone 1 | **Yes** | **Yes, to lift it:** real data needs the §4.7 gate | **Data protection,** as in D3, before the gate is lifted | Approve |

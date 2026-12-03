@@ -228,7 +228,7 @@ Observability adds almost no cash cost at any size. The real cost is people's ti
 
 ## 11. Milestone 1 versus later
 
-**Milestone 1** (folded into existing PRs; about 1 day, within the indicative 18 days; see `docs/mvp/MILESTONE-1.md`):
+**Milestone 1** (folded into existing PRs; about 1 day of the indicative Milestone 1 estimate; see `docs/mvp/MILESTONE-1.md` §3):
 - **M1-1:**
   - the telemetry module with the envelope and allow-list
   - `request_id` and the `X-Request-Id` header
