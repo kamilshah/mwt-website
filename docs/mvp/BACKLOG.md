@@ -22,7 +22,7 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 | G2 | Hosting, sign-in, repository and "no runtime libraries" (`docs/mvp/ARCHITECTURE.md` §9) | Owner |
 | G3 | Synthetic or anonymised sample exports (bank, PayPal, Sheet tabs) and MWT's data volumes | Treasurer |
 | G4 | Fund flags for Gift Aid (R8), with scholarly input where needed | Treasurer |
-| G5 | Independent MWT trustees approve the pilot, licence, data processing agreement and data protection impact assessment; the roles are assigned (`docs/PRODUCT-STRATEGY.md` §6c) | Independent MWT trustees |
+| G5 | Independent MWT trustees approve the pilot, licence, data processing agreement and data protection impact assessment; the roles are assigned (`docs/PRODUCT-STRATEGY.md` §6c). The residency arrangement and operational safeguards, including an independent key-recovery drill, are approved too (`docs/mvp/MILESTONE-1.md` §4.7) | Independent MWT trustees |
 | G6 | Retention aligned with HMRC's 6-year rule; needed before any deletion feature | Treasurer |
 | G7 | Four eyes: a second approver, or a countersignature rule | Owner and Treasurer |
 
@@ -52,7 +52,7 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 | MVP-20 | Parallel run: one claim cycle prepared in both the Sheet and the platform and compared line by line; the Sheet is retired only after the Treasurer signs off | Go-live | H | L | H | L | 3 |
 | | **Total** | | | | | | **85** |
 
-**Milestone 1 is refined** into 8 small PRs (about 18 days) in `docs/mvp/MILESTONE-1.md`.
+**Milestone 1 is refined** into 8 small PRs (about 18 days, a planning estimate rather than a deadline) in `docs/mvp/MILESTONE-1.md`.
 
 **Milestones.** Each ends with a demonstration to the Treasurer:
 
@@ -88,7 +88,7 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 
 | ID | Item | Value | Complexity | Risk | Ongoing cost |
 |---|---|---|---|---|---|
-| C1 | Tenant isolation decision and build: a separate D1 database per charity, or stricter shared checks; isolation tests | H | M | H | L |
+| C1 | Tenant isolation review before the second charity: keep the shared tenant-aware database or take an option in `docs/mvp/MILESTONE-1.md` §1.8; extend the isolation tests | H | M | H | L |
 | C2 | Charity onboarding by the operator: settings, funds, wording versions, users | H | M | M | M |
 | C3 | Baseline capture tool, so prior and independent claims are never billed | H | M | H | L |
 | C4 | Fee ledger, monthly invoices and credit notes, plus the fee cap and tiers (`docs/COMMERCIAL-VIABILITY.md` §8) | H | M | H | M |

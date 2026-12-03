@@ -7,6 +7,7 @@ Part of the MVP specification (`docs/mvp/README.md`). Requirements are in `docs/
 - **R2 is deferred** to MVP-18.
 - **No custom domain or error-reporting service** until the pilot needs them.
 - **Google sign-in is recommended.** The Cloudflare Access user limit is unverified.
+- **Refined after approval in principle (3 December 2026):** one tenant-aware database with cross-tenant isolation tests and no commitment to a database per charity (`docs/mvp/MILESTONE-1.md` §1.8); key custody that doesn't depend on the founder (§4.3a there); measured triggers for any paid plan (§1.7 there).
 
 ## 1. Principles
 
@@ -33,7 +34,7 @@ Part of the MVP specification (`docs/mvp/README.md`). Requirements are in `docs/
 ## 3. Data model (minimum)
 
 Conventions:
-- Every table has `id` (text, random), `charity_id` (except `charity` and `user`), `created_at` and `updated_at`.
+- Every table has `id` (text, random), `created_at` and `updated_at`. Every tenant-owned table also has `charity_id NOT NULL`, and references between tenant tables include it. Only the platform tables (`charity`, the user, and the session) don't (`docs/mvp/MILESTONE-1.md` §1.8).
 - Money is an integer of pence.
 - Dates are ISO `YYYY-MM-DD`; timestamps are UTC.
 - **Personal fields** (marked 🔒) are encrypted at the application level with AES-GCM. The key is a Worker secret.
@@ -61,8 +62,8 @@ Conventions:
 | **audit_event** | `at`, `actor_user_id`, `actor_type` (user, system, ai, operator), `action`, `entity_type`, `entity_id`, `changed_fields` (names only), `reason`, `prev_hash`, `hash` | Append only. No personal values (`docs/mvp/PRD.md` §7) |
 
 **Multi-charity path:**
-- **Now:** one D1 database, with `charity_id` on every row and every query.
-- **Later:** either keep one database with stricter checks, or give each charity its own D1 database. D1 is built for many small databases: 10 on the free plan, 100,000 on Workers Paid. Separate databases give strong isolation without row-level security. Decide when the second charity joins (`docs/mvp/BACKLOG.md` C-items).
+- **Now:** one tenant-aware D1 database, with `charity_id` on every tenant-owned row and every query, and cross-tenant isolation tests in every milestone.
+- **Later:** no commitment to a database per charity at any size. The options (stay with one database, shards, a separate database only for a charity that needs it, a database per charity, or Postgres with row-level security) and the signals that reopen the decision are in `docs/mvp/MILESTONE-1.md` §1.8. Decide when the second charity joins (`docs/mvp/BACKLOG.md` C1).
 
 ## 4. Technical architecture
 
@@ -114,8 +115,8 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
 ## 6. Security
 
 - **Sign-in:** MWT's Google Workspace accounts, with multi-factor authentication enforced by Google. There are no passwords in the platform.
-  - **Sessions:** HTTP-only, Secure, SameSite=Strict cookies with an idle timeout.
-  - **Forms:** CSRF tokens on every form.
+  - **Sessions:** a `__Host-` cookie, HTTP-only, Secure and SameSite=Lax (Strict would drop the cookie on the redirect back from Google), with idle and absolute timeouts (`docs/mvp/MILESTONE-1.md` M1-5).
+  - **Forms:** CSRF tokens and an `Origin` check on every form.
 - **Authorisation:** every request is checked in one place against the membership role (`docs/mvp/PRD.md` §3).
 - **Operator access:** the founder's operator access uses a separate identity. Donor data stays locked unless an administrator grants time-limited access, and every grant and access is audited (`docs/PRODUCT-STRATEGY.md` §6c).
 - **Encryption:**
@@ -123,7 +124,7 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
   - The provider encrypts data at rest.
   - The application encrypts personal fields (🔒 in §3).
   - Keys are Worker secrets, with a separate key for blind indexes.
-  - The key-recovery copy is held offline by MWT's administrator, so MWT can always decrypt its own export.
+  - Recovery doesn't depend on the founder: two sealed copies are held by MWT key custodians, with an offline decryption tool and independent drills (`docs/mvp/MILESTONE-1.md` §4.3a). MWT can always decrypt its own export.
 - **Input:**
   - CSV import is size-limited and rejects formula-like cells in exports (cells starting with `=`, `+`, `-` or `@` are prefixed), as the Apps Script does today.
   - All SQL is parameterised.
@@ -171,7 +172,7 @@ This is lower than the commercial model's bootstrap figure (£194; `docs/COMMERC
 
 | # | Decision | Proposed default | Alternative |
 |---|---|---|---|
-| 1 | Database | **Cloudflare D1** with an EU jurisdiction: same provider as the website, free, Time Travel, per-tenant databases later | Neon Postgres (P35): row-level security and standard Postgres, but another provider and a 6-hour restore window on the free plan |
+| 1 | Database | **Cloudflare D1** with an EU jurisdiction: same provider as the website, free, Time Travel; one tenant-aware database, with other options kept open (`docs/mvp/MILESTONE-1.md` §1.8) | Neon Postgres (P35): row-level security and standard Postgres, but another provider and a 6-hour restore window on the free plan |
 | 2 | Sign-in | **Google OpenID Connect** limited to MWT's Workspace domain: no new provider; reuses the existing OAuth pattern | Cloudflare Access: less code, but its free-plan user limit is unverified |
 | 3 | Repository | **A new private repository for the platform**, owned per the IP decision (`docs/PRODUCT-STRATEGY.md` §6b) | Build inside this repository: faster to start, but it mixes MWT's site with the reusable platform |
 | 4 | Libraries | **None at runtime** in the MVP. Development tools only: TypeScript, Wrangler and the test runner | A small router or templating library, approved case by case |
