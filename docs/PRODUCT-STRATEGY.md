@@ -46,7 +46,17 @@ The brief lists seven capabilities. Most are crowded markets: website builders, 
 
 Revenue per charity in a billing cycle = configured % × **attributable Gift Aid received**, plus the subscription.
 
-**Viability research:** `docs/COMMERCIAL-VIABILITY.md` (report, published facts and assumptions register) and `docs/commercial-model.xlsx` (financial model). In short: per-charity Gift Aid gaps are small, subscriptions carry most recurring revenue, a mix weighted to charities under £100k does not break even at 100 clients, and a £100k+ mix breaks even at about 30 (Medium assumptions).
+**Viability research:**
+- `docs/COMMERCIAL-VIABILITY.md`: the report, published facts and assumptions register.
+- `docs/commercial-model.xlsx`: the financial model.
+- `docs/NONPROFIT-PRICING.md`: nonprofit pricing and eligibility register.
+
+In short:
+- Per-charity Gift Aid gaps are small, and subscriptions carry most recurring revenue.
+- The platform pays standard prices: nonprofit offers belong to the charity's own accounts.
+- AI inference is paid by each charity, outside platform margin.
+- Medium assumptions, 10% fee: a mix weighted to charities under £100k breaks even at about 79 clients; a £100k+ mix at about 24.
+- Charities under £100k can end up worse off after fees, the subscription and their own AI costs.
 
 Illustration only, not a forecast. Take £40,000 of eligible but unclaimed donations: Gift Aid at 25p per £1 is £10,000, and a 10% fee would be £1,000 plus VAT, if VAT applies (§6). Revenue is uneven: one-off backlog recoveries come first, then ongoing claims.
 
