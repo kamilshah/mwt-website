@@ -4,6 +4,14 @@ Part of the MVP specification (`docs/mvp/README.md`). It schedules the Milestone
 
 **Status:** proposed, 3 December 2026. Effort figures are **indicative estimates, not delivery commitments**.
 
+**Revised by the engineering baseline (proposed):** `docs/mvp/ENGINEERING-BASELINE.md` §11 adopts the platform/product split: **Contributor A owns the platform** (tenancy, database and data access, auth and permissions, security and audit, shared APIs and infrastructure, CI/CD, observability foundations) and **Contributor B owns the product** (onboarding, dashboard, Gift Aid workflows, donation and donor management, and later website management and AI features). If that baseline is approved, it replaces the lanes in §1 to §3 below as follows:
+- A: PR1 skeleton (replaces M1-1), PR2 D1, Drizzle and tenancy (replaces M1-3), M1-2, M1-4, M1-5, M1-7, M1-8.
+- B: PR3 UI shell and component harness, onboarding and dashboard screens against A's day-2 interfaces and fakes, M1-6 screens (A reviews authorisation), then the Gift Aid rules library once the Treasurer confirms the rules.
+- Checkpoints: interfaces with fakes on day 2; PR2 merged on day 5; first cross-lane journey on day 8; weekly staging demo.
+- About 22 person-days in total [estimate].
+
+The tables below are the earlier allocation, kept until the founder decides.
+
 ## 1. Contributors
 
 | | Contributor A | Contributor B |

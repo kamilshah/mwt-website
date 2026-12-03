@@ -13,6 +13,7 @@ It defines the smallest Gift Aid recovery platform that Mercy Welfare Trust (MWT
 | `docs/mvp/OBSERVABILITY.md` | Technology decision for telemetry and observability: logs, metrics, traces, alerts, tenant dashboards, AI cost attribution, costs at 1, 10 and 100 charities, and what is built when |
 | `docs/mvp/TESTING.md` | Technology decision for automated testing: tools, test pyramid and coverage targets, critical and tenant-isolation scenarios, end-to-end journeys, CI design and costs |
 | `docs/mvp/EXECUTION-PLAN.md` | Two-person engineering execution plan for Milestone 1: lanes, order, ownership and working agreements |
+| `docs/mvp/ENGINEERING-BASELINE.md` | Consolidated engineering baseline (proposed): stack review, ADR-001 to ADR-016, target deployment, CI/CD, two-person ownership, costs at 1, 10 and 100 charities, security and residency, the first three PRs, Claude for Nonprofits website editing, and what to agree before PR1 |
 | `docs/mvp/PROTOTYPE-AUDIT.md` | Read-only audit of this prototype's Cloudflare usage, CI/CD and scripts, with a cleanup backlog and retirement plan |
 | `docs/mvp/BACKLOG.md` | The scope split (MWT MVP, later MWT improvements, multi-charity, AI) and a prioritised implementation backlog |
 
