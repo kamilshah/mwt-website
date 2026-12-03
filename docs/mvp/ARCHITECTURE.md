@@ -128,7 +128,7 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
 - **Input:**
   - CSV import is size-limited and rejects formula-like cells in exports (cells starting with `=`, `+`, `-` or `@` are prefixed), as the Apps Script does today.
   - All SQL is parameterised.
-- **Logging:** request logs contain no query strings with personal data and no field values; errors are logged with IDs only. The privacy scanner runs in CI.
+- **Logging and telemetry:** only allow-listed fields (environment, service, request and correlation IDs, opaque charity ID, route template, codes and timings). No personal data, declaration content, bodies, query strings or credentials; errors are logged as codes. Tested with sentinel values (`docs/mvp/OBSERVABILITY.md` §3). The privacy scanner runs in CI.
 - **Headers:** a strict Content-Security-Policy, no third-party scripts, `X-Frame-Options: DENY`.
 - **Dependencies:** as few as possible, pinned exactly and updated monthly (same policy as this repository).
 
@@ -140,8 +140,8 @@ Sign-in: Google (MWT Workspace accounts) through OpenID Connect, or Cloudflare A
 | Longer-term backups | Nightly cron exports every table (personal fields stay encrypted) to R2, keeping 35 daily and 12 monthly copies [Proposed] | Within the R2 free tier |
 | MWT's own copy | The administrator can download a full CSV export at any time, and is reminded monthly | £0 |
 | Restore test | Quarterly: restore last night's export into a scratch database and run the checks (row counts, audit chain, claim totals). Every 6 months, and before any real data, the test is run by an independent MWT key custodian using the sealed keys, without the founder's help (`docs/mvp/MILESTONE-1.md` §4.3a) | Volunteer time |
-| Monitoring | Built-in Workers logs and analytics; a daily health check (cron) writes a status record. Overdue backups or a broken audit chain show on the administrator's home page | £0 |
-| Error reporting | Built-in Workers logs. Sentry Developer (P36, free, one user) only if needed, with personal data scrubbing | £0 |
+| Monitoring | Workers Logs and Traces (diagnostics, 7 days), Analytics Engine (per-charity metrics) and authoritative `job_run` and `alert` records in D1. An in-platform alert job raises GitHub issues for platform staff and in-app banners for charities (`docs/mvp/OBSERVABILITY.md`). Overdue backups or a broken audit chain show on the administrator's home page | £0 |
+| Error reporting | Built-in Workers Logs, plus a small front-end error reporter to the platform's own endpoint (Milestone 2). Sentry (P36) is deferred: only on a measured need, with approval as a new sub-processor (`docs/mvp/OBSERVABILITY.md` §9) | £0 |
 | Incidents | A runbook covers restore from Time Travel, restore from an R2 export, and rotating keys and secrets. Recovery time target: 2 working days | |
 
 ## 8. Deployment and operating costs
@@ -181,6 +181,7 @@ The Milestone 1 decision register, which says who approves each decision (founde
 | 3 | Repository | **A new private repository for the platform**, owned per the IP decision (`docs/PRODUCT-STRATEGY.md` §6b) | Build inside this repository: faster to start, but it mixes MWT's site with the reusable platform |
 | 4 | Libraries | **None at runtime** in the MVP. Development tools only: TypeScript, Wrangler and the test runner | A small router or templating library, approved case by case |
 | 5 | Schedule output | **Rows to paste into HMRC's `.ods` template** (today's process) | Generate the `.ods` file directly; needs a library and testing against HMRC's template |
+| 6 | Telemetry and observability | **Cloudflare native, three layers:** authoritative records in D1 (never sampled), per-charity metrics in Analytics Engine, diagnostics in Workers Logs and Traces; alerts from an in-platform job via GitHub issues and in-app banners; no personal data in telemetry. Full record: `docs/mvp/OBSERVABILITY.md` | OpenTelemetry export to Grafana Cloud or Sentry: longer retention and richer tools, but a new sub-processor; deferred to a measured need |
 
 ## 10. Sources
 
@@ -192,3 +193,4 @@ The Milestone 1 decision register, which says who approves each decision (founde
 - Cloudflare R2 pricing: <https://developers.cloudflare.com/r2/pricing/>
 - Neon pricing: <https://neon.com/pricing>
 - Pricing register IDs (P1, P34 to P36): `docs/NONPROFIT-PRICING.md`
+- Observability sources: `docs/mvp/OBSERVABILITY.md` §12

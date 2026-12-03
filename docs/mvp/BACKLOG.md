@@ -56,6 +56,8 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 
 **Milestone 1 is refined** into 8 small PRs in `docs/mvp/MILESTONE-1.md`: about 18 days, an indicative effort estimate, not a delivery commitment. All day figures in this backlog are indicative in the same way.
 
+**Observability** is decided in `docs/mvp/OBSERVABILITY.md`: its Milestone 1 parts are inside M1-1 to M1-4, and the rest is added in the milestone that needs it (Analytics Engine metrics and the front-end error reporter in Milestone 2, Gift Aid process alerts in Milestones 3 and 4, backup alerts in MVP-18, AI usage and budgets with the first AI feature).
+
 **Milestones.** Each ends with a demonstration to the Treasurer:
 
 | Milestone | Items | Days | What MWT can do afterwards |

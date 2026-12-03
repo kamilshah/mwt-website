@@ -24,7 +24,7 @@ Facts below come from the providers' official pages (sources in §8). Anything n
 |---|---|---|---|
 | Workers requests | 100,000 a day | No limit (US$5 a month plan, P1) | Far more than a handful of volunteers need |
 | Workers CPU time | **10 ms per request**, and 10 ms per cron run | Up to 5 minutes (default 30 seconds) | Enough for sign-in, page rendering, encryption and hashing. Large CSV imports (Milestone 2) and audit-chain checks must work in small chunks, or move to Workers Paid |
-| Cron triggers | **5 per account** | 1,000 | The MVP needs 2 or 3 (audit check, deadlines, backup) |
+| Cron triggers | **5 per account** | 1,000 | The MVP needs 2 or 3 (a 15-minute alert job that also runs the daily audit check and deadlines, and the nightly backup) |
 | Environment variables and secrets | 64 per Worker, 5 KB each | 128 | Enough for keys and settings |
 | D1 storage | 500 MB per database, 5 GB in total, 10 databases | 10 GB per database | MWT's data is far smaller [MWT volumes TBD] |
 | D1 reads and writes | 5 million rows read and 100,000 rows written a day | 25 billion read and 50 million written a month included | Enough. A full import of a few thousand rows is well under the daily write limit |
@@ -75,11 +75,11 @@ Facts below come from the providers' official pages (sources in §8). Anything n
 |---|---|---|
 | R2 bucket | **Defer** to MVP-18 | No real data to back up; Time Travel covers staging |
 | Custom domain | **Defer.** Use the free `workers.dev` address for staging | Saves about £50 a year until the pilot. Cookies use the `__Host-` prefix, so they stay bound to the exact host |
-| Sentry or other error reporting | **Don't add** | Built-in Workers logs are enough, and avoid a processor that could receive personal data |
+| Sentry, Grafana Cloud or other external observability | **Don't add** | Cloudflare's Workers Logs, Traces and Analytics Engine are enough, and avoid a new processor (`docs/mvp/OBSERVABILITY.md`) |
 | Email provider | **Don't add** | Sign-in through Google needs no email. Invitations are shown to the administrator as a link to pass on |
 | Lint toolchain (ESLint and plugins) | **Don't add yet** | `tsc --strict`, tests and the privacy scan catch what matters; avoids about 100 transitive packages. Revisit if code review needs it |
 | Test framework (Vitest or Jest) | **Don't add** | Node's built-in `node:test` runs TypeScript directly (as this repository does), and `node:sqlite` tests the SQL. Node 22 marks `node:sqlite` experimental, so it is used in tests only, with Node pinned in CI |
-| Full Gift Aid data model | **Build each table in the milestone that uses it** | Milestone 1 creates only the charity, user, membership, invitation, session, audit and access-grant tables |
+| Full Gift Aid data model | **Build each table in the milestone that uses it** | Milestone 1 creates only the charity, user, membership, invitation, session, audit, access-grant, job-run and alert tables |
 | AI review and agent workflows, Lighthouse, Playwright | **Don't copy** from this repository | They cost API money and CI minutes, and none is needed for a back-office app at this stage |
 | Production environment | **Not created** in Milestone 1 | Production waits for explicit approval and G5 (`docs/mvp/BACKLOG.md` §1) |
 
@@ -97,7 +97,7 @@ Facts below come from the providers' official pages (sources in §8). Anything n
 ### 1.7 Cost controls: Free plans first
 
 **Allowed without further approval:**
-- Cloudflare Workers Free and D1 Free, in the platform's own Cloudflare account.
+- Cloudflare Workers Free and D1 Free, in the platform's own Cloudflare account, including Workers Logs, Workers Traces and Analytics Engine within their free allowances (`docs/mvp/OBSERVABILITY.md` §7).
 - A private GitHub repository on the founder's existing plan, with its included Actions minutes.
 - A Google Cloud project used only for the OAuth client, with no billing account attached.
 
@@ -209,10 +209,11 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | Purpose | A Worker that answers a health page with security headers, plus CI. No database, no deploy |
 | Files | Planned, in the platform repository: `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml` (no bindings yet), `src/index.ts`, `src/http/headers.ts`, `src/http/router.ts` (a few lines; no library), `scripts/privacy-scan.mjs`, `scripts/lib/privacy-patterns.mjs`, `tests/unit/headers.test.ts`, `tests/scripts/dependencies.test.mjs`, `.github/workflows/ci.yml`, `.github/dependabot.yml`, `AGENTS.md`, `README.md`, `SECURITY.md`, `docs/` (a copy of the MVP spec) |
 | Dependencies | **Development only, exact versions:** `typescript`, `wrangler`, `@cloudflare/workers-types` (types). No runtime dependencies |
-| Acceptance criteria | `npm run check` passes locally and in CI in under 3 minutes. Every response carries CSP (`default-src 'none'` plus what pages need), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Unknown routes return 404 |
-| Tests | Headers on every route; 404 handling; privacy scan of `src/`, `tests/`, `docs/`; exact pins and SHA-pinned actions |
+| Observability | Planned `src/telemetry/log.ts`: the telemetry module with the envelope and allow-list (`docs/mvp/OBSERVABILITY.md` §3); a `request_id` on every request, returned as `X-Request-Id`; Workers Logs on with structured JSON |
+| Acceptance criteria | `npm run check` passes locally and in CI in under 3 minutes. Every log line has `env`, `service`, `release`, `request_id` and `tenant`; unknown fields are rejected. Every response carries CSP (`default-src 'none'` plus what pages need), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Unknown routes return 404 |
+| Tests | Headers on every route; 404 handling; privacy scan of `src/`, `tests/`, `docs/`; exact pins and SHA-pinned actions; the telemetry envelope; sentinel values never appear in captured logs |
 | Security | CI has read-only `contents` permission and no secrets. Actions pinned by SHA. Monthly Dependabot |
-| Effort | 1.5 days |
+| Effort | 2 days (0.5 day for the telemetry module) |
 | Ongoing cost | £0. CI is about 2 minutes per push [check the private repository's included Actions minutes]. Dependency updates about 1 hour a month |
 
 ### M1-2. Staging deployment (MVP-01, part 2)
@@ -222,7 +223,7 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | Purpose | Deploy the skeleton to staging on `workers.dev`, by manual dispatch only |
 | Files | Planned, in the platform repository: `.github/workflows/deploy-staging.yml` (`workflow_dispatch`, `staging` environment), `wrangler.toml` (staging environment, D1 binding), `docs/runbooks/deploy.md` |
 | Dependencies | M1-0, M1-1 |
-| Acceptance criteria | A manual run deploys to the staging `workers.dev` address, and the health page returns 200 with the headers above. **No production environment exists in the configuration.** Deployment is never automatic |
+| Acceptance criteria | A manual run deploys to the staging `workers.dev` address, and the health page returns 200 with the headers above. Workers Logs and Traces are on for staging at 100% sampling. **No production environment exists in the configuration.** Deployment is never automatic |
 | Tests | A post-deploy smoke check in the workflow (curl the health page, check the headers) |
 | Security | The token is scoped to staging. The workflow can only target `staging`. Staging holds synthetic data only |
 | Effort | 1 day |
@@ -233,7 +234,7 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | | |
 |---|---|
 | Purpose | Migrations, a data-access layer that requires a `charity_id`, and a synthetic data generator |
-| Files | Planned, in the platform repository: `migrations/0001_foundation.sql` (tables: `charity`, `app_user`, `membership`, `invitation`, `session`, `audit_event`, `access_grant`), `src/db/client.ts` (a small interface over D1's `prepare`, `bind` and `batch`), `src/db/charity.ts`, `src/db/users.ts`, `tests/helpers/sqlite-d1.ts` (the same interface on `node:sqlite`, with atomic batches), `tests/helpers/synthetic.ts` (seeded generator: fictional names, `ZZ99` pseudo-postcodes assembled at runtime, `example.invalid` emails, all assembled at runtime so the privacy scanner never sees a literal postcode or email), `tests/unit/db.test.ts`, `scripts/seed-staging.mjs` |
+| Files | Planned, in the platform repository: `migrations/0001_foundation.sql` (tables: `charity`, `app_user`, `membership`, `invitation`, `session`, `audit_event`, `access_grant`), `src/db/client.ts` (a small interface over D1's `prepare`, `bind` and `batch`; records each query's duration and rows read, logging slow queries without SQL values), `src/db/charity.ts`, `src/db/users.ts`, `tests/helpers/sqlite-d1.ts` (the same interface on `node:sqlite`, with atomic batches), `tests/helpers/synthetic.ts` (seeded generator: fictional names, `ZZ99` pseudo-postcodes assembled at runtime, `example.invalid` emails, all assembled at runtime so the privacy scanner never sees a literal postcode or email), `tests/unit/db.test.ts`, `scripts/seed-staging.mjs` |
 | Dependencies | M1-1 |
 | Acceptance criteria | Migrations apply cleanly to an empty database, and again with no change. Tenancy follows §1.8: every tenant-owned table has `charity_id NOT NULL`, composite foreign keys and charity-scoped unique constraints. Every data-access function takes `charityId` and adds it to the query. Roles are limited to `admin`, `approver`, `volunteer` and `viewer` by a `CHECK` constraint. Staging is seeded with two synthetic charities ("Example Charity A" and "B") and synthetic users only, so isolation can be shown on staging too |
 | Tests | Migrations; constraints (unique membership, role check); the §1.8 isolation suite (schema test, two-charity data-access tests, static SQL check, cross-charity foreign key test); foreign-key enforcement checked once against staging D1; a check that the synthetic generator emits no literal postcode pattern into files |
@@ -246,14 +247,15 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | | |
 |---|---|
 | Purpose | Every change writes an audit event in the same D1 batch. Events form a per-charity chain that can't be quietly edited |
-| Files | Planned, in the platform repository: `src/audit/event.ts`, `src/audit/chain.ts`, `src/audit/verify.ts`, `migrations/0002_audit_guards.sql` (triggers that abort `UPDATE` and `DELETE` on `audit_event`), `src/cron.ts` (daily check), `tests/unit/audit.test.ts` |
+| Files | Planned, in the platform repository: `src/audit/event.ts`, `src/audit/chain.ts`, `src/audit/verify.ts`, `migrations/0002_audit_guards.sql` (triggers that abort `UPDATE` and `DELETE` on `audit_event`), `src/cron.ts` (one scheduled handler: the 15-minute alert job, which also runs the daily audit check), `src/ops/job-run.ts`, `src/ops/alerts.ts`, `migrations/0003_ops.sql` (`job_run`, `alert`), `.github/workflows/health-check.yml` (hourly external check of an authenticated `/health` endpoint), `docs/runbooks/incidents.md` (severities and escalation), `tests/unit/audit.test.ts`, `tests/unit/alerts.test.ts` |
 | Design | Per-charity sequence number, unique (`charity_id`, `seq`), so two writers can't fork the chain: the second fails and retries. Each event's `mac` is HMAC-SHA256 over the event's canonical JSON plus the previous `mac`, using `AUDIT_KEY` (a Worker secret). Someone with database access but not the key can't rewrite history undetected. Only field names are stored for personal fields, never values. The daily check verifies the events added since the last checkpoint, in chunks within the 10 ms limit |
 | Dependencies | M1-3 |
-| Acceptance criteria | A change and its audit event commit together, or neither does. Updating or deleting an event fails. Altering any stored event, or removing one from the middle, is reported by the verifier, with the first bad sequence number. Concurrent writes produce a single unbroken chain. A synthetic sentinel value placed in a personal field never appears in `audit_event` |
+| Observability | Every scheduled run writes a `job_run` row. The alert job raises P1 for a failed audit check, P2 for repeated job failures and missed runs (`docs/mvp/OBSERVABILITY.md` §6), and opens a GitHub issue with codes and IDs only. The hourly external check opens an issue if `/health` fails or reports the alert job as stale |
+| Acceptance criteria | A change and its audit event commit together, or neither does. A failed or missed audit check produces an alert and a GitHub issue on staging; the issue holds no personal data. Updating or deleting an event fails. Altering any stored event, or removing one from the middle, is reported by the verifier, with the first bad sequence number. Concurrent writes produce a single unbroken chain. A synthetic sentinel value placed in a personal field never appears in `audit_event` |
 | Tests | All of the above, plus a check on staging D1 that triggers behave as in `node:sqlite` |
 | Security | `AUDIT_KEY` is generated offline, stored as a secret, and included in key recovery (M1-8). The verifier's result is shown to administrators (later, on the home page) |
-| Effort | 2.5 days |
-| Ongoing cost | £0. Uses 1 of the 5 free cron triggers |
+| Effort | 3 days (0.5 day for job runs, alerts and the health check) |
+| Ongoing cost | £0. Uses 1 of the 5 free cron triggers. Alert review about 1 hour a month |
 
 ### M1-5. Google sign-in and sessions (MVP-04, part 1)
 
@@ -319,18 +321,18 @@ Effort is in founder working days. "Ongoing cost" is cash a year plus maintenanc
 | PR | Backlog item | Effort (days) |
 |---|---|---|
 | M1-0 (owner set-up) | All | 0.5 |
-| M1-1 Skeleton and CI | MVP-01 | 1.5 |
+| M1-1 Skeleton, CI and telemetry module | MVP-01 | 2 |
 | M1-2 Staging deploy | MVP-01 | 1 |
 | M1-3 Database foundations, tenant isolation and synthetic data | MVP-02 | 2.5 |
-| M1-4 Audit log | MVP-03 | 2.5 |
+| M1-4 Audit log, job runs and alerts | MVP-03 | 3 |
 | M1-5 Google sign-in and sessions | MVP-04 | 3 |
 | M1-6 Roles, CSRF and operator separation | MVP-04 | 3 |
 | M1-7 Field encryption | MVP-05 | 1.5 |
 | M1-8 Key management and independent recovery | MVP-05 | 1.5 |
-| Contingency | | 1 |
+| Contingency | | 0 |
 | **Total** | | **18** (backlog estimate: 21) |
 
-**This is an indicative effort estimate, not a delivery commitment.** The stronger isolation tests (M1-3) and the independent recovery tooling (M1-8) add a day between them, taken from contingency. If the work needs longer, the sequence stays the same and the PRs stay small; scope isn't cut to fit the estimate.
+**This is an indicative effort estimate, not a delivery commitment.** The stronger isolation tests (M1-3) and the independent recovery tooling (M1-8) add a day between them, and the observability foundations (M1-1, M1-4) another day; both came from contingency, which is now used up, so overrun is more likely than before. If the work needs longer, the sequence stays the same and the PRs stay small; scope isn't cut to fit the estimate.
 
 The saving against the backlog comes from:
 - leaving R2 to MVP-18
@@ -480,6 +482,7 @@ The saving against the backlog comes from:
 | D6 | **Key custody and recovery** (§4.3a) | **Yes:** the design, and appointing a deputy operator | **Yes:** appoint the two MWT key custodians; approve where MWT keeps its export copies; receive drill results | **Optional security review** of the recovery model before real data | Approve the design; trustees appoint custodians |
 | D7 | **Cost limit:** Free plans only; Workers Paid (about £48 a year) only on a measured trigger (§1.7, T1 to T6) with the founder's written approval; nothing else without approval | **Yes**: the founder funds it | Only if a service would process MWT's data (a new sub-processor) | No | Approve |
 | D8 | **Staging only:** no production environment, real data or custom domain in Milestone 1 | **Yes** | **Yes, to lift it:** real data needs the §4.7 gate | **Data protection,** as in D3, before the gate is lifted | Approve |
+| D9 | **Observability** (`docs/mvp/OBSERVABILITY.md`): Cloudflare-native telemetry with no personal data, alerts via GitHub issues and in-app banners, no Sentry or Grafana for now | **Yes:** the design and the free-plan tooling | **Yes, before real data:** the DPIA records that Cloudflare may store telemetry outside the EU, which is acceptable only because it holds no personal data | **Data protection,** as part of the DPIA (D3) | Approve |
 
 **Gate G5 needs all of these, and none can be approved by the founder alone:**
 - the data protection impact assessment
@@ -491,7 +494,7 @@ Specialist advice is needed for the data protection impact assessment and the da
 
 ## 7. What happens after approval
 
-1. The founder approves D1, D2, D5, D7 and D8, and D3 and D4 for synthetic-data development.
+1. The founder approves D1, D2, D5, D7, D8 and D9, and D3 and D4 for synthetic-data development.
 2. MWT confirms its part of D4 (Workspace administrator; Google Cloud project owner). MWT's trustees start appointing the key custodians (D6). Nothing in M1-1 to M1-7 waits for the custodians, but M1-8's drill does.
 3. The owner completes M1-0.
 4. PRs M1-1 to M1-8 are opened one at a time in the platform repository, each with its tests and checks.

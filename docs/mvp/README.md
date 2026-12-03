@@ -10,6 +10,7 @@ It defines the smallest Gift Aid recovery platform that Mercy Welfare Trust (MWT
 | `docs/mvp/USER-JOURNEYS.md` | Step-by-step journeys for MWT's volunteers, from onboarding to reconciling HMRC payments |
 | `docs/mvp/ARCHITECTURE.md` | The data model, technical architecture, what to reuse from this repository, security, backups and recovery, and deployment and operating costs |
 | `docs/mvp/MILESTONE-1.md` | Milestone 1 plan: architecture validated against current provider documentation, cost comparison, PR sequence for MVP-01 to MVP-05, security requirements, risks and decisions |
+| `docs/mvp/OBSERVABILITY.md` | Technology decision for telemetry and observability: logs, metrics, traces, alerts, tenant dashboards, AI cost attribution, costs at 1, 10 and 100 charities, and what is built when |
 | `docs/mvp/BACKLOG.md` | The scope split (MWT MVP, later MWT improvements, multi-charity, AI) and a prioritised implementation backlog |
 
 **Ground rules carried over from this repository:**
