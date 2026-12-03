@@ -86,7 +86,7 @@ async function main() {
   }
 
   // Loaded here, not at the top, so the exported helpers can be tested without node_modules
-  // (the Unit Tests workflow runs without installing dependencies).
+  // (for example a guardrail test run without npm ci).
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ maxRetries: 4 });
   const params = buildRequest(input, {

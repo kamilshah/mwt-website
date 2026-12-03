@@ -35,10 +35,8 @@ Staff and volunteers edit pages in the website editor at `/admin/` (no coding). 
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| Build on Pass | PRs, `main` | Lint, types, tests, spell check, privacy scan, **one** build, then E2E tests, the quality report (Lighthouse, page weight vs `main`) and the Cloudflare Pages preview, all from that build |
-| Unit Tests | PRs | Fast guardrail tests |
+| Build on Pass | PRs, `main` | Lint, types, tests, spell check, privacy scan, **one** build, then E2E tests, the quality report (Lighthouse, page weight vs `main`) and the Cloudflare Pages preview, all from that build. Docs-only PRs stop after the checks; Lighthouse runs only when pages could change; the AI spell check report runs only when spelling fails (T-059) |
 | AI PR Reviewer | PRs | Address scan plus evidence-based AI review (`scripts/ai-review.mjs`; Gemini by default, `AI_PROVIDER=claude` for Claude). Verdict: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN (adds the `needs-human` label) or NONE; advisory only |
-| AI Spell Check | PRs | Spelling report and suggested dictionary words (never pushes) |
 | AI PR Description | PRs | Adds an AI summary block to the PR body, keeping what you wrote |
 | Dev & Tester | Manual only (paused) | Writes feature code, then tests (Gemini by default); fixes failing tests in `fix-tests` mode; tests run in a job with no secrets before anything is pushed |
 | Agent Review Fix / `/ai-fix` | Reviewer verdict, PR comments | Gemini proposes fixes |
@@ -63,7 +61,7 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Secret / variables (optional) | Only when `AI_PROVIDER=claude` |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
 | `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
-| Merge Gatekeeper | After the checks above | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
+| Merge Gatekeeper | After Build on Pass or AI PR Reviewer finishes | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
 | Deploy Trial Site | Push to `main` (unless `TEST_DEPLOY_ENABLED=false`) | Tests, builds (with the "Test version" banner) and deploys to `https://mwt-website-test.pages.dev` for user trials |
 | Deploy Production | Push to `main` (when `PRODUCTION_DEPLOY_ENABLED=true`) | Tests, builds and deploys the site and its functions to the production Pages project |
 | Clean Up Cloudflare Preview | PR merged or closed (or manual, by branch) | Deletes that branch's Cloudflare Pages preview deployments to stay within the free tier; never touches production |

@@ -25,11 +25,11 @@ name: Merge Gatekeeper
 
 on:
   workflow_run:
+    # Only the two workflows that can finish last (T-059): each run is a billed job, and runs after
+    # quicker workflows always found checks still pending.
     workflows:
       - "Build on Pass"
-      - "Unit Tests"
       - "AI PR Reviewer"
-      - "AI Spell Check"
     types: [completed]
 
 permissions:
@@ -49,6 +49,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.head_branch != 'main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Trusted code only: workflow_run checks out the default branch, never the PR's code.
       - name: Checkout shared privacy rules from main

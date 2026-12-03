@@ -2,6 +2,8 @@
 
 Part of the MVP specification (`docs/mvp/README.md`). This is a **read-only audit** of this repository (the MWT website prototype) on 3 December 2026, at commit `0f2ce4d` on `main`. Nothing was changed, deleted or deployed.
 
+**Update (T-059, PR #84):** that PR acts on findings F3, F4 and F5 and cleanup items C1 and C3. It removes the duplicate Unit Tests and AI Spell Check workflows (the AI spell check now runs inside Build on Pass, only when CSpell fails), and docs-only PRs no longer build, run browser tests, deploy a preview or run Lighthouse. The findings below describe the repository before that change.
+
 **What was checked:**
 - the code and workflow files
 - GitHub's workflow-run history through the API
@@ -56,9 +58,9 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 |---|---|---|---|
 | F1 | **The repository is public,** so GitHub Actions minutes on standard runners are free | Repository settings | Minutes cost nothing here. The concern is noise and Cloudflare deploy volume. The private platform repository is designed separately (`docs/mvp/TESTING.md` §7) |
 | F2 | **Heavy run volume** | 100 Build on Pass runs in about 38 hours; one PR run is about 7.6 job-minutes (verify 52 s, build 44 s, e2e 112 s, report 205 s, preview 43 s) | Most of the volume comes from agent and AI-driven pushes |
-| F3 | **Duplicate tests:** `.github/workflows/unit-tests.yml` runs `node --test`, which `verify` already runs through `npm test` | Both workflows | About 22 minutes per 100 PR pushes, for no extra assurance. It is not a required check (the ruleset requires only a review), so removing it doesn't block merges |
-| F4 | **Duplicate spell check:** CSpell runs in `verify` and again in AI Spell Check | Both workflows | Small. Keep `verify`'s; AI Spell Check adds only Gemini suggestions, which are off by default |
-| F5 | **Docs-only PRs build, run Lighthouse and deploy a preview** | PR #87 (documents only) got previews and a Lighthouse report | Unnecessary Cloudflare deploys and about 5 job-minutes per push |
+| F3 | **Duplicate tests** (fixed by T-059): the former `unit-tests.yml` workflow ran `node --test`, which `verify` already runs through `npm test` | Both workflows, before T-059 | About 22 minutes per 100 PR pushes, for no extra assurance. It is not a required check (the ruleset requires only a review), so removing it doesn't block merges |
+| F4 | **Duplicate spell check** (fixed by T-059): CSpell runs in `verify` and again in AI Spell Check | Both workflows | Small. Keep `verify`'s; AI Spell Check adds only Gemini suggestions, which are off by default |
+| F5 | **Docs-only PRs build, run Lighthouse and deploy a preview** (fixed by T-059) | PR #87 (documents only) got previews and a Lighthouse report | Unnecessary Cloudflare deploys and about 5 job-minutes per push |
 | F6 | **The trial deploy always fails** | 22 runs, 0 successes | Noise on every `main` push; the trial site doesn't exist |
 | F7 | **Dormant agent workflows hold write-capable secrets:** `agent-dev-tester.yml` (paused, manual), `agent-review-fix.yml`, `ai-pr-description.yml`, `ai-comment-responder.yml`, plus `AGENT_TOKEN` and `ANTHROPIC_API_KEY` | Workflow files; `specs/09-editorial-and-delivery.md` secrets table | Attack surface and maintenance with no current use |
 | F8 | **Action versions differ between workflows:** `deploy-test.yml` uses older `checkout` and `setup-node` pins than `deploy-production.yml` | Workflow files | Harmless, but Dependabot should keep them aligned |
@@ -120,9 +122,9 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 
 | # | Item | Value | Risk | Effort |
 |---|---|---|---|---|
-| C1 | Skip `report` and `deploy-preview-comment` when a PR changes no site files. Site files are `app/`, `components/`, `content/`, `lib/`, `public/`, `functions/`, `package*.json` and `next.config.ts` | Fewer Cloudflare deploys | Low: a path check | 0.5 day |
+| C1 | **Done in T-059.** Skip `report` and `deploy-preview-comment` when a PR changes no site files. Site files are `app/`, `components/`, `content/`, `lib/`, `public/`, `functions/`, `package*.json` and `next.config.ts` | Fewer Cloudflare deploys | Low: a path check | 0.5 day |
 | C2 | Fix the trial deploy: make `TestSiteBanner.test.tsx` independent of the job's environment. Clear the variable in the "renders nothing" case | The trial site deploys at last; `main` goes green | Low | 0.25 day |
-| C3 | Remove `.github/workflows/unit-tests.yml` (duplicate) | Less noise | Low: not a required check | 0.1 day |
+| C3 | **Done in T-059.** Remove the duplicate `unit-tests.yml` workflow | Less noise | Low: not a required check | 0.1 day |
 | C4 | Scripts: remove `preview:wrangler`; alias `start`; add a safe `clean` | Removes a laptop-deploy path | Low | 0.25 day |
 | C5 | Dashboard checks (owner, read-only): which Pages projects exist, their variables and secrets, token scope and expiry, any D1, R2, KV or Workers resources, deploy count against plan limits, the billing page | Confirms the **[dashboard]** rows before anything is retired | None | 1 hour |
 | C6 | Decide the AI workflows' future. Retire the paused agents (`agent-dev-tester.yml`, `agent-review-fix.yml`, `ai-pr-description.yml`, `ai-comment-responder.yml`), their scripts and tests, `AGENT_TOKEN`, `ANTHROPIC_API_KEY` and `@anthropic-ai/sdk`. Keep or drop the AI review | Smaller attack surface; lower API spend | Medium: touches `AGENTS.md` and the specs, so it needs a human review | 1 day |
@@ -151,14 +153,14 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 
 **Title:** `CI: stop docs-only previews, fix the trial deploy, remove duplicate workflow and laptop deploy script`
 
-**Covers:** C1 to C4 only.
+**Covers:** C2 and C4 only. C1 and C3 were done by T-059 (PR #84), so the bullets for them below no longer apply.
 
 **Doesn't touch:** production deploy, security headers, the privacy scanner, AI workflows or any Cloudflare resource.
 
 **Changes:**
 - `.github/workflows/build-on-pass.yml`: a `changes` step whose output gates `report` and `deploy-preview-comment`.
 - `components/layout/TestSiteBanner.test.tsx`: the "renders nothing" case clears `NEXT_PUBLIC_SITE_ENV`.
-- Delete `.github/workflows/unit-tests.yml`.
+- ~~Delete the `unit-tests.yml` workflow~~ (done by T-059).
 - `package.json`: remove `preview:wrangler`, alias `start`, add `clean`.
 - `specs/09-editorial-and-delivery.md` and `AGENTS.md`: update the command table.
 

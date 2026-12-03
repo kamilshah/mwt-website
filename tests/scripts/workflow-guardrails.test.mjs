@@ -174,10 +174,12 @@ describe('workflow hardening', () => {
     assert.ok(!/^\s+(pull_request|workflow_run|push|schedule):/m.test(on), 'only workflow_dispatch may trigger it');
   });
 
-  it('does not push from the spell-check workflow', () => {
-    const { text } = workflows.find((w) => w.name === 'ai-spellcheck.yml');
-    assert.ok(!/git push/.test(text));
-    assert.ok(!/contents:\s*write/.test(text));
+  it('does not push from the AI spell check', () => {
+    const { text } = workflows.find((w) => w.name === 'build-on-pass.yml');
+    const job = text.slice(text.indexOf('\n  ai-spellcheck:\n'));
+    assert.ok(job.length > 1, 'ai-spellcheck job exists');
+    assert.ok(!/git push/.test(job));
+    assert.ok(!/contents:\s*write/.test(job));
   });
 
   it('reviews a PR with the base branch\'s reviewer, never the PR\'s own copy', () => {
@@ -195,5 +197,45 @@ describe('workflow hardening', () => {
     for (const f of ['scripts/ai-review.mjs', 'tests/scripts/ai-review.test.mjs', 'scripts/spec-lint.mjs', 'scripts/ai-spellcheck.mjs', 'tests/scripts/dependencies.test.mjs', 'AGENTS.md', 'GEMINI.md', 'scripts/lib/privacy-patterns.mjs', '.github/workflows/x.yml', 'package.json'])
       assert.ok(re.test(f), f);
     assert.ok(!re.test('app/page.tsx'));
+  });
+});
+
+// T-059: GitHub Actions minutes are billed once the repository is private.
+describe('CI minutes (T-059)', () => {
+  const bop = workflows.find((w) => w.name === 'build-on-pass.yml').text;
+  const job = (name) => {
+    const start = bop.indexOf(`\n  ${name}:\n`);
+    assert.ok(start > 0, `job ${name} exists`);
+    return bop.slice(start, bop.indexOf('steps:', start));
+  };
+
+  it('gives every job a time limit', () => {
+    for (const { name, text } of workflows) {
+      const runsOn = (text.match(/^\s+runs-on:/gm) ?? []).length;
+      const limits = (text.match(/^\s+timeout-minutes: \d+$/gm) ?? []).length;
+      assert.equal(limits, runsOn, `${name}: every job needs timeout-minutes`);
+    }
+  });
+
+  it('skips the build (and so e2e, the preview and Lighthouse) for docs-only PRs', () => {
+    assert.match(job('build'), /if: needs\.verify\.outputs\.site == 'true'/);
+    for (const name of ['e2e', 'deploy-preview-comment', 'report']) assert.match(job(name), /needs: (build|\[verify, build\])/, name);
+    assert.match(job('report'), /needs\.verify\.outputs\.ui == 'true'/);
+    assert.match(bop, /grep -qvE '\^\(specs\/\|docs\/\|/, 'only docs paths count as docs');
+  });
+
+  it('runs the AI spell check only when CSpell failed', () => {
+    assert.match(job('ai-spellcheck'), /needs\.verify\.outputs\.spell_failed == 'true'/);
+  });
+
+  it('caches the Playwright browser', () => {
+    assert.match(bop, /path: ~\/\.cache\/ms-playwright/);
+  });
+
+  it('has no duplicate test or spelling workflows, and the gatekeeper waits only for the last ones', () => {
+    for (const gone of ['unit-tests.yml', 'ai-spellcheck.yml']) assert.ok(!workflows.some((w) => w.name === gone), gone);
+    const gate = workflows.find((w) => w.name === 'agent-gatekeeper.yml').text;
+    const list = gate.match(/workflows:\n((?:\s+- "[^"]+"\n)+)/)[1];
+    assert.deepEqual([...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]), ['Build on Pass', 'AI PR Reviewer']);
   });
 });

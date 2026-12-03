@@ -59,7 +59,7 @@ Checked in this repository on 3 December 2026.
 | Bindings | No Wrangler configuration and no D1, R2, KV or Queue bindings | D1 first; R2 when files are stored (MVP-18) |
 | Hosting | Cloudflare Pages: `mwt-website-preview` (per-PR previews), `mwt-website-test` and `mwt-website` [dashboard] | A separate Cloudflare account for the platform (D2) |
 | Tests | Vitest 5.1.2 with React Testing Library and jsdom, `node:test`, Playwright 1.65.1 with axe, Lighthouse CI | As §9 |
-| CI | 13 workflows in `.github/workflows/`, including paused AI agent workflows | §10 |
+| CI | 11 workflows in `.github/workflows/` after T-059 (PR #84) removed two duplicates, including paused AI agent workflows | §10 |
 | Repository | Public | New repository (D1 in `docs/mvp/MILESTONE-1.md` §6); visibility to agree (ADR-013) |
 
 **PR #87** (this branch) is documentation only. It adds the MVP specification, the Milestone 1 plan, the observability and testing decisions, the execution plan and the prototype audit. It changes no code, workflow or infrastructure.
@@ -128,10 +128,10 @@ This review had **no access to the Cloudflare or GitHub dashboards**. The invent
 ## 6. Prototype cleanup
 
 The cleanup backlog is `docs/mvp/PROTOTYPE-AUDIT.md` §6 (C1 to C7) and the proposed small PR is §8 there. It is **not opened**; it waits for the founder's go-ahead. In short:
-- Run previews and Lighthouse only when site files change.
-- Fix the test-site banner test so the trial deploy can pass.
-- Remove the duplicate `unit-tests.yml` workflow.
-- Tidy the package scripts.
+- Fix the test-site banner test so the trial deploy can pass (C2).
+- Tidy the package scripts (C4).
+
+T-059 (PR #84) already skips previews and Lighthouse on docs-only PRs (C1) and removes the duplicate workflows (C3).
 
 The prototype is transitional: no new features go into it. It is retired once MWT runs on the platform (`docs/mvp/PROTOTYPE-AUDIT.md` §7). Its components, design tokens and tests are the starting point for the platform's UI shell (PR3).
 
@@ -349,7 +349,7 @@ The previous plan was £0 in Milestone 1 (`docs/mvp/MILESTONE-1.md` §1.7). The 
 | P1 | M1-2 staging deploy, M1-4 audit and jobs, M1-5 sign-in, M1-6 roles and CSRF, M1-7 encryption, M1-8 key recovery | A (M1-2, M1-4, M1-5, M1-7, M1-8); B with A reviewing (M1-6 screens) | Proposed |
 | P2 | Onboarding and dashboard screens on real data | B | Proposed |
 | P2 | Gift Aid rules library (MVP-06), after the Treasurer confirms the rules | B | Proposed |
-| P3 | Prototype cleanup PR (C1 to C4) | Either | Waiting for go-ahead |
+| P3 | Prototype cleanup PR (C2 and C4; C1 and C3 done in T-059) | Either | Waiting for go-ahead |
 | Future | AI gateway module, charity credentials (ADR-009) | A | Future |
 | Future | Website management and the Claude connector (§15) | B, with A on OAuth | Future |
 | Future | Generic OIDC (Microsoft), custom domains, Queues, Workflows | A | Future |

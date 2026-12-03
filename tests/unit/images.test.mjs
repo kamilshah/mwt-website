@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { imageVariantPath } from '../../lib/images/loader.ts';
 
-// sharp is a dev dependency. The "Unit Tests" workflow runs without installing dependencies and sets
-// NO_DEPS_TESTS=1, so only there the sharp-based tests skip. Anywhere else a missing sharp fails the
+// sharp is a dev dependency. When the tests are run without installing dependencies, set
+// NO_DEPS_TESTS=1 and only then the sharp-based tests skip. Anywhere else a missing sharp fails the
 // tests instead of hiding them (T-041).
 let sharp;
 let buildImages;

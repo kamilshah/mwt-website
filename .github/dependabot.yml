@@ -1,4 +1,4 @@
-# T-033: weekly dependency updates, grouped so there are few PRs to review.
+# T-033: monthly dependency updates (weekly until T-059 cut CI minutes for the private repository), grouped so there are few PRs to review.
 # Versions in package.json are exact (no ^ or ~) and every action is pinned to a commit SHA with a
 # version comment; Dependabot keeps both styles when it updates. tests/scripts/dependencies.test.mjs checks it.
 # Dependabot PRs get no secrets: previews, AI review and AI spell check skip them, but every test,
@@ -8,8 +8,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: Europe/London
     versioning-strategy: increase
@@ -40,8 +39,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: Europe/London
     open-pull-requests-limit: 3

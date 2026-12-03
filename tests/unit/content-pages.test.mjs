@@ -95,7 +95,7 @@ describe('content/pages in the repository', () => {
     try {
       ({ checkContent } = await import('../../scripts/check-content.mjs'));
     } catch {
-      return; // gray-matter not installed (Unit Tests workflow); `npm run check` runs this
+      return; // gray-matter not installed (a run without npm ci); `npm run check` runs this
     }
     assert.deepEqual(checkContent(), []);
   });
