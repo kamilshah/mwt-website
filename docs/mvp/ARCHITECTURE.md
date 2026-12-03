@@ -2,6 +2,12 @@
 
 Part of the MVP specification (`docs/mvp/README.md`). Requirements are in `docs/mvp/PRD.md`. Provider facts were read on the providers' own pages on 3 December 2026 (sources in §10).
 
+**Validated on 3 December 2026** (`docs/mvp/MILESTONE-1.md` §1). Changes from this document:
+- **D1 has no UK jurisdiction.** It offers `eu`, which UK adequacy covers for the EEA. Request processing can't be limited to a region on our plans.
+- **R2 is deferred** to MVP-18.
+- **No custom domain or error-reporting service** until the pilot needs them.
+- **Google sign-in is recommended.** The Cloudflare Access user limit is unverified.
+
 ## 1. Principles
 
 1. **A modular monolith.** One deployable app with clear internal modules. No microservices, queues or separate front-end build unless one is needed.

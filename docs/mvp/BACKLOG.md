@@ -52,6 +52,8 @@ These come from `docs/mvp/PRD.md` §9 and `docs/mvp/ARCHITECTURE.md` §9. Buildi
 | MVP-20 | Parallel run: one claim cycle prepared in both the Sheet and the platform and compared line by line; the Sheet is retired only after the Treasurer signs off | Go-live | H | L | H | L | 3 |
 | | **Total** | | | | | | **85** |
 
+**Milestone 1 is refined** into 8 small PRs (about 18 days) in `docs/mvp/MILESTONE-1.md`.
+
 **Milestones.** Each ends with a demonstration to the Treasurer:
 
 | Milestone | Items | Days | What MWT can do afterwards |
