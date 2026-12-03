@@ -52,11 +52,10 @@ Revenue per charity in a billing cycle = configured % × **attributable Gift Aid
 - `docs/NONPROFIT-PRICING.md`: nonprofit pricing and eligibility register.
 
 In short:
-- Per-charity Gift Aid gaps are small, and subscriptions carry most recurring revenue.
-- The platform pays standard prices: nonprofit offers belong to the charity's own accounts.
-- AI inference is paid by each charity, outside platform margin.
-- Medium assumptions, 10% fee: a mix weighted to charities under £100k breaks even at about 79 clients; a £100k+ mix at about 24.
-- Charities under £100k can end up worse off after fees, the subscription and their own AI costs.
+- **No-go as a self-sustaining business at up to 100 charities** under Medium assumptions once founder and engineering time is costed at market rates.
+- **Conditional go** for a pilot aimed at charities over £100k income, provided pilot audits confirm the recovery assumptions.
+- **Charities under £100k aren't viable customers** under any pricing tested. A free entry tier with a fee cap protects them, but still loses money for the platform.
+- **Cost basis:** the platform pays standard prices, and AI inference is paid by each charity.
 
 Illustration only, not a forecast. Take £40,000 of eligible but unclaimed donations: Gift Aid at 25p per £1 is £10,000, and a 10% fee would be £1,000 plus VAT, if VAT applies (§6). Revenue is uneven: one-off backlog recoveries come first, then ongoing claims.
 

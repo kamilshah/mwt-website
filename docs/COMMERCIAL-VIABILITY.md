@@ -1,53 +1,55 @@
 # Commercial viability: Gift Aid-led charity SaaS (3 December 2026)
 
 Companion to `docs/PRODUCT-STRATEGY.md`. Supporting files:
-- **Financial model:** `docs/commercial-model.xlsx`. It uses live formulas, and every price and assumption has its own cell.
-- **Nonprofit pricing register:** `docs/NONPROFIT-PRICING.md`, which matches the model's Pricing sheet.
+- **Financial model:** `docs/commercial-model.xlsx`. It uses live formulas, and every price and assumption has its own cell. Its Checks sheet must read ALL PASS.
+- **Nonprofit pricing register:** `docs/NONPROFIT-PRICING.md`, a selected-provider survey that matches the model's Pricing sheet.
 
 How each number is labelled:
 - **[Fact]** is published.
 - **[Derived]** is our arithmetic on published data.
-- **[Price]** is a provider's published standard price, checked on its own page on 3 December 2026 (register IDs P1 to P27).
-- **[Assumption]** is not published. Assumptions are numbered A1 to A29 in the register (§9).
+- **[Price]** is a provider's published standard price (register IDs P1 to P33).
+- **[Assumption]** is not published. Assumptions are numbered A1 to A38 in the register (§11).
+- **[Pricing input]** is a pricing choice for the owner to decide.
 
 Nothing below is the actual performance of any charity.
 
-## 1. Answer in brief
+## 1. Executive summary: go/no-go
 
-- **The Gift Aid gap per small charity is small.**
-  - A median charity with £10k–£100k income has an estimated unclaimed gap of about £550 a year (Medium case; range £280 to £950).
-  - A median £100k–£500k charity has about £2,850 (range £1,300 to £5,300).
-  - A 10% fee on what the platform recovers is worth roughly £30 to £140 a year from each of these charities.
-- **Infrastructure is cheap; people and insurance are not.**
-  - At standard prices, production services cost about US$113 a month (Medium; detail in §5).
-  - Per-charity infrastructure is about £2.40 a year.
-  - Fixed costs are £13.3k a year, of which £10k is insurance, compliance and legal.
-  - Support is £280 per charity a year, more than 100 times the infrastructure cost.
-- **Nonprofit discounts don't lower the platform's costs.** Every nonprofit offer verified belongs to the charity's own account, and several exclude profit-making companies outright (Sentry, GitHub, Microsoft). The model prices the platform at standard commercial rates.
-- **AI inference is the charity's cost, not ours.**
-  - Charity-specific AI is outside platform revenue, costs and margin. The charity either pays its provider with its own key, or we recharge metered use at cost.
-  - Only the shared gateway, metering and security work is a platform cost: £1.7k a year in staff time (Medium).
-  - A charity using AI at the Medium volume pays about £86 a year on Sonnet 5.5, or about £4 on Haiku 5.5. Both are standard API prices; no nonprofit API discount was found.
-- **The mix of charities still decides viability.** Medium case, 10% fee, year 3 (after historical recovery has gone):
+**Verdict: no-go for the current plan as a self-sustaining business at up to 100 charities.** A conditional go is possible for a pilot aimed at charities over £100k income, provided pilot audits confirm the recovery assumptions. Viability means a year 3 result of zero or better: recurring revenue only, after historical recovery has gone.
 
-  | Client mix | Break-even | 50 charities | 100 charities |
-  |---|---|---|---|
-  | Weighted to small charities (A20) | about 79 recurring clients | lose £6.3k | about break-even (+£0.6k) |
-  | £100k+ charities only | about 24 recurring clients | make £9.3k | make £31.7k (£54.8k at a 20% fee) |
+Three measures are used:
+- **Before development labour:** platform costs and paid support, but no engineering.
+- **Cash surplus:** as above, but unpaid founder work is removed. That is all engineering and administration, plus half of onboarding, support and AI operations (A34).
+- **Fully costed:** every hour paid at market rates (A30 to A33).
 
-- **The Low case loses money at every size and fee, with either mix.**
-- **Small charities may lose money by joining.** At the Medium case, the charity's net gain after the fee, subscription and its own AI is:
-  - **Under £10k:** −£110 a year.
-  - **£10k–£100k:** −£20 a year.
-  - **£100k–£500k:** +£835 a year.
-  
-  That is a trust and ethics risk, not only a revenue one.
-- **Recommendation:**
-  - Target £100k–£1m charities first.
-  - Keep subscriptions: without them, the £100k+ mix loses £13k in year 3 at 50 charities.
-  - Make AI optional and billed to the charity, with budgets and hard limits.
-  - Give small charities a free or very low-cost tier with no AI, or don't target them.
-  - Validate A2, A4, A5 and A7 with 5 to 10 pilot audits before setting the fee.
+A cash surplus that depends on unpaid founder time is not a sustainable profit.
+
+**Year 3 result, Medium case, 10% fee:**
+
+| Charities | Small-charity mix (A20): cash surplus | Small-charity mix: fully costed | £100k+ mix: cash surplus | £100k+ mix: fully costed |
+|---|---|---|---|---|
+| 10 | −£9.9k ✗ | −£46.9k ✗ | −£6.8k ✗ | −£43.8k ✗ |
+| 25 | −£6.1k ✗ | −£44.8k ✗ | +£1.7k ✓ | −£37.0k ✗ |
+| 50 | +£0.2k ✓ | −£41.3k ✗ | +£15.8k ✓ | −£25.8k ✗ |
+| 100 | +£12.8k ✓ | −£34.5k ✗ | +£43.9k ✓ | −£3.3k ✗ |
+
+The £100k+ columns come from the same workbook with Inputs B7:B11 set to 0/0/40/40/20%. The default (A20) columns are on the Summary sheet as delivered.
+
+**The other cases:**
+- **Low case:** loses money at every size, fee and mix, in both views.
+- **Medium case, £100k+ mix, 20% fee:** fully costed becomes viable only at 100 charities: +£19.8k in year 3 and +£50.0k over 3 years. At 50 charities it is −£14.2k.
+- **High case:** fully costed is viable at 100 charities with the small-charity mix (+£17.0k at 10%). With the £100k+ mix it is viable from 50 charities (+£23.9k at 10%).
+
+**Why:**
+- Each charity's Gift Aid gap is small.
+- Support and insurance outweigh infrastructure: production services cost about US$113 a month.
+- Fully costing adds £35k a year from year 2 in the Medium case (0.4 FTE of engineering plus administration), and £65k in year 1.
+
+**Which charities are viable customers (Medium case):**
+- **£100k income and over:** viable, both for the platform and for the charity.
+- **Under £100k:** not viable under either pricing structure tested (§8). A free entry tier with a fee cap leaves these charities better off, but each still costs the platform £50 to £75 a year.
+
+**Decisions for the owner:** §10.
 
 ## 2. Published facts used
 
@@ -104,11 +106,11 @@ The model applies the same chain to the total income of every registered charity
 
 ## 5. Costs (Costs sheet)
 
-All platform costs use standard commercial prices **[Price]**. A charity's nonprofit discount is never assumed to transfer to our company (§5.1). US$ prices are converted at £0.80 (A26).
+All platform costs use standard commercial prices **[Price]**. A charity's nonprofit discount is never applied to shared platform infrastructure (§5.1). US$ prices are converted at £0.80 (A26).
 
 | Category | What is included | Medium | Low / High |
 |---|---|---|---|
-| **1. Fixed platform** | Production services: Cloudflare Workers Paid US$5 (P1), Cloudflare Pro US$20 (P2), always-on database compute 0.5 CU (A17 × P6) US$38.69, Sentry Team US$26 (P8), Postmark Basic US$15 (P9), GitHub Team 2 seats US$8 (P12, price unverified). Analytics (P5) and AI Gateway core (P4) are free. | US$112.69 a month | US$155 / US$93 |
+| **1. Fixed platform** | Production services: Cloudflare Workers Paid US$5 (P1), Cloudflare Pro US$20 (P2), always-on database compute 0.5 CU (A17 × P6) US$38.69, Sentry Team US$26 (P8), Postmark Basic US$15 (P9), GitHub Team 2 seats US$8 (P12, partly verified). Analytics (P5) and AI Gateway core (P4) are free. | US$112.69 a month | US$155 / US$93 |
 | | Non-production environments and contingency (A22) | +50%: £1,623 a year in total | £2,983 / £1,120 |
 | | Shared AI platform operations: gateway, orchestration, metering, budgets, alerts, hard limits, security review (A24; plus A29 in pass-through mode) | 4 h a month: £1,680 a year | £3,360 / £840 |
 | | Insurance, compliance, accounting and legal (A18) | £10,000 a year | £15,000 / £7,000 |
@@ -117,12 +119,14 @@ All platform costs use standard commercial prices **[Price]**. A charity's nonpr
 | **3. Per charity** | Database storage (A14 × P7) and object storage (A27 × P3) | £2.40 a year | £4.80 / £1.13 |
 | | Support (A13 × A11) | £280 a year | £420 / £175 |
 | | Onboarding, first year only (A12 × A11) | £350 | £560 / £210 |
-| **4. Charity-paid AI (memo)** | Inference at A15/A25 volumes, priced on the model chosen in Inputs B17 (P13 to P18). Outside platform revenue, costs and gross margin. | £86 a year per charity (Sonnet 5.5) | £173 / £43 |
-| **5. Optional services** | Backlog review and paper declaration digitisation (Inputs rows 21 to 22). Reported separately, never in the core result. | Not priced yet: zero | |
+| **4. Charity-paid AI (memo)** | Inference priced on the model in Inputs B17 (0 = none), at A15/A25 volumes. Outside platform revenue, costs and gross margin (§6) | £86 a year per charity (Sonnet 5.5) | £173 / £43 |
+| **5. Development and founder labour** | Engineering: A31 FTE in year 1 and A32 FTE after, at A30 per FTE. Security, compliance and administration: A33 hours at A11. Counted only in the fully-costed view (§7) | £60,000 in year 1, then £30,000 a year; administration £5,040 a year | Year 1 £85,000 / £39,000 |
+| **6. Optional services** | Backlog review and paper declaration digitisation (Inputs rows 21 to 22). Reported separately, never in the core result | Not priced yet: zero | |
 
 ### 5.1 Nonprofit offers and the platform
 
-The full register is in `docs/NONPROFIT-PRICING.md`. In summary:
+The register (`docs/NONPROFIT-PRICING.md`) is a selected-provider survey. A provider was included if it supplies a service the MVP needs, sells AI models a charity might use, or runs a widely used nonprofit programme a UK charity could apply to. It isn't a complete list of nonprofit rates.
+
 - **Offers that exclude us explicitly:**
   - Sentry for Good: "if you make profit then you do not qualify".
   - GitHub for Nonprofits: registered nonprofits only.
@@ -132,32 +136,104 @@ The full register is in `docs/NONPROFIT-PRICING.md`. In summary:
   - Azure grant (US$2,000 a year)
   - AWS credits (up to US$5,000)
   - Claude for Nonprofits (US$8 per user)
-  - OpenAI for Nonprofits (up to 75% off)
+  - OpenAI for Nonprofits (up to 75% off ChatGPT seats)
 
-  A charity can use these for its own staff tools. They can't fund our multi-tenant platform.
+  These can't fund our multi-tenant platform.
 - **Offers not assumed:**
-  - Neon's startup credits and Postmark's bootstrapped-product credit: both are possible for our company, but not certain.
+  - Neon's startup credits and Postmark's bootstrapped-product credit.
   - Twilio's Impact Access Program, which lists social enterprises.
 
-  Each needs an application, and the model doesn't count them.
-- **No nonprofit discount was found on AI API usage** (Anthropic or OpenAI). Nonprofit discounts apply to seat plans (Claude Team, ChatGPT Business), not to tokens. So a charity's AI cost is modelled at standard API prices.
+  Each needs an application.
+- **Gaps from the last round:**
+  - **OpenAI API:** prices are now verified (P28 to P33), and no nonprofit API discount is listed.
+  - **GitHub Team:** US$4 per user is partly verified, from a search-engine copy of github.com/plans.
+  - **Google Cloud:** the nonprofit credit is unknown. Google for Nonprofits lists no Google Cloud credit among its no-charge products, and no rate is assumed.
 
 ### 5.2 How charity AI is handled
 
 - **Preferred (Inputs B16 = 1):** the charity enters its own API key, and its provider bills it directly. We never receive or pay this money. Our gateway enforces the charity's budget and limits.
-- **Alternative (B16 = 2):** metered pass-through at cost. We recharge each charity's usage with per-charity budgets, usage reports, alerts and hard limits. The recharge is shown outside revenue, and any collection fee is passed on. The model adds 2 staff hours a month (A29) for invoicing and reconciliation.
-- **Either way**, charity-specific inference is excluded from gross margin. The shared gateway (P4, free core features), orchestration, metering and security review are platform costs.
+- **Alternative (B16 = 2):** metered pass-through at cost, with per-charity budgets, usage reports, alerts and hard limits. The recharge is shown outside revenue, and any collection fee is passed on. The model adds 2 staff hours a month (A29) for invoicing and reconciliation.
+- **Either way**, charity-specific inference is excluded from gross margin. The shared gateway (P4, free core features), orchestration, metering and security review are platform operating costs (A24).
 
-## 6. Commercial results (Portfolio and Summary sheets)
+## 6. AI cost scenarios (AI sheet)
+
+These costs are the charity's, not the platform's. AI is optional in every pricing tier.
+
+**Usage assumptions [Assumption]:**
+
+| Usage level | Tokens a month | Typical tasks a month |
+|---|---|---|
+| Low | 1M input, 0.25M output | about 200 |
+| Medium | 2M input, 0.5M output | about 400 |
+| High | 4M input, 1M output | about 800 |
+
+A typical task is a donor message draft or a match explanation, with about 5,000 input and 1,250 output tokens (A37, A38). These volumes are not measured; the pilot should measure them.
+
+**Annual AI cost per charity, standard API prices, no batch discount:**
+
+| Model | Low usage | Medium usage | High usage |
+|---|---|---|---|
+| No AI | £0 | £0 | £0 |
+| Claude Haiku 5.5 (P13, P14) | £2 | £4 | £9 |
+| Claude Sonnet 5.5 (P15, P16) | £43 | £86 | £173 |
+| Claude Opus 5.5 (P17, P18) | £86 | £173 | £346 |
+| Comparison: OpenAI gpt-6-luna / gpt-6.2-sol / gpt-6.2-astra | £2 / £43 / £173 | £4 / £86 / £346 | £9 / £173 / £691 |
+
+**What the charity pays in total**, platform charges plus its own AI, is shown separately from platform revenue in the Tiers sheet:
+- **Medium case, tiered pricing, Sonnet at medium usage:** a £10k–£100k charity pays about £27 to the platform and £86 for AI, against £274 of extra Gift Aid.
+- **Under £10k:** the same AI spend turns a +£36 gain into a −£50 loss. Haiku-class models remove almost all of that cost.
+
+## 7. Development and founder costs (Costs section 5; Portfolio and Summary)
+
+| Measure | What is deducted | Medium case |
+|---|---|---|
+| Before development labour | Platform costs, paid support and onboarding, acquisition | as in §9 |
+| Cash operating surplus | As above, but unpaid founder work is removed: all engineering and administration, plus A34 (50%) of onboarding, support and AI operations | adds back half the support labour |
+| Fully-costed operating profit | Everything paid at market rates. Engineering A30 (£75,000 per FTE, assumed) × A31 (0.8 FTE in year 1) and A32 (0.4 FTE after). Security, compliance and administration A33 (12 hours a month at £35) | −£65.0k in year 1, then −£35.0k a year |
+
+- **3-year fully-costed result, Medium, 10% fee:**
+  - Small-charity mix: about −£175k at every size from 10 to 100 charities.
+  - £100k+ mix: −£56k at 100 charities (+£50k at a 20% fee).
+- **Sources:** the engineering rate and FTE levels are assumptions, not published market data. Check them against recruiter quotes or ONS earnings data before relying on the fully-costed view.
+
+## 8. Small-charity pricing (Tiers sheet)
+
+**Tiered option [Pricing input]**, compared with current pricing:
+- **Free entry tier** for charities under £100k (Inputs rows 32 to 36): self-serve, no AI, 2 support hours a year (A35) and 3 onboarding hours (A36).
+- **Standard tier** for £100k+, at the current subscriptions.
+- **Success fee:** 10%, charged only on Gift Aid received and attributable to the platform.
+- **Optional AI**, paid by the charity.
+- **Fee cap:** total charges in a year can't exceed 25% of the attributable Gift Aid received that year (proposed default; Inputs B29).
+
+**Steady state per charity, Medium case, 10% fee:**
+
+| | Under £10k | £10k–£100k | £100k–£500k | £500k–£1m | £1m+ |
+|---|---|---|---|---|---|
+| Platform contribution, current pricing | −£225 | −£83 | +£207 | +£613 | +£1,127 |
+| Platform contribution, tiered pricing | −£74 | −£51 | +£63 | +£487 | +£1,032 |
+| Charity net gain without AI, current | −£24 | +£67 | +£921 | +£2,230 | +£3,921 |
+| Charity net gain without AI, tiered | +£36 | +£247 | +£1,068 | +£2,359 | +£4,018 |
+| Verdict, tiered | Loss for platform | Loss for platform | Viable | Viable | Viable |
+
+- **High case:** £10k–£100k charities become viable (+£27 a charity with tiered pricing); under £10k never does.
+- **Low case:** tiered pricing loses money in every band, and current pricing leaves several bands worse off.
+- **The cap costs revenue.** At 25% it binds for £100k–£500k charities (£356 against £502 a year). At 100 charities, the Medium year 3 result before development labour is:
+  - current pricing: +£0.6k
+  - tiered with a 25% cap: −£3.3k
+  - tiered with a 35% cap: +£2.6k
+  - tiered with no cap: +£2.7k
+- **Conclusion:** charities under £100k are not viable customers under either structure. Even free and self-serve, their fee (at most £27 a year in the Medium case) doesn't cover £78 of support and infrastructure. Serving them needs a different approach, for example near-zero-touch automation or reaching them through an intermediary that serves many small charities. Neither is modelled here.
+
+## 9. Commercial results before development labour (Portfolio and Summary sheets)
 
 Basis:
 - **Cohort:** one group of charities joins at the start of year 1, with no later sales.
 - **Fees:** charged only on Gift Aid received by the charity and attributable to the platform.
 - **Subscriptions** (A21): £5 to £75 a month by band.
-- **Excluded:** product development salaries and VAT.
+- **Excluded:** VAT.
 - **Year 1 gross margin is negative** in the Medium case, because onboarding costs £350 per charity.
 
-**Default mix**, weighted to small charities (A20: 10% under £10k, 35% £10k–£100k, 35% £100k–£500k, 15% £500k–£1m, 5% £1m+), Medium case, year 3 operating result:
+**Small-charity mix** (A20), Medium case, year 3 result before development labour:
 
 | Charities | 5% | 10% | 15% | 20% | Year 3 gross margin (10%) |
 |---|---|---|---|---|---|
@@ -166,11 +242,7 @@ Basis:
 | 50 | −£8.9k | −£6.3k | −£3.6k | −£0.9k | 37% |
 | 100 | −£4.8k | +£0.6k | +£5.9k | +£11.3k | 37% |
 
-- **100 charities, 10% fee:** year 1 revenue is £53.7k, with an operating result of −£49.0k after onboarding and acquisition. Year 3 revenue is £37.6k, of which subscriptions are 71%. The 3-year operating result is −£40.4k.
-- **Low case:** every combination loses money, and gross margin is negative.
-- **High case:** 100 charities at 10% make £36.6k in year 3.
-
-**£100k+ mix** (40% £100k–£500k, 40% £500k–£1m, 20% £1m+; change Inputs B7:B11), Medium case, year 3 operating result:
+**£100k+ mix** (40% £100k–£500k, 40% £500k–£1m, 20% £1m+; change Inputs B7:B11), Medium case, year 3 result before development labour:
 
 | Charities | 5% | 10% | 15% | 20% | Year 3 gross margin (10%) |
 |---|---|---|---|---|---|
@@ -179,52 +251,56 @@ Basis:
 | 50 | +£3.5k | +£9.3k | +£15.1k | +£20.8k | 65% |
 | 100 | +£20.1k | +£31.7k | +£43.3k | +£54.8k | 65% |
 
-- **100 charities, 10% fee:** the 3-year operating result is +£79.2k.
-- **Low case:** this mix still loses money at every size and fee (−£9.5k at 100 charities and 10%).
-
-**Revenue per charity** (Medium, 10% fee):
-- **Default mix:** £537 in year 1 and £464 in year 3.
+**Revenue per charity** (Medium, 10%):
+- **Small-charity mix:** £537 in year 1 and £464 in year 3.
 - **£100k+ mix:** £1,013 in year 1 and £854 in year 3.
 
-**AI paid by charities (memo):** £7.0k a year across 81 active charities in year 3 (Medium, Sonnet 5.5). None of it is platform revenue or cost.
+**Revenue mix:** with the small-charity mix, subscriptions are 71% of year 3 revenue, and one-off historical fees are 14% of 3-year revenue (17% with the £100k+ mix).
 
-## 7. Sensitivity and sustainability (Sensitivity sheet)
+**Break-even** (recurring clients in year 3, 10% fee, before development labour): about 79 with the small-charity mix and about 24 with the £100k+ mix in the Medium case. There's none in the Low case.
 
-- **Recovery** (default mix, 50 charities, 10% fee): at 25% of Medium recovery, year 3 revenue falls from £18.8k to £14.7k and gross margin from 37% to 21%. Subscriptions keep revenue steady, but margin falls with recovery.
-- **Success fee against subscription price**, year 3 operating result at 50 charities:
+## 10. Sensitivity, risks and decisions
 
-  | Subscription multiplier | Default mix, 10% fee | Default mix, 20% fee | £100k+ mix, 10% fee | £100k+ mix, 20% fee |
-  |---|---|---|---|---|
-  | No subscription | −£19.4k | −£14.1k | −£13.2k | −£1.6k |
-  | Half price | −£12.9k | −£7.5k | −£2.0k | +£9.6k |
-  | Inputs price | −£6.3k | −£0.9k | +£9.3k | +£20.8k |
-  | 1.5 times | +£0.3k | +£5.6k | +£20.5k | +£32.1k |
+**Sensitivity**, year 3 result before development labour, Medium case, 50 charities, 10% fee, small-charity mix unless stated (Sensitivity sheet, sections A to F):
 
-  A success-fee-only offer loses money in every Medium combination at 50 charities. The subscription matters more than the fee rate.
-- **After historical recovery:** one-off fees are 14% of 3-year revenue with the default mix, and 17% with the £100k+ mix (Medium, 10%). Year 3 revenue is about 30% below year 1 for the same clients, and churn (A10) erodes it further. A growing book needs new clients every year.
-- **Break-even** (recurring clients needed in year 3, 10% fee): about 79 with the default mix and about 24 with the £100k+ mix in the Medium case. There's none in the Low case.
-- **What a charity gains** (Medium, default subscriptions, AI at Sonnet 5.5 prices):
+| Driver | Low setting | Base | High setting |
+|---|---|---|---|
+| Support hours (×0.5 / ×1.5) | −£0.6k | −£6.3k | −£11.9k |
+| Subscription price (×0.5 / ×1.5) | −£12.9k | −£6.3k | +£0.3k |
+| Success fee (5% / 20%) | −£8.9k | −£6.3k | −£0.9k |
+| Churn (×0.5 / ×1.5) | −£5.5k | −£6.3k | −£7.0k |
+| Onboarding hours (×0.5 / ×1.5), 3-year result | −£31.1k | −£39.9k | −£48.6k |
+| Recovery (25% of Medium; no high setting) | −£10.3k | −£6.3k | n/a |
 
-  | | Under £10k | £10k–£100k | £100k–£500k | £500k–£1m | £1m+ |
-  |---|---|---|---|---|---|
-  | Extra Gift Aid a year | £40 | £274 | £1,424 | £3,145 | £5,357 |
-  | Fee and subscription | £64 | £207 | £502 | £914 | £1,436 |
-  | Its own AI | £86 | £86 | £86 | £86 | £86 |
-  | **Net gain** | **−£110** | **−£20** | **+£835** | **+£2,144** | **+£3,835** |
+**Client mix**, year 3 result at 100 charities, Medium, 10% fee (Tiers sheet):
 
-## 8. Viability risks and what they mean for the strategy
+| Mix | Before development labour | Fully costed |
+|---|---|---|
+| Small-charity mix (A20) | +£0.6k | −£34.5k |
+| £10k+ (no micro charities) | +£10.6k | −£24.4k |
+| £100k+ only | +£31.7k | −£3.3k |
+| Under £100k only | −£23.3k | −£58.3k |
 
-1. **Small charities can end up worse off.** Below £100k income, the fee, subscription and AI together can exceed the extra Gift Aid. Offer them a no-AI tier that costs little or nothing, cap the total fee at a share of the Gift Aid gained, or don't target them.
-2. **The success fee alone doesn't pay.** Keep "pay only on Gift Aid received" as the trust message, but a subscription or minimum annual fee has to cover support.
-3. **Support and insurance dominate costs**, not infrastructure. Cutting support hours (A12, A13) is the biggest lever: 8 hours a year at £35 is £280 per client.
-4. **Recovery assumptions are unproven.** A2, A4, A5 and A7 drive most of the range. Pilot audits on 5 to 10 charities come before pricing.
-5. **AI cost and data risk sit with the charity.** Bring-your-own-key keeps AI off our books, but it needs budgets and hard limits in the gateway, a clear AI processor policy, and no donor personal data sent to a model without a lawful basis (strategy §5.9).
-6. **The pricing evidence goes out of date.** Provider prices and offers change. The register records the check date; check again before quoting a price.
-7. **Costs not modelled:** product development salaries, initial legal advice (strategy §6) and VAT. Fees and subscriptions are likely standard-rated for VAT, which most charities can't recover: an extra 20% on their cost, to be confirmed.
+**Success fee against subscription price** at 50 charities: Sensitivity section C, unchanged from the previous round. With no subscription, every combination loses money.
 
-## 9. Assumptions register
+**Main risks:**
+1. **Recovery assumptions are unproven.** A2, A4, A5 and A7 drive most of the range, and only the Medium case reconciles to HMRC's totals.
+2. **Founder dependence.** Positive cash results at 25 to 100 charities rely on unpaid founder engineering and part of the support. Fully costed, no Medium case at a 10% fee is viable.
+3. **Small charities.** They are a loss for the platform under every structure tested. Without a cap, the smallest are also worse off themselves.
+4. **Support load.** Support hours are the strongest single cost driver.
+5. **The pricing evidence goes out of date.** Prices are from public pages (3 Dec 2026), not quotes.
+6. **Not modelled:** VAT on fees (likely standard-rated, and most charities can't recover it), initial legal advice and growth beyond one cohort.
 
-Values are Low / Medium / High. Band-specific values are listed from the smallest band (under £10k) to the largest (£1m+). A14, A15 and A17 were redefined on 3 December 2026: the old per-charity infrastructure, platform AI and fixed infrastructure allowances were replaced by itemised prices and usage.
+**Decisions needed from the owner:**
+1. **Go/no-go:** run a pilot with 5 to 10 charities over £100k income to test A2, A4, A5 and A7 before building beyond the MVP?
+2. **Target segment:** exclude charities under £100k, or serve them only through a near-zero-touch or intermediary route?
+3. **Pricing:** the success fee (10% or 20%), whether to keep subscriptions, the entry-tier price, and the fee cap. 25% is the proposed default, but it costs revenue; 35% keeps most of it.
+4. **Labour assumptions:** confirm the engineering rate (A30), FTE levels (A31, A32) and founder share (A34) used in the fully-costed and cash views.
+5. **AI:** confirm bring-your-own-key as the default, with pass-through at cost as the alternative.
+
+## 11. Assumptions register
+
+Values are Low / Medium / High. Band-specific values are listed from the smallest band (under £10k) to the largest (£1m+). A1 to A29 are unchanged from the previous round; A30 to A38 are new. A14, A15 and A17 were redefined on 3 December 2026: the old per-charity infrastructure, platform AI and fixed infrastructure allowances were replaced by itemised prices and usage.
 
 | ID | Assumption | Low / Medium / High | Basis | How to validate |
 |---|---|---|---|---|
@@ -257,8 +333,27 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 | A27 | Object storage per charity | 10 / 5 / 2 GB | Priced at P3 | Measure in pilot |
 | A28 | Transactional emails per charity per month | 500 / 300 / 150 | 10,000 included (P10), then P11 | Measure in pilot |
 | A29 | Extra staff time for pass-through AI billing (mode 2 only) | 4 / 2 / 1 hours a month | Invoicing and reconciliation | Time tracking |
+| A30 | Engineering cost per FTE, salary plus on-costs | £85k / £75k / £65k a year | Assumed UK market rate; not sourced | Recruiter quotes or ONS earnings data |
+| A31 | Engineering time in year 1 (build the MVP) | 1.0 / 0.8 / 0.6 FTE | MVP scope in the strategy | Delivery plan |
+| A32 | Engineering time in years 2 and 3 | 0.6 / 0.4 / 0.25 FTE | Maintenance, security fixes, HMRC and provider changes | Time tracking |
+| A33 | Security, compliance and operational administration | 20 / 12 / 8 hours a month at A11 | Data protection, Cyber Essentials, supplier reviews, HMRC enquiries, bookkeeping | Time tracking |
+| A34 | Share of onboarding, support and AI operations done by unpaid founders (cash view only) | 25% / 50% / 75% | The cash view also treats all engineering and administration as unpaid | Founder time plan |
+| A35 | Entry tier: support hours per charity per year | 4 / 2 / 1 | Self-serve help and email only | Pilot |
+| A36 | Entry tier: onboarding hours per charity | 6 / 3 / 2 | Guided self-serve import | Pilot |
+| A37 | Typical AI task: input tokens | 5,000 | For reading A15 as tasks; illustration only | Measure in pilot |
+| A38 | Typical AI task: output tokens | 1,250 | As A37 | Measure in pilot |
 
-## 10. Limits
+**Pricing inputs (owner decisions, Inputs sheet), not assumptions about the market:**
+- Success fee: 5%, 10%, 15% and 20% tested; 10% in the pricing comparison (B27).
+- Subscriptions (A21).
+- AI billing mode (B16) and the model used to estimate AI cost (B17: 0 = none, 1 to 3 = Haiku, Sonnet, Opus).
+- Entry-tier price: £0 (B28).
+- Fee cap: 25% (B29).
+- Tier by band (B32 to B36): entry tier for charities under £100k.
+- Mix presets for sensitivity (rows 40 to 43).
+- Optional services: unpriced, so zero.
+
+## 12. Limits
 
 - Per-charity figures use band medians and band-wide income shares. Real charities vary widely, and income is heavily skewed within each band.
 - The income shares come from returns for 2024. The register counts and medians are from 3 December 2026.
@@ -266,7 +361,11 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 - HMRC's figures cover the UK. The register covers England and Wales.
 - The model has one cohort of clients and doesn't model new sales, price changes, or cash timing within a year.
 - Fees are modelled on new Gift Aid only. Existing and independent claims are excluded, so nothing is counted or charged twice.
-- Provider prices were read from public pricing pages, not quotes, and exclude tax. GitHub's standard price, OpenAI API prices, Google Cloud's nonprofit offer and Charity Digital couldn't be checked (§5.1).
+- Provider prices were read from public pricing pages, not quotes, and exclude tax.
+- GitHub's standard price is partly verified. Google Cloud's nonprofit credit and Charity Digital are unknown and not used (§5.1).
+- The register is a selected-provider survey, not a complete list of nonprofit rates.
+- The engineering rate and FTE levels (A30 to A32) are assumptions. The fully-costed view is only as good as they are.
+- The tiered option, fee cap and entry-tier hours are untested pricing ideas, not evidence that charities would take them up.
 
 ## Sources
 
@@ -278,4 +377,4 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 - UK Fundraising, "Many charities still missing out on potential Gift Aid claims, research shows" (Charity Finance Group, 3 October 2024): <https://fundraising.co.uk/2024/10/03/many-charities-still-missing-out-on-potential-gift-aid-claims-research-shows/>
 - CAF, UK Giving Report 2026: <https://www.cafonline.org/insights/research/uk-giving-report>
 - National Council for Voluntary Organisations, UK Civil Society Almanac 2024, income sources (context only; not used in the model): <https://www.ncvo.org.uk/news-and-insights/news-index/uk-civil-society-almanac-2024/financials/where-do-voluntary-organisations-get-their-income-from/>
-- Provider pricing and nonprofit pages: listed with check dates in `docs/NONPROFIT-PRICING.md`.
+- Provider pricing and nonprofit pages: listed with check dates in `docs/NONPROFIT-PRICING.md`. New this round: OpenAI API pricing <https://developers.openai.com/api/docs/pricing>; Google for Nonprofits <https://www.google.com/nonprofits/>; GitHub plans <https://github.com/plans> (search-engine copy).
