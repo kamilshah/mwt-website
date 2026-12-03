@@ -17,6 +17,11 @@
     "playwright-report/**"
   ],
   "words": [
+    "CASC",
+    "DPIA",
+    "fedramp",
+    "PKCE",
+    "TOTP",
     "Goodstack",
     "NICC",
     "Supabase",
@@ -130,6 +135,8 @@
     "wrangler",
     "zakah",
     "zakat",
-    "Zakat"
+    "Zakat",
+    "opennextjs",
+    "BYOK"
   ]
 }
