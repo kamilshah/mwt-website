@@ -51,15 +51,20 @@ Revenue per charity in a billing cycle = configured % × **attributable Gift Aid
 - `docs/commercial-model.xlsx`: the financial model.
 - `docs/NONPROFIT-PRICING.md`: nonprofit pricing and eligibility register.
 
-**Funding model (owner's clarification, 3 December 2026):**
-- **Phase 1:** MWT funds the initial build from an approved development budget, and is the only charity using the platform during development and the pilot.
-- **Phase 2:** the reusable platform is offered to other charities for a fee.
-- MWT's funding is a one-off development contribution, not SaaS revenue, and the build cost is not counted twice.
+**Funding model (owner's correction, 3 December 2026):**
+- **Founder-funded:** the founder pays the bootstrap's development and infrastructure costs personally and volunteers the engineering.
+- **MWT pays nothing:** it doesn't fund development, pay the founder or provide an allowance.
+- **MWT is the first and only pilot charity.** Once the platform works for MWT, it is offered to other charities for a reasonable fee.
+- **The aim is a sustainable community technology project:** revenue funds infrastructure, development, support and, in time, paid roles, and surplus is reinvested.
 
 Medium estimate:
-- **MWT's investment:** about £78k for a 12-month build and pilot. The range is £34k to £158k, and the approved budget is [TBD].
-- **After Phase 1:** the commercial business must cover about £49k a year fully costed. That needs about 88 charities over £100k income at a 10% fee, or 287 with the small-charity mix.
-- **At up to 100 charities:** it becomes self-funding within 5 years only with a £100k+ mix. Details: `docs/COMMERCIAL-VIABILITY.md` §1 and §13.
+- **Bootstrap cash:** about £200, using free plans.
+- **Launch advice:** about £10k.
+- **Founder time:** about 1,700 voluntary hours, worth about £76k.
+- **After launch:**
+  - Volunteer-run, the project needs about 41 paying charities.
+  - To pay for its operations without unpaid labour (£48.6k a year), it needs about 88 charities over £100k income at a 10% fee, or 287 with the small-charity mix.
+- Details: `docs/COMMERCIAL-VIABILITY.md` §1 and §13.
 
 In short:
 - **No-go as a self-sustaining business at up to 100 charities** under Medium assumptions once founder and engineering time is costed at market rates.
@@ -110,57 +115,94 @@ None of these are answered here. Each needs professional advice before the first
 **Charity Commission and trustee governance**
 - Trustees must show the fee is in the charity's best interests and good value. Provide a comparison and a cap option.
 - Disclosure in the charity's accounts.
-- **MWT conflict of interest:** if the people building this business are MWT trustees, staff or connected to them, several things raise private benefit, intellectual property ownership and conflict-of-interest questions:
-  - MWT funding the build
-  - charging MWT a fee
-  - using MWT's repository, accounts, staff time or Google Workspace for Nonprofits licence for a commercial product
+- **MWT conflict of interest:** the founder is an MWT trustee, and MWT is the first charity to adopt the platform. MWT adopting the platform, paying for it, or the project using MWT's repository, accounts, staff time or nonprofit licences raises conflict-of-interest, private benefit and IP questions. These are set out in §6c.
 
-  Resolve who owns this code, and on what terms, before going further (§6a).
+## 6a. Legal structure for a community technology project
 
-## 6a. Intellectual property and governance options for the MWT-funded build
+**Not legal or tax advice.** The aim is a community-benefit organisation that can:
+- charge charities for services
+- employ people and pay reasonable salaries
+- reinvest surplus in its mission rather than distribute it
 
-**Not legal advice.** This section draws no legal conclusion and does not assume who owns the intellectual property (IP). Each option needs **specialist charity-law advice before implementation**, and the IP and contract terms also need IP and commercial advice. Charity Commission guidance referred to (on gov.uk, read 3 December 2026):
-- CC29, "Identifying and managing conflicts of interest in a charity"
-- CC11, "Charities paying a trustee or a connected person: understand the rules"
-- CC35, "Trustees, trading and tax: how charities may lawfully trade"
+A CIC is not assumed to be the answer. Facts below are from gov.uk (read 3 December 2026): the CIC Regulator's guidance, Companies House fees, "Set up a charity" and CC35. Anything else is marked as a question for advisers.
 
-Who owns code depends on the contracts and on who wrote it (an employee, a contractor or a volunteer). That needs checking first, whichever option is chosen.
+| | **CIC limited by guarantee** | **CIC limited by shares** | **Charity (CIO or charitable company)** | **Charity-owned trading subsidiary** |
+|---|---|---|---|---|
+| **What it is** | A company with no shareholders, run for community benefit | A company with shareholders, run for community benefit | A charity with exclusively charitable purposes. A CIO registers with the Charity Commission only; a charitable company also registers at Companies House | A company owned by a charity that trades and passes its profits to that charity |
+| **Governance** | Directors and members. Must pass the community interest test and stay within it. Files an annual CIC report (form CIC34) with its accounts | As a CIC limited by guarantee, plus shareholders' rights | Trustees owe charity-law duties; regulated by the Charity Commission. Must register if income is £5,000 or more, or if it is a CIO | Directors, with the parent charity as owner. The parent's trustees must protect its assets (CC35) |
+| **Asset ownership** | Compulsory asset lock, which can't be removed: assets are used for the community. On closure they go to another asset-locked body | Asset lock as for guarantee | Assets held for charitable purposes only | The subsidiary owns its assets; the charity owns the subsidiary |
+| **Employing people** | Can employ staff. Directors may be paid remuneration that is "never more than is reasonable", and the Regulator can act if it is too high | As for guarantee | Can employ staff. Paying trustees is restricted and needs authority (CC11) | Can employ staff |
+| **Surplus distribution** | No dividends; surplus is reinvested | Dividends allowed, capped at 35% of profits in total (Schedule 3 articles). Dividends to a CIC or a charity are not capped | No distribution; all surplus goes to charitable purposes | Profits can be Gift Aided to the parent charity (CC35) |
+| **Tax** (confirm with an accountant) | Not a charity, so charity tax reliefs should not be assumed | As for guarantee | Charity tax reliefs may apply, depending on the activity. Whether selling software to other charities counts as primary purpose trading is a question for advisers | An ordinary company for tax purposes; profits Gift Aided to the parent may reduce its tax (CC35; confirm with an accountant) |
+| **Setting up and running** | Registration £115 online; confirmation statement £50 a year; CIC34 report each year | As for guarantee | Charity Commission registration, annual return and accounts | Company costs, plus the parent's oversight, and a possible loan or investment from the charity |
+| **Fit with the aims** | Funders tend to favour guarantee CICs (CIC Regulator). Can't later convert to shares | Allows investors, at the cost of capped dividends. Can't later convert to guarantee | Strongest public trust and possible tax and nonprofit benefits. Charitable purposes and regulation limit flexibility; whether the activity is charitable is a question for advisers | Only fits if a charity owns the project. If MWT were the owner, MWT would take on the commercial risk and the founder's conflict (§6c) |
 
-### The three options
+**Open questions for specialist advice:**
+- Whether the activity could be charitable.
+- VAT and corporation tax for each form.
+- Whether an asset lock is acceptable for founder-owned IP.
+- Which form grant funders and charity customers prefer.
+- Whether a CIC could later become a charity, which the CIC Regulator mentions as possible.
 
-| | **Option 1: MWT owns the software and licenses it commercially** | **Option 2: a separate software company owns the reusable platform; MWT gets a perpetual licence** | **Option 3: MWT owns its bespoke functionality; the reusable platform IP is owned separately** |
+## 6b. Intellectual property
+
+**Not legal advice.** First establish who owns what today. Ownership depends on who wrote the code and on what terms (personal time, employment or a contract). The repository is currently hosted under a personal account and contains MWT's site.
+
+**Separate the two kinds of IP from the start:**
+- **MWT-specific:** MWT's content, fund names, declaration wording, data, logos, branding, domain and site. This stays MWT's under every option.
+- **Reusable platform:** the multi-charity Gift Aid engine, ledger, matching, claim preparation, billing and administration. It is generic, holds no MWT data or branding, and lives in a separate repository (§5.1).
+
+| | **1. Founder owns the IP during the bootstrap, then licenses it** | **2. Reusable platform IP is transferred to a CIC (or another community body)** | **3. MWT owns the IP and licenses it** |
 |---|---|---|---|
-| **Commercial** | Licence income (fees or royalties) comes back to MWT. MWT carries the commercial risk and has to support the product, or license someone who will. Investors may not fund a business that doesn't own its core IP. | The company can raise investment and hire. MWT's return is the licence, plus anything negotiated, such as a royalty, revenue share or equity. MWT's funding gives value to a business that others may own. | MWT keeps what is specific to it: its content, funds, wording and integrations. The company owns what every charity uses. The split needs a clear technical boundary (A42), and shared code may be hard to separate. |
-| **Governance** | Trustees run, or oversee, a commercial activity. That may be non-primary purpose trading, which may need to go through a trading subsidiary that can Gift Aid its profits to MWT (CC35). Trustees must protect MWT's assets and may be personally liable for losses. | MWT's funding, any transfer or licence of IP, and the licence terms are dealings with the company. If a trustee, or someone connected to one, owns or works for it, they are conflicted (CC29). An independent valuation is needed so that MWT gets full value. | Combines the issues of options 1 and 2: who owns which part must be decided, valued and recorded, and the dividing line agreed by non-conflicted trustees. |
-| **Legal** (questions for advisers, not conclusions) | Whether trading in software is within MWT's objects and powers. Tax treatment and risk to charity assets (CC35). Whether MWT can give warranties and support to other charities. | Whether MWT funding a company that a trustee or connected person benefits from is private benefit. Whether the statutory conditions for paying a trustee or connected person apply (CC11). IP assignment and licence drafting. | All of the questions for options 1 and 2, plus how the split is drafted (assignment, licence back, ownership of future changes). |
+| **Implications** | Simple while there is one founder and no revenue. MWT needs a written licence that survives a sale or the founder leaving. Charities and funders may want assurance that the IP won't later be sold for private gain | Puts the IP under an asset lock, matching the community aim. Needs a written assignment and a decision on whether it is a gift or a sale at value. The founder gives up personal ownership | MWT would own software it didn't pay for. It would need to run or license it, and carry commercial risk outside its purposes. That raises trustee duties and trading questions (CC35) |
+| **MWT's usage rights** | A perpetual, royalty-free licence to use the platform for MWT's own purposes, with a right to its data and an exit plan | The same licence, granted by the CIC and binding on anyone it later transfers the IP to | MWT owns the IP outright |
+| **When specialist advice is needed** | Before MWT relies on the platform in production, and before charging any other charity | Before setting up the CIC, and before any assignment or valuation | Before MWT's trustees consider it at all |
 
-### Matters to flag under every option
+**Timing:**
+- Agree MWT's licence in writing before the pilot goes live.
+- Decide ownership before the first other charity pays.
+- Record either decision in MWT's minutes, made by trustees without a conflict (§6c).
 
-- **Trustee conflict of interest.** Any trustee who is, or is connected to, a developer, founder, shareholder or employee of the platform has a conflict. They must declare it, have it recorded in the minutes, and take no part in discussions or decisions about the arrangement (CC29).
-- **Quorum.** Enough non-conflicted trustees must be present to make the decisions. If there aren't enough, MWT may need new independent trustees or Charity Commission authority (CC29).
-- **Private benefit.** Any benefit to an individual or company must be incidental to MWT's purposes and in MWT's best interests. This includes a company gaining value from IP that MWT paid for.
-- **Valuation.** The development work, the IP and any licence or transfer need an independent valuation, so that MWT neither gives value away nor overpays.
-- **Authorisation.** Paying a trustee or a connected person for goods or services is lawful only with a power or authority, for example the statutory power, which has six conditions (CC11):
-  1. the governing document must not prohibit it
-  2. it must be in MWT's best interests
-  3. the amount must be reasonable
-  4. there must be a written agreement
-  5. only a minority of trustees may be paid
-  6. the conflicted trustee takes no part in the decision
+## 6c. Governance: the founder is an MWT trustee
 
-  Unauthorised payments may have to be repaid. Whether this applies, and whether the governing document allows it, is for advisers.
-- **Independent decision-making.** Non-conflicted trustees should decide on independent advice and a written comparison of the options, including not proceeding and buying an existing product. They should record their reasons.
-- **Use of MWT assets.** Commercial use of MWT's repository, accounts, staff time, brand or nonprofit licences needs authority and fair terms. Nonprofit offers are usually for the charity's own use (`docs/NONPROFIT-PRICING.md`).
+**Not legal advice; nothing here is a conclusion.** Charity Commission guidance:
+- CC29: identifying and managing conflicts of interest
+- CC11: charities paying a trustee or a connected person
+- CC35: trustees, trading and tax
 
-### Decisions reserved for non-conflicted MWT trustees
+**The founder's position.** The founder is an MWT trustee and the person building, funding and (at first) owning the project. Any MWT decision about the project involves a conflict of interest for the founder, even though MWT pays nothing for development and benefits from it.
 
-1. Approving the development budget (`docs/COMMERCIAL-VIABILITY.md` §13). This includes any payment to a trustee, a connected person or their company, and who will do the work.
-2. Which IP option applies, the IP ownership and licence terms, and the independent valuation.
-3. The split between MWT-specific and reusable scope (A42), and the funding allocation (1 or 2).
-4. Whether MWT pays anything, or receives a return, in Phase 2.
-5. The use of MWT assets, accounts and nonprofit licences for the commercial business.
-6. Whether to set up or use a trading subsidiary, if advisers recommend one.
-7. Commissioning the charity-law, IP and valuation advice (A41) before any of the above is implemented.
+**Conflicts that could arise:**
+- MWT adopting the platform, and depending on a trustee's project for its Gift Aid process.
+- MWT paying for the platform later (Inputs B47), or for support. A payment to a trustee, or to a body they are connected to, needs a power or authority (CC11).
+- MWT's data, name or results being used to promote the project, for example as a reference site.
+- The founder spending MWT time, or using MWT's accounts, nonprofit licences or repository, for the project.
+- The value MWT's pilot adds to IP the founder owns. This is a possible private benefit question, to be assessed by advisers.
+
+**Independent MWT decision-making:**
+- The founder declares the conflict, and it is recorded in the minutes.
+- The founder takes no part in discussion or decisions about the arrangement (CC29).
+- Enough non-conflicted trustees must be present to make a decision. If there aren't enough, MWT may need new independent trustees or advice (CC29).
+- Decisions should rest on a written comparison with alternatives (an existing product, or staying with the current Google Sheet process), and on independent advice where trustees want it.
+
+**Decisions for independent MWT trustees:**
+1. Whether MWT adopts the platform for the pilot, and the written licence and data-processing terms.
+2. Whether MWT pays anything after the pilot, and how much.
+3. Whether MWT's name, data or results may be used in promoting the project.
+4. Any use of MWT assets, staff time, accounts or licences by the project.
+5. Any role MWT takes in the project's ownership or governance (§6a, §6b option 3).
+
+**Keeping MWT and the project separate:**
+- **Finances:** separate bank accounts. The project's costs are paid personally or by the project, never by MWT, and no MWT money is used.
+- **Accounts:** the project's own accounts, separate from MWT's. Any later payment by MWT is disclosed as a related-party transaction.
+- **Data:** MWT's donor data stays under MWT's control, under a data processing agreement. It is never used for the project's own purposes, and it is held separately from other charities' data.
+- **Systems:** the platform has its own repository, accounts and nonprofit status. MWT's Google Workspace for Nonprofits licence and other nonprofit offers are not used for the project.
+
+**Specialist charity-law advice is needed:**
+- before the pilot relies on the platform
+- before MWT pays anything
+- before the project charges other charities
+- before any IP transfer
 
 **Fundraising regulation and ethics**
 - Could a fee tied to donations the platform helps solicit (its pages, appeals and AI messages) make it a professional fundraiser or commercial participator, requiring statutory agreements and solicitation statements?
@@ -190,7 +232,7 @@ Who owns code depends on the contracts and on who wrote it (an employee, a contr
 
 ## 7. Recommended MVP and what to defer
 
-**MVP: "Gift Aid recovery"**, piloted by MWT alone in Phase 1 (MWT-funded). In Phase 2, 3 to 5 other charities follow as the first paying customers:
+**MVP: "Gift Aid recovery"**, piloted by MWT alone during the founder-funded bootstrap, at no cost to MWT. Then 3 to 5 other charities follow as the first paying customers:
 1. Tenant onboarding, staff accounts and roles.
 2. Declaration capture: a hosted and embeddable form, and import of paper declarations. Reuse T-042.
 3. Donation CSV import, exact-rule matching with a review queue, and a one-off "unclaimed Gift Aid" report. The report is labelled an estimate and is never billed.
@@ -213,9 +255,14 @@ Deferring these keeps the MVP's legal surface to processing donor data and invoi
 
 ## 8. Decisions needed from the owner
 
-1. Who owns the platform and its intellectual property, and how is the MWT conflict of interest managed? Choose one of the three options in §6a, decided by non-conflicted trustees after charity-law advice.
-2. The approved MWT development budget, and whether it funds the whole initial build or only MWT's share (`docs/COMMERCIAL-VIABILITY.md` §13).
+1. **Legal structure** for the community project (§6a), after specialist advice.
+2. **IP ownership** and MWT's written licence (§6b). The licence must be in place before the pilot goes live; ownership must be decided before the first other charity pays.
 3. Should the platform live in a new repository, with this one staying MWT's site (§5.1)?
 4. Should we commission advice on the HMRC, fundraising-regulation, VAT and record-keeping questions before the pilot?
 5. Which pilot charities, and what fee % and subscription will we test?
 6. Should MWT's own 4-year Gift Aid retention be reviewed now against HMRC's record-keeping rules?
+7. **For independent MWT trustees, not the founder (§6c):**
+   - adopting the platform
+   - MWT's licence and data terms
+   - any payment after the pilot
+   - use of MWT's name and assets

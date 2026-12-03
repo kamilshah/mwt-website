@@ -7,7 +7,7 @@ Companion to `docs/PRODUCT-STRATEGY.md`. Supporting files:
 How each number is labelled:
 - **[Fact]** is published.
 - **[Derived]** is our arithmetic on published data.
-- **[Price]** is a provider's published standard price (register IDs P1 to P33).
+- **[Price]** is a provider's published standard price (register IDs P1 to P38).
 - **[Assumption]** is not published. Assumptions are numbered A1 to A42 in the register (§11).
 - **[Pricing input]** is a pricing choice for the owner to decide.
 
@@ -15,63 +15,65 @@ Nothing below is the actual performance of any charity.
 
 ## 1. Executive summary
 
-**Funding model (owner's clarification, 3 December 2026).** MWT funds the initial build from an approved development budget and is the only charity using the platform during development and the pilot (**Phase 1**). The reusable platform is then offered to other charities for a fee (**Phase 2**). MWT's funding is a one-off development contribution: it is never counted as SaaS revenue, and the Phase 1 build cost is not counted again in Phase 2. Details: §13 and the Phases sheet. Figures are Medium case (Low to High in brackets), allocation 1 (MWT's budget funds the whole initial build), unless stated.
+**Funding model (owner's correction, 3 December 2026).** The project is founder-funded and bootstrapped:
+- **The founder pays the initial development and infrastructure costs personally, and volunteers the engineering time.**
+- **MWT pays nothing.** It is not funding development, paying the founder or providing a development allowance, and no MWT funding or development revenue is recorded.
+- **MWT is the first and only pilot charity, and a beneficiary.** The aim is to prove the platform meets MWT's needs, then offer it to other charities for a reasonable fee.
+- **The long-term aim is a sustainable community technology project.** Revenue pays for infrastructure, development, support and, in time, paid roles, and surplus is reinvested rather than distributed.
 
-**1. How much MWT needs to invest initially.** About **£78k** (£34k to £158k) for a 12-month build and pilot (9 to 15 months; A39):
+Details: §13 and the Phases sheet. Figures are Medium case (Low to High in brackets) unless stated.
 
-| Phase 1 item | Medium |
-|---|---|
-| Planned engineering: 0.8 FTE × £75k × 12 months (A30, A31) | £60,000 |
-| Development overrun, 15% (A40) | £9,000 |
-| **Actual development expenditure** | **£69,000** |
-| Security, compliance and administration (A33) | £5,040 |
-| Pilot hosting and tools | £1,623 |
-| Shared AI operations (A24) | £1,680 |
-| MWT onboarding and support | £630 |
-| **MWT-scope Phase 1 cost** | **£77,973** |
+**1. The bootstrap: what it costs, and who pays.** It lasts 12 months (9 to 15; A39), with MWT as the only charity.
 
-- The approved budget is **[TBD]**; the model defaults it to the £78k estimate (Inputs B47).
-- If the budget is lower, the commercial business must fund the gap before launch. At £40k it funds £48k; at £60k, £28k.
-- Charity-law, IP, valuation and contract advice (about £10k, A41) is a commercial cost, so it is never funded by MWT here.
-- Under allocation 2, MWT funds only its own share. The 25% reusable share (A42) is then funded commercially, and MWT's cost falls to about £61k.
-- These figures are assumptions (A30, A31, A39, A40). Replace them with a delivery quote before trustees approve a budget.
+| Bootstrap item | Medium | Treated as |
+|---|---|---|
+| Production services on free plans, plus Postmark Basic for email (P34 to P38, P9) | £144 | Personal cash |
+| Domain and sundries (A44) | £50 | Personal cash |
+| **Bootstrap cash expenditure** | **£194** (£123 to £1,990) | **Personal cash** |
+| Launch set-up and specialist advice before charging other charities (A41) | £10,000 (£6k to £15k) | Personal cash, unless a grant is found |
+| Voluntary founder hours: 1,518 engineering and 210 other | 1,728 hours (842 to 3,132) | Voluntary, not cash |
+| **Economic value of the voluntary hours** (A30, A11) | **£76,350** (£32.7k to £153.9k) | Memo only, never cash |
+
+The build is not free. Its full economic cost is about **£76.5k**: almost all of it is the founder's voluntary time, valued at the engineering rate assumption (A30). Bootstrap development is not counted again in later costs.
 
 **2. What MWT receives.**
-- **The software:** Gift Aid declaration capture, matching with review, HMRC claim preparation, the claim and payment ledger, and reporting (the strategy MVP, `docs/PRODUCT-STRATEGY.md` §7).
-- **Hosting, onboarding and support** throughout the pilot.
-- **Usage rights:** ownership or a perpetual licence, depending on the IP option chosen (`docs/PRODUCT-STRATEGY.md` §6a). Whether MWT pays anything in Phase 2 is an owner decision (Inputs B49, default £0).
-- **Any return on the reusable platform** (royalty, revenue share or equity) only if non-conflicted trustees negotiate one. None is assumed.
+- **The platform:** declaration capture, matching with review, HMRC claim preparation, the claim and payment ledger, and reporting.
+- **Support:** hosting, onboarding and support during the pilot, at no cost to MWT.
+- **Documented usage rights**, in writing, that survive any change of owner (`docs/PRODUCT-STRATEGY.md` §6b).
+- **Its own content, data and branding**, which stay MWT's.
 
-**3. What the commercial business must earn to be self-sustaining.**
-- **Phase 2 costs:** £48.6k a year fully costed, covering fixed platform costs (£13.3k), ongoing engineering of 0.4 FTE (£30k), administration (£5.0k) and serving MWT (£0.3k). With unpaid founder work, the cash cost is £12.6k a year.
-- **Recurring clients needed (Medium):**
+Whether MWT pays anything after the pilot is for independent MWT trustees (Inputs B47, default £0).
 
-| Pricing and mix | Fully costed | Cash view |
-|---|---|---|
-| 10% fee, small-charity mix (A20) | 287 | 41 |
-| 20% fee, small-charity mix | 162 | 29 |
-| 10% fee, £100k+ mix | 88 | 18 |
-| 20% fee, £100k+ mix | 58 | 13 |
+**3. After launch: yearly shared costs, and the paying charities needed.** The fee model and charity-paid AI are unchanged. Charities needed (Medium, 10% fee):
 
-- In the Low case, the small-charity mix never breaks even fully costed: each client loses £78 a year.
+| Staffing level | Yearly costs | Small-charity mix (A20) | £100k+ mix |
+|---|---|---|---|
+| 0. Volunteer-run: founder does engineering, admin and half of support | £12.6k | 41 | 18 |
+| 1. Paid support and operations; engineering and admin volunteered | £13.6k | 80 | 25 |
+| **2. No unpaid labour:** paid maintainer (0.4 FTE) and admin | **£48.6k** | **287** | **88** |
+| 3. Growth team: level 2 plus 0.6 FTE engineering and a 0.5 FTE coordinator | £122.5k | 724 | 221 |
 
-**4. When the platform could stop relying on MWT.** MWT's funding ends with Phase 1 by design. After that, the question is when commercial revenue covers costs, and who funds the losses until then.
-- **Medium, 10% fee, small-charity mix:** never self-funding within 5 years at up to 100 charities. Cash-positive from commercial year 2 or 3 at 50 to 100 charities. The commercial business needs about **£240k to £250k** of outside funding over 5 years fully costed, or about £25k to £29k with unpaid founder work.
-- **Medium, 10% fee, £100k+ mix, 100 charities reached in 2 years:** self-funding from year 3 (fully costed). Peak funding need £65k, or £10k in the cash view.
-- **Medium, 20% fee, £100k+ mix, 100 charities in 2 years:** self-funding from year 2. Peak need £31k.
-- **50 charities or fewer:** not self-funding within 5 years in any Medium variant tested.
-- **High case:** self-funding from year 1 at 100 charities.
+- **At a 20% fee**, level 2 needs 162 charities with the small-charity mix, or 58 with the £100k+ mix.
+- **Founder's time at level 0** is about 870 to 1,230 voluntary hours a year from 10 to 100 charities, roughly 0.5 to 0.75 FTE.
 
-**5. IP and governance decisions needing approval.** These are listed in `docs/PRODUCT-STRATEGY.md` §6a, which sets out three IP options without choosing one or reaching a legal conclusion. The decisions for non-conflicted MWT trustees are:
-- the development budget, and any payment to a trustee, a connected person or their company
-- IP ownership, licence terms and an independent valuation
-- the split between MWT and reusable scope (A42)
-- any MWT fee or return in Phase 2
-- the use of MWT assets, accounts and nonprofit licences
+**4. When the project can pay for its operations without the founder's unpaid labour.** That point is level 2: zero or better, sustained to year 5.
+- **Medium, 10% fee, small-charity mix:** not within 5 years at up to 100 charities. It can run volunteer-led, cash-positive from year 2 or 3 at 50 to 100 charities, but only with about 0.6 to 0.75 FTE of unpaid founder time.
+- **Medium, 10% fee, £100k+ mix, 100 charities reached in 2 years:** from year 3.
+- **Medium, 20% fee, £100k+ mix, 100 charities in 2 years:** from year 2.
+- **High case:** from year 1 at 100 charities. A growth team (level 3) is affordable only in the High case with a £100k+ mix: from year 2 at 100 charities at a 10% fee.
+- **Until level 2 is reached,** someone other than MWT must cover the shortfall: the founder (cash or time), grants or social investment. The cash shortfall is about £25k to £29k over 5 years at 50 to 100 charities with the small-charity mix.
 
-All need specialist charity-law advice before implementation.
+**5. Structure, IP and governance decisions.**
+- `docs/PRODUCT-STRATEGY.md` §6a compares a CIC limited by guarantee, a CIC limited by shares, a charity (CIO or charitable company) and a charity-owned trading subsidiary. It doesn't assume a CIC is right.
+- §6b compares three IP options:
+  - the founder owns the IP during the bootstrap, then licenses it
+  - the reusable platform IP is transferred to a CIC
+  - MWT owns the IP and licenses it
+- §6c covers the founder's position as an MWT trustee, conflicts of interest, independent trustee decisions, and keeping MWT's and the project's finances, accounts and data separate.
 
-### 1.1 Go/no-go for the commercial business
+No legal conclusions are drawn. Each matter is flagged for specialist advice.
+
+### 1.1 Go/no-go for paid operations
 
 **Verdict: no-go for the current plan as a self-sustaining business at up to 100 charities.** A conditional go is possible for a pilot aimed at charities over £100k income, provided pilot audits confirm the recovery assumptions. Viability means a year 3 result of zero or better: recurring revenue only, after historical recovery has gone.
 
@@ -107,7 +109,7 @@ The £100k+ columns come from the same workbook with Inputs B7:B11 set to 0/0/40
 - **£100k income and over:** viable, both for the platform and for the charity.
 - **Under £100k:** not viable under either pricing structure tested (§8). A free entry tier with a fee cap leaves these charities better off, but each still costs the platform £50 to £75 a year.
 
-Year 3 is a steady commercial year in both views. The Portfolio and Summary sheets' year-1 fully-costed figure includes build engineering (A31). Under the two-phase model that cost sits in Phase 1, funded by MWT, so do not add it to the Phases figures.
+Year 3 is a steady commercial year in both views. The Portfolio and Summary sheets' year-1 fully-costed figure values build engineering (A31) as a cost. Under the bootstrap model that work is the founder's voluntary contribution (§13), so don't add the two.
 
 **Decisions for the owner:** §10.
 
@@ -254,7 +256,7 @@ A typical task is a donor message draft or a match explanation, with about 5,000
 - **3-year fully-costed result, Medium, 10% fee:**
   - Small-charity mix: about −£175k at every size from 10 to 100 charities.
   - £100k+ mix: −£56k at 100 charities (+£50k at a 20% fee).
-- **Two phases:** these 3-year totals include the MVP build in year 1 (A31). Under the MWT-funded model, the build is Phase 1 (§13), so these totals and the Phase 1 cost overlap and must not be added together.
+- **Bootstrap:** these 3-year totals include the MVP build in year 1 (A31). Under the founder-funded model, that build is the voluntary bootstrap (§13), so these totals overlap its economic value and must not be added to it.
 - **Sources:** the engineering rate and FTE levels are assumptions, not published market data. Check them against recruiter quotes or ONS earnings data before relying on the fully-costed view.
 
 ## 8. Small-charity pricing (Tiers sheet)
@@ -358,12 +360,13 @@ Basis:
 3. **Pricing:** the success fee (10% or 20%), whether to keep subscriptions, the entry-tier price, and the fee cap. 25% is the proposed default, but it costs revenue; 35% keeps most of it.
 4. **Labour assumptions:** confirm the engineering rate (A30), FTE levels (A31, A32) and founder share (A34) used in the fully-costed and cash views.
 5. **AI:** confirm bring-your-own-key as the default, with pass-through at cost as the alternative.
-6. **MWT development budget:** the approved amount (Inputs B47; [TBD]), and allocation 1 or 2 (B48).
-7. **MWT in Phase 2:** does MWT pay anything after the pilot (B49)? Which IP option applies (`docs/PRODUCT-STRATEGY.md` §6a)? Both are for non-conflicted trustees, after charity-law advice.
+6. **Legal structure and IP:** choose from `docs/PRODUCT-STRATEGY.md` §6a and §6b, after specialist advice.
+7. **MWT after the pilot:** whether MWT pays anything (Inputs B47) is for independent MWT trustees (§6c).
+8. **Staffing path:** which level to aim for first, and the growth-team sizes (Inputs B48 and B49).
 
 ## 11. Assumptions register
 
-Values are Low / Medium / High. Band-specific values are listed from the smallest band (under £10k) to the largest (£1m+). A1 to A29 are unchanged from the previous round. A30 to A38 were added in the previous round, and A39 to A42 are new for the two-phase model. A14, A15 and A17 were redefined on 3 December 2026: the old per-charity infrastructure, platform AI and fixed infrastructure allowances were replaced by itemised prices and usage.
+Values are Low / Medium / High. Band-specific values are listed from the smallest band (under £10k) to the largest (£1m+). A1 to A29 are unchanged from the previous round. A30 to A38 were added in the previous round. A39 to A44 cover the founder-funded bootstrap: A39 to A41 were reworded, and A42 to A44 are new. A14, A15 and A17 were redefined on 3 December 2026: the old per-charity infrastructure, platform AI and fixed infrastructure allowances were replaced by itemised prices and usage.
 
 | ID | Assumption | Low / Medium / High | Basis | How to validate |
 |---|---|---|---|---|
@@ -405,10 +408,12 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 | A36 | Entry tier: onboarding hours per charity | 6 / 3 / 2 | Guided self-serve import | Pilot |
 | A37 | Typical AI task: input tokens | 5,000 | For reading A15 as tasks; illustration only | Measure in pilot |
 | A38 | Typical AI task: output tokens | 1,250 | As A37 | Measure in pilot |
-| A39 | Phase 1 length: MWT-funded build and MWT-only pilot | 15 / 12 / 9 months | Engineering at A31 FTE for this period | Delivery plan |
-| A40 | Development overrun on the planned build | 30% / 15% / 0% | Allowance for scope growth and rework; not sourced | Track against plan |
-| A41 | Commercialisation advice before launch: charity law, IP, independent valuation, contracts | £15k / £10k / £6k one-off | Commercial-only, never funded by MWT here; not quoted | Adviser quotes |
-| A42 | Reusable/commercial share of the initial build (allocation 2 only) | 40% / 25% / 10% of actual development | Multi-tenant onboarding, billing and partner features MWT does not need | Scoping exercise approved by non-conflicted trustees |
+| A39 | Bootstrap length: founder-funded build and MWT-only pilot | 15 / 12 / 9 months | Voluntary engineering at A31 FTE for this period | Delivery plan |
+| A40 | Development overrun on the planned build | 30% / 15% / 0% | Allowance for scope growth and rework; adds voluntary hours; not sourced | Founder time log |
+| A41 | Launch set-up and specialist advice before charging other charities: legal structure, IP, charity law, contracts | £15k / £10k / £6k one-off | Paid personally unless a grant is found; never by MWT. Includes CIC registration (£115 online) if a CIC is chosen; not quoted | Adviser quotes |
+| A42 | Working hours per FTE year | 1,650 | About 37.5 hours a week for 44 weeks; converts voluntary hours into FTE and value | Founder time log |
+| A43 | Bootstrap fits within free plans for hosting, database, monitoring and code (P34 to P36, P38) | No / yes / yes | Free plans are verified; whether MWT alone fits within them is assumed. Low pays the standard services | Pilot usage |
+| A44 | Bootstrap domain and sundries | £100 / £50 / £20 a year | Not quoted | Receipts |
 
 **Pricing inputs (owner decisions, Inputs sheet), not assumptions about the market:**
 - Success fee: 5%, 10%, 15% and 20% tested; 10% in the pricing comparison (B27).
@@ -419,9 +424,8 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 - Tier by band (B32 to B36): entry tier for charities under £100k.
 - Mix presets for sensitivity (rows 40 to 43).
 - Optional services: unpriced, so zero.
-- MWT development budget (B47): **[TBD]**. It defaults to the Medium MWT-scope Phase 1 cost. Test values: £40k, £60k, £80k and £100k (row 51, illustrative, not proposals).
-- Funding allocation (B48): 1 = MWT's budget funds the whole initial build (the owner's stated model); 2 = MWT funds only its share.
-- MWT payment in Phase 2 (B49): £0 a year, [TBD].
+- MWT payment after the pilot (B47): £0 a year, [TBD] for independent MWT trustees. MWT pays nothing for development.
+- Growth team (B48, B49): 0.6 FTE extra engineering and a 0.5 FTE coordinator. These are illustrative sizes, not a plan.
 
 ## 12. Limits
 
@@ -430,7 +434,8 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 - The register's Gift Aid flag is shown on the register as "recognised by HMRC for Gift Aid". Its exact definition should be confirmed in the Charity Commission's data definition.
 - HMRC's figures cover the UK. The register covers England and Wales.
 - The Portfolio sheet has one cohort of clients. The Phases timeline adds gradual growth over 1 to 3 years and replaces churned clients, but it doesn't model price changes, cash timing within a year, or interest on funding.
-- The two-phase figures don't model tax, VAT on any payment between MWT and the platform, or the cost of setting up a company. IP ownership is not assumed (`docs/PRODUCT-STRATEGY.md` §6a).
+- The bootstrap figures don't model corporation tax or VAT, whose treatment depends on the legal structure chosen. The legal structure and IP ownership are not assumed (`docs/PRODUCT-STRATEGY.md` §6a and §6b).
+- Voluntary hours are valued at A30 and A11 to show the economic cost of the build. That value is not a debt, a salary owed or a valuation of the IP.
 - Fees are modelled on new Gift Aid only. Existing and independent claims are excluded, so nothing is counted or charged twice.
 - Provider prices were read from public pricing pages, not quotes, and exclude tax.
 - GitHub's standard price is partly verified. Google Cloud's nonprofit credit and Charity Digital are unknown and not used (§5.1).
@@ -438,50 +443,37 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 - The engineering rate and FTE levels (A30 to A32) are assumptions. The fully-costed view is only as good as they are.
 - The tiered option, fee cap and entry-tier hours are untested pricing ideas, not evidence that charities would take them up.
 
-## 13. Two phases: MWT-funded development, then commercialisation (Phases sheet)
+## 13. Founder-funded bootstrap, then paying charities (Phases sheet)
 
-**Phase 1: MWT-funded development and pilot.** MWT is the initial and only customer. Phase 1 has no commercial revenue, and MWT's funding is not revenue.
-
-**Development cost accounting**, Low / Medium / High:
+**Bootstrap.** MWT is the first pilot charity and a beneficiary. There is no revenue, MWT funding or development allowance. Cash costs are kept low by running the platform on free plans while MWT is the only charity.
 
 | Line | Low | Medium | High |
 |---|---|---|---|
-| Phase 1 length (A39) | 15 months | 12 months | 9 months |
-| Planned engineering | £106,250 | £60,000 | £29,250 |
-| Overrun (A40) | £31,875 | £9,000 | £0 |
-| **Actual development expenditure** | **£138,125** | **£69,000** | **£29,250** |
-| Pilot running costs (administration, hosting, AI operations, MWT support) | £19,514 | £8,973 | £4,331 |
-| **MWT-scope Phase 1 cost** | **£157,639** | **£77,973** | **£33,581** |
-| Commercialisation advice (A41), commercial-only | £15,000 | £10,000 | £6,000 |
-| **Total initial development budget needed** | **£172,639** | **£87,973** | **£39,581** |
-| MWT approved budget (B47; [TBD], default = Medium MWT scope) | £77,973 | £77,973 | £77,973 |
-| **Funded by MWT** | **£77,973** | **£77,973** | **£33,581** |
-| **Additional development expenditure funded commercially** | **£94,666** | **£10,000** | **£6,000** |
-| Ongoing engineering and maintenance (Phase 2, a year) | £51,000 | £30,000 | £16,250 |
-| Cash costs to cover in Phase 2 (a year) | £20,823 | £12,605 | £8,375 |
-| Fully-costed costs to cover in Phase 2 (a year) | £81,168 | £48,625 | £28,746 |
+| Bootstrap length (A39) | 15 months | 12 months | 9 months |
+| Production services (A43; Low pays standard services) | £1,865 | £144 | £108 |
+| Domain and sundries (A44) | £125 | £50 | £15 |
+| **Bootstrap cash expenditure, personally funded** | **£1,990** | **£194** | **£123** |
+| Launch set-up and advice (A41), personally funded unless a grant is found | £15,000 | £10,000 | £6,000 |
+| Voluntary engineering hours, including overrun (A31, A40, A42) | 2,681 | 1,518 | 742 |
+| Other voluntary hours: administration, AI operations, MWT onboarding and support | 451 | 210 | 100 |
+| **Economic value of voluntary founder contribution** (memo, not cash) | **£153,910** | **£76,350** | **£32,741** |
+| Full economic cost of the bootstrap (cash plus value) | £155,900 | £76,544 | £32,864 |
+| MWT funding or development revenue | £0 | £0 | £0 |
 
-- **Funding check.** MWT-funded plus commercially funded always equals the total initial cost (Checks sheet).
-- **Insurance.** Insurance and compliance (A18) start at commercial launch, so they are not charged to MWT.
+**After launch.** Other charities pay the unchanged success fee on attributable Gift Aid received, plus subscriptions, and each pays its own AI inference. Revenue funds shared infrastructure, maintenance, support and further development (A32). MWT stays a user. It pays nothing unless independent MWT trustees decide otherwise (B47), and serving it costs about £282 a year.
 
-**Budget sensitivity (Medium):**
+**Staffing levels.** Steady state at 100 charities, Medium, 10% fee:
 
-| MWT budget (illustrative) | Allocation 1: MWT funds | Allocation 1: funded commercially | Allocation 2: MWT funds | Allocation 2: funded commercially |
-|---|---|---|---|---|
-| £40,000 | £40,000 | £47,973 | £40,000 | £47,973 |
-| £60,000 | £60,000 | £27,973 | £60,000 | £27,973 |
-| £80,000 | £77,973 (£2,027 unused) | £10,000 | £60,723 (£19,277 unused) | £27,250 |
-| £100,000 | £77,973 (£22,027 unused) | £10,000 | £60,723 (£39,277 unused) | £27,250 |
+| Level | Yearly costs | Small-charity mix | £100k+ mix |
+|---|---|---|---|
+| 0. Volunteer-run | £12.6k | +£18.3k | +£56.7k |
+| 1. Paid support and operations | £13.6k | +£3.3k | +£41.8k |
+| 2. No unpaid labour | £48.6k | −£31.7k | +£6.7k |
+| 3. Growth team | £122.5k | −£105.6k | −£67.2k |
 
-**Phase 2: commercialisation.**
-- Other charities pay the existing success fee on attributable Gift Aid received, plus subscriptions. The fee model and the AI cost allocation are unchanged.
-- Costs are onboarding, support, infrastructure, email, billing, acquisition, fixed platform costs (hosting, AI operations, insurance and compliance), ongoing engineering (A32) and administration (A33). Serving MWT, which stays a user, is also a cost.
-- No Phase 1 development is repeated in Phase 2. Development beyond maintenance is inside A32, so new features are not free.
-- **Timeline.** New charities join evenly over 1, 2 or 3 years until the target is reached; after that, churned clients are replaced. Revenue uses the existing receipt lags (A8, A9).
+**Timeline.** Medium, target reached in 2 years:
 
-**Phase 2 results, Medium case, target reached in 2 years** (Phases timeline):
-
-| Charities | Pricing and mix | Year 3 cash | Year 3 fully costed | Year 5 fully costed | Self-funding from (fully costed) | Peak funding need, fully costed |
+| Charities | Pricing and mix | Year 3 cash (level 0) | Year 3 fully costed (level 2) | Year 5 fully costed | Level 2 sustained from | Peak shortfall, fully costed |
 |---|---|---|---|---|---|---|
 | 10 | 10%, small-charity mix | −£9.7k | −£47.2k | −£47.4k | not within 5 years | £252k |
 | 25 | 10%, small-charity mix | −£5.2k | −£45.0k | −£45.6k | not within 5 years | £250k |
@@ -492,24 +484,25 @@ Values are Low / Medium / High. Band-specific values are listed from the smalles
 | 50 | 20%, £100k+ mix | +£40.0k | −£3.5k | −£8.7k | not within 5 years | £75k |
 | 100 | 20%, £100k+ mix | +£92.4k | +£41.4k | +£31.0k | year 2 | £31k |
 
-Notes on the table:
-- "Self-funding from" is the first year from which the fully-costed result stays at zero or above through year 5.
-- Peak funding need is the largest cumulative shortfall, starting with the initial expenditure funded commercially (£10k).
-- Year 5 is lower than year 3 because historical recovery from the first clients has run out.
+Notes on the timeline:
+- "Sustained from" is the first year from which the result stays at zero or above through year 5.
+- The peak shortfall starts with the launch set-up and advice. Someone other than MWT would have to fund it: the founder, a grant or social investment.
+- The fully-costed shortfall is mostly unpaid engineering and administration. In cash terms the shortfall is far smaller: about £25k to £29k at 50 to 100 charities with the small-charity mix.
+- Year 5 is lower than year 3 because historical recovery from the first charities has run out.
 
-**Growth sensitivity (Medium, 10% fee, small-charity mix):**
-- Reaching the target in 1, 2 or 3 years changes the peak funding need by only about £1k to £12k.
-- None of these growth speeds becomes self-funding within 5 years.
-- At 100 charities, the first sustained cash-positive year moves from year 2 (fast or base growth) to year 3 (slow).
+**Growth speed (Medium, 10% fee, small-charity mix):**
+- Reaching the target in 1, 2 or 3 years changes the peak shortfall by only about £1k to £12k.
+- None of these speeds reaches level 2 within 5 years.
 
 **Low and High cases:**
-- **Low:** never self-funding, in either view.
-- **High, 10% fee, small-charity mix:** self-funding from year 1 at 100 charities.
+- **Low:** never reaches level 2. At level 0 it needs 781 charities.
+- **High:** reaches level 2 at 100 charities from year 1 with the small-charity mix, and can afford a growth team from year 2 with the £100k+ mix.
 
 **What this means:**
-- MWT's funding removes the build cost, but not the yearly engineering and administration (£35k), so it does not make the commercial business viable on its own.
-- Self-funding needs about 100 charities over £100k income, or a higher fee.
-- Until then, someone other than MWT must fund the losses: investors, founders' unpaid time, or grants. MWT funding beyond Phase 1 would be a new trustee decision.
+- Free plans make the bootstrap cheap in cash: about £200 plus about £10k of launch advice. The real cost is about 1,700 hours of the founder's time.
+- After launch, the project can run volunteer-led on a few dozen paying charities.
+- Paying for its own operations needs about 90 charities over £100k income at 10% (about 60 at 20%), or nearly 300 with the small-charity mix.
+- Paid roles beyond a part-time maintainer need over 200 £100k+ charities in the Medium case.
 
 ## Sources
 

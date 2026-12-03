@@ -17,7 +17,7 @@ Other providers with similar services or nonprofit offers exist and were not sur
 - **Unknown:** couldn't be verified. No rate is recorded, and none is assumed.
 
 **Who an offer is for**
-- Our platform is a commercial company. A charity's nonprofit offer is never assumed to apply to it.
+- The platform's legal form is not decided yet (`docs/PRODUCT-STRATEGY.md` §6a). A community interest company would not be a charity, so a charity's nonprofit offer is never assumed to apply to the platform. If the project became a registered charity, some offers might apply, but each would need an application.
 - Where no nonprofit offer applies to the platform, the model uses the standard commercial price.
 
 **Prices** are in US$ as published, excluding tax, and converted at assumption A26 (£0.80).
@@ -64,8 +64,21 @@ Other providers with similar services or nonprofit offers exist and were not sur
 | P26 | Twilio.org Impact Access Program | Standard Twilio rates | Discounts and free units, which never expire; discount levels not published | 501(c)(3) organisations, international equivalents, social enterprises "and more"; Goodstack | Global | The organisation's own account | By application (2 to 5 business days) | Not stated | Verified: <https://www.twilio.org/en-us/support-and-resources/impact-access-program>. Social enterprises are listed, so our company might qualify; this is not assumed, and SMS is not in the MVP |
 | P27 | Charity Digital (UK distributor of donated software) | n/a | Unknown (the site refused the request) | Not captured | United Kingdom | Not captured | Not captured | Not captured | Unknown: <https://www.charitydigital.org.uk/> |
 
+## 3a. Free plans for the founder-funded bootstrap (MWT the only charity)
+
+These keep the founder's cash costs low while MWT is the only charity using the platform (Phases sheet, A43). They are free plans for anyone, not nonprofit offers. The Low case assumes the pilot outgrows them and pays the standard services in §1.
+
+| ID | Offer | Price and limits | Status and source |
+|---|---|---|---|
+| P34 | Cloudflare Workers Free | US$0; 100,000 requests a day, 10 ms of CPU time per request | Verified: <https://developers.cloudflare.com/workers/platform/pricing/> |
+| P35 | Neon Free | US$0; 100 CU-hours and 1 GB of storage per project; scales to zero; permanent, not a trial | Verified: <https://neon.com/pricing> |
+| P36 | Sentry Developer | US$0; one user | Verified: <https://sentry.io/pricing/> |
+| P37 | Postmark free allowance | US$0; 100 emails a month. That is below the pilot's assumed 300 a month (A28), so Postmark Basic (P9, US$15 a month) is used | Verified: <https://postmarkapp.com/pricing> |
+| P38 | GitHub Free for personal accounts | US$0; unlimited private repositories with a limited feature set | Verified: <https://docs.github.com/en/get-started/learning-about-github/githubs-plans> |
+
 ## 4. What this means
 
+- **Bootstrap:** free plans (§3a) bring the founder's yearly cash cost during the MWT pilot down to about £190 (Medium), mostly email.
 - **Platform costs:** no verified nonprofit offer lowers them. Sentry and GitHub exclude profit-making organisations. Microsoft forbids sharing granted licences with ineligible organisations. Every other offer is tied to the charity's own account.
 - **Charity savings:** the offers mainly cut the cost of a charity's own staff tools (Workspace, Claude or ChatGPT seats, cloud credits). Neither Anthropic nor OpenAI lists a nonprofit discount on API tokens, so the charity's AI inference is modelled at standard API rates. OpenAI's comparable models cost the same as Anthropic's, except gpt-6.2-astra, which is twice Opus 5.5.
 - **Applications, not assumptions:** Neon's startup credits, Postmark's credit and Twilio's social-enterprise eligibility might apply to our company. Each needs an application, and none is in the model.
