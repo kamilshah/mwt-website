@@ -46,6 +46,8 @@ The brief lists seven capabilities. Most are crowded markets: website builders, 
 
 Revenue per charity in a billing cycle = configured % × **attributable Gift Aid received**, plus the subscription.
 
+**Viability research:** `docs/COMMERCIAL-VIABILITY.md` (report, published facts and assumptions register) and `docs/commercial-model.xlsx` (financial model). In short: per-charity Gift Aid gaps are small, subscriptions carry most recurring revenue, a mix weighted to charities under £100k does not break even at 100 clients, and a £100k+ mix breaks even at about 30 (Medium assumptions).
+
 Illustration only, not a forecast. Take £40,000 of eligible but unclaimed donations: Gift Aid at 25p per £1 is £10,000, and a 10% fee would be £1,000 plus VAT, if VAT applies (§6). Revenue is uneven: one-off backlog recoveries come first, then ongoing claims.
 
 What to check before building:
