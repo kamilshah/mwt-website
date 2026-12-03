@@ -251,6 +251,8 @@ A CIC is not assumed to be the answer. Facts below are from gov.uk (read 3 Decem
 
 Deferring these keeps the MVP's legal surface to processing donor data and invoicing.
 
+**MVP specification:** the MWT-only MVP is specified in `docs/mvp/README.md`: requirements, user journeys, data model and architecture, backlog and costs. It narrows the list above for MWT as the only charity. Tenant onboarding and invoicing move to the multi-charity backlog, and the fee calculation is kept as a report at 0%.
+
 **MWT in the meantime:** finish the current launch work (`specs/11-plan-and-tasks.md` §5.1). Don't refactor this repository into a multi-tenant platform before MWT goes live.
 
 ## 8. Decisions needed from the owner
