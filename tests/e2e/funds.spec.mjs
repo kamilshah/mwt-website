@@ -33,9 +33,10 @@ test.describe('funds catalogue (REQ-FUNDS-001)', () => {
     await expect(page).toHaveURL(/\/product\/fidya\/$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fidyah');
     await expect(page.locator('main')).toContainText('£7 per day (£210 for 30 days)');
-    await expect(page.getByRole('status')).toHaveText('Total: £210.00');
-    await page.getByLabel('Number of days').fill('10');
-    await expect(page.getByRole('status')).toHaveText('Total: £70.00');
+    const give = page.getByRole('region', { name: 'Give to Fidyah' });
+    await expect(give.locator('.result')).toHaveText('Total: £210.00');
+    await give.getByLabel('Number of days (£7 per day)').fill('10');
+    await expect(give.locator('.result')).toHaveText('Total: £70.00');
   });
 
   test('Zakat shows the dated 612.36g silver nisab and a live-rate reminder', async ({ page }) => {

@@ -3,7 +3,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Tbd from '@/components/Tbd';
-import FidyaCalculator from '@/components/calculators/FidyaCalculator';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
 import { getFundCopy } from '@/lib/content/fundCopy';
@@ -15,6 +14,8 @@ import { CONTACT_EMAIL } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration } from '@/lib/illustrations';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
+import AddToBasket from '@/components/donation/AddToBasket';
+import { CHECKOUT_SETTINGS } from '@/lib/donation/settings';
 import { pickFundPhotos } from '@/lib/content/fundPhotos';
 import { imageSize } from '@/lib/images/dimensions';
 import { videosForFund } from '@/lib/content/videos';
@@ -165,11 +166,15 @@ export default async function FundPage({ params }: Props) {
           </section>
         ) : null}
 
-        {fund.dailyRateGbp ? <FidyaCalculator /> : null}
-
+        <AddToBasket
+          slug={fund.slug}
+          name={fund.name}
+          dailyRateGbp={fund.dailyRateGbp}
+          knownSlugs={FUNDS.map((f) => f.slug)}
+          settings={CHECKOUT_SETTINGS}
+        />
         <p className="note">
-          Online checkout: <Tbd>coming soon</Tbd>. You can give now by{' '}
-          <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
+          You can also give by <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
           email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
         <p>

@@ -45,10 +45,10 @@ Legacy product slugs `fidya-6-day` and `kaffarah-6-day` redirect to `fidya` and 
 **In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unknown codes stay `null` and unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidyah at £7/day (£210 for 30 days), the dated nisab, and that no fund code has been invented.
 
 ## 3. Donation flow
-Decided owner, 2026-12-02 (planned, `03` REQ-PAY-001):
+Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the rest planned). Treasurer settings (suggested amounts, minimum gift, fee rate, online payment switch) are in `content/checkout.json`, `null` until supplied:
 1. Selection: amount buttons (figures `[TBD – Treasurer]`) or "Other"; Fidyah and Kaffarah by the £7-per-day calculator.
 2. Basket: several funds, kept in the browser (fund slug and amount only).
-3. Checkout (`/checkout/`): name and email (required), unticked marketing opt-in, optional Gift Aid declaration (`05` §2–§3), processing-fee box ticked by default with the fee and total shown by the button (fee rate `[TBD – Treasurer]`), PayPal and card buttons.
+3. Checkout (`/donate/basket/`): optional title, name, email and home address with country (all required, owner 2026-12-02), unticked email marketing opt-in, unticked "no post" opt-out (updates and appeals by post otherwise), optional Gift Aid declaration (`05` §2–§3), processing-fee box ticked by default with the fee and total shown by the button (fee rate `[TBD – Treasurer]`), PayPal and card buttons.
 4. Server: amounts recalculated from `content/funds.json`, PayPal order created, captured and verified; one row per fund line written to the Donations tab; receipt emailed from Apps Script.
 5. Confirmation: `/donate/thank-you` (funds and amounts only).
 - Cancel: the basket is kept and the donor returns to checkout. Errors: a plain message with info@mercywelfaretrust.com; nothing is recorded as paid.
@@ -65,7 +65,7 @@ Draft wording: `02-content-migration.md` §5a (`/100-donation-policy`). Link it 
 
 ## 6. Reconciliation and reporting
 - CSV columns: date, channel, fund code, amount, Gift Aid flag, reference (no donor PII)
-- Online donations (planned): the private Donations tab also holds donor name, email, marketing consent, fee covered and the PayPal capture ID (owner, 2026-12-02); reports and exports drawn from it stay counts and totals only (REQ-REPORT-001).
+- Online donations (planned): the private Donations tab also holds donor name, email, home address and country, email marketing consent, postal opt-out, fee covered and the PayPal capture ID (owner, 2026-12-02); reports and exports drawn from it stay counts and totals only (REQ-REPORT-001).
 - Frequency and owner:
 
 ## 7. Open questions

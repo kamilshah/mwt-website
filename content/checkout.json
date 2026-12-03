@@ -1,0 +1,7 @@
+{
+  "_source": "Checkout settings owned by the Treasurer (specs/04 §3, REQ-PAY-001). null means [TBD – Treasurer]: suggested amount buttons stay hidden, the minimum gift is 1p and the processing-fee box is not shown. onlinePayment stays false until PayPal checkout is built and approved (T-052 to T-058). Change only through a pull request the Treasurer reviews.",
+  "suggestedAmountsGbp": null,
+  "minimumGiftGbp": null,
+  "processingFee": null,
+  "onlinePayment": false
+}
