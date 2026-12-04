@@ -1,6 +1,6 @@
 # The charity platform has its own repository
 
-The multi-tenant Gift Aid platform (the SaaS product with Mercy Welfare Trust as its first charity) was planned here in PRs #85, #86 and #87. Its documents moved, with their history, to the **charity-platform** repository on [date of MIG-3 merge]:
+The multi-tenant Gift Aid platform (the SaaS product with Mercy Welfare Trust as its first charity) was planned here in PRs #85, #86 and #87. Its documents moved, with their history, to the **charity-platform** repository on 4 December 2026 (its PR #1):
 
 | Was here | Now in charity-platform |
 |---|---|
