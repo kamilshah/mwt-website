@@ -127,7 +127,13 @@ export function checkFundReferences(config: Pick<CharityConfig, 'funds'>, fundSl
   );
 }
 
-/** The checked configuration; throws with every problem listed, so the build stops on a bad value. */
+/**
+ * The checked configuration; throws with every problem listed, so the build stops on a bad value.
+ * It doesn't check that fund slugs exist: lib/site.ts calls this, and the Pages Functions and Node tests load
+ * lib/site.ts, so checking funds here would tie the identity to the fund catalogue and bundle fund data into the
+ * functions. The fund catalogue (lib/content/catalog.ts) runs checkFundReferences when it loads instead, which
+ * stops the build in the same way (docs/TENANT-CONFIG.md §3).
+ */
 export function loadCharityConfig(input: unknown): CharityConfig {
   const result = checkCharityConfig(input);
   if (result.ok) return result.value;

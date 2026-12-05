@@ -28,7 +28,7 @@
 | Field | Rules |
 |---|---|
 | `name`, `tagline` (optional) | Plain text, no HTML, limited length |
-| `locale` | A language code with an optional region: `en`, `en-GB`, `cy-GB`. This is a **subset of BCP 47**: script and variant subtags (`zh-Hant-TW`, `sr-Latn`) and numeric regions (`es-419`) are refused. It sets the Open Graph locale (`en_GB`) |
+| `locale` | A language code with an optional region: `en`, `en-GB`, `cy-GB`. The Open Graph locale is derived from it (`OG_LOCALE` in `lib/site.ts`, `en-GB` becomes `en_GB`); no component hard-codes it. This is a **subset of BCP 47**: script and variant subtags (`zh-Hant-TW`, `sr-Latn`) and numeric regions (`es-419`) are refused. It sets the Open Graph locale (`en_GB`) |
 | `registrations` | 0 to 3 entries of `{ label, number }`, for example "UK Registered Charity". This website shows one, so `lib/site.ts` requires at least one |
 | `website` | `url`: an https origin with no path. `displayDomain`: the url's host name, or the same without `www.`. `titleTemplate`: contains `%s` once. `defaultDescription`: 50 to 160 characters |
 | `contact.email` | An email address |
@@ -57,6 +57,13 @@ Invalid charity configuration (content/charity.json):
 ```
 
 The footer lists `DONATION_FUNDS`, the resolved funds in the configured order, so there's no missing-fund case for it to skip.
+
+**Why this check isn't in `loadCharityConfig`:** `loadCharityConfig` runs in `lib/site.ts`, which the Pages Functions (contact and Gift Aid) and the Node tests also load.
+- **Coupling:** checking funds there would tie the charity's identity to the fund catalogue.
+- **Function bundles:** it would put fund data into function bundles that never use it.
+- **Same protection:** the fund catalogue is loaded by every page build (the header and footer use it), so checking there stops a bad slug just as surely, at the layer that owns the fund data.
+
+`tests/unit/charity-config.test.mjs` and `lib/content/donationFunds.test.ts` check the same thing in the test run.
 
 ## 4. Adding a second charity today
 

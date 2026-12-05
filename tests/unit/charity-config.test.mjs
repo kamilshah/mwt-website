@@ -46,4 +46,13 @@ describe('charity configuration (T-070)', () => {
       for (const literal of literals) assert.ok(!text.includes(literal), `${file} hard-codes "${literal}"`);
     }
   });
+
+  it('derives the Open Graph locale from the configured locale instead of hard-coding it', () => {
+    const ogLocale = charity.locale.replace('-', '_');
+    for (const file of ['app/layout.tsx', 'lib/seo/metadata.ts']) {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      assert.ok(!text.includes(`'${ogLocale}'`) && !text.includes(`"${ogLocale}"`), `${file} hard-codes the Open Graph locale`);
+      assert.match(text, /locale: OG_LOCALE/, `${file} should use OG_LOCALE`);
+    }
+  });
 });
