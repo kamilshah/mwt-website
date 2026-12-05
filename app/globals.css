@@ -120,16 +120,15 @@ video:focus-visible {
 
 /* A framed video's ring goes around the frame instead, on the page background, so its contrast never depends
    on the footage (WCAG 1.4.11: at least 3:1; the accent is 4.49:1 on the warm section and 5:1 on white).
-   Browsers without :has() keep the inner ring above. */
-.video-testimonial__frame:has(video:focus-visible) {
+   :focus-within also keeps the ring while Tab is in the player's built-in controls. The video is the frame's
+   only focusable element. */
+.video-testimonial__frame:focus-within {
   outline: 3px solid var(--color-accent);
   outline-offset: 3px;
 }
 
-@supports selector(:has(*)) {
-  .video-testimonial__frame video:focus-visible {
-    outline: none;
-  }
+.video-testimonial__frame video:focus-visible {
+  outline: none;
 }
 
 blockquote {

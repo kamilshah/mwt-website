@@ -70,4 +70,11 @@ test('a focused video shows a 3:1 focus ring around its frame, not over the foot
   });
   expect(ring).toMatchObject({ style: 'solid', width: '3px', offset: '3px', videoOutline: 'none', clipped: false });
   expect(ring.contrast).toBeGreaterThanOrEqual(3);
+  // The next Tab goes into the player's built-in controls; the frame keeps its ring.
+  await page.keyboard.press('Tab');
+  const inControls = await page.evaluate(() => {
+    const video = document.activeElement;
+    return video?.tagName === 'VIDEO' ? getComputedStyle(video.closest('.video-testimonial__frame')).outlineStyle : 'left the video';
+  });
+  expect(inControls).toBe('solid');
 });
