@@ -125,7 +125,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   - **Never stored:** card data. PayPal holds it.
 - **Q-1 (approved) for MWT:**
   - the charity gets donor information by HTML email only;
-  - the donor gets an HTML confirmation and an HTML or PDF receipt;
+  - after a verified payment, the donor gets an HTML confirmation plus a receipt in **both HTML and PDF**;
   - processing is temporary, with secure retries, and data is deleted after a successful transfer;
   - Drive must be connected and verified before online donations are switched on.
 - **Q-5 (approved) for MWT:** the charity owns its PayPal account and credentials, with sandbox and live kept separate, in secure secret storage (Cloudflare secrets for MWT), never in the repository.
@@ -181,11 +181,11 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 **Audit history:** Google Sheets version history, the Ops events tab, Apps Script versions, and git history.
 
 ## 6. The owner's decisions Q-1 to Q-10 and what they mean for MWT
-**Approved project-owner decisions (2026-12-05).** Source: [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md) and the ADR amendments it names, in charity-platform [PR #20](https://github.com/kamilshah/charity-platform/pull/20) (not yet merged there). This table summarises them for MWT; the charity-platform text is authoritative.
+**Approved project-owner decisions (2026-12-05).** Source: [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md) and the ADR amendments it names, in charity-platform [PR #20](https://github.com/kamilshah/charity-platform/pull/20) (not yet merged there). This table summarises them for MWT; the charity-platform text is authoritative. Checked against PR #20 at commit 7ea6139 (5 December 2026). The charity-platform repository is private, so these links work only for people with access to it.
 
 | Decision | Summary | What it means for MWT |
 |---|---|---|
-| Q-1 | Donor records: the charity's own Google Drive is the permanent store; no central donor database. HTML email to the charity; HTML confirmation and HTML or PDF receipt to the donor; telephone optional; consent recorded separately; temporary processing with secure retries and deletion after transfer; Drive connected and verified before online donations | Donations (T-052 to T-058) follow it (§3.5). MWT's Sheets are already in its Drive |
+| Q-1 | Donor records: the charity's own Google Drive is the permanent store; no central donor database. HTML email to the charity; after verified payment, an HTML confirmation plus a receipt in both HTML and PDF to the donor; telephone optional; consent recorded separately; temporary processing with secure retries and deletion after transfer; Drive connected and verified before online donations | Donations (T-052 to T-058) follow it (§3.5). MWT's Sheets are already in its Drive |
 | Q-2 | Enquiries: email to the charity's mailbox, optional copy in the charity's own Drive, no central enquiry database | MWT's Sheet copy complies (off by default, §3.2) |
 | Q-3 | Gift Aid: complete and prove MWT's implementation first, then extract it; historic records stay in MWT's Google Workspace; real-data work needs privacy, security and Treasurer approval | T-046 and T-047 continue in MWT under Treasurer approval (§3.4) |
 | Q-4 | Email: reuse MWT's Google sign-in code, with a separate platform sending identity inside MWT's Google account at first; charities connect their own accounts later | MWT keeps sending as itself; the notification interface is extracted (§3.3) |
@@ -194,12 +194,12 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 | Q-7 | MWT's historic Gift Aid records stay in its Google Workspace; no bulk migration; reconciliation with Treasurer approval | No data leaves MWT's Workspace |
 | Q-8 | Pause the duplicate CMS infrastructure (T-063 to T-067); keep prompt-driven editing with AI drafts and human approval, preview, comparison, history and rollback; design for extraction; don't delay launch | T-063 to T-067 paused (`specs/11`); interim editing through pull requests (§3.7) |
 | Q-9 | W8 stays deferred until after MWT's migration, unless a critical dependency needs it sooner | No change to where MWT's Gift Aid and donate pages are served |
-| Q-10 | Keep the existing accepted decisions as the baseline; fold ADR-020 into existing ADRs where it fits | Charity-platform only. MWT adds no conflicting ADRs |
+| Q-10 | ADR governance: keep the seven existing accepted ADRs as the baseline; incorporate ADR-020 into an existing ADR where it covers an established decision; a separate ADR only for genuinely new architecture; preserve decision history and avoid duplication and contradictions | Charity-platform only. MWT adds no conflicting ADRs |
 
 **Documentation gaps (charity-platform):** the decisions above are only in PR #20 until it merges. Its follow-up questions S-1 to S-8 are **open there** and are not decisions.
 
 **Unresolved technical details for MWT** (open questions, not decisions):
-1. **Gift Aid script changes for donations (S-7):** whether Q-3 allows additive changes to the frozen `GiftAid.gs` (needed to record PayPal donations, T-053). Proposed in charity-platform: additive changes only, Treasurer-approved.
+1. **Gift Aid script changes for donations (S-7):** whether Q-3 allows additive changes to the frozen `GiftAid.gs` (needed to record PayPal donations, T-053). Proposed in charity-platform, not approved: controlled MWT Gift Aid development, with the claim rules and golden test cases protected and additions (such as recording PayPal donations) only in reviewed PRs with Treasurer approval.
 2. **Retries after a taken payment (Q-1):** MWT's functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. Design needed in Stage 4.
 3. **Drive record format (S-3):** proposed in charity-platform as "shaped like MWT's Donations tab".
 4. **Interim credential entry (Q-5):** MWT has no protected settings page, so the owner enters PayPal keys in Cloudflare directly until the platform's settings exist. Needs the owner's confirmation.

@@ -107,7 +107,7 @@ This doesn't delay MWT's launch: no launch-gate item (§5.1) depends on T-063 to
 **Donations (T-052 to T-058) follow the owner's decisions Q-1 and Q-5** (`docs/PLATFORM-MIGRATION-READINESS.md` §3.5 and §6):
 - records in the charity's Drive;
 - an optional telephone number, with consent recorded separately;
-- an HTML confirmation and an HTML or PDF receipt;
+- after verified payment, an HTML confirmation plus a receipt in both HTML and PDF;
 - temporary processing with retries;
 - Drive verified before online donations go on;
 - sandbox and live keys kept apart, and live only with explicit approval.
