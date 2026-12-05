@@ -38,7 +38,7 @@ B1–B7 don't replace Q-1 to Q-10. Where the two differ in detail, Q-1 to Q-10 a
 
 | Capability | Where in MWT | Level | MWT-specific parts still in code | Next step to the next level |
 |---|---|---|---|---|
-| Charity configuration (identity, logo, contact, bank details, "ways to give") | `content/charity.json`, `lib/tenant/config.ts`, `lib/site.ts` (T-070) | R1 (the trial site has never deployed, `specs/09` §2), close to R3 | Page copy in `app/**/page.tsx`; colours in `app/globals.css` | Colours to a validated theme (the platform's `TenantTheme`) |
+| Charity configuration (identity, logo, contact, bank details, "ways to give") | `content/charity.json`, `lib/tenant/config.ts`, `lib/site.ts` (T-070) | R1 (on the trial site since 2026-12-05, not in production, `specs/09` §2), close to R3 | Page copy in `app/**/page.tsx`; colours in `app/globals.css` | Colours to a validated theme (the platform's `TenantTheme`) |
 | Spam protection (Turnstile) | `lib/contact/turnstile.ts`, `components/forms/TurnstileWidget.tsx` (T-045) | R1 | None | Owner sets the keys; prove on the trial site, then production |
 | Contact | `functions/api/contact.ts`, `lib/contact/{validate,sheet,emailTemplate,environment}.ts`, `integrations/google-sheet/Code.gs` (T-011 to T-013) | R1 (email) / R1 (Sheet) | Email template wording and colour; the "verify" question | Owner activation (`specs/11` §5.4); templates read `content/charity.json`. Storage complies with Q-2 (§3.2) |
 | Notifications (email) | `lib/contact/gmail.ts` (`sendWithGmail`), templates per capability | R1 | Templates (contact and Gift Aid) hard-code the charity | Wrap as a `NotificationSender` interface (§3.3); templates from configuration |
@@ -222,4 +222,4 @@ This matches the order in charity-platform's revised sequence (gap assessment §
 - **Retention not yet confirmed:** Gift Aid's 4-year rule versus HMRC's record-keeping period.
 - **One Workspace account owns the Apps Scripts:** if that person leaves, the scripts and web apps stop. Mitigation: move ownership to a role account (owner action).
 - **Personal data in URLs:** the forms send what visitors type only in a POST body, but no automated test checks that no page ever puts form values in a URL. The existing privacy-surface test doesn't prove this. Follow-up for T-025 [planned] (`specs/08` §6).
-- **No production evidence yet:** every capability is at R1 or below for production, and the trial site has never deployed. Extraction before R2 would move unproven code.
+- **No production evidence yet:** every capability is at R1 or below for production. The trial site was first deployed on 2026-12-05 (the PR #104 merge) but has no recorded smoke test, and a trial deployment is not production evidence. Extraction before R2 would move unproven code.
