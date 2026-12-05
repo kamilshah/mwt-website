@@ -13,6 +13,8 @@ Tasks T-011, T-012 and T-013 (`specs/03`: REQ-DATA-001, REQ-CONTACT-002, REQ-REP
 ## Before you switch anything on
 1. **Privacy policy:** update `/privacy-policy/` so it says queries are kept in a Google Sheet for 12 months. Today it says nothing is stored. This needs CEO approval; draft wording is in the pull request that added this feature.
 2. **Contact email:** the contact form must already be sending through Gmail (`docs/GMAIL-SETUP.md`).
+3. **Spam check:** the contact form refuses every submission without Turnstile (T-045), so `docs/TURNSTILE-SETUP.md` must be done first.
+4. **Owners named:** who answers queries, who has access to the Sheet, and who gets alerts. See "Responsibilities" below.
 
 ## 1. Create the Sheet
 1. In Google Drive, open the **shared drive** that only the team who handles queries can access. Create one if needed.
@@ -59,6 +61,25 @@ Send a message through the contact form, with "Email me a copy" ticked. Check th
 - it arrives at info@
 - a new row appears in the Sheet, with status "New" and a reference like `Q-1a2b3c4d`
 - the copy arrives at the address you used.
+
+## Failure alerts (T-035)
+The same script also receives the website's **failure events** (no personal data) into an "Ops events" tab. It emails `ALERT_RECIPIENTS` when the contact or Gift Aid form fails repeatedly (`specs/08` §7.0). To turn it on:
+1. Add the Script property `ALERT_RECIPIENTS`: the maintainers' addresses, comma-separated. Without it, alerts go to `REPORT_RECIPIENTS`.
+2. Run `setup` again after updating the script. This adds the hourly `checkOpsAlerts` schedule.
+
+The runbook for each alert is in `specs/09` §6.
+
+## Responsibilities (owner decisions needed before switching on)
+| Duty | Who | Notes |
+|---|---|---|
+| Answer queries and mark them "Done" | `[TBD: named staff member; default the info@ mailbox owner]` | Proposed target: a reply within 5 working days `[owner to confirm]` |
+| Who can open the Sheet | `[TBD: named staff]` | Only people who answer queries. Review the shared drive's members **every quarter**, and remove leavers the same day |
+| Weekly report and failure alerts | `[TBD]`: sets `REPORT_RECIPIENTS` and `ALERT_RECIPIENTS` | Counts only |
+| A visitor asks to see or delete their query | Whoever answers queries, with the IT Director | Find their rows by email address, send a copy or delete the rows, and note the date in your request log (not in the Sheet). Reply within one month (UK GDPR) |
+| Retention | Automatic | Queries are deleted after 12 months and failure events after 90 days, every night. Check the clean-up schedule is still listed under Triggers whenever the script is updated |
+| Exports and backups | IT Director | Quarterly encrypted export, never to GitHub (`specs/09` §6.3) |
+
+**Switching on is the CEO's decision.** It needs the privacy wording approved (T-044), the people above named, and the test in §7 passed on the trial site.
 
 ## Day to day
 - Change **Status** to "Done" once a query is handled. The weekly email counts queries still marked "New".

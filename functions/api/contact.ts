@@ -8,6 +8,7 @@
 import { COPY_SUBJECT, emailSubject, renderContactEmail, renderCopyEmail } from '../../lib/contact/emailTemplate.ts';
 import { subjectFor } from '../../lib/contact/environment.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
+import { reportFailure } from '../../lib/contact/opsEvent.ts';
 import { type SheetEnv, saveToSheet } from '../../lib/contact/sheet.ts';
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
@@ -90,6 +91,10 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   if (check.outcome !== 'passed') {
     const status = check.outcome === 'rejected' ? 403 : 503;
     logEvent(`${check.outcome === 'rejected' ? 'rejected' : 'unavailable'}: verification (${check.reason})`, status);
+    // Monitoring (T-035): Cloudflare failing or a wrong key is a server-side problem; a rejected visitor is not.
+    if (check.outcome !== 'rejected') {
+      await reportFailure('contact', check.outcome === 'misconfigured' ? 'verification-misconfigured' : 'verification-unavailable', check.reason, env, fetchImpl);
+    }
     return status === 403
       ? json(403, { ok: false, code: 'verification', error: VERIFY_AGAIN })
       : json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
@@ -108,6 +113,7 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
 
   // 1. Internal email to the charity inbox (decides success).
   let emailed = false;
+  let emailStatus: number | string = 'unreachable';
   const { html, text } = renderContactEmail(values);
   try {
     await sendWithGmail(
@@ -117,8 +123,10 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     );
     emailed = true;
   } catch (error) {
-    if (error instanceof GmailError) logEvent(`gmail ${error.stage} error`, error.status);
-    else logEvent('gmail unreachable', 502);
+    if (error instanceof GmailError) {
+      logEvent(`gmail ${error.stage} error`, error.status);
+      emailStatus = error.status;
+    } else logEvent('gmail unreachable', 502);
   }
 
   // 2. Queries Sheet (best effort, even if the email failed, so the query is not lost).
@@ -129,7 +137,10 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   );
   if (sheet.status !== 'off' && !sheet.saved) logEvent('sheet error', typeof sheet.status === 'number' ? sheet.status : 502);
 
-  if (!emailed) return json(502, { ok: false, error: 'We could not send your message right now.' });
+  if (!emailed) {
+    await reportFailure('contact', 'email-failed', emailStatus, env, fetchImpl);
+    return json(502, { ok: false, error: 'We could not send your message right now.' });
+  }
 
   // 3. Copy to the visitor: only when asked, enabled, and the spam check is on (it passed above).
   let copySent = false;

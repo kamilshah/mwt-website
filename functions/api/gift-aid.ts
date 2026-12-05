@@ -11,12 +11,16 @@ import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../..
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { DONOR_SUBJECT, internalSubject, renderDonorConfirmation, renderInternalNotice } from '../../lib/giftaid/emailTemplate.ts';
+import { reportFailure } from '../../lib/contact/opsEvent.ts';
+import type { SheetEnv } from '../../lib/contact/sheet.ts';
 import { type GiftAidSheetEnv, giftAidSheetConfigured, saveDeclaration } from '../../lib/giftaid/sheet.ts';
 import { declared, normaliseGiftAid, validateGiftAid } from '../../lib/giftaid/validate.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
 
 export type GiftAidEnv = GmailEnv &
-  GiftAidSheetEnv & {
+  GiftAidSheetEnv &
+  /** The queries Sheet's webhook, used only for failure events (T-035); never for declarations. */
+  SheetEnv & {
     /** The Workspace mailbox that sends (the info@ mailbox the Gmail refresh token belongs to). */
     CONTACT_FROM_EMAIL?: string;
     /** Internal mailbox that receives a copy of each declaration. Kept in Cloudflare only, never in the code or on the site. */
@@ -93,6 +97,10 @@ export async function handleGiftAid(
   if (check.outcome !== 'passed') {
     const rejected = check.outcome === 'rejected';
     logEvent(`${rejected ? 'rejected' : 'unavailable'}: verification (${check.reason})`, rejected ? 403 : 503);
+    // Monitoring (T-035): only server-side problems are reported, never a rejected visitor.
+    if (!rejected) {
+      await reportFailure('gift-aid', check.outcome === 'misconfigured' ? 'verification-misconfigured' : 'verification-unavailable', check.reason, env, fetchImpl);
+    }
     return rejected
       ? json(403, { ok: false, code: 'verification', error: 'The verification check expired or did not work. Please complete it again and resend.' })
       : json(503, { ok: false, code: 'unavailable', error: 'The online Gift Aid form is temporarily unavailable. Please try again later.' });
@@ -109,6 +117,7 @@ export async function handleGiftAid(
   const saved = await saveDeclaration({ ...values, declarationVersion: DECLARATION_VERSION }, env, fetchImpl, () => now().getTime());
   if (!saved.saved || !saved.id) {
     logEvent('sheet error', typeof saved.status === 'number' ? saved.status : 502);
+    await reportFailure('gift-aid', 'sheet-failed', saved.status, env, fetchImpl);
     return json(502, { ok: false, error: 'We could not save your declaration just now. Please try again later.' });
   }
 
@@ -123,6 +132,7 @@ export async function handleGiftAid(
     confirmationSent = true;
   } catch (error) {
     logEvent('confirmation error', error instanceof GmailError ? error.status : 502);
+    await reportFailure('gift-aid', 'email-failed', error instanceof GmailError ? error.status : 'unreachable', env, fetchImpl);
   }
 
   const notice = renderInternalNotice(declaration);
@@ -134,6 +144,7 @@ export async function handleGiftAid(
     );
   } catch (error) {
     logEvent('notice error', error instanceof GmailError ? error.status : 502);
+    await reportFailure('gift-aid', 'email-failed', error instanceof GmailError ? error.status : 'unreachable', env, fetchImpl);
   }
 
   return json(200, { ok: true, reference: saved.id, confirmationSent });

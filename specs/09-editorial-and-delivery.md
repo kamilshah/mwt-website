@@ -71,6 +71,44 @@ Actions minutes are billed once the repository is private, so CI does only the w
 Workflow *AI PR Reviewer* runs the address scan and `scripts/ai-review.mjs`, both taken from the base branch together with AGENTS.md and the specs, so a PR is never reviewed by its own changed copy. PRs that change the reviewer, the agent scripts, spec lint, the tooling and guardrail tests in `tests/scripts/`, AGENTS.md or GEMINI.md are NEEDS_HUMAN, and the Merge Gatekeeper (which runs from `main`) escalates them too. The reply schema is sent to the model (Gemini `responseJsonSchema`, Claude structured outputs); an invalid Gemini reply falls through to the next model, and the log records only statuses and reasons, never reply or diff text. The model must quote the diff for every finding; findings without matching evidence are dropped. The script decides the verdict: APPROVED, CHANGES_REQUESTED (verified blocker or major), NEEDS_HUMAN (sensitive areas such as functions, CI, headers, the constitution, religious guidance or fund amounts; a diff too large to review in full; an incomplete checklist; adds the `needs-human` label) or NONE (could not run). It is advisory and never fails the job; only the address scan does. Provider: the one AI configuration in `scripts/lib/ai-defaults.mjs` (T-038): `AI_PROVIDER` = `gemini` (default, `GEMINI_API_KEY`, `GEMINI_MODELS`) or `claude` (`ANTHROPIC_API_KEY`, `CLAUDE_MODEL`). AI dictionary suggestions are off unless `AI_DICTIONARY_SUGGESTIONS=true`.
 
 ## 6. Rollback and incident response
+Operational runbook (T-035, M2, written 2026-12-05).
+- **Owners:** roles from the constitution. The **IT Director** is the first responder for anything technical. The **Treasurer** is told about anything touching Gift Aid or donations. The **CEO** approves production releases and is told about any incident that affects visitors' data.
+- **Not yet chosen:** named people and an out-of-hours contact `[TBD: owner decision]` (`specs/11` §5.4).
+
+### 6.1 When an alert arrives
+| Alert (`specs/08` §7.0) | First checks | Fix | Tell |
+|---|---|---|---|
+| **Site down** (uptime monitor) | Open the site. Check the Cloudflare status page and Workers & Pages → project → Deployments | Bad deployment: **roll back** (§6.2). Cloudflare outage: wait, and post a notice on social media if it is long | CEO if over 1 hour |
+| **`/api/health` keyword missing** | Open `/api/health`, which shows which form says `not-configured` | A setting was removed or renamed: restore it from the register (§7), then redeploy | — |
+| **Contact or Gift Aid failures** (alert email) | The alert names the form and failure. Look at the "Ops events" tab in the queries Sheet. Watch the live log: Workers & Pages → project → deployment → Functions → real-time logs | `email-failed`: Gmail token expired or revoked; renew it (`docs/GMAIL-SETUP.md`). `sheet-failed`: the Apps Script deployment or secret changed; check its web app deployment and Script properties. `verification-unavailable`: Cloudflare Turnstile is having an incident; wait. `verification-misconfigured`: `TURNSTILE_SECRET_KEY` is wrong; reset it (`docs/TURNSTILE-SETUP.md`) | Treasurer for Gift Aid; the inbox owner for contact |
+| **Queries saved but not emailed** (weekly report) | The "Emailed: No" rows in the Queries tab | Reply from the Sheet, then fix the email as above | — |
+| **Deployment failed** (Cloudflare notification) | The deployment log in Cloudflare and in the GitHub Actions run | The live site is unaffected: the previous deployment keeps serving. Fix in a pull request | — |
+| **Suspected data exposure or leaked secret** | Which data, since when, and who could see it | **Rotate** the secret at once (§7 register, "Rotation"). Take the affected function or form off: delete its setting, so it answers "temporarily unavailable" | **CEO the same day**. The CEO decides on reporting to the ICO, which has a **72-hour** limit for reportable breaches (UK GDPR Art. 33) |
+
+### 6.2 Rollback
+| What | How | Time |
+|---|---|---|
+| **Website and functions** | Cloudflare → Workers & Pages → project → **Deployments** → choose the last good deployment → **Rollback to this deployment**. Or revert the pull request; production deploys still need approval | Minutes |
+| **A Cloudflare setting** | Set it back from the register (§7), then redeploy so the functions pick it up | Minutes |
+| **Apps Script** (queries or Gift Aid) | Redeploy the previous **version** to the same web app deployment, so the URL is unchanged: run the *Deploy Apps Script* workflow with `version` set to the previous version number (`docs/APPS-SCRIPT-DEPLOY.md`), or use Deploy → Manage deployments → edit → version in the editor | Minutes |
+| **DNS / domain** (after cutover) | During the 1–3 month safety window, point DNS back at the frozen WordPress site (`specs/11` §5.3) | Up to the DNS cache time (5 minutes, lowered before cutover) |
+
+### 6.3 Backup and recovery
+| Asset | What is backed up | Where | Owner | How often | Restore tested |
+|---|---|---|---|---|---|
+| **Website code, content, configuration and media** (`app/`, `content/`, `public/`, `specs/`, `.github/`) | Everything, with full history | GitHub (the repository itself), plus every Cloudflare deployment as an immutable snapshot | IT Director | Every commit | Every PR builds the site from scratch. A restore is a deploy of a commit |
+| **CMS content** (Decap) | The same files: the CMS writes to the repository through pull requests | GitHub | IT Director | Every edit | As above |
+| **Apps Script source** | `integrations/google-sheet/*.gs`. With T-039, the deployed version number is recorded in each deploy | GitHub. Apps Script keeps its own version history | IT Director | Every change | A redeploy of a previous version (§6.2) |
+| **Queries Sheet** (personal data) | Google's own version history (File → Version history), and a **quarterly** encrypted export by the IT Director | Google Workspace, in a shared drive limited to the queries team. Exports go **only** to an encrypted, access-controlled store, **never to GitHub**, a laptop or email | IT Director | Quarterly `[proposal]` | Yearly: restore an export into a test Sheet, check the row count, then delete it |
+| **Gift Aid Sheet** (donor data, kept 4 years, HMRC record-keeping) | Version history, plus a **monthly** encrypted export by the Treasurer | As above: Treasurer and info@ owner only. **Never in GitHub** (constitution) | Treasurer | Monthly `[proposal]`, and before every HMRC claim | Yearly, and before T-047 goes live |
+| **Cloudflare configuration** (projects, custom domains, setting names, Turnstile widget, notifications) | Names and structure: the register (§7) and this runbook. Secret values can't be exported by design, so they are re-created from their source (Google, GitHub, Turnstile) | This repository (names only) | IT Director | Whenever a setting changes | The register is checked against workflows and functions by `tests/scripts/secrets-inventory.test.mjs` |
+| **GitHub settings** (rulesets, environments, variables) | Names and purpose in §7 | This repository | IT Director | When changed | — |
+| **WordPress** (until decommissioned) | A full backup (files and database) before cutover | An encrypted store outside the repository (`specs/11` §5.3) | IT Director | Once, before cutover, and again before deletion | Restore check before the backup is relied on |
+
+**Rules:**
+- **No donor, Gift Aid or contact personal data in GitHub**, in issues, in CI logs or in chat. This is enforced by `npm run privacy:scan` and the privacy surface tests.
+- **Encrypted exports:** they live only where access is limited to named staff, and are deleted on the same schedule as the Sheet rows they copy.
+
 ## 7. Access and secrets management
 **Secrets register (T-034, reviewed 2026-12-05).** Every secret and setting the site, its functions, its workflows and its Google scripts use. **No value is ever written here or anywhere in the repository.**
 - **Owners are roles:** the IT Director, Treasurer and CEO (constitution).
@@ -98,9 +136,10 @@ These are in each script's **Project Settings → Script properties**, and never
 
 | Name | Script | Purpose | Owner | Rotation |
 |---|---|---|---|---|
-| `SHEETS_WEBHOOK_SECRET` | Queries (`integrations/google-sheet/Code.gs`) | Checks each signed query (same value as in Cloudflare) | IT Director | As the Cloudflare secret |
+| `WEBHOOK_SECRET` | Queries (`integrations/google-sheet/Code.gs`) | Checks each signed query and failure event. The same value as `SHEETS_WEBHOOK_SECRET` in Cloudflare; made by `generateSecret` | IT Director | As the Cloudflare secret |
 | `REPORT_RECIPIENTS` | Queries | Who gets the weekly summary (counts only) | IT Director | When staff change |
-| `GIFTAID_SHEETS_WEBHOOK_SECRET` | Gift Aid (`integrations/google-sheet/GiftAid.gs`) | Checks each signed declaration | Treasurer, with the IT Director | As the Cloudflare secret |
+| `ALERT_RECIPIENTS` | Queries | Who gets failure alerts from the website (T-035; counts only). Falls back to `REPORT_RECIPIENTS` | IT Director | When staff change |
+| `WEBHOOK_SECRET` | Gift Aid (`integrations/google-sheet/GiftAid.gs`) | Checks each signed declaration. The same value as `GIFTAID_SHEETS_WEBHOOK_SECRET` in Cloudflare | Treasurer, with the IT Director | As the Cloudflare secret |
 | `REVIEW_RECIPIENTS` | Gift Aid | Who gets the monthly and weekly counts | Treasurer | When staff change |
 
 ### GitHub secrets and variables (inventory, T-034)

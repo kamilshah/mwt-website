@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { handleContact } from '../../functions/api/contact.ts';
 import { escapeHtml, renderContactEmail } from '../../lib/contact/emailTemplate.ts';
 import { base64Url, buildMimeMessage, headerValue } from '../../lib/contact/gmail.ts';
+import { resetOpsThrottle } from '../../lib/contact/opsEvent.ts';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 // Synthetic values only, assembled at runtime (no real person, no literal address in the repo).
@@ -77,6 +78,7 @@ function fakeFetch(status = 200, { tokenStatus = 200, turnstileSuccess = true } 
 let logs;
 const originals = {};
 beforeEach(() => {
+  resetOpsThrottle();
   logs = [];
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     originals[level] = console[level];
@@ -397,8 +399,12 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     const g = google({ gmailStatus: 500 });
     const res = await handleContact(request(VALID), SHEET_ENV, g);
     assert.equal(res.status, 502);
-    assert.equal(g.sheet.length, 1);
     assert.equal(g.sheet[0].record.emailed, false, 'the Sheet records that the email failed (T-035)');
+    // Monitoring (T-035): a failure event follows, with only fixed fields and nothing the visitor typed.
+    assert.equal(g.sheet.length, 2);
+    assert.match(g.sheet[1].id, /^E-[0-9a-f]{8}$/);
+    assert.deepEqual(g.sheet[1].record, { kind: 'contact', outcome: 'email-failed', status: '500' });
+    assert.ok(!JSON.stringify(g.sheet[1]).includes(VISITOR_EMAIL) && !JSON.stringify(g.sheet[1]).includes('A Visitor'));
   });
 
   it('does not call the Sheet when it is not set up', async () => {
