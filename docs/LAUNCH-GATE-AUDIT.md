@@ -21,7 +21,7 @@ What the WordPress site has, and where each thing stands on the new site. This c
 | Contact Form 7: contact form (asked for phone, postal address and a quiz answer) | `/contact-us/` form: no phone or postal address; spam check by Turnstile; queries kept in a private Sheet | Replaced; Turnstile to switch on (T-045) |
 | Contact Form 7: Gift Aid form (emailed to the charity) | Online declaration form, saved to a private Gift Aid Sheet | Built, switched off until set up (T-046) |
 | WooCommerce, product add-ons, checkout fees, WC Donation Platform, PayPal Payments | Online checkout | **Pending (T-014).** Bank transfer meanwhile. PayPal account still current |
-| Jetpack (stats) | Privacy-friendly analytics | **Pending (T-022 to T-027)**, after the privacy policy update |
+| Jetpack (stats) | Privacy-friendly analytics | **Pending:** Cloudflare Web Analytics (T-025) after the privacy check (T-026); the PostHog plan is on hold (decision of 2026-12-05) |
 
 No newsletter sign-up, booking form or other data-collecting plugin was found on the old pages.
 
@@ -49,7 +49,7 @@ The WordPress media library holds **110 files**: 106 images, 2 videos, 1 PDF and
 | **Two elderly men sitting (Sadaqah page)** | No | Owner: is this the charity's own photo, and is there consent? |
 | Last year's Ramadan appeal and Ramadan distribution graphics | No | Not needed: they advertise last year's appeal (now Ramadan 2027) |
 
-**Urgent, on the live site now:** the media library also contains **one PDF that appears to be a personal payslip** ("Your pay summary"). It is publicly reachable. The owner should delete it from WordPress (Media → Library) as soon as possible. It is not, and will not be, on the new site.
+**Resolved by 5 December 2026 (§5):** the media library contained **one PDF that appeared to be a personal payslip** ("Your pay summary"). It is publicly reachable. The owner should delete it from WordPress (Media → Library) as soon as possible. It is not, and will not be, on the new site.
 
 ## 4. What is left for the launch gate
 
@@ -57,3 +57,29 @@ The WordPress media library holds **110 files**: 106 images, 2 videos, 1 PDF and
 - Three photo decisions above.
 - Google Search Console export, to finish the old-address list (gate item 2).
 - Treasurer's fund codes and the CEO's sign-off on the test site (gate item 6).
+
+## 5. Re-audit (5 December 2026)
+
+Read-only checks of the live WordPress site (public sitemap and public REST API). Nothing on the WordPress site was changed.
+
+| Check | Result | Action |
+|---|---|---|
+| Sitemap against the old-address inventory (`npm run legacy:check`) | 37 sitemap addresses, all in the inventory | None |
+| Published WordPress pages (REST API), compared with the inventory | 21 pages. One is missing from the sitemap and the inventory: `/blog`, an empty blog page (the site has no posts) | Added to the inventory; redirects (308) to the home page in `public/_redirects` |
+| Posts | None published | None |
+| Media library | 109 files: 65 JPEG, 32 PNG, 2 MP4, 1 WebP. **No PDF**, so the payslip PDF reported in §3 has been removed | Owner: if Google indexed it, ask Search Console to remove the old address |
+| WordPress system addresses (`/feed/`, `/category/…`, `/author/…`, `?s=` search, `/wp-json/`) | Feeds and categories redirect within WordPress; the rest are WordPress internals | None: the new site has no feeds, search or API, so they return 404 after cutover. No redirect needed unless Search Console shows traffic |
+
+**What has changed since 2 December:**
+- Analytics is now Cloudflare Web Analytics (T-025), after the privacy check (T-026). The PostHog tasks are on hold (T-060).
+- Online checkout (T-014) and the Gift Aid form switch-on (T-046) are paused by the Gift Aid freeze (T-060). Gate item 4 can't be ticked until the owner decides one of these:
+  - launch with bank transfer only and the Gift Aid form switched off (the old site's Contact Form 7 Gift Aid form is deliberately dropped, and donors use the paper or emailed form meanwhile); or
+  - wait for the freeze to end.
+
+**Still open:**
+- **Decisions for the owner:**
+  - the Kaffarah guide (scholar);
+  - privacy wording (T-044);
+  - the three photo decisions in §3;
+  - the launch decision above.
+- **Setup:** Turnstile (T-045), the Google Search Console export (gate item 2), and the Treasurer's fund codes with the CEO's sign-off (gate item 6).

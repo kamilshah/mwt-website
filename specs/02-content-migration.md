@@ -22,6 +22,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 | `/donate-2` | redirect 308 (legacy duplicate) | `/donate` | | |
 | `/privacy-policy-2` | redirect 308 (legacy duplicate) | `/privacy-policy` | | |
 | `/contact-us/privacy-policy` | redirect 308 (legacy duplicate) | `/privacy-policy` | | |
+| `/blog` | redirect 308 (empty WordPress blog page with no posts; not in the sitemap, found 2026-12-05) | `/` | | Owner |
 | `/?p=NNN` (≈30 URLs) | triage each: redirect 308 to its new route, or drop (410/404) | per URL | | |
 | `*?kubio-preview=*` | redirect 308 to the same path without the parameter (legacy page-builder preview) | clean URL | | |
 | `/product/1-part-cow`, `/product/goat-sheep`, `/product-category/qurbani` | drop (Qurbani removed); redirect 308 to `/donate` | `/donate` | | |

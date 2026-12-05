@@ -10,6 +10,10 @@
 /contact-us/privacy-policy   /privacy-policy/         308
 /contact-us/privacy-policy/  /privacy-policy/         308
 
+# Empty WordPress blog page, no posts (found in the 2026-12-05 re-audit; not in the sitemap) (permanent)
+/blog                        /                        308
+/blog/                       /                        308
+
 # Short aliases for the canonical About and Contact pages (permanent)
 /about                       /about-us/               308
 /about/                      /about-us/               308
