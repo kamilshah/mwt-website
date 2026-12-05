@@ -163,7 +163,9 @@ This doesn't delay MWT's launch: no launch-gate item (§5.1) depends on T-063 to
 | Cloudflare Pages project | `mwt-website-preview` | `mwt-website-test` | `mwt-website` |
 | Visibility | Link only, `noindex` | Staff only (Cloudflare Access) `[TBD]`, `noindex` | Public |
 
-**Built for user trials (2026-12-01):** `main` deploys to `mwt-website-test` (`.github/workflows/deploy-test.yml`), `noindex` through the existing `*.pages.dev` header rule, a "Test version" banner, and "[TEST]" in the subject of contact and Gift Aid emails from test hosts. Still needed after the gate's decisions: the custom test subdomain, staff-only access `[TBD]`, and a manual, approved promote-to-production step.
+**Built for user trials (2026-12-01):** `main` deploys to `mwt-website-test` (`.github/workflows/deploy-test.yml`), `noindex` through the existing `*.pages.dev` header rule, a "Test version" banner, and "[TEST]" in the subject of contact and Gift Aid emails from test hosts. Still needed after the gate's decisions: the custom test subdomain and staff-only access `[TBD]`.
+
+**Built (2026-12-05): manual promotion.** `.github/workflows/deploy-production.yml` runs only by hand, promotes a trial run's build unchanged after approval in the `production` GitHub environment, and uses its own production token (`specs/09` §2, `tests/scripts/deploy-production.test.mjs`). Production stays off (`PRODUCTION_DEPLOY_ENABLED` unset) until separately approved; the owner setup is listed in `specs/09` §2.
 
 ### 5.3 Cutover and WordPress removal (after the gate)
 1. **Test subdomain:** create the test Pages project and custom domain; add one CNAME at IONOS; run UAT. The live WordPress site is untouched.
