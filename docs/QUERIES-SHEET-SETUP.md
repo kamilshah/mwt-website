@@ -79,7 +79,7 @@ The runbook for each alert is in `specs/09` §6.
 | Retention | Automatic | Queries are deleted after 12 months and failure events after 90 days, every night. Check the clean-up schedule is still listed under Triggers whenever the script is updated |
 | Exports and backups | IT Director | Quarterly encrypted export, never to GitHub (`specs/09` §6.3) |
 
-**Switching on is the CEO's decision.** It needs the privacy wording approved (T-044), the people above named, and the test in §7 passed on the trial site.
+**Switching on is the CEO's decision.** It needs the privacy-policy update in "Before you switch anything on" approved, the people above named, and the test in §7 passed on the trial site.
 
 ## Day to day
 - Change **Status** to "Done" once a query is handled. The weekly email counts queries still marked "New".
