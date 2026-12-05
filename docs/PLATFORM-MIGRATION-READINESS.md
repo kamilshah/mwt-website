@@ -8,7 +8,7 @@
 - what is MWT-specific;
 - what data exists and must **not** be assumed to move with the code.
 
-**Where the decisions come from.** The owner's approved architecture decisions are **Q-1 to Q-10** (§6). They are recorded in the Charity Platform repository, which is the authoritative reference: [gap assessment §7](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md), [ADR-019](https://github.com/kamilshah/charity-platform/blob/main/docs/adr/019-no-persistent-donor-data.md), [ADR-009](https://github.com/kamilshah/charity-platform/blob/main/docs/adr/009-charity-ai-credentials.md) and [Website Module §9](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/WEBSITE-MODULE.md). At 2026-12-05 that text is in charity-platform [PR #20](https://github.com/kamilshah/charity-platform/pull/20), not yet merged into its `main`.
+**Where the decisions come from.** The owner's approved architecture decisions are **Q-1 to Q-10** (§6). They are recorded in the Charity Platform repository, which is the authoritative reference: [gap assessment §7](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md), [ADR-019](https://github.com/kamilshah/charity-platform/blob/main/docs/adr/019-no-persistent-donor-data.md), [ADR-009](https://github.com/kamilshah/charity-platform/blob/main/docs/adr/009-charity-ai-credentials.md) and [Website Module §9](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/WEBSITE-MODULE.md). Charity-platform [PR #20](https://github.com/kamilshah/charity-platform/pull/20) merged that text into its `main` on 2026-12-05 (merge commit dd7fc9c).
 
 **Status today:** the Charity Platform is **not deployed**, and MWT has **not** migrated. No capability below is above R1 in production, because this website has no production deployment yet.
 
@@ -100,7 +100,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 - **Tests:** `tests/unit/giftaid.test.mjs`, `tests/unit/giftaid-golden.test.mjs`, `components/forms/GiftAidForm.test.tsx`.
 - **Migration considerations:**
   1. The rules are in Apps Script. The platform plans to port them as a library (its MVP-06) with these tests as the golden cases. Port the rules, not the data.
-  2. **Q-1 and Q-7 (approved):** the records stay in the charity's Drive; MWT's historic Gift Aid records and evidence stay in its Google Workspace, with no bulk migration. ADR-019 is amended accordingly (charity-platform PR #20).
+  2. **Q-1 and Q-7 (approved):** the records stay in the charity's Drive; MWT's historic Gift Aid records and evidence stay in its Google Workspace, with no bulk migration. ADR-019 is amended accordingly (charity-platform PR #20, merged).
   3. **Q-3 (approved):** complete and prove MWT's Gift Aid first, then extract it; work on real data stays subject to privacy, security and Treasurer approval.
   4. The 4-year retention needs the Treasurer to check it against HMRC's record-keeping period [verify] (`specs/05` §5).
 
@@ -181,7 +181,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 **Audit history:** Google Sheets version history, the Ops events tab, Apps Script versions, and git history.
 
 ## 6. The owner's decisions Q-1 to Q-10 and what they mean for MWT
-**Approved project-owner decisions (2026-12-05).** Source: [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md) and the ADR amendments it names, in charity-platform [PR #20](https://github.com/kamilshah/charity-platform/pull/20) (not yet merged there). This table summarises them for MWT; the charity-platform text is authoritative. Checked against PR #20 at commit 7ea6139 (5 December 2026). The charity-platform repository is private, so these links work only for people with access to it.
+**Approved project-owner decisions (2026-12-05).** Source: [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md) and the ADR amendments it names, from charity-platform [PR #20](https://github.com/kamilshah/charity-platform/pull/20), merged into its `main` on 2026-12-05 (merge commit dd7fc9c). This table summarises them for MWT; the charity-platform text is authoritative. Checked against PR #20 at commit 7ea6139, which is the merged text. The charity-platform repository is private, so these links work only for people with access to it.
 
 | Decision | Summary | What it means for MWT |
 |---|---|---|
@@ -196,7 +196,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 | Q-9 | W8 stays deferred until after MWT's migration, unless a critical dependency needs it sooner | No change to where MWT's Gift Aid and donate pages are served |
 | Q-10 | ADR governance: keep the seven existing accepted ADRs as the baseline; incorporate ADR-020 into an existing ADR where it covers an established decision; a separate ADR only for genuinely new architecture; preserve decision history and avoid duplication and contradictions | Charity-platform only. MWT adds no conflicting ADRs |
 
-**Documentation gaps (charity-platform):** the decisions above are only in PR #20 until it merges. Its follow-up questions S-1 to S-8 are **open there** and are not decisions.
+**Documentation gaps (charity-platform):** the decisions above are on charity-platform's `main` (PR #20, merged 2026-12-05). Its follow-up questions S-1 to S-8 are still **open there** and are not decisions. Its gap assessment §7.5 lists three of its own documents still to be aligned.
 
 **Unresolved technical details for MWT** (open questions, not decisions):
 1. **Gift Aid script changes for donations (S-7):** whether Q-3 allows additive changes to the frozen `GiftAid.gs` (needed to record PayPal donations, T-053). Proposed in charity-platform, not approved: controlled MWT Gift Aid development, with the claim rules and golden test cases protected and additions (such as recording PayPal donations) only in reviewed PRs with Treasurer approval.
@@ -221,6 +221,5 @@ This matches the order in charity-platform's revised sequence (gap assessment §
 - **Rules in Apps Script:** two copies of the Gift Aid rules could drift. Mitigation: port with the same golden tests, and retire one copy at extraction.
 - **Retention not yet confirmed:** Gift Aid's 4-year rule versus HMRC's record-keeping period.
 - **One Workspace account owns the Apps Scripts:** if that person leaves, the scripts and web apps stop. Mitigation: move ownership to a role account (owner action).
-- **Decisions not yet merged in charity-platform:** Q-1 to Q-10 are in its PR #20. Until it merges, the links in §6 point at text that isn't on its `main` yet.
 - **Personal data in URLs:** the forms send what visitors type only in a POST body, but no automated test checks that no page ever puts form values in a URL. The existing privacy-surface test doesn't prove this. Follow-up for T-025 [planned] (`specs/08` §6).
 - **No production evidence yet:** every capability is at R1 or below for production, and the trial site has never deployed. Extraction before R2 would move unproven code.
