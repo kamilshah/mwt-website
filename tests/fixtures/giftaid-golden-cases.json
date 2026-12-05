@@ -1,0 +1,1565 @@
+{
+  "$comment": "Gift Aid golden cases: the behaviour of integrations/google-sheet/GiftAid.gs captured as data. Synthetic values only. Run by tests/unit/giftaid-golden.test.mjs; intended to be copied, at a named commit, into the charity platform's TypeScript Gift Aid tests.",
+  "version": 1,
+  "source": "integrations/google-sheet/GiftAid.gs",
+  "specs": [
+    "specs/05-gift-aid.md §2, §5, §6",
+    "specs/11-plan-and-tasks.md T-047, T-049"
+  ],
+  "statuses": {
+    "current-behaviour": "What the script does today and what the specs say it should do.",
+    "current-behaviour-pending-approval": "What the script does today, captured so any change is deliberate. Not an approved rule: see each case's 'approval' note."
+  },
+  "concepts": {
+    "claimEligibility": "Which donations a declaration covers: from 4 years before it was made (here 4 × 365.25 days before the received date) and every later donation until it is cancelled. HMRC rule; areas 'claim'.",
+    "claimTimeLimit": "HMRC's deadline for making a claim: 4 years after the end of the charity's accounting period. Not implemented in GiftAid.gs and not covered here.",
+    "evidenceRetention": "How long declarations and claim records are kept. GiftAid.gs flags records 4 calendar years after the last donation (specs/05 §5) and never deletes. HMRC guidance points to at least 6 years after the end of the accounting period. Pending Treasurer/CEO decision; area 'review' and some 'matching' cases capture current behaviour only."
+  },
+  "placeholders": {
+    "{postcode}": "A synthetic UK postcode, upper case with one space (tests/helpers/privacy-samples.mjs SAMPLE_POSTCODE). The repository never holds a literal postcode.",
+    "{postcode:lower}": "The same postcode in lower case.",
+    "{postcode:compact-lower}": "The same postcode in lower case with no space.",
+    "{email:<id>}": "A synthetic address <donor-id> at example.org, one per id.",
+    "{email:<id>:upper}": "The same address in upper case."
+  },
+  "fields": {
+    "now": "The clock for the run (ISO 8601, UTC). All dates are midday UTC so DD/MM/YY is the same in UTC and London.",
+    "declarations": "Rows of the Declarations tab, in order (sheet row = index + 2).",
+    "donations": "Rows of the Donations tab, in order. 'repeat' copies a row that many times.",
+    "expect.result": "The return value of matchDonations or exportGiftAidClaim.",
+    "expect.donations / expect.declarations": "Cell values after the run, per row.",
+    "expect.schedule": "The HMRC claim rows after the header, when given.",
+    "expect.claimedIn": "The 'Claimed in' cell of each donation after the first run.",
+    "expect.secondRun / thirdRun": "The result of running the export again (subset of fields).",
+    "expect.flagged / highlightedRows / emails": "flagForReview: count marked, sheet rows highlighted, review emails sent (counts only)."
+  },
+  "cases": [
+    {
+      "id": "match-email-ignores-case-and-spaces",
+      "area": "matching",
+      "rule": "An email match ignores letter case",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: confirm the exact matching rules (email, or surname and postcode) before the platform relies on them"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a:upper}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 1,
+          "unmatched": 0
+        },
+        "donations": [
+          {
+            "matched": "GA-00000001"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "2026-11-20T12:00:00.000Z",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-surname-and-postcode",
+      "area": "matching",
+      "rule": "Surname and postcode match ignoring case, spaces in the postcode and surrounding spaces in the surname",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: confirm the exact matching rules (email, or surname and postcode) before the platform relies on them"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Patel",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:b}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-10-05T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": " patel ",
+          "postcode": "{postcode:compact-lower}",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 1,
+          "unmatched": 0
+        },
+        "donations": [
+          {
+            "matched": "GA-00000001"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "2026-10-05T12:00:00.000Z",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-surname-without-postcode",
+      "area": "matching",
+      "rule": "A surname alone, without a postcode, never matches",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: confirm the exact matching rules (email, or surname and postcode) before the platform relies on them"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-10-05T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "Rahman",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 0,
+          "unmatched": 1
+        },
+        "donations": [
+          {
+            "matched": "No match"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-several-by-name",
+      "area": "matching",
+      "rule": "Two active declarations with the same surname and postcode give \"Several matches\"; neither is updated",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: confirm the exact matching rules (email, or surname and postcode) before the platform relies on them"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000002",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:b}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "Rahman",
+          "postcode": "{postcode}",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 0,
+          "unmatched": 1
+        },
+        "donations": [
+          {
+            "matched": "Several matches"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "",
+            "status": "Active"
+          },
+          {
+            "lastDonation": "",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-email-and-name-disagree",
+      "area": "matching",
+      "rule": "When the email points to one declaration and surname and postcode to another, the donation is \"Several matches\"",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: confirm the exact matching rules (email, or surname and postcode) before the platform relies on them"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Khan",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000002",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Ali",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:b}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "{email:b}",
+          "surname": "Khan",
+          "postcode": "{postcode}",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 0,
+          "unmatched": 1
+        },
+        "donations": [
+          {
+            "matched": "Several matches"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "",
+            "status": "Active"
+          },
+          {
+            "lastDonation": "",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-ignores-cancelled",
+      "area": "matching",
+      "rule": "A cancelled declaration is never matched",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Cancelled"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 0,
+          "unmatched": 1
+        },
+        "donations": [
+          {
+            "matched": "No match"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "",
+            "status": "Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-date-only-moves-forward",
+      "area": "matching",
+      "rule": "\"Last donation date\" takes the newest matched donation and never moves back",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "2026-06-01T12:00:00Z",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        },
+        {
+          "date": "2026-03-01T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 2,
+          "unmatched": 0
+        },
+        "donations": [
+          {
+            "matched": "GA-00000001"
+          },
+          {
+            "matched": "GA-00000001"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "2026-11-20T12:00:00.000Z",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-non-gift-aid-donation-counts",
+      "area": "matching",
+      "rule": "A donation without Gift Aid still matches and moves \"Last donation date\" forward",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer/CEO: retention period. specs/05-gift-aid.md §5 says 4 years from the last donation; HMRC guidance points to at least 6 years after the end of the accounting period the claim relates to. Not yet decided."
+      ],
+      "note": "Matters for retention: the retention clock restarts on any donation, not only Gift Aid ones.",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "No",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 1,
+          "unmatched": 0
+        },
+        "donations": [
+          {
+            "matched": "GA-00000001"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "2026-11-20T12:00:00.000Z",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-brings-flagged-record-back",
+      "area": "matching",
+      "rule": "A new donation to a record flagged \"Review: over 4 years\" makes it Active again",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer/CEO: retention period. specs/05-gift-aid.md §5 says 4 years from the last donation; HMRC guidance points to at least 6 years after the end of the accounting period the claim relates to. Not yet decided."
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "2021-01-01T12:00:00Z",
+          "status": "Review: over 4 years"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-02T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 1,
+          "unmatched": 0
+        },
+        "donations": [
+          {
+            "matched": "GA-00000001"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "2026-11-02T12:00:00.000Z",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-skips-already-matched",
+      "area": "matching",
+      "rule": "A donation already matched to a reference is left alone and not counted",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 25,
+          "email": "{email:a}",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000009",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "matched": 0,
+          "unmatched": 0
+        },
+        "donations": [
+          {
+            "matched": "GA-00000009"
+          }
+        ],
+        "declarations": [
+          {
+            "lastDonation": "",
+            "status": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "claim-schedule-row",
+      "area": "claim",
+      "rule": "A matched, unclaimed Gift Aid donation becomes one schedule row: postcode in capitals, date DD/MM/YY, amount to 2 decimal places",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: check the schedule columns and limits against HMRC's current Charities Online template before the first claim (specs/05-gift-aid.md §6)"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode:lower}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-10-05T12:00:00Z",
+          "amount": 10.5,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 2,
+          "totalPounds": "35.50",
+          "needsFixing": 0,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "schedule": [
+          [
+            1,
+            "Mrs",
+            "Aisha",
+            "Rahman",
+            "Rose Cottage",
+            "{postcode}",
+            "",
+            "",
+            "20/11/26",
+            "25.00"
+          ],
+          [
+            2,
+            "Mrs",
+            "Aisha",
+            "Rahman",
+            "Rose Cottage",
+            "{postcode}",
+            "",
+            "",
+            "05/10/26",
+            "10.50"
+          ]
+        ],
+        "claimedIn": [
+          "HMRC claim 2026-12-02",
+          "HMRC claim 2026-12-02"
+        ],
+        "secondRun": {
+          "rows": 0
+        }
+      }
+    },
+    {
+      "id": "claim-field-lengths",
+      "area": "claim",
+      "rule": "Title is cut to 4 characters, first and last name to 35, house name or number to 40",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: check the schedule columns and limits against HMRC's current Charities Online template before the first claim (specs/05-gift-aid.md §6)"
+      ],
+      "note": "Values are cut, not flagged. Whether a cut name or house name is acceptable to HMRC is for the Treasurer.",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Professor",
+          "firstName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "surname": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "house": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 1,
+          "totalPounds": "25.00",
+          "needsFixing": 0,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "schedule": [
+          [
+            1,
+            "Prof",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+            "{postcode}",
+            "",
+            "",
+            "20/11/26",
+            "25.00"
+          ]
+        ],
+        "claimedIn": [
+          "HMRC claim 2026-12-02"
+        ]
+      }
+    },
+    {
+      "id": "claim-pence-total",
+      "area": "claim",
+      "rule": "The total adds whole pence, so 0.10 and 0.20 total 0.30",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-20T12:00:00Z",
+          "amount": 0.1,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-21T12:00:00Z",
+          "amount": 0.2,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 2,
+          "totalPounds": "0.30",
+          "needsFixing": 0,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "claimedIn": [
+          "HMRC claim 2026-12-02",
+          "HMRC claim 2026-12-02"
+        ]
+      }
+    },
+    {
+      "id": "claim-window-before-declaration",
+      "area": "claim",
+      "rule": "Eligibility: a declaration covers donations from 4 × 365.25 days before the date it was received (boundary included); older ones are held back",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: confirm the window is measured from the date the declaration was received, as 4 × 365.25 days. HMRC's rule is 'the 4 years before the declaration'; the exact boundary day is not confirmed."
+      ],
+      "note": "This is claim eligibility, not retention. HMRC's separate time limit for making a claim (4 years after the end of the accounting period) is not implemented and not tested here.",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2026-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2021-12-31T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2022-01-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2022-01-02T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 3,
+          "totalPounds": "75.00",
+          "needsFixing": 1,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "claimedIn": [
+          "",
+          "HMRC claim 2026-12-02",
+          "HMRC claim 2026-12-02",
+          "HMRC claim 2026-12-02"
+        ]
+      }
+    },
+    {
+      "id": "claim-holds-back-future-and-bad-amounts",
+      "area": "claim",
+      "rule": "Donations dated after now, or with a zero, negative or missing amount, are held back as needing fixing",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2027-01-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 0,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-02T12:00:00Z",
+          "amount": -5,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-03T12:00:00Z",
+          "amount": "",
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 0,
+          "totalPounds": "0.00",
+          "needsFixing": 5,
+          "waiting": 0,
+          "tab": ""
+        },
+        "claimedIn": [
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "id": "claim-holds-back-incomplete-declaration",
+      "area": "claim",
+      "rule": "A declaration missing a first name, last name, house name or number, or postcode holds its donations back",
+      "status": "current-behaviour",
+      "note": "A missing title is allowed.",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000002",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "  ",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000003",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000004",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000005",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000002",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000003",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000004",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000005",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 1,
+          "totalPounds": "25.00",
+          "needsFixing": 4,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "schedule": [
+          [
+            1,
+            "",
+            "Aisha",
+            "Rahman",
+            "Rose Cottage",
+            "{postcode}",
+            "",
+            "",
+            "01/11/26",
+            "25.00"
+          ]
+        ],
+        "claimedIn": [
+          "",
+          "",
+          "",
+          "",
+          "HMRC claim 2026-12-02"
+        ]
+      }
+    },
+    {
+      "id": "claim-cancelled-or-unknown-declaration",
+      "area": "claim",
+      "rule": "A donation matched to a cancelled declaration, or to a reference not in the Sheet, needs fixing",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Cancelled"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000099",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 0,
+          "totalPounds": "0.00",
+          "needsFixing": 2,
+          "waiting": 0,
+          "tab": ""
+        },
+        "claimedIn": [
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "id": "claim-flagged-declaration-still-claims",
+      "area": "claim",
+      "rule": "A declaration flagged \"Review: over 4 years\" still covers its donations; only Cancelled stops a claim",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer/CEO: retention period. specs/05-gift-aid.md §5 says 4 years from the last donation; HMRC guidance points to at least 6 years after the end of the accounting period the claim relates to. Not yet decided."
+      ],
+      "note": "Shows that the retention flag and claim eligibility are separate.",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Review: over 4 years"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 1,
+          "totalPounds": "25.00",
+          "needsFixing": 0,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "claimedIn": [
+          "HMRC claim 2026-12-02"
+        ]
+      }
+    },
+    {
+      "id": "claim-skips-unflagged-claimed-and-unmatched",
+      "area": "claim",
+      "rule": "Donations without Gift Aid or already claimed are skipped silently; unmatched ones are counted as waiting",
+      "status": "current-behaviour",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "No",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-02T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "",
+          "matched": "GA-00000001",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-03T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": "HMRC claim 2026-06-01"
+        },
+        {
+          "date": "2026-11-04T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "No match",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-05T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "Several matches",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-06T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "",
+          "claimed": ""
+        },
+        {
+          "date": "2026-11-07T12:00:00Z",
+          "amount": 25,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": " yes ",
+          "matched": "GA-00000001",
+          "claimed": ""
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 1,
+          "totalPounds": "25.00",
+          "needsFixing": 0,
+          "waiting": 3,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "claimedIn": [
+          "",
+          "",
+          "HMRC claim 2026-06-01",
+          "",
+          "",
+          "",
+          "HMRC claim 2026-12-02"
+        ]
+      }
+    },
+    {
+      "id": "claim-row-limit",
+      "area": "claim",
+      "rule": "One claim holds at most 1,000 rows; the rest wait for the next claim, which gets its own tab name",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer: check the schedule columns and limits against HMRC's current Charities Online template before the first claim (specs/05-gift-aid.md §6)"
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [
+        {
+          "date": "2026-11-01T12:00:00Z",
+          "amount": 1,
+          "email": "",
+          "surname": "",
+          "postcode": "",
+          "giftAid": "Yes",
+          "matched": "GA-00000001",
+          "claimed": "",
+          "repeat": 1001
+        }
+      ],
+      "expect": {
+        "result": {
+          "rows": 1000,
+          "totalPounds": "1000.00",
+          "needsFixing": 0,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02"
+        },
+        "secondRun": {
+          "rows": 1,
+          "totalPounds": "1.00",
+          "needsFixing": 0,
+          "waiting": 0,
+          "tab": "HMRC claim 2026-12-02 (2)"
+        },
+        "thirdRun": {
+          "rows": 0
+        }
+      }
+    },
+    {
+      "id": "review-flags-after-4-calendar-years",
+      "area": "review",
+      "rule": "Records whose last donation is more than 4 calendar years before now are marked \"Review: over 4 years\"; never deleted",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer/CEO: retention period. specs/05-gift-aid.md §5 says 4 years from the last donation; HMRC guidance points to at least 6 years after the end of the accounting period the claim relates to. Not yet decided."
+      ],
+      "note": "Measured in calendar years from now, unlike the claim window (4 × 365.25 days before the declaration).",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "2022-12-01T12:00:00Z",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000002",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "2022-12-03T12:00:00Z",
+          "status": "Active"
+        }
+      ],
+      "donations": [],
+      "expect": {
+        "flagged": 1,
+        "declarations": [
+          {
+            "status": "Review: over 4 years"
+          },
+          {
+            "status": "Active"
+          }
+        ],
+        "highlightedRows": [
+          2
+        ],
+        "emails": 1
+      }
+    },
+    {
+      "id": "review-falls-back-to-received-date",
+      "area": "review",
+      "rule": "With no last donation date, the declaration's received date is used; a recent donation keeps an old declaration",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer/CEO: retention period. specs/05-gift-aid.md §5 says 4 years from the last donation; HMRC guidance points to at least 6 years after the end of the accounting period the claim relates to. Not yet decided."
+      ],
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2022-06-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000002",
+          "received": "2022-06-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "2025-01-01T12:00:00Z",
+          "status": "Active"
+        },
+        {
+          "ref": "GA-00000003",
+          "received": "2025-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "",
+          "status": "Active"
+        }
+      ],
+      "donations": [],
+      "expect": {
+        "flagged": 1,
+        "declarations": [
+          {
+            "status": "Review: over 4 years"
+          },
+          {
+            "status": "Active"
+          },
+          {
+            "status": "Active"
+          }
+        ],
+        "highlightedRows": [
+          2
+        ],
+        "emails": 1
+      }
+    },
+    {
+      "id": "review-cancelled-records-are-flagged-too",
+      "area": "review",
+      "rule": "Cancelled declarations past the period are flagged in the same way",
+      "status": "current-behaviour-pending-approval",
+      "approval": [
+        "Treasurer/CEO: retention period. specs/05-gift-aid.md §5 says 4 years from the last donation; HMRC guidance points to at least 6 years after the end of the accounting period the claim relates to. Not yet decided."
+      ],
+      "note": "The Cancelled status is overwritten by the review status. Whether that loses information the Treasurer needs is an open question.",
+      "now": "2026-12-02T12:00:00Z",
+      "declarations": [
+        {
+          "ref": "GA-00000001",
+          "received": "2023-01-01T12:00:00Z",
+          "title": "Mrs",
+          "firstName": "Aisha",
+          "surname": "Rahman",
+          "house": "Rose Cottage",
+          "postcode": "{postcode}",
+          "email": "{email:a}",
+          "lastDonation": "2021-01-01T12:00:00Z",
+          "status": "Cancelled"
+        }
+      ],
+      "donations": [],
+      "expect": {
+        "flagged": 1,
+        "declarations": [
+          {
+            "status": "Review: over 4 years"
+          }
+        ],
+        "highlightedRows": [
+          2
+        ],
+        "emails": 1
+      }
+    }
+  ]
+}

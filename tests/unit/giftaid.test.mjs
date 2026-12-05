@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import vm from 'node:vm';
 import { handleGiftAid } from '../../functions/api/gift-aid.ts';
 import { DECLARATION, DECLARATION_NOTES, DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { declarationDate, renderDonorConfirmation, renderInternalNotice } from '../../lib/giftaid/emailTemplate.ts';
 import { saveDeclaration } from '../../lib/giftaid/sheet.ts';
 import { declared, normaliseGiftAid, normalisePostcode, validateGiftAid } from '../../lib/giftaid/validate.ts';
+import { loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
 import { SAMPLE_POSTCODE } from '../helpers/privacy-samples.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
@@ -208,69 +208,8 @@ describe('emails', () => {
   });
 });
 
-/** Loads GiftAid.gs with fake Google services. */
-function loadAppsScript({ rows = [], donations = null, now = Date.now(), recipients = 'treasurer' } = {}) {
-  const sheetRows = [['Received', 'Reference', 'Title', 'First name', 'Surname', 'House name or number', 'Street', 'Town or city', 'Postcode', 'Email', 'Declaration wording', 'Last donation date', 'Status', 'Notes'], ...rows];
-  const sent = [];
-  const highlighted = [];
-  /** A fake tab; `colours` records each row's background (null = cleared). */
-  const makeSheet = (data, log) => ({
-    data,
-    colours: {},
-    appendRow: (row) => data.push(row),
-    getDataRange: () => ({ getValues: () => data.map((r) => [...r]) }),
-    getRange(row, col) {
-      return {
-        setValue: (v) => {
-          data[row - 1][col - 1] = v;
-        },
-        setBackground: (c) => {
-          this.colours[row] = c;
-          if (log && c) log.push(row);
-        },
-      };
-    },
-    deleteRow: () => {
-      throw new Error('the script must never delete rows');
-    },
-    setFrozenRows: () => {},
-  });
-  const sheets = { Declarations: makeSheet(sheetRows, highlighted) };
-  if (donations) sheets.Donations = makeSheet([['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes'], ...donations]);
-  const context = {
-    Date: class extends Date {
-      constructor(...a) {
-        super(...(a.length ? a : [now]));
-      }
-      static now() {
-        return now;
-      }
-    },
-    JSON,
-    Math,
-    String,
-    Number,
-    isNaN,
-    Utilities: {
-      computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
-    },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ WEBHOOK_SECRET: SECRET, REVIEW_RECIPIENTS: recipients })[k] ?? null }) },
-    SpreadsheetApp: {
-      getActiveSpreadsheet: () => ({
-        getSheetByName: (name) => sheets[name] ?? null,
-        insertSheet: (name) => (sheets[name] = makeSheet([])),
-        getUrl: () => 'https://docs.google.com/spreadsheets/d/x',
-      }),
-    },
-    LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
-    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ setMimeType: () => ({ text }) }) },
-    MailApp: { sendEmail: (m) => sent.push(m) },
-  };
-  vm.createContext(context);
-  vm.runInContext(readFileSync('integrations/google-sheet/GiftAid.gs', 'utf8'), context);
-  const post = (body) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { context, post, sheetRows, sent, highlighted, sheets };
-}
+/** Loads GiftAid.gs with fake Google services (tests/helpers/giftaid-apps-script.mjs). */
+const loadAppsScript = (options = {}) => loadGiftAidScript({ secret: SECRET, ...options });
 
 describe('Gift Aid Apps Script (integrations/google-sheet/GiftAid.gs)', () => {
   async function websiteBody(now) {
