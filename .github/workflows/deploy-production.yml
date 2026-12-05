@@ -27,7 +27,10 @@ concurrency:
 
 jobs:
   promote:
-    if: vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    # Off until separately approved, and only ever from main's copy of this workflow. The production
+    # environment must also be restricted to the main branch (specs/09 §2), so a changed copy of this file on
+    # another branch can't reach the production token.
+    if: vars.PRODUCTION_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -41,10 +44,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           case "$TRIAL_RUN_ID" in ''|*[!0-9]*) echo "::error::The run ID must be a number."; exit 1;; esac
-          read -r path branch conclusion sha <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIAL_RUN_ID" \
-            --jq '[.path, .head_branch, .conclusion, .head_sha] | @tsv')"
-          if [ "$path" != ".github/workflows/deploy-test.yml" ] || [ "$branch" != "main" ] || [ "$conclusion" != "success" ]; then
-            echo "::error::Run $TRIAL_RUN_ID is not a successful Deploy Trial Site run on main."; exit 1
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIAL_RUN_ID")"
+          field() { jq -r "$1 // \"\"" <<< "$run_json"; }
+          path="$(field .path)"; branch="$(field .head_branch)"; conclusion="$(field .conclusion)"
+          event="$(field .event)"; repo="$(field .head_repository.full_name)"; sha="$(field .head_sha)"
+          # Only this repository's own trial workflow, run on main by a push or by hand, and finished successfully.
+          if [ "$path" != ".github/workflows/deploy-test.yml" ] || [ "$branch" != "main" ] || [ "$conclusion" != "success" ] \
+            || [ "$repo" != "$GITHUB_REPOSITORY" ] || { [ "$event" != "push" ] && [ "$event" != "workflow_dispatch" ]; }; then
+            echo "::error::Run $TRIAL_RUN_ID is not a successful Deploy Trial Site run on main in this repository."; exit 1
+          fi
+          case "$sha" in *[!0-9a-f]*|'') echo "::error::Unexpected commit ID."; exit 1;; esac
+          # The commit must be on main now (main contains it), not only have been tested on a branch once named main.
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::Commit $sha is not on main."; exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Promoting commit $sha from trial run $TRIAL_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
@@ -69,6 +82,7 @@ jobs:
           EXPECTED_SHA: ${{ steps.trial.outputs.sha }}
         run: |
           test "$(cat "$SITE/site-commit.txt")" = "$EXPECTED_SHA" || { echo "::error::The artifact is from another commit."; exit 1; }
+          test "$(cat "$SITE/site-run.txt")" = "$TRIAL_RUN_ID" || { echo "::error::The artifact is from another run."; exit 1; }
           (cd "$SITE/dist" && sha256sum --check --quiet --strict ../site-manifest.sha256)
           test "$(cd "$SITE/dist" && find . -type f | wc -l)" = "$(wc -l < "$SITE/site-manifest.sha256")" || { echo "::error::The artifact has extra files."; exit 1; }
           rm -rf dist && mv "$SITE/dist" dist

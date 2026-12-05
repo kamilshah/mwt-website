@@ -26,11 +26,18 @@ Branch naming, PR template, merge rules, who may merge.
 1. A merge to `main` deploys to the trial site only (*Deploy Trial Site*). That run keeps the exact build it deployed as the artifact `site`, with the commit (`site-commit.txt`) and a SHA-256 checksum of every file (`site-manifest.sha256`). Nothing reaches production on a push.
 2. Test it on `https://mwt-website-test.pages.dev`.
 3. To release, run *Deploy Production* (Actions → Deploy Production → Run workflow) with that trial run's ID (shown in its summary). The workflow:
-   - checks that the run is a successful *Deploy Trial Site* run on `main`;
+   - checks that the run is a successful *Deploy Trial Site* run in this repository, started by a push to `main` or by hand on `main`, and that its commit is on `main`;
    - waits for approval by a required reviewer of the `production` GitHub environment (the CEO, `[TBD: approvers]`);
-   - downloads that run's build, checks its commit and every checksum, and runs the privacy scan again. **It never rebuilds**;
+   - downloads that run's build, checks that it records the same commit and the same run ID, checks every checksum and that there are no extra files, and runs the privacy scan again. **It never rebuilds**;
    - deploys the build, with the Pages Functions from a checkout of the same commit, using the production-only token `CLOUDFLARE_PRODUCTION_API_TOKEN`.
 4. Only builds from the last 30 days can be promoted (artifact retention). For an older commit, re-run *Deploy Trial Site* first.
+5. The workflow runs only from `main`'s copy of itself (`github.ref` check). Because a person with write access could dispatch a changed copy from another branch, the real protection is the `production` environment: restricted to `main`, with required reviewers, it never gives the production token to a run from another branch.
+
+**What the checks prove, and what they don't:** the checksums and the recorded commit and run ID are written by the trial run itself and fetched from GitHub by run ID, so they show the files weren't changed after that run. They are not a signature: they rely on GitHub's own artifact storage and on nobody being able to change `main`'s workflows without review.
+
+**Credential separation (caveat):** production uses its own token, stored only in the `production` environment, so the preview and trial workflows can't read it (tested). But Cloudflare API token permissions for Pages appear to be **account-wide**, not per project [verify in the Cloudflare dashboard when creating the token]. If so, the repository token used for previews and the trial site could still deploy to the production project. Full separation then needs either narrowing that token as far as Cloudflare allows or a separate Cloudflare account for production (an owner decision).
+
+**No successful trial run exists yet (2026-12-05).** *Deploy Trial Site* has failed on every push to `main` so far, on the banner test this change replaces. After this change merges, the next push to `main` deploys the trial site for the first time and creates the `mwt-website-test` Pages project if it doesn't exist. To avoid that until it's approved, set `TEST_DEPLOY_ENABLED=false` before merging.
 
 One build serves both sites, so the build-time switches (`TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED`) are the same on the trial site and production, and the Turnstile widget must list both hostnames (`docs/TURNSTILE-SETUP.md`). Server settings (secrets and email addresses) stay per Pages project (§7).
 
@@ -171,7 +178,7 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 | `GEMINI_API_KEY` | Secret | AI review, spell check, PR description, Dev & Tester, review-fix, comment responder | BAU AI provider | IT Director | Yearly, and at once if exposed | Keep |
 | `ANTHROPIC_API_KEY` | Secret | AI review and Dev & Tester when `AI_PROVIDER=claude` | Optional AI provider | IT Director | Yearly | **Review:** delete if Claude isn't used |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up and trial deploy (not production) | Deploy to Cloudflare Pages | IT Director | Yearly, and at once if exposed | Keep. **Review:** once production has its own token, narrow this one (it no longer needs to reach the production project) |
-| `CLOUDFLARE_PRODUCTION_API_TOKEN` | Secret, **in the `production` GitHub environment only** | `deploy-production.yml` (manual promotion, §2) | Deploy to the production Pages project only | IT Director | Yearly, and at once if exposed | Not created yet (owner action, §2) |
+| `CLOUDFLARE_PRODUCTION_API_TOKEN` | Secret, **in the `production` GitHub environment only** | `deploy-production.yml` (manual promotion, §2) | Deploy to the production Pages project only | IT Director | Yearly, and at once if exposed | Not created yet (owner action, §2). See the credential caveat in §2 |
 | `AGENT_TOKEN` | Secret | Dev & Tester and review-fix pushes (falls back to `GITHUB_TOKEN`) | Lets agent commits trigger CI | IT Director | 90 days (fine-grained token) | **Review:** delete unless the paused agents are re-enabled |
 | `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `GDRIVE_PREVIEW_FOLDER_ID` | Secret | None (Drive preview removed) | Old Drive preview | IT Director | n/a | **Delete** (unused since T-040, kamilshah/mwt-website#58); also revoke the Google OAuth client |
 | `OPENAI_API_KEY` | Secret | None | Old fallback | IT Director | n/a | **Delete** (unused since T-038, kamilshah/mwt-website#59) |

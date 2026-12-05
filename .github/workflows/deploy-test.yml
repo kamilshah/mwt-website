@@ -54,6 +54,7 @@ jobs:
       - name: Record what was built
         run: |
           echo "$GITHUB_SHA" > site-commit.txt
+          echo "$GITHUB_RUN_ID" > site-run.txt
           (cd dist && find . -type f -print0 | sort -z | xargs -0 sha256sum) > site-manifest.sha256
 
       - name: Create the Pages project if it does not exist yet
@@ -84,6 +85,7 @@ jobs:
           path: |
             dist
             site-commit.txt
+            site-run.txt
             site-manifest.sha256
           include-hidden-files: true
           retention-days: 30

@@ -27,6 +27,8 @@ describe('Deploy Trial Site workflow', () => {
     assert.ok(upload > yaml.indexOf('pages deploy dist'), 'only a successfully deployed build is kept');
     assert.match(yaml, /name: site\n/);
     assert.match(yaml, /echo "\$GITHUB_SHA" > site-commit\.txt/);
+    assert.match(yaml, /echo "\$GITHUB_RUN_ID" > site-run\.txt/);
+    assert.match(yaml, /\n\s+site-run\.txt\n/);
     assert.match(yaml, /sha256sum\) > site-manifest\.sha256/);
     assert.match(yaml, /include-hidden-files: true/);
   });

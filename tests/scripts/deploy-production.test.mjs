@@ -15,9 +15,17 @@ describe('Deploy Production workflow', () => {
     assert.match(on, /trial_run_id:\n[\s\S]*?required: true/);
   });
 
-  it('needs the production environment (human approval) and stays off until switched on', () => {
+  it('needs the production environment (human approval), stays off until switched on, and runs only from main', () => {
     assert.match(yaml, /environment: production\n/);
-    assert.match(yaml, /if: vars\.PRODUCTION_DEPLOY_ENABLED == 'true'/);
+    assert.match(yaml, /if: vars\.PRODUCTION_DEPLOY_ENABLED == 'true' && github\.ref == 'refs\/heads\/main'\n/);
+  });
+
+  it('accepts only this repository\'s own trial runs, started by a push or by hand, for a commit on main', () => {
+    assert.match(steps, /"\$repo" != "\$GITHUB_REPOSITORY"/);
+    assert.match(steps, /"\$event" != "push" \] && \[ "\$event" != "workflow_dispatch"/);
+    assert.match(steps, /compare\/\$sha\.\.\.main" --jq \.status/);
+    assert.match(steps, /"\$status" != "ahead" \] && \[ "\$status" != "identical"/);
+    assert.match(steps, /\*\[!0-9a-f\]\*/, 'the commit ID is checked before use');
   });
 
   it('never builds: it deploys the trial run\'s artifact after checking where it came from', () => {
@@ -36,6 +44,8 @@ describe('Deploy Production workflow', () => {
     const deploy = steps.indexOf('pages deploy dist');
     assert.ok(check > 0 && deploy > check, 'verify before deploy');
     assert.match(steps, /site-commit\.txt"\)" = "\$EXPECTED_SHA"/);
+    assert.match(steps, /site-run\.txt"\)" = "\$TRIAL_RUN_ID"/, 'the artifact is bound to the run it is promoted from');
+    assert.match(steps, /extra files/);
     assert.match(steps, /ref: \$\{\{ steps\.trial\.outputs\.sha \}\}/);
     assert.ok(steps.indexOf('node scripts/privacy-scan.mjs dist') < deploy, 'privacy scan before deploy');
   });
