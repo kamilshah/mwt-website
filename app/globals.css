@@ -112,10 +112,24 @@ summary:focus-visible {
   border-radius: 2px;
 }
 
-/* Videos sit in frames that clip overflow, so their focus ring is drawn inside the edge (WCAG 2.4.7). */
+/* Videos sit in frames that clip overflow, so a bare video's focus ring is drawn inside its edge (WCAG 2.4.7). */
 video:focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: -3px;
+}
+
+/* A framed video's ring goes around the frame instead, on the page background, so its contrast never depends
+   on the footage (WCAG 1.4.11: at least 3:1; the accent is 4.49:1 on the warm section and 5:1 on white).
+   Browsers without :has() keep the inner ring above. */
+.video-testimonial__frame:has(video:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+@supports selector(:has(*)) {
+  .video-testimonial__frame video:focus-visible {
+    outline: none;
+  }
 }
 
 blockquote {

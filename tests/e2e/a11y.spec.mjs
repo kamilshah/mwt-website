@@ -39,3 +39,35 @@ test('the open Projects menu has no serious accessibility issues', async ({ page
   const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
   expect(serious).toEqual([]);
 });
+
+test('a focused video shows a 3:1 focus ring around its frame, not over the footage (WCAG 1.4.11, 2.4.7)', async ({ page }) => {
+  await page.goto('/');
+  let found = false;
+  for (let i = 0; i < 100 && !found; i++) {
+    await page.keyboard.press('Tab');
+    found = await page.evaluate(() => document.activeElement?.tagName === 'VIDEO');
+  }
+  expect(found, 'the home page video is reachable by Tab').toBe(true);
+  const ring = await page.evaluate(() => {
+    const video = document.activeElement;
+    const frame = video.closest('.video-testimonial__frame');
+    const css = getComputedStyle(frame);
+    // The nearest ancestor with a background is what the ring sits on.
+    let bgEl = frame.parentElement;
+    while (bgEl && getComputedStyle(bgEl).backgroundColor === 'rgba(0, 0, 0, 0)') bgEl = bgEl.parentElement;
+    const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const [hi, lo] = [lum(rgb(css.outlineColor)), lum(rgb(getComputedStyle(bgEl).backgroundColor))].sort((a, b) => b - a);
+    // No ancestor clips the ring: each clipping ancestor's box must contain the frame plus the ring (6px).
+    const box = frame.getBoundingClientRect();
+    let clipped = false;
+    for (let el = frame.parentElement; el; el = el.parentElement) {
+      if (getComputedStyle(el).overflow === 'visible') continue;
+      const r = el.getBoundingClientRect();
+      if (r.left > box.left - 6 || r.right < box.right + 6 || r.top > box.top - 6 || r.bottom < box.bottom + 6) clipped = true;
+    }
+    return { style: css.outlineStyle, width: css.outlineWidth, offset: css.outlineOffset, videoOutline: getComputedStyle(video).outlineStyle, contrast: (hi + 0.05) / (lo + 0.05), clipped };
+  });
+  expect(ring).toMatchObject({ style: 'solid', width: '3px', offset: '3px', videoOutline: 'none', clipped: false });
+  expect(ring.contrast).toBeGreaterThanOrEqual(3);
+});
