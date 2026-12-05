@@ -1,6 +1,6 @@
 // Whole-site sweep (desktop): every page in the sitemap passes axe (WCAG 2.2 A/AA, serious or critical issues
 // fail), and every internal link, image and video on those pages answers without an error. Key pages are also
-// checked on mobile in a11y.spec.mjs.
+// checked on mobile in a11y.spec.mjs. Every page is also checked for sideways scrolling at 320px.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { sitemapUrls, toLocalPath } from './helpers.mjs';
@@ -17,6 +17,19 @@ test('every sitemap page has no serious accessibility issues', async ({ page, re
     for (const v of results.violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) {
       problems.push(`${path}: ${v.id} (${v.impact}) ${v.help} — ${v.nodes.map((n) => n.target.join(' ')).slice(0, 2).join(', ')}`);
     }
+  }
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('no sitemap page scrolls sideways at 320 CSS pixels (WCAG 1.4.10 reflow)', async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const problems = [];
+  for (const url of await sitemapUrls(request)) {
+    const path = toLocalPath(url);
+    await page.goto(path);
+    const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }));
+    if (scroll > width) problems.push(`${path}: ${scroll}px wide in a ${width}px viewport`);
   }
   expect(problems, problems.join('\n')).toEqual([]);
 });

@@ -30,10 +30,19 @@ export default function SiteNav({ items, donate }: { items: NavItem[]; donate: N
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpenGroup(null);
-        setMenuOpen(false);
+      if (e.key !== 'Escape') return;
+      // Closing hides the focused link, so move focus to the button that opened what is closing: the menu
+      // button on small screens, otherwise the dropdown's button (WCAG 2.4.3, 2.4.7).
+      const nav = navRef.current;
+      const active = document.activeElement;
+      if (nav && active && nav.contains(active)) {
+        const owner = [...nav.querySelectorAll<HTMLButtonElement>('button[aria-expanded="true"]')].find((button) =>
+          document.getElementById(button.getAttribute('aria-controls') ?? '')?.contains(active),
+        );
+        owner?.focus();
       }
+      setOpenGroup(null);
+      setMenuOpen(false);
     }
     function onClick(e: MouseEvent) {
       if (navRef.current && !navRef.current.contains(e.target as Node)) setOpenGroup(null);

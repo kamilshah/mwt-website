@@ -45,6 +45,45 @@ describe('SiteHeader', () => {
     expect(guides).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('Escape returns focus to the dropdown button instead of leaving it on a hidden link', () => {
+    render(<SiteHeader />);
+    const trigger = screen.getByRole('button', { name: 'Projects' });
+    fireEvent.click(trigger);
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+    const link = within(panel).getAllByRole('link')[0]!;
+    link.focus();
+    fireEvent.keyDown(link, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+  });
+
+  it('Escape in the open small-screen menu closes it and returns focus to the Menu button', () => {
+    render(<SiteHeader />);
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    const link = screen.getByRole('link', { name: /All projects/ });
+    link.focus();
+    fireEvent.keyDown(link, { key: 'Escape' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(menu).toHaveFocus();
+  });
+
+  it('Escape outside the navigation closes it without moving focus', () => {
+    render(
+      <>
+        <SiteHeader />
+        <input aria-label="Elsewhere" />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    const elsewhere = screen.getByRole('textbox', { name: 'Elsewhere' });
+    elsewhere.focus();
+    fireEvent.keyDown(elsewhere, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-expanded', 'false');
+    expect(elsewhere).toHaveFocus();
+  });
+
   it('has a menu button for small screens', () => {
     render(<SiteHeader />);
     const menu = screen.getByRole('button', { name: 'Menu' });
