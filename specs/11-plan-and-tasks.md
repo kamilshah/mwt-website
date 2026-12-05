@@ -155,6 +155,20 @@ This doesn't delay MWT's launch: no launch-gate item (§5.1) depends on T-063 to
 7. The "Review" rows in 09 §7.
 8. CEO approval of the constitution's analytics note.
 
+### 5.5 Readiness status after the 2026-12-05 merges (post-merge verification)
+
+Checked against `main` and GitHub Actions on 2026-12-05. These categories don't replace the Status column in §3; they say how far each item has actually got. An item sits in the first category that is **not** yet true for it.
+
+**Finding from this check:** PRs #102 and #103 were merged into `m2/production-foundations` **after** PR #101 had already merged that branch into `main`. Their changes (the manual production promotion, the run-time test banner, the Stage 2 documents and this register's §5.4 token row) reached `main` only through the recovery PR that adds this section.
+
+| Category | Items |
+|---|---|
+| **1. Merged and code-complete** | <ul><li>T-045 Turnstile</li><li>T-034 secrets register and leakage test</li><li>T-035 health, alerts and runbook</li><li>T-011 to T-013 contact queries</li><li>T-039 Apps Script deploy workflow</li><li>T-042 Gift Aid form</li><li>T-047 claim export</li><li>T-049 Donations tab</li><li>T-050 nisab</li><li>T-051 basket</li><li>T-061 and T-062 CMS schemas and components</li><li>T-070 charity configuration</li><li>Manual production promotion and the run-time test banner (#103, `specs/09` §2)</li></ul> |
+| **2. Locally or CI tested** | <ul><li>`npm run check` passes on `main` (lint, types, 26 Vitest files with 149 tests, 333 `node:test` tests, CSpell, privacy, images, content). With #102 and #103 brought in: 150 Vitest tests and 341 `node:test` tests pass. The banner test also passes with `NEXT_PUBLIC_SITE_ENV=test` set.</li><li>The promotion and banner tests are in `tests/scripts/deploy-production.test.mjs`, `tests/scripts/deploy-test.test.mjs` and `components/layout/TestSiteBanner.test.tsx`.</li><li>**Not tested end to end:** the trial deploy has **never succeeded**. All 38 runs are failed or cancelled, because the job set `NEXT_PUBLIC_SITE_ENV=test`, which broke a banner test. #103 removes that variable. The first green trial run is still to come</li></ul> |
+| **3. Externally configured and verified** | <ul><li>**From workflow runs:** `PRODUCTION_DEPLOY_ENABLED` is not `true` (Deploy Production was skipped on every push), and `TEST_DEPLOY_ENABLED` is not `false` (Deploy Trial Site ran on push).</li><li>**Not verifiable from the repository:** variables, secrets, the `production` environment's reviewers and branch rule, the Cloudflare tokens, and both Pages projects. The owner confirms them (§5.4)</li></ul> |
+| **4. Awaiting owner approval or action** | <ul><li>§5.4 owner actions:<ul><li>Turnstile widget and keys</li><li>delete unused secrets</li><li>create `CLOUDFLARE_PRODUCTION_API_TOKEN` in the `production` environment, then narrow `CLOUDFLARE_API_TOKEN`</li><li>`production` environment: required reviewers (CEO), and restricted to `main`</li><li>uptime monitor and alert recipients</li><li>`apps-script` environment</li><li>backups</li></ul></li><li>T-046 Gift Aid activation (Treasurer approval, CEO switch-on)</li><li>T-047 claim columns and frequency (Treasurer)</li><li>T-044 and T-057 privacy wording (CEO)</li><li>Launch-gate sign-offs (§5.1)</li><li>Turning on `PRODUCTION_DEPLOY_ENABLED` (separate written approval)</li><li>Charity-platform S-1 to S-8 (S-7 governs Gift Aid script changes for T-053)</li></ul> |
+| **5. Still outstanding** | <ul><li>T-052 to T-058 PayPal (Todo)</li><li>T-025 and T-026 analytics</li><li>T-036 "[To be confirmed]" markers</li><li>The Kaffarah guide (scholar)</li><li>Google Search Console export (§5.1)</li><li>A first successful trial deploy and its smoke test</li><li>T-063 to T-067 (paused, Q-8)</li></ul> |
+
 ### 5.2 Environments (target)
 | | Dev | Test | Production |
 |---|---|---|---|
