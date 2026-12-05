@@ -1,0 +1,83 @@
+# T-039: deploy one of the two Google Apps Script projects (queries Sheet or Gift Aid Sheet) with clasp.
+# Manual only: never on push. The job uses the "apps-script" GitHub environment, which holds the Google
+# credentials and script IDs; the owner adds required reviewers there, so every run needs a human approval.
+# Modes: check (compare only), deploy (push, version, redeploy the existing web app), rollback (earlier version).
+# Setup, rotation and rollback: docs/APPS-SCRIPT-DEPLOY.md.
+name: Deploy Apps Script
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Which Apps Script project
+        type: choice
+        options: [queries, gift-aid]
+        required: true
+      mode:
+        description: check (compare only), deploy, or rollback
+        type: choice
+        options: [check, deploy, rollback]
+        default: check
+        required: true
+      version:
+        description: For rollback only, the earlier version number to redeploy
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-script-${{ github.event.inputs.script }}
+  cancel-in-progress: false
+
+jobs:
+  apps-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: apps-script
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            integrations/google-sheet
+            scripts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Write Google credentials (never printed)
+        env:
+          CLASP_CREDENTIALS: ${{ secrets.CLASP_CREDENTIALS }}
+        run: |
+          umask 077
+          if [ -z "$CLASP_CREDENTIALS" ]; then
+            echo "::error::CLASP_CREDENTIALS is not set in the apps-script environment (docs/APPS-SCRIPT-DEPLOY.md)." >&2
+            exit 1
+          fi
+          printf '%s' "$CLASP_CREDENTIALS" > "$RUNNER_TEMP/clasprc.json"
+
+      - name: Run clasp
+        env:
+          SCRIPT: ${{ github.event.inputs.script }}
+          MODE: ${{ github.event.inputs.mode }}
+          VERSION: ${{ github.event.inputs.version }}
+          QUERIES_SCRIPT_ID: ${{ vars.QUERIES_SCRIPT_ID }}
+          QUERIES_DEPLOYMENT_ID: ${{ vars.QUERIES_DEPLOYMENT_ID }}
+          GIFTAID_SCRIPT_ID: ${{ vars.GIFTAID_SCRIPT_ID }}
+          GIFTAID_DEPLOYMENT_ID: ${{ vars.GIFTAID_DEPLOYMENT_ID }}
+        run: |
+          if [ "$SCRIPT" = "queries" ]; then
+            export SCRIPT_ID="$QUERIES_SCRIPT_ID" DEPLOYMENT_ID="$QUERIES_DEPLOYMENT_ID"
+          else
+            export SCRIPT_ID="$GIFTAID_SCRIPT_ID" DEPLOYMENT_ID="$GIFTAID_DEPLOYMENT_ID"
+          fi
+          CLASP_AUTH="$RUNNER_TEMP/clasprc.json" node scripts/apps-script-deploy.mjs
+
+      - name: Remove Google credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/clasprc.json"
