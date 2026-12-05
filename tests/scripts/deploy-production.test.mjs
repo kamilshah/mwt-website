@@ -40,7 +40,7 @@ describe('Deploy Production workflow', () => {
     assert.match(steps, /actions\/download-artifact@[0-9a-f]{40} # v/);
     assert.match(steps, /run-id: \$\{\{ inputs\.trial_run_id \}\}/);
     assert.match(steps, /\[!0-9\]/, 'the run ID must be numeric');
-    assert.match(steps, /"\$path" != "\.github\/workflows\/deploy-test\.yml"/);
+    assert.match(steps, /\[ "\$\(wf_file "\$path"\)" != "\.github\/workflows\/deploy-test\.yml" \]/);
     assert.match(steps, /"\$branch" != "main"/);
     assert.match(steps, /"\$conclusion" != "success"/);
   });

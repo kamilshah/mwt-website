@@ -16,12 +16,13 @@ describe('Deploy Preview workflow', () => {
   it('runs only from main\'s copy, after Build on Pass finishes (workflow_run), never on a pull request', () => {
     assert.match(on, /on:\n {2}workflow_run:\n {4}workflows: \["Build on Pass"\]\n {4}types: \[completed\]\n$/);
     assert.match(yaml, /\npermissions: \{\}\n/, 'no default permissions');
+    assert.match(yaml, /group: deploy-preview-\$\{\{ github\.event\.workflow_run\.head_repository\.full_name \}\}-\$\{\{ github\.event\.workflow_run\.head_branch \}\}\n/, 'a fork branch of the same name cannot cancel a preview');
   });
 
   it('checks the run\'s workflow, event, result and repository with GitHub\'s API, not the event payload', () => {
     assert.match(checkJob, /if: github\.event\.workflow_run\.event == 'pull_request' && github\.event\.workflow_run\.conclusion == 'success'/);
     assert.match(checkJob, /gh api "repos\/\$GITHUB_REPOSITORY\/actions\/runs\/\$RUN_ID"/);
-    assert.match(checkJob, /\[ "\$path" = "\.github\/workflows\/build-on-pass\.yml" \]/, 'the workflow file, not just its name');
+    assert.match(checkJob, /\[ "\$\(wf_file "\$path"\)" = "\.github\/workflows\/build-on-pass\.yml" \]/, 'the workflow file, not just its name');
     assert.match(checkJob, /\[ "\$event" = "pull_request" \]/);
     assert.match(checkJob, /\[ "\$conclusion" = "success" \]/);
     assert.match(checkJob, /\[ "\$repo" = "\$GITHUB_REPOSITORY" \]/, 'no forks');

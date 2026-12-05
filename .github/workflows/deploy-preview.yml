@@ -20,7 +20,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: deploy-preview-${{ github.event.workflow_run.head_branch }}
+  # Repository and branch, so a fork's branch with the same name can't cancel this repository's preview.
+  group: deploy-preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
@@ -52,9 +53,13 @@ jobs:
           # Everything below comes from GitHub's API, not from the event payload or the artifact.
           run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
           field() { jq -r "$1 // \"\"" <<< "$run_json"; }
+          # GitHub documents a run's path as "the full path of the workflow", e.g. ".github/workflows/x.yml@main" or
+          # "owner/repo/.github/workflows/x.yml@main"; live runs return the bare path. Accept all three forms.
+          wf_file() { local p="${1%%@*}"; p="${p#"$GITHUB_REPOSITORY"/}"; printf '%s' "$p"; }
+          wf_ref() { case "$1" in *@*) printf '%s' "${1#*@}" ;; esac; }
           path="$(field .path)"; event="$(field .event)"; conclusion="$(field .conclusion)"
           repo="$(field .head_repository.full_name)"; sha="$(field .head_sha)"; run_number="$(field .run_number)"
-          [ "$path" = ".github/workflows/build-on-pass.yml" ] || skip "run $RUN_ID is not Build on Pass."
+          [ "$(wf_file "$path")" = ".github/workflows/build-on-pass.yml" ] || skip "run $RUN_ID is not Build on Pass."
           [ "$event" = "pull_request" ] || skip "run $RUN_ID was not started by a pull request."
           [ "$conclusion" = "success" ] || skip "run $RUN_ID did not succeed."
           [ "$repo" = "$GITHUB_REPOSITORY" ] || skip "run $RUN_ID is from another repository (fork)."
