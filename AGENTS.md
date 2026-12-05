@@ -56,6 +56,7 @@ Node.js 22 or later. Run `npm run check` before every PR.
 - **Server Components by default.** Add `'use client'` only for the donation catalogue/basket, Gift Aid form, contact form, and the header navigation (`components/layout/SiteNav.tsx`: dropdowns and mobile menu).
 - Every route exports metadata with a unique title, description, and `alternates.canonical` under `https://mercywelfaretrust.com`.
 - Use `next/image` with local or explicitly allow-listed assets (including synced campaign media from Google Drive once approved); every image needs alt text.
+- **Exception:** CMS components in `components/cms/` use plain `<img>` with width and height, and no `next/*` imports, so they render outside Next.js (REQ-CMS-001, `specs/06-content-model.md` §9).
 - Use design tokens from `specs/07-design-system.md`; no hard-coded colours.
 - Accessibility target: WCAG 2.2 AA. Semantic HTML first, labelled form controls, visible focus.
 - Fund names and slugs come from the catalogue in `specs/04-donation-and-payments.md`; never hard-code a new fund code.

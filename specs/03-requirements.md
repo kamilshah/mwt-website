@@ -97,7 +97,9 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - **Decap and existing pages stay:** Decap CMS and the existing pages are unchanged until the new CMS is proven.
 - **Acceptance criteria:**
   - **Built (T-061):** a page is validated as data by `lib/cms/`: a template, typed blocks, alt text and consent references, safe links, and the protected-content flag. Publishing builds one versioned snapshot of the whole site, which is refused if any page is invalid, two pages share an address, a page takes an address the site already serves, or a site link leads nowhere.
-  - **Planned (T-062 to T-067):**
+  - **Built (T-062):** `components/cms/CmsPage.tsx` renders a page's main content: the title as the only h1, then its blocks, using the site's existing classes and only words from the page. It doesn't use next/link, next/image, hooks or client code, so a Pages Function or the platform can render it on the server. Images it can't resolve, or whose address is unsafe, are left out.
+  - **Built (T-066 and T-067, rules only):** the approval rules (`lib/cms/workflow.ts`) and the claims check (`lib/cms/claims.ts`).
+  - **Planned (T-063 to T-067):**
     - CMS pages are served from the published snapshot by a Pages Function, with no build. Existing static pages are untouched.
     - Drafts, revisions and approvals are kept; publishing needs an authorised person, and a second person when a revision contains AI-written text.
     - AI can only make drafts, never touches protected content (such as religious guidance), and its figures, quotes and named people are flagged unless they match approved facts.
