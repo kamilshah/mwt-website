@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** Cloudflare Turnstile site key (public), inlined at build time. Empty = Turnstile switched off. */
 export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
@@ -28,10 +28,24 @@ function loadScript(): Promise<void> {
   });
 }
 
-/** Renders the Turnstile check and reports its token (empty string when expired or reset). */
-export default function TurnstileWidget({ onToken, resetSignal }: { onToken: (token: string) => void; resetSignal: number }) {
+/**
+ * Renders the Turnstile check and reports its token (empty string when expired or reset). `action` names the
+ * form; the server rejects a token made for a different form (T-045). If the check can't load or errors, it
+ * says so and offers to try again, so a visitor is never left with nothing to complete.
+ */
+export default function TurnstileWidget({
+  onToken,
+  resetSignal,
+  action,
+}: {
+  onToken: (token: string) => void;
+  resetSignal: number;
+  action: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY || !box.current) return;
@@ -41,17 +55,29 @@ export default function TurnstileWidget({ onToken, resetSignal }: { onToken: (to
         if (cancelled || !box.current || !window.turnstile) return;
         widgetId.current = window.turnstile.render(box.current, {
           sitekey: TURNSTILE_SITE_KEY,
-          callback: (token: string) => onToken(token),
+          action,
+          callback: (token: string) => {
+            setFailed(false);
+            onToken(token);
+          },
           'expired-callback': () => onToken(''),
-          'error-callback': () => onToken(''),
+          'error-callback': () => {
+            setFailed(true);
+            onToken('');
+          },
         });
       })
-      .catch(() => onToken(''));
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        onToken('');
+      });
     return () => {
       cancelled = true;
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
+      widgetId.current = undefined;
     };
-  }, [onToken]);
+  }, [onToken, action, attempt]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
@@ -59,5 +85,24 @@ export default function TurnstileWidget({ onToken, resetSignal }: { onToken: (to
 
   if (!TURNSTILE_SITE_KEY) return null;
   // role="group" makes the label valid (aria-label is not allowed on a plain div; axe: aria-prohibited-attr).
-  return <div ref={box} className="field" role="group" aria-label="Verification check" />;
+  return (
+    <>
+      <div ref={box} className="field" role="group" aria-label="Verification check" />
+      {failed ? (
+        <div role="alert" className="note">
+          <p>The verification check could not load. Check your connection, then try it again.</p>
+          <button
+            type="button"
+            className="button button--ghost"
+            onClick={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try the check again
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
 }

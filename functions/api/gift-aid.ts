@@ -8,7 +8,7 @@
 
 import { subjectFor } from '../../lib/contact/environment.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
-import { turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
+import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { DONOR_SUBJECT, internalSubject, renderDonorConfirmation, renderInternalNotice } from '../../lib/giftaid/emailTemplate.ts';
 import { type GiftAidSheetEnv, giftAidSheetConfigured, saveDeclaration } from '../../lib/giftaid/sheet.ts';
@@ -85,10 +85,17 @@ export async function handleGiftAid(
     return json(400, { ok: false, error: 'We could not read your declaration. Please try again.' });
   }
 
+  // Spam protection is mandatory (T-045): nothing is processed until Cloudflare has accepted this form's token.
   const token = turnstileToken(input);
-  if (!token || !(await verifyTurnstile(env.TURNSTILE_SECRET_KEY as string, token, fetchImpl))) {
-    logEvent('rejected: verification', 403);
-    return json(403, { ok: false, error: 'Please complete the verification check and try again.' });
+  const check = token
+    ? await verifyTurnstile(env.TURNSTILE_SECRET_KEY as string, token, fetchImpl, { action: TURNSTILE_ACTIONS.giftAid })
+    : { outcome: 'rejected' as const, reason: 'missing-input-response' };
+  if (check.outcome !== 'passed') {
+    const rejected = check.outcome === 'rejected';
+    logEvent(`${rejected ? 'rejected' : 'unavailable'}: verification (${check.reason})`, rejected ? 403 : 503);
+    return rejected
+      ? json(403, { ok: false, code: 'verification', error: 'The verification check expired or did not work. Please complete it again and resend.' })
+      : json(503, { ok: false, code: 'unavailable', error: 'The online Gift Aid form is temporarily unavailable. Please try again later.' });
   }
 
   const values = normaliseGiftAid(input);

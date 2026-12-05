@@ -82,7 +82,7 @@ Contact form function settings (Cloudflare Pages → Settings → Variables and 
 | `GMAIL_REFRESH_TOKEN` | Secret | Refresh token with only the `gmail.send` scope (can send, cannot read). Setup: `docs/GMAIL-SETUP.md` |
 | `SHEETS_WEBHOOK_URL` / `SHEETS_WEBHOOK_SECRET` | Variable / Secret | Queries Sheet (T-011): Apps Script web app URL and HMAC secret; setup `docs/QUERIES-SHEET-SETUP.md` |
 | `CONTACT_COPY_ENABLED` | Variable | `true` allows "Email me a copy" (T-012; needs Turnstile) |
-| `TURNSTILE_SECRET_KEY` | Secret | Contact form spam check (with GitHub variable `TURNSTILE_SITE_KEY`, used at build) |
+| `TURNSTILE_SECRET_KEY` | Secret | Spam check for the contact and Gift Aid forms, **required by both** (T-045): without it they refuse every submission. Production environments only, never Preview. Setup and test keys: `docs/TURNSTILE-SETUP.md`. Used with the GitHub variable `TURNSTILE_SITE_KEY` (public, built into the pages) |
 | `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` | Variable / Secret | Gift Aid Sheet (T-042): Apps Script web app URL and HMAC secret; setup `docs/GIFT-AID-SETUP.md` |
 | `GIFTAID_NOTIFY_EMAIL` | Variable | Internal Gift Aid mailbox that gets a copy of each declaration (never in code or on the site) |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | Sign-in for the website editor (`/admin/`); callback URL `https://<host>/api/callback` |

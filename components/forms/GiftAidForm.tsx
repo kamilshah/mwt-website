@@ -20,7 +20,7 @@ import { CONTACT_EMAIL } from '@/lib/site';
 
 export const GIFT_AID_ENDPOINT = '/api/gift-aid';
 
-type Status = 'idle' | 'sending' | 'sent' | 'failed';
+type Status = 'idle' | 'sending' | 'sent' | 'failed' | 'verify-again';
 type Post = (url: string, init: RequestInit) => Promise<Response>;
 type Field = { key: keyof GiftAidValues; label: string; autoComplete: string; type?: string };
 
@@ -74,7 +74,7 @@ export default function GiftAidForm({ post = (url, init) => fetch(url, init) }: 
       // A Turnstile token can only be used once.
       setToken('');
       setResetSignal((n) => n + 1);
-      const body = (await res.json().catch(() => ({}))) as { reference?: string; confirmationSent?: boolean; errors?: GiftAidErrors };
+      const body = (await res.json().catch(() => ({}))) as { reference?: string; confirmationSent?: boolean; errors?: GiftAidErrors; code?: string };
       if (res.ok && body.reference) {
         setResult({ reference: body.reference, confirmationSent: body.confirmationSent === true });
         setStatus('sent');
@@ -87,6 +87,11 @@ export default function GiftAidForm({ post = (url, init) => fetch(url, init) }: 
         setErrors(body.errors);
         setSubmitted(true);
         setStatus('idle');
+        return;
+      }
+      // The server checked the Turnstile token and it had expired or been used: the widget has been reset above.
+      if (res.status === 403 && body.code === 'verification') {
+        setStatus('verify-again');
         return;
       }
       setStatus('failed');
@@ -191,7 +196,7 @@ export default function GiftAidForm({ post = (url, init) => fetch(url, init) }: 
         <p>{DECLARATION_NOTES}</p>
       </fieldset>
 
-      <TurnstileWidget onToken={onToken} resetSignal={resetSignal} />
+      <TurnstileWidget onToken={onToken} resetSignal={resetSignal} action="gift-aid" />
       {needsCheck ? (
         <p role="alert" className="field-error">
           Please complete the verification check.
@@ -206,6 +211,9 @@ export default function GiftAidForm({ post = (url, init) => fetch(url, init) }: 
         {status === 'sending' ? 'Sending…' : 'Make my Gift Aid declaration'}
       </button>
       <div role="status" aria-live="polite">
+        {status === 'verify-again' ? (
+          <p className="note">The verification check expired or did not work. Please complete it again, then press the button to send.</p>
+        ) : null}
         {status === 'failed' ? (
           <p className="note">
             Sorry, we could not save your declaration just now. Please try again later or email us at{' '}
