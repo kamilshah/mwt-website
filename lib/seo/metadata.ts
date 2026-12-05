@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_NAME, SITE_URL } from '@/lib/site';
+import { LOGO_ALT, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_NAME, SITE_URL, TITLE_TEMPLATE } from '@/lib/site';
 
 /** Absolute canonical URL for a site path (paths end with "/" to match trailingSlash). */
 export function canonicalUrl(path: string): string {
@@ -19,9 +19,9 @@ export function pageMetadata({ title, description, path }: { title: string; desc
       siteName: SITE_NAME,
       locale: 'en_GB',
       url,
-      title: `${title} | ${SITE_NAME}`,
+      title: TITLE_TEMPLATE.replace('%s', () => title),
       description,
-      images: [{ url: LOGO_PATH, width: LOGO_WIDTH, height: LOGO_HEIGHT, alt: 'Mercy Welfare Trust logo' }],
+      images: [{ url: LOGO_PATH, width: LOGO_WIDTH, height: LOGO_HEIGHT, alt: LOGO_ALT }],
     },
   };
 }

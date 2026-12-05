@@ -1,0 +1,22 @@
+{
+  "_source": "The charity's identity and public details (T-070, docs/TENANT-CONFIG.md). Read by lib/site.ts and checked by lib/tenant/config.ts when the site builds; a bad value fails the build. Everything here is already public on the website. Bank details: publishing approved by the owner on 2026-12-01 (constitution decision log); changes need the Treasurer's review.",
+  "name": "Mercy Welfare Trust",
+  "tagline": "Serving the needy since 2011",
+  "locale": "en-GB",
+  "registrations": [{ "label": "UK Registered Charity", "number": "1147907" }],
+  "website": {
+    "url": "https://mercywelfaretrust.com",
+    "displayDomain": "mercywelfaretrust.com",
+    "titleTemplate": "%s | Mercy Welfare Trust",
+    "defaultDescription": "Mercy Welfare Trust, UK Registered Charity 1147907. Helping humanity through food, healthcare, education and emergency relief."
+  },
+  "contact": { "email": "info@mercywelfaretrust.com" },
+  "logo": { "path": "/images/mwt-logo.png", "width": 1290, "height": 953, "alt": "Mercy Welfare Trust logo" },
+  "bankTransfer": {
+    "accountName": "Mercy Welfare Trust",
+    "bank": "Santander UK Plc",
+    "sortCode": "09-01-28",
+    "accountNumber": "94984715"
+  },
+  "funds": { "donationCategorySlugs": ["zakat", "sadaqah"] }
+}

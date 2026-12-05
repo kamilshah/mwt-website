@@ -4,24 +4,23 @@ import SiteFooter from '@/components/layout/SiteFooter';
 import SiteHeader from '@/components/layout/SiteHeader';
 import TestSiteBanner from '@/components/layout/TestSiteBanner';
 import JsonLd, { organizationJsonLd } from '@/components/seo/JsonLd';
-import { LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_URL } from '@/lib/site';
+import { DEFAULT_DESCRIPTION, LOGO_ALT, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_NAME, SITE_URL, TITLE_TEMPLATE } from '@/lib/site';
 import './globals.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Mercy Welfare Trust',
-    template: '%s | Mercy Welfare Trust',
+    default: SITE_NAME,
+    template: TITLE_TEMPLATE,
   },
-  description:
-    'Mercy Welfare Trust, UK Registered Charity 1147907. Helping humanity through food, healthcare, education and emergency relief.',
+  description: DEFAULT_DESCRIPTION,
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
-    siteName: 'Mercy Welfare Trust',
+    siteName: SITE_NAME,
     locale: 'en_GB',
     url: SITE_URL,
-    images: [{ url: LOGO_PATH, width: LOGO_WIDTH, height: LOGO_HEIGHT, alt: 'Mercy Welfare Trust logo' }],
+    images: [{ url: LOGO_PATH, width: LOGO_WIDTH, height: LOGO_HEIGHT, alt: LOGO_ALT }],
   },
   robots: { index: true, follow: true },
 };

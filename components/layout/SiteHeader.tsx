@@ -3,7 +3,7 @@ import Link from 'next/link';
 import SiteNav, { type NavItem } from '@/components/layout/SiteNav';
 import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { publishedGuides } from '@/lib/content/guides';
-import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, logoSize } from '@/lib/site';
+import { CHARITY_LABEL, CHARITY_NUMBER, CONTACT_EMAIL, LOGO_ALT, LOGO_PATH, SITE_NAME, SITE_TAGLINE, logoSize } from '@/lib/site';
 
 function navItems(): NavItem[] {
   const guides = publishedGuides();
@@ -27,16 +27,16 @@ export default function SiteHeader() {
     <header className="site-header">
       <div className="site-header__bar">
         <div className="container site-header__bar-inner">
-          <span>UK Registered Charity {CHARITY_NUMBER}</span>
+          <span>{CHARITY_LABEL} {CHARITY_NUMBER}</span>
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </div>
       </div>
       <div className="container site-header__inner">
         <Link href="/" className="site-header__brand">
-          <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" {...logoSize(56)} priority className="site-header__logo" />
+          <Image src={LOGO_PATH} alt={LOGO_ALT} {...logoSize(56)} priority className="site-header__logo" />
           <span className="site-header__name">
-            Mercy Welfare Trust
-            <span className="site-header__tagline">Serving the needy since 2011</span>
+            {SITE_NAME}
+            {SITE_TAGLINE ? <span className="site-header__tagline">{SITE_TAGLINE}</span> : null}
           </span>
         </Link>
         <SiteNav items={navItems()} donate={{ href: '/donate/', label: 'Donate' }} />
