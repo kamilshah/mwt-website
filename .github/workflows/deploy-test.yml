@@ -3,10 +3,17 @@ name: Deploy Trial Site
 # Builds main and deploys it to the trial Cloudflare Pages project (specs/11 §5.2), so user trials have one
 # stable address: https://mwt-website-test.pages.dev (noindex, see public/_headers). The site shows a "Test version"
 # banner on any *.pages.dev address (decided in the browser, not at build time), and the contact and Gift Aid
-# functions mark emails "[TEST]" on any *.pages.dev host. The exact build deployed here is kept as the artifact
-# "site" (with a SHA-256 manifest); Deploy Production promotes that artifact unchanged (specs/09 §2). No DNS or IONOS change is involved. The forms need the same Cloudflare settings as
-# production, added to this project (docs/GMAIL-SETUP.md, docs/GIFT-AID-SETUP.md); until then they say
-# they are temporarily unavailable. Turn off with the repo variable TEST_DEPLOY_ENABLED = "false".
+# functions mark emails "[TEST]" on any *.pages.dev host. No DNS or IONOS change is involved.
+#
+# Off unless the repository variable TEST_DEPLOY_ENABLED is exactly "true" (fails closed), and only ever from main:
+# the job checks github.ref, checks with GitHub's API that the commit is on main, and runs in the "trial" GitHub
+# environment, which is restricted to main and holds the trial-only token CLOUDFLARE_TRIAL_API_TOKEN.
+#
+# The Pages Functions are bundled once, here, into dist/_worker.js and dist/_routes.json, and the exact build deployed
+# (static files and bundle) is kept as the artifact "site" with a SHA-256 manifest. Deploy Production promotes that
+# artifact unchanged, with --no-bundle (specs/09 §2). Wrangler comes from the lockfile in tools/deploy, never fetched at run time.
+# A deploy never creates a Pages project; the owner creates it in the Cloudflare dashboard. The trial project holds
+# test settings only, never production Gmail credentials, donor data or production integrations (specs/09 §7).
 
 on:
   push:
@@ -22,9 +29,10 @@ concurrency:
 
 jobs:
   deploy:
-    if: vars.TEST_DEPLOY_ENABLED != 'false'
+    if: vars.TEST_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    environment: trial
     env:
       PROJECT: ${{ vars.CF_TEST_PROJECT || 'mwt-website-test' }}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
@@ -32,6 +40,17 @@ jobs:
       NEXT_PUBLIC_GIFTAID_FORM_ENABLED: ${{ vars.GIFTAID_FORM_ENABLED }}
       NEXT_PUBLIC_CONTACT_COPY_ENABLED: ${{ vars.CONTACT_COPY_ENABLED }}
     steps:
+      # A manual run must not publish unmerged code: the commit must be on main now.
+      - name: Check the commit is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_SHA" in *[!0-9a-f]*|'') echo "::error::Unexpected commit ID."; exit 1;; esac
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::Commit $GITHUB_SHA is not on main."; exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,32 +67,28 @@ jobs:
           npm ci
           npm test
           npm run build
-          node scripts/privacy-scan.mjs dist
           rm -f dist/preview.zip
 
-      - name: Record what was built
+      - name: Bundle the Pages Functions once
         run: |
-          echo "$GITHUB_SHA" > site-commit.txt
-          echo "$GITHUB_RUN_ID" > site-run.txt
-          (cd dist && find . -type f -print0 | sort -z | xargs -0 sha256sum) > site-manifest.sha256
+          npm ci --prefix tools/deploy --ignore-scripts --no-audit --no-fund
+          tools/deploy/node_modules/.bin/wrangler pages functions build functions --outdir dist/_worker.js --output-routes-path dist/_routes.json
+          node scripts/privacy-scan.mjs dist
 
-      - name: Create the Pages project if it does not exist yet
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if npx --yes wrangler@4.169.1 pages project list 2>/dev/null | grep -qw "$PROJECT"; then
-            echo "Project $PROJECT exists."
-          else
-            npx --yes wrangler@4.169.1 pages project create "$PROJECT" --production-branch main
-          fi
+      - name: Record what was built
+        run: node scripts/site-artifact.mjs record --dir . --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID"
 
       - name: Deploy to Cloudflare Pages (trial)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TRIAL_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx --yes wrangler@4.169.1 pages deploy dist --project-name="$PROJECT" --branch=main
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_TRIAL_API_TOKEN is not set in the trial environment."; exit 1; }
+          wrangler="$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin/wrangler"
+          site="$GITHUB_WORKSPACE/dist"
+          # From an empty folder, so Wrangler doesn't pick up ./functions; --no-bundle uploads the recorded bundle as built.
+          cd "$(mktemp -d)"
+          "$wrangler" pages deploy "$site" --project-name="$PROJECT" --branch=main --commit-hash="$GITHUB_SHA" --no-bundle
           echo "Trial site: https://$PROJECT.pages.dev" >> "$GITHUB_STEP_SUMMARY"
           echo "To promote this build to production, run Deploy Production with run ID $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
 
