@@ -104,6 +104,11 @@ Pages created in the CMS are **data, not files in this repository**: editing and
   - **Schedule:** required for campaigns (start and end) and appeals (start).
   - **Optional:** a review date.
 - **Protected content** (`protected: { reason, reviewer }`): for pages AI must never draft or change, such as religious guidance (AGENTS.md rule 5). Publishing them needs the named reviewer role. The approval rules enforcing this are planned (T-066).
+- **Rendering** (`components/cms/CmsPage.tsx`):
+  - **Headings:** the page title is the only h1. Block headings are h2. Card titles are h3, or h2 when the list has no heading.
+  - **FAQs:** native `<details>`, with no JavaScript.
+  - **Images:** plain `<img>` with width and height (next/image needs the Next.js runtime). The first block's image loads eagerly; the rest load lazily.
+  - **Media:** found through a resolver; unknown items, and unsafe addresses, are left out.
 - **Published snapshot** (`lib/cms/snapshot.ts`): one immutable, versioned JSON document (format 1, at most 1 MB) with the settings and every published page. `buildSnapshot` refuses the whole snapshot when:
   - any page is invalid;
   - two pages share an address;
