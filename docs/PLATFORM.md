@@ -15,3 +15,13 @@ The multi-tenant Gift Aid platform (the SaaS product with Mercy Welfare Trust as
 The old versions remain readable in this repository's history (for example `git log -- docs/mvp`).
 
 **Rules carry on as before:** nothing in this repository depends on the platform, and the platform doesn't deploy to this site's Cloudflare projects. Until MWT moves onto the platform, this site's Gift Aid process is the live one.
+
+## Update, 5 December 2026: this website will move onto the platform
+
+The founder decided that MWT's website will become the first charity website built on the platform's reusable **Website Module** (decisions W1 to W7, recorded in `charity-platform:docs/architecture/WEBSITE-MODULE.md` §9; W8 deferred). Task T-060 in `specs/11-plan-and-tasks.md` tracks it here.
+
+- **Nothing changes here yet.** This repository stays the live, deployable website until a cutover the owner and the CEO approve. The DNS rules in the launch gate (`specs/11-plan-and-tasks.md` §5) still apply.
+- **Gift Aid is frozen:** the Gift Aid form, donations, basket, Google Sheets and Apps Script stay here, unchanged. Where they are served after cutover is decision W8, taken before cutover.
+- **Content becomes tenant data.** MWT's pages, funds' text, photos (with their consent references), redirects, branding and tagline are imported into the platform as MWT's own content, never copied into platform code.
+- **Decap CMS is replaced** by the platform's editor (drafts, review and publishing) and is retired only after cutover.
+- **Analytics:** the platform uses Cloudflare Web Analytics instead of PostHog, subject to the privacy check (T-026). The PostHog tasks (T-022 to T-024 and T-027) are on hold.
