@@ -3,7 +3,8 @@
   "taken": "2026-12-01",
   "sources": [
     "https://mercywelfaretrust.com/sitemap_index.xml (page, product and product_cat sitemaps)",
-    "specs/00-existing-site-content.md (/contact-us/privacy-policy)"
+    "specs/00-existing-site-content.md (/contact-us/privacy-policy)",
+    "WordPress REST API list of published pages, 2026-12-05 (/blog: published but not in the sitemap)"
   ],
   "notYetIncluded": "Google Search Console export (addresses Google has indexed that are not in the sitemap) [TBD: needs owner access]",
   "urls": {
@@ -13,6 +14,7 @@
     "/ahlul-bayth-fund": "/ahlul-bayth-fund/",
     "/bank-transfer": "/bank-transfer/",
     "/basket": "/donate/",
+    "/blog": "/",
     "/checkout": "/donate/",
     "/contact-us": "/contact-us/",
     "/contact-us/privacy-policy": "/privacy-policy/",
