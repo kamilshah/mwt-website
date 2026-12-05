@@ -398,7 +398,8 @@ describe('Gift Aid form: Turnstile outcomes (T-045)', () => {
 
   it('rejects a submission without a token before calling anything', async () => {
     const cf = cloudflare({ success: true });
-    const { turnstileToken: _omitted, ...withoutToken } = VALID;
+    const withoutToken = { ...VALID };
+    delete withoutToken.turnstileToken;
     assert.equal((await handleGiftAid(request(withoutToken), ENV, cf)).status, 403);
     assert.equal(cf.urls.length, 0);
   });

@@ -9,7 +9,7 @@ import { CLASP, compare, execute, liveCodeFile, parseVersion, readInputs } from 
 
 const workflow = readFileSync('.github/workflows/deploy-apps-script.yml', 'utf8');
 const ID = 'A'.repeat(40);
-const DEP = 'AKfyc' + 'b'.repeat(40);
+const DEP = 'D'.repeat(45);
 const ENV = { SCRIPT: 'queries', MODE: 'deploy', SCRIPT_ID: ID, DEPLOYMENT_ID: DEP, CLASP_AUTH: '/tmp/clasprc.json', GITHUB_SHA: 'abcdef1234567890' };
 
 describe('Deploy Apps Script workflow (T-039)', () => {

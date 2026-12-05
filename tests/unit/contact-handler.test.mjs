@@ -234,7 +234,8 @@ describe('Turnstile spam protection', () => {
 
   it('rejects a submission without a token and sends nothing', async () => {
     const send = routedFetch();
-    const { turnstileToken: _omitted, ...withoutToken } = VALID;
+    const withoutToken = { ...VALID };
+    delete withoutToken.turnstileToken;
     const res = await handleContact(request(withoutToken), TS_ENV, send);
     assert.equal(res.status, 403);
     assert.equal(send.all.length, 0);

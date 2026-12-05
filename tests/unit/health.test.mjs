@@ -35,7 +35,8 @@ describe('GET /api/health (T-035)', () => {
   });
 
   it('marks the contact form not configured without the spam-check secret', async () => {
-    const { TURNSTILE_SECRET_KEY: _omit, ...rest } = SECRET_VALUES;
+    const rest = { ...SECRET_VALUES };
+    delete rest.TURNSTILE_SECRET_KEY;
     assert.equal((await (await get(rest)).json()).contactForm, 'not-configured');
   });
 

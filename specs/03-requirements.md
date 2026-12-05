@@ -85,7 +85,12 @@
 - **Acceptance criteria:**
   - Every page is served with a Content Security Policy (site plus Cloudflare Turnstile only), `nosniff`, Referrer-Policy, Permissions-Policy, `X-Frame-Options: DENY` and HSTS; `/admin/` has its own policy.
   - `*.pages.dev` previews and pre-launch hosts send `X-Robots-Tag: noindex`.
-  - When Turnstile keys are configured, the contact function rejects submissions without a valid token (verified without sending the visitor's IP).
+  - **Spam protection is mandatory (T-045):** the contact and Gift Aid functions process nothing until Cloudflare has accepted the form's Turnstile token for that form's action, checked server-side without the visitor's IP.
+    - Missing, invalid, expired, reused or other-form tokens get 403 and a fixed "please redo the check" message.
+    - Cloudflare failures or a missing or wrong key get 503 ("temporarily unavailable").
+    - The widget explains when it can't load and offers a retry.
+    - Setup: `docs/TURNSTILE-SETUP.md`.
+  - **Monitoring (T-035):** server-side failures send a failure event with no personal data. `/api/health` shows readiness only (`specs/08` §7.0).
 
 ## Proposed Requirements (draft – need Treasurer and CEO approval before build)
 These stories record the direction agreed on 2026-12-01. They involve personal data, so each needs approval, and the privacy policy must be updated before any of them goes live. When approved, REQ-DATA-001 replaces the "nothing is stored" criterion in REQ-CONTACT-001 and REQ-CORE-INFO-001.
