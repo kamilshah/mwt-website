@@ -4,19 +4,23 @@
 // Relative imports only: functions and Node tests load this through lib/site.ts (specs/01).
 // Field names follow the charity platform's site settings (lib/cms/settings.ts) where they overlap, so the
 // configuration can move to the platform later (T-060).
-import { Checker, join, type Result } from '../cms/check.ts';
+// cspell:words subtags
+import { Checker, join, type Issue, type Result } from '../cms/check.ts';
 
 export type CharityConfig = {
   readonly name: string;
   readonly tagline?: string;
-  /** BCP 47 language tag of the site's content, e.g. "en-GB". */
+  /**
+   * The site's language: a language code with an optional region, e.g. "en", "en-GB" or "cy-GB". This is a
+   * subset of BCP 47: script and variant subtags ("zh-Hant-TW") and numeric regions ("es-419") aren't supported.
+   */
   readonly locale: string;
   /** How the charity states its registration, e.g. { label: "UK Registered Charity", number: "…" }. */
   readonly registrations: readonly { readonly label: string; readonly number: string }[];
   readonly website: {
     /** Canonical origin: https, no path and no trailing slash. */
     readonly url: string;
-    /** The domain as shown to people, e.g. in the footer. */
+    /** The domain as shown to people, e.g. in the footer: the url's host name, optionally without "www.". */
     readonly displayDomain: string;
     /** Page title pattern; %s is the page title. */
     readonly titleTemplate: string;
@@ -27,11 +31,13 @@ export type CharityConfig = {
   /** Present only if the charity publishes bank details for transfers and standing orders. */
   readonly bankTransfer?: { readonly accountName: string; readonly bank: string; readonly sortCode: string; readonly accountNumber: string };
   readonly funds: {
-    /** Funds listed as ways to give rather than as projects (by slug; each must exist in content/funds.json). */
+    /** Funds listed as ways to give rather than as projects, by slug. Each must name a fund in content/funds.json:
+     * checkFundReferences enforces this when the fund catalogue loads, so the build stops on a wrong slug. */
     readonly donationCategorySlugs: readonly string[];
   };
 };
 
+/** Language code (2-3 lower-case letters) with an optional region (2 upper-case letters). */
 const LOCALE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const ORIGIN = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
@@ -55,7 +61,7 @@ export function checkCharityConfig(input: unknown): Result<CharityConfig> {
 
   c.text(s.name, 'name', 2, 80);
   if (s.tagline !== undefined) c.text(s.tagline, 'tagline', 2, 120);
-  pattern(c, s.locale, 'locale', LOCALE, 'must be a language tag such as en-GB');
+  pattern(c, s.locale, 'locale', LOCALE, 'must be a language code with an optional region, such as en or en-GB');
   c.list(s.registrations, 'registrations', 0, 3).forEach((value, i) => {
     const path = join('registrations', i);
     const r = c.object(value, path, ['label', 'number']);
@@ -68,6 +74,12 @@ export function checkCharityConfig(input: unknown): Result<CharityConfig> {
   if (w) {
     pattern(c, w.url, 'website.url', ORIGIN, 'must be an https origin with no path or trailing slash');
     pattern(c, w.displayDomain, 'website.displayDomain', DOMAIN, 'must be a domain such as example.org');
+    if (typeof w.url === 'string' && ORIGIN.test(w.url) && typeof w.displayDomain === 'string' && DOMAIN.test(w.displayDomain)) {
+      const host = w.url.slice('https://'.length);
+      if (w.displayDomain !== host && `www.${w.displayDomain}` !== host) {
+        c.add('website.displayDomain', `must be the website's host name (${host})${host.startsWith('www.') ? ' or the same without www.' : ''}`);
+      }
+    }
     if (c.text(w.titleTemplate, 'website.titleTemplate', 2, 70) && w.titleTemplate.split('%s').length !== 2) {
       c.add('website.titleTemplate', 'must contain %s exactly once, where the page title goes');
     }
@@ -102,6 +114,17 @@ export function checkCharityConfig(input: unknown): Result<CharityConfig> {
     if (new Set(slugs).size !== slugs.length) c.add('funds.donationCategorySlugs', 'must not repeat a fund');
   }
   return c.result(input);
+}
+
+/**
+ * Problems with the configuration's references to funds: each donation-category slug must name a fund that exists.
+ * Kept separate from checkCharityConfig because the fund list is other data (content/funds.json).
+ */
+export function checkFundReferences(config: Pick<CharityConfig, 'funds'>, fundSlugs: readonly string[]): Issue[] {
+  const known = new Set(fundSlugs);
+  return config.funds.donationCategorySlugs.flatMap((slug, i) =>
+    known.has(slug) ? [] : [{ path: join('funds.donationCategorySlugs', i), message: `"${slug}" is not a fund in content/funds.json` }],
+  );
 }
 
 /** The checked configuration; throws with every problem listed, so the build stops on a bad value. */

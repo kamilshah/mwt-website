@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 import data from '@/content/funds.json';
-import { DONATION_CATEGORY_SLUGS } from '@/lib/site';
+import { CHARITY, DONATION_CATEGORY_SLUGS } from '@/lib/site';
+import { checkFundReferences } from '@/lib/tenant/config';
 import type { Fund } from './fund';
 
 export { EDITOR_FUND_FIELDS, fundPath, type Fund } from './fund';
@@ -29,6 +30,16 @@ export const FUNDS: readonly Fund[] = (data.funds as Omit<Fund, keyof FundConten
 export function getFund(slug: string): Fund | undefined {
   return FUNDS.find((f) => f.slug === slug);
 }
+
+// The charity configuration names funds by slug; a slug with no fund stops the build instead of silently
+// dropping a link (content/charity.json, docs/TENANT-CONFIG.md §3).
+const fundReferenceIssues = checkFundReferences(CHARITY, FUNDS.map((f) => f.slug));
+if (fundReferenceIssues.length) {
+  throw new Error(`Invalid charity configuration (content/charity.json):\n${fundReferenceIssues.map((i) => `  ${i.path}: ${i.message}`).join('\n')}`);
+}
+
+/** Funds listed as ways to give, in the configured order (each one exists: checked above). */
+export const DONATION_FUNDS: readonly Fund[] = DONATION_CATEGORY_SLUGS.map((slug) => getFund(slug) as Fund);
 
 /** Funds shown as "Our projects" (the old site's Projects category: every fund except Zakat and Sadaqah). */
 export const PROJECT_FUNDS: readonly Fund[] = FUNDS.filter(

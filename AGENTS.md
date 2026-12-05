@@ -29,7 +29,7 @@ Humans: the authoritative rules live in `specs/constitution.md`. This file summa
 
 ## 4. Commands
 
-Node.js 22 or later. Run `npm run check` before every PR.
+Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load `.ts` files directly, which needs type stripping on by default (from v22.18.0); CI uses the latest 22.x.
 
 | Purpose              | Command                       |
 | -------------------- | ----------------------------- |

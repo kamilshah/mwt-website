@@ -4,7 +4,7 @@ import SiteFooter from '@/components/layout/SiteFooter';
 import SiteHeader from '@/components/layout/SiteHeader';
 import TestSiteBanner from '@/components/layout/TestSiteBanner';
 import JsonLd, { organizationJsonLd } from '@/components/seo/JsonLd';
-import { DEFAULT_DESCRIPTION, LOGO_ALT, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_NAME, SITE_URL, TITLE_TEMPLATE } from '@/lib/site';
+import { DEFAULT_DESCRIPTION, LOGO_ALT, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, OG_LOCALE, SITE_NAME, SITE_URL, TITLE_TEMPLATE } from '@/lib/site';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: SITE_NAME,
-    locale: 'en_GB',
+    locale: OG_LOCALE,
     url: SITE_URL,
     images: [{ url: LOGO_PATH, width: LOGO_WIDTH, height: LOGO_HEIGHT, alt: LOGO_ALT }],
   },

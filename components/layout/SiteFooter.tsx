@@ -1,11 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { PROJECT_FUNDS, fundPath, getFund } from '@/lib/content/catalog';
+import { DONATION_FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import {
   CHARITY_LABEL,
   CHARITY_NUMBER,
   CONTACT_EMAIL,
-  DONATION_CATEGORY_SLUGS,
   LOGO_ALT,
   LOGO_PATH,
   SITE_DOMAIN,
@@ -59,14 +58,11 @@ export default function SiteFooter() {
             <li>
               <Link href="/gift-aid-form/">Gift Aid</Link>
             </li>
-            {DONATION_CATEGORY_SLUGS.map((slug) => {
-              const fund = getFund(slug);
-              return fund ? (
-                <li key={slug}>
-                  <Link href={fundPath(slug)}>{fund.name}</Link>
-                </li>
-              ) : null;
-            })}
+            {DONATION_FUNDS.map((fund) => (
+              <li key={fund.slug}>
+                <Link href={fundPath(fund.slug)}>{fund.name}</Link>
+              </li>
+            ))}
           </ul>
         </nav>
 

@@ -20,6 +20,9 @@ describe('charity configuration (T-070)', () => {
     assert.deepEqual(site.logoSize(56), { width: Math.round((charity.logo.width / charity.logo.height) * 56), height: 56 });
     assert.deepEqual(site.BANK_DETAILS, charity.bankTransfer);
     assert.deepEqual(site.DONATION_CATEGORY_SLUGS, charity.funds.donationCategorySlugs);
+    assert.equal(site.LOCALE, charity.locale);
+    assert.equal(site.OG_LOCALE, charity.locale.replace('-', '_'));
+    assert.equal(site.OG_LOCALE, 'en_GB'); // what the Open Graph tags said before T-070
   });
 
   it('points at a logo file that exists', () => {

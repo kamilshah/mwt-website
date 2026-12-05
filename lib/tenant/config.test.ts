@@ -1,7 +1,8 @@
+// cspell:words oxendict zakaat
 // Charity configuration (T-070): MWT's configuration, a second fictional charity, and every kind of bad value.
 import { describe, expect, it } from 'vitest';
 import mwt from '../../content/charity.json';
-import { checkCharityConfig, loadCharityConfig } from './config.ts';
+import { checkCharityConfig, checkFundReferences, loadCharityConfig } from './config.ts';
 
 const paths = (input: unknown) => {
   const r = checkCharityConfig(input);
@@ -50,6 +51,25 @@ describe('checkCharityConfig', () => {
     expect(paths({ ...second, contact: { email: 'not-an-email' } })).toEqual(['contact.email']);
   });
 
+  it('accepts a language code with an optional region, and refuses other BCP 47 forms it does not support', () => {
+    for (const locale of ['en', 'en-GB', 'cy-GB', 'haw-US']) expect(paths({ ...second, locale })).toEqual([]);
+    for (const locale of ['en-gb', 'en_GB', 'EN-GB', 'zh-Hant-TW', 'sr-Latn', 'es-419', 'en-GB-oxendict', '']) {
+      expect(paths({ ...second, locale })).toEqual(['locale']);
+    }
+  });
+
+  it("requires the display domain to be the website's host name, optionally without www.", () => {
+    expect(paths({ ...second, website: { ...second.website, displayDomain: 'other.example.org' } })).toEqual(['website.displayDomain']);
+    expect(checkCharityConfig({ ...second, website: { ...second.website, displayDomain: 'example.org' } })).toMatchObject({
+      ok: false,
+      issues: [{ path: 'website.displayDomain', message: "must be the website's host name (valley.example.org)" }],
+    });
+    const www = { ...second.website, url: 'https://www.valley.example.org' };
+    expect(paths({ ...second, website: { ...www, displayDomain: 'valley.example.org' } })).toEqual([]);
+    expect(paths({ ...second, website: { ...www, displayDomain: 'www.valley.example.org' } })).toEqual([]);
+    expect(paths({ ...second, website: { ...www, displayDomain: 'example.org' } })).toEqual(['website.displayDomain']);
+  });
+
   it('refuses a logo outside /images/, without a size, or without alt text', () => {
     expect(paths({ ...second, logo: { path: 'https://elsewhere.example/logo.png', width: 0, height: 1.5, alt: '' } })).toEqual([
       'logo.path', 'logo.width', 'logo.height', 'logo.alt',
@@ -65,6 +85,16 @@ describe('checkCharityConfig', () => {
   it('refuses bad or repeated fund slugs', () => {
     expect(paths({ ...second, funds: { donationCategorySlugs: ['Zakat Fund'] } })).toEqual(['funds.donationCategorySlugs[0]']);
     expect(paths({ ...second, funds: { donationCategorySlugs: ['a', 'a'] } })).toEqual(['funds.donationCategorySlugs']);
+  });
+});
+
+describe('checkFundReferences', () => {
+  it('passes when every donation-category slug names a fund, and reports each one that does not, with its path', () => {
+    expect(checkFundReferences(mwt, ['zakat', 'sadaqah', 'lillah'])).toEqual([]);
+    expect(checkFundReferences({ funds: { donationCategorySlugs: ['zakat', 'zakaat', 'gone'] } }, ['zakat', 'sadaqah'])).toEqual([
+      { path: 'funds.donationCategorySlugs[1]', message: '"zakaat" is not a fund in content/funds.json' },
+      { path: 'funds.donationCategorySlugs[2]', message: '"gone" is not a fund in content/funds.json' },
+    ]);
   });
 });
 

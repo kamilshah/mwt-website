@@ -9,7 +9,7 @@
 
 ## 1. Platform Baseline & Rendering Strategy
 
-- **Framework & Runtime:** Next.js App Router (16 LTS line), React 19, TypeScript strict, Node.js 22. CI enforces lint, types, tests, CSpell, the privacy scan, image and content checks, and spec lint (`scripts/spec-lint.mjs`).
+- **Framework & Runtime:** Next.js App Router (16 LTS line), React 19, TypeScript strict, Node.js 22.18 or later (`package.json` `engines`; CI uses the latest 22.x). Why 22.18: `npm test` runs Node tests that import `.ts` files directly, and type stripping is enabled by default from v22.18.0 (<https://nodejs.org/api/typescript.html>, history, read 2026-12-05). JSON imports with `with { type: 'json' }` are stable from v22.12.0 (<https://nodejs.org/api/esm.html>), so 22.18 covers both. CI enforces lint, types, tests, CSpell, the privacy scan, image and content checks, and spec lint (`scripts/spec-lint.mjs`).
 - **Rendering model (as built):** a **static export** (`output: 'export'`, `trailingSlash: true`); every page is pre-rendered HTML at build time and served by Cloudflare Pages. There is no request-time rendering or on-demand revalidation: content changes publish by merging a pull request, which rebuilds the site.
 - **Client components** are limited to the fund catalogue (search, filter, sort), the calculators, the contact form (with Turnstile) and the header navigation (`components/layout/SiteNav.tsx`).
 - **Server-side code** runs as **Cloudflare Pages Functions** in `functions/` (Next.js route handlers and Server Actions cannot run in a static export):

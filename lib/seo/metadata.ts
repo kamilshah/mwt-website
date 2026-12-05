@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LOGO_ALT, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, SITE_NAME, SITE_URL, TITLE_TEMPLATE } from '@/lib/site';
+import { LOGO_ALT, LOGO_HEIGHT, LOGO_PATH, LOGO_WIDTH, OG_LOCALE, SITE_NAME, SITE_URL, TITLE_TEMPLATE } from '@/lib/site';
 
 /** Absolute canonical URL for a site path (paths end with "/" to match trailingSlash). */
 export function canonicalUrl(path: string): string {
@@ -17,7 +17,7 @@ export function pageMetadata({ title, description, path }: { title: string; desc
     openGraph: {
       type: 'website',
       siteName: SITE_NAME,
-      locale: 'en_GB',
+      locale: OG_LOCALE,
       url,
       title: TITLE_TEMPLATE.replace('%s', () => title),
       description,

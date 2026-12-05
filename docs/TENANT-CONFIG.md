@@ -1,4 +1,5 @@
 # Charity configuration (T-070)
+<!-- cspell:words subtags -->
 
 **Status:** built on 5 December 2026. This is the first step in separating what makes this site *Mercy Welfare Trust's* (tenant data) from what any charity's site could reuse (application behaviour). MWT is still the only charity, and the website looks and behaves exactly as before: every page's text, links, metadata and structured data are unchanged (§7).
 
@@ -27,13 +28,13 @@
 | Field | Rules |
 |---|---|
 | `name`, `tagline` (optional) | Plain text, no HTML, limited length |
-| `locale` | A language tag such as `en-GB` |
+| `locale` | A language code with an optional region: `en`, `en-GB`, `cy-GB`. This is a **subset of BCP 47**: script and variant subtags (`zh-Hant-TW`, `sr-Latn`) and numeric regions (`es-419`) are refused. It sets the Open Graph locale (`en_GB`) |
 | `registrations` | 0 to 3 entries of `{ label, number }`, for example "UK Registered Charity". This website shows one, so `lib/site.ts` requires at least one |
-| `website` | `url`: an https origin with no path; `displayDomain`; `titleTemplate`: contains `%s` once; `defaultDescription`: 50 to 160 characters |
+| `website` | `url`: an https origin with no path. `displayDomain`: the url's host name, or the same without `www.`. `titleTemplate`: contains `%s` once. `defaultDescription`: 50 to 160 characters |
 | `contact.email` | An email address |
 | `logo` | A file under `/images/`, with width, height and alt text (5 to 150 characters) |
 | `bankTransfer` (optional) | Account name, bank, a UK sort code and an 8-digit account number. This website has a bank transfer page, so `lib/site.ts` requires it |
-| `funds.donationCategorySlugs` | Fund slugs, no repeats; each must exist in `content/funds.json` (a test checks this) |
+| `funds.donationCategorySlugs` | Fund slugs, no repeats. Each must name a fund in `content/funds.json`: see §3 |
 
 - **Strict fields:** unknown fields are refused, so a typo or a stray tenant ID can't slip in.
 - **A bad value stops the build:** `lib/site.ts` loads the file at build time and throws, listing every problem. A bad edit can't reach a page.
@@ -47,6 +48,15 @@ Funds were already data. T-070 keeps all of the following unchanged:
 - images, galleries and copy.
 
 It moves the one remaining fund decision in code into configuration: which funds appear as ways to give (Zakat, Sadaqah) rather than as projects. The fund-page description now takes the charity's name and registration from configuration too.
+
+**A wrong slug fails the build; it never drops a link silently.** When the fund catalogue loads (`lib/content/catalog.ts`), `checkFundReferences` compares the configured slugs with `content/funds.json`. Any slug with no fund stops `npm run build` and the tests with an error naming the field and the value, for example:
+
+```
+Invalid charity configuration (content/charity.json):
+  funds.donationCategorySlugs[1]: "sadaqahh" is not a fund in content/funds.json
+```
+
+The footer lists `DONATION_FUNDS`, the resolved funds in the configured order, so there's no missing-fund case for it to skip.
 
 ## 4. Adding a second charity today
 
@@ -75,6 +85,8 @@ Mostly from the platform's Website Module design (decisions W1 to W7):
 - **Page text in code:** the home, About and policy pages, and most page descriptions, still contain MWT's text in code. That's deliberate: they are content, and belong in the CMS rather than configuration.
 - **Contact emails:** `lib/contact/emailTemplate.ts` still repeats the charity's name, address and a hard-coded colour.
 - **One registration shown:** the site displays only the first registration.
+- **Locale only partly used:** the configured locale sets the Open Graph locale. The page's `<html lang>` and the dates and currency formats in emails and the basket still use `en-GB` directly. They move to configuration when a charity in another language needs them.
+- **Node version:** the Node tests load `lib/site.ts` and other `.ts` files directly, which needs Node.js **22.18.0 or later**: type stripping is on by default from v22.18.0 (<https://nodejs.org/api/typescript.html>). JSON imports (`with { type: 'json' }`) are stable from v22.12.0 (<https://nodejs.org/api/esm.html>). `package.json` `engines` says `>=22.18.0`, and CI uses the latest 22.x. The site build and the Cloudflare functions bundle don't depend on it.
 - **Treasurer-owned data in two files:** bank details now live in `content/charity.json` instead of `lib/site.ts`, so the Treasurer's review rule for bank details applies to that file. Fund codes and checkout figures are still in `content/funds.json` and `content/checkout.json`.
 
 ## 7. Evidence that behaviour is unchanged

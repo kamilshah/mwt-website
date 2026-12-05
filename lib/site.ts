@@ -18,6 +18,10 @@ export const CONTACT_EMAIL = CHARITY.contact.email;
 /** How the registration is introduced, e.g. "UK Registered Charity". */
 export const CHARITY_LABEL = registration.label;
 export const CHARITY_NUMBER = registration.number;
+/** The site's language, e.g. "en-GB". */
+export const LOCALE = CHARITY.locale;
+/** The same in Open Graph's form, e.g. "en_GB". */
+export const OG_LOCALE = CHARITY.locale.replace('-', '_');
 export const TITLE_TEMPLATE = CHARITY.website.titleTemplate;
 export const DEFAULT_DESCRIPTION = CHARITY.website.defaultDescription;
 /** Local copy of the charity logo. */
