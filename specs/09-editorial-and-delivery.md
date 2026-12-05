@@ -72,41 +72,75 @@ Workflow *AI PR Reviewer* runs the address scan and `scripts/ai-review.mjs`, bot
 
 ## 6. Rollback and incident response
 ## 7. Access and secrets management
-Contact form function settings (Cloudflare Pages → Settings → Variables and secrets, Production and Preview; local: `.dev.vars`, git-ignored). Names are listed in `.env.example`, which never holds values:
+**Secrets register (T-034, reviewed 2026-12-05).** Every secret and setting the site, its functions, its workflows and its Google scripts use. **No value is ever written here or anywhere in the repository.**
+- **Owners are roles:** the IT Director, Treasurer and CEO (constitution).
+- **Rotation periods are proposals:** they need the owner's confirmation.
+- **The inventory test:** `tests/scripts/secrets-inventory.test.mjs` fails if a workflow, or a Pages Function, uses a name that isn't in these tables.
 
-| Name | Kind | Purpose |
-|---|---|---|
-| `CONTACT_TO_EMAIL` | Variable | Inbox that receives enquiries |
-| `CONTACT_FROM_EMAIL` | Variable | Google Workspace mailbox that sends the notification (owner of the refresh token) |
-| `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` | Secret | Google OAuth client for the Gmail API (Internal consent screen) |
-| `GMAIL_REFRESH_TOKEN` | Secret | Refresh token with only the `gmail.send` scope (can send, cannot read). Setup: `docs/GMAIL-SETUP.md` |
-| `SHEETS_WEBHOOK_URL` / `SHEETS_WEBHOOK_SECRET` | Variable / Secret | Queries Sheet (T-011): Apps Script web app URL and HMAC secret; setup `docs/QUERIES-SHEET-SETUP.md` |
-| `CONTACT_COPY_ENABLED` | Variable | `true` allows "Email me a copy" (T-012; needs Turnstile) |
-| `TURNSTILE_SECRET_KEY` | Secret | Spam check for the contact and Gift Aid forms, **required by both** (T-045): without it they refuse every submission. Production environments only, never Preview. Setup and test keys: `docs/TURNSTILE-SETUP.md`. Used with the GitHub variable `TURNSTILE_SITE_KEY` (public, built into the pages) |
-| `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` | Variable / Secret | Gift Aid Sheet (T-042): Apps Script web app URL and HMAC secret; setup `docs/GIFT-AID-SETUP.md` |
-| `GIFTAID_NOTIFY_EMAIL` | Variable | Internal Gift Aid mailbox that gets a copy of each declaration (never in code or on the site) |
-| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | Sign-in for the website editor (`/admin/`); callback URL `https://<host>/api/callback` |
+### Cloudflare Pages: function settings
+Cloudflare → Workers & Pages → project → Settings → Variables and Secrets. Set them in Production. Only the settings marked "Preview too" may go in Preview, and **never** with production values. For local work they go in `.dev.vars` (git-ignored). Names are listed, without values, in `.env.example`.
+
+| Name | Kind | Used by | Purpose | Owner | Rotation |
+|---|---|---|---|---|---|
+| `CONTACT_TO_EMAIL` | Variable | `functions/api/contact.ts` | Inbox that receives enquiries | IT Director | When the inbox changes |
+| `CONTACT_FROM_EMAIL` | Variable | contact and Gift Aid functions | Google Workspace mailbox that sends the emails (owner of the refresh token) | IT Director | When the mailbox changes |
+| `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` | Secret | `lib/contact/gmail.ts` | Google OAuth client for the Gmail API (Internal consent screen) | IT Director | Yearly, and at once if exposed or a holder leaves |
+| `GMAIL_REFRESH_TOKEN` | Secret | `lib/contact/gmail.ts` | Refresh token with only the `gmail.send` scope (can send, cannot read). Setup: `docs/GMAIL-SETUP.md` | IT Director | When the mailbox's password changes, when someone with access leaves, or at once if exposed. Revoke in the Google account first |
+| `SHEETS_WEBHOOK_URL` / `SHEETS_WEBHOOK_SECRET` | Variable / Secret | `lib/contact/sheet.ts` | Queries Sheet (T-011): Apps Script web app URL and HMAC secret. Setup: `docs/QUERIES-SHEET-SETUP.md` | IT Director | Secret: yearly, and at once if exposed. Change it in the Script properties and here together |
+| `CONTACT_COPY_ENABLED` | Variable | contact function | `true` allows "Email me a copy" (T-012; needs Turnstile) | IT Director | n/a (switch) |
+| `TURNSTILE_SECRET_KEY` | Secret | contact and Gift Aid functions | Spam check for the contact and Gift Aid forms, **required by both** (T-045): without it they refuse every submission. Production environments only, never Preview. Setup and test keys: `docs/TURNSTILE-SETUP.md`. Used with the GitHub variable `TURNSTILE_SITE_KEY` (public, built into the pages) | IT Director | At once if exposed (Turnstile → Rotate secret key) |
+| `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` | Variable / Secret | `lib/giftaid/sheet.ts` | Gift Aid Sheet (T-042): Apps Script web app URL and HMAC secret. Setup: `docs/GIFT-AID-SETUP.md` | Treasurer, with the IT Director | Secret: yearly, and at once if exposed |
+| `GIFTAID_NOTIFY_EMAIL` | Variable | Gift Aid function | Internal Gift Aid mailbox that gets a copy of each declaration (never in code or on the site) | Treasurer | When the mailbox changes |
+| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | `functions/api/auth.ts`, `functions/api/callback.ts` | Sign-in for the website editor (`/admin/`). Callback URL `https://<host>/api/callback`. Preview too: a separate OAuth app is preferred | IT Director | Yearly, and at once if exposed |
+
+### Google Apps Script: Script properties
+These are in each script's **Project Settings → Script properties**, and never in the repository.
+
+| Name | Script | Purpose | Owner | Rotation |
+|---|---|---|---|---|
+| `SHEETS_WEBHOOK_SECRET` | Queries (`integrations/google-sheet/Code.gs`) | Checks each signed query (same value as in Cloudflare) | IT Director | As the Cloudflare secret |
+| `REPORT_RECIPIENTS` | Queries | Who gets the weekly summary (counts only) | IT Director | When staff change |
+| `GIFTAID_SHEETS_WEBHOOK_SECRET` | Gift Aid (`integrations/google-sheet/GiftAid.gs`) | Checks each signed declaration | Treasurer, with the IT Director | As the Cloudflare secret |
+| `REVIEW_RECIPIENTS` | Gift Aid | Who gets the monthly and weekly counts | Treasurer | When staff change |
 
 ### GitHub secrets and variables (inventory, T-034)
-Every secret and variable the workflows use (Settings → Secrets and variables → Actions). `tests/scripts/secrets-inventory.test.mjs` fails if a workflow uses a name that is not in this table, or a Pages Function reads a setting missing from the table above. "Delete" rows are no longer used once the named PR is merged; delete them in GitHub then. The values are never in the repository.
+These are in GitHub → Settings → Secrets and variables → Actions, or a GitHub **environment** where noted.
+- **"Delete" rows** are unused once the named PR is merged. The owner deletes them in GitHub. Agents can't see or delete secrets.
+- **"Review" rows** need the owner's decision first.
 
-| Name | Kind | Used by | Status |
-|---|---|---|---|
-| `GITHUB_TOKEN` | Built-in | Every workflow (PR comments, labels, API reads) | Keep (automatic) |
-| `GEMINI_API_KEY` | Secret | AI review, spell check, PR description, Dev & Tester, review-fix, comment responder | Keep (BAU provider) |
-| `ANTHROPIC_API_KEY` | Secret | AI review and Dev & Tester when `AI_PROVIDER=claude` | Keep only if Claude is used |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up, production (and trial) deploy | Keep |
-| `AGENT_TOKEN` | Secret | Dev & Tester and review-fix pushes, so CI runs on agent commits (falls back to `GITHUB_TOKEN`) | Keep only if the paused agents are re-enabled; a fine-grained token for this repository only |
-| `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `GDRIVE_PREVIEW_FOLDER_ID` | Secret | Drive Preview workflows | Delete after T-040 (kamilshah/mwt-website#58); also revoke the Google OAuth client |
-| `OPENAI_API_KEY` | Secret | Old fallback for spell check and PR description | Delete after T-038 (kamilshah/mwt-website#59) |
-| `AI_PROVIDER` | Variable | `gemini` (default) or `claude` for the AI review and Dev & Tester | Added by T-038; set only for Claude |
-| `GEMINI_MODELS`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Variable | Model choice (`scripts/lib/ai-defaults.mjs`) | Keep (optional) |
-| `AGENT_PROVIDER`, `AI_REVIEW_PROVIDER`, `CLAUDE_REVIEW_MODEL`, `SPELLCHECK_MODEL`, `PR_DESCRIPTION_MODEL`, `OPENAI_BASE_URL` | Variable | Older AI settings | Delete after T-038 (set `AI_PROVIDER` first if any was `claude`) |
-| `AI_DICTIONARY_SUGGESTIONS` | Variable | `true` turns on AI dictionary suggestions | Keep (optional) |
-| `GATEKEEPER_MERGE_ENABLED` | Variable | `true` lets the Merge Gatekeeper auto-merge | Keep unset (auto-merge off) |
-| `TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED` | Variable | Build-time form switches | Keep |
-| `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production deploy switch and Pages project (default `mwt-website`) | Keep |
-| `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy switch (`false` turns it off) and Pages project (default `mwt-website-test`) | Keep (added with the trial site, kamilshah/mwt-website#56) |
+| Name | Kind | Used by | Purpose | Owner | Rotation | Status |
+|---|---|---|---|---|---|---|
+| `GITHUB_TOKEN` | Built-in | Every workflow (PR comments, labels, API reads) | Automatic, short-lived token | n/a | Automatic | Keep |
+| `GEMINI_API_KEY` | Secret | AI review, spell check, PR description, Dev & Tester, review-fix, comment responder | BAU AI provider | IT Director | Yearly, and at once if exposed | Keep |
+| `ANTHROPIC_API_KEY` | Secret | AI review and Dev & Tester when `AI_PROVIDER=claude` | Optional AI provider | IT Director | Yearly | **Review:** delete if Claude isn't used |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up, test and production deploy | Deploy to Cloudflare Pages | IT Director | Yearly, and at once if exposed | Keep. **Review (too broad):** the same token deploys PR previews and production. Recommended: a second token in the `production` GitHub environment, which then overrides the repository one for production deploys, and narrow the repository token |
+| `AGENT_TOKEN` | Secret | Dev & Tester and review-fix pushes (falls back to `GITHUB_TOKEN`) | Lets agent commits trigger CI | IT Director | 90 days (fine-grained token) | **Review:** delete unless the paused agents are re-enabled |
+| `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `GDRIVE_PREVIEW_FOLDER_ID` | Secret | None (Drive preview removed) | Old Drive preview | IT Director | n/a | **Delete** (unused since T-040, kamilshah/mwt-website#58); also revoke the Google OAuth client |
+| `OPENAI_API_KEY` | Secret | None | Old fallback | IT Director | n/a | **Delete** (unused since T-038, kamilshah/mwt-website#59) |
+| `AI_PROVIDER` | Variable | AI review and Dev & Tester | `gemini` (default) or `claude` | IT Director | n/a | Keep |
+| `GEMINI_MODELS`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Variable | Model choice (`scripts/lib/ai-defaults.mjs`) | Optional | IT Director | n/a | Keep |
+| `AGENT_PROVIDER`, `AI_REVIEW_PROVIDER`, `CLAUDE_REVIEW_MODEL`, `SPELLCHECK_MODEL`, `PR_DESCRIPTION_MODEL`, `OPENAI_BASE_URL` | Variable | Older AI settings. `AGENT_PROVIDER`, `AI_REVIEW_PROVIDER` and `CLAUDE_REVIEW_MODEL` are still read as fallbacks | None once `AI_PROVIDER` is set | IT Director | n/a | **Review, then delete:** set `AI_PROVIDER` first if any was `claude`. Then the fallbacks can be removed from the workflows in a follow-up PR |
+| `AI_DICTIONARY_SUGGESTIONS` | Variable | AI spell check | `true` turns on dictionary suggestions | IT Director | n/a | Keep (optional) |
+| `GATEKEEPER_MERGE_ENABLED` | Variable | Merge Gatekeeper | `true` lets it auto-merge | IT Director | n/a | Keep **unset** (auto-merge off) |
+| `TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED` | Variable | Builds (preview, test, production) | Build-time form switches and the public Turnstile site key | IT Director | n/a | Keep |
+| `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production deploy | Production deploy switch and Pages project (default `mwt-website`) | IT Director, with CEO approval | n/a | Keep |
+| `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy | Switch (`false` turns it off) and Pages project (default `mwt-website-test`) | IT Director | n/a | Keep |
+| `CLASP_CREDENTIALS` | Secret, **in the `apps-script` GitHub environment only** | `deploy-apps-script.yml` (T-039) | Google sign-in (the `.clasprc.json` contents) of the account that maintains the two scripts | IT Director | When that person leaves, and at once if exposed. Revoke at myaccount.google.com → Security → Third-party access | Not created yet (owner action, `docs/APPS-SCRIPT-DEPLOY.md`) |
+| `QUERIES_SCRIPT_ID`, `QUERIES_DEPLOYMENT_ID`, `GIFTAID_SCRIPT_ID`, `GIFTAID_DEPLOYMENT_ID` | Variable, in the `apps-script` environment | `deploy-apps-script.yml` (T-039) | Which Apps Script project and web app deployment to update. Identifiers, not secrets | IT Director | n/a | Not created yet |
+
+**Editor (CMS) access (T-034, checked 2026-12-05):**
+- **Who can edit:** anyone can sign in with GitHub at `/admin/`, but **saving needs write access to this repository**. The editor works through branches and pull requests (`publish_mode: editorial_workflow`; open authoring is off). So the people who can edit are exactly the repository's collaborators with write access. Every change still needs an approved pull request to reach `main`.
+- **Sign-in safety:** the sign-in uses a one-time `state` cookie. The token is posted only to this site's own window. Failures show fixed messages only (`tests/unit/cms-auth.test.mjs`).
+- **Defence in depth (owner action, free):** put `/admin/*` behind Cloudflare Access for named staff accounts.
+
+**Private endpoints:** the site has none of its own. The two Apps Script web apps must be "Anyone" so the website can reach them, but they accept only requests signed with their HMAC secret and less than 5 minutes old (`integrations/google-sheet/*.gs`; tests in `tests/unit/giftaid.test.mjs` and `tests/unit/queries-sheet.test.mjs`).
+
+**Secrets never reach the browser:**
+- Browser code reads only `NEXT_PUBLIC_*` settings, and none of those is a secret (the Turnstile site key is public by design).
+- Browser code never imports the server-only modules.
+- Workflows never pass a `secrets.*` value into a `NEXT_PUBLIC_*` setting.
+
+`tests/scripts/secret-leakage.test.mjs` checks all three.
 
 **Website editor sign-in (`functions/api/auth.ts`):** the repository is public (owner decision, 2026-12-02), so the GitHub OAuth app asks for the `public_repo` scope only: the editor can open pull requests here but cannot reach any private repository the signed-in account has. If the repository is ever made private again, the scope must go back to `repo`. `[TBD]` Replace it with a GitHub App installed on this repository only (Contents and Pull requests: read and write) when the editor is used by people other than the owner.
 
