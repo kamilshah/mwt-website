@@ -1,6 +1,8 @@
 # CMS setup: decisions and Cloudflare steps
 
-**Status:** decided by the owner on 5 December 2026. The setup below is for whoever administers MWT's Cloudflare and Google accounts. Nothing here is built yet. The code that uses these resources comes in tasks T-063, T-064 and T-067 (REQ-CMS-001, planned).
+**Status: paused (owner decision Q-8, 5 December 2026; [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md)).** **Don't create the R2 bucket, D1 databases or Cloudflare Access application below.** The separate CMS infrastructure for MWT (T-063 to T-067) is paused. MWT keeps editing through pull requests, with AI drafts and human approval (`specs/11`, Q-8 note below the task list). This page is kept as history and for the platform's Website Module.
+
+The decisions below were made earlier the same day. Q-8 supersedes the approval of the Cloudflare resources; the AI provider, licence and roles decisions are unaffected.
 
 ## 1. Decisions (owner, 2026-12-05)
 

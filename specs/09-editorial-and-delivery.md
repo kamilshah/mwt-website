@@ -16,11 +16,36 @@
 |---|---|---|
 | Local | `npm run dev` (http://localhost:3000) or `npm run preview:local` for the built site | Development |
 | Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review. Deleted automatically when the PR is merged or closed (workflow *Clean Up Cloudflare Preview*, `scripts/delete-branch-previews.mjs`) |
-| Trial (test) | `https://mwt-website-test.pages.dev` (noindex) | User trials. Deployed from `main` by *Deploy Trial Site* on every merge (off with `TEST_DEPLOY_ENABLED=false`; project name `CF_TEST_PROJECT`, default `mwt-website-test`). Shows a "Test version" banner (`components/layout/TestSiteBanner.tsx`, build variable `NEXT_PUBLIC_SITE_ENV=test`). Emails from any `*.pages.dev` or local host get "[TEST]" in the subject (`lib/contact/environment.ts`). Its forms need the production Cloudflare settings added to this project. |
-| Production | `https://mercywelfaretrust.com` (until DNS is switched: `https://<CF_PRODUCTION_PROJECT>.pages.dev`, noindex) | Deployed from `main` by *Deploy Production* once `PRODUCTION_DEPLOY_ENABLED=true`; DNS switch at IONOS `[TBD]` |
+| Trial (test) | `https://mwt-website-test.pages.dev` (noindex) | User trials. Deployed from `main` by *Deploy Trial Site* on every merge (off with `TEST_DEPLOY_ENABLED=false`; project name `CF_TEST_PROJECT`, default `mwt-website-test`). Shows a "Test version" banner on any `*.pages.dev` address (`components/layout/TestSiteBanner.tsx`, decided in the browser, so the same build can be promoted). Each successful run keeps its build as the artifact `site` for 30 days (§2). Emails from any `*.pages.dev` or local host get "[TEST]" in the subject (`lib/contact/environment.ts`). Its forms need the production Cloudflare settings added to this project. |
+| Production | `https://mercywelfaretrust.com` (until DNS is switched: `https://<CF_PRODUCTION_PROJECT>.pages.dev`, noindex) | Manual promotion only (§2): *Deploy Production* deploys a build already tested on the trial site, after approval in the `production` GitHub environment. Off until `PRODUCTION_DEPLOY_ENABLED=true` (separate written approval). DNS switch at IONOS `[TBD]` |
 
 ## 2. Branching and release
 Branch naming, PR template, merge rules, who may merge.
+
+**Production releases: manual promotion of a tested build (decided 2026-12-05, constitution decision log).**
+1. A merge to `main` deploys to the trial site only (*Deploy Trial Site*). That run keeps the exact build it deployed as the artifact `site`, with the commit (`site-commit.txt`) and a SHA-256 checksum of every file (`site-manifest.sha256`). Nothing reaches production on a push.
+2. Test it on `https://mwt-website-test.pages.dev`.
+3. To release, run *Deploy Production* (Actions → Deploy Production → Run workflow) with that trial run's ID (shown in its summary). The workflow:
+   - checks that the run is a successful *Deploy Trial Site* run in this repository, started by a push to `main` or by hand on `main`, and that its commit is on `main`;
+   - waits for approval by a required reviewer of the `production` GitHub environment (the CEO, `[TBD: approvers]`);
+   - downloads that run's build, checks that it records the same commit and the same run ID, checks every checksum and that there are no extra files, and runs the privacy scan again. **It never rebuilds**;
+   - deploys the build, with the Pages Functions from a checkout of the same commit, using the production-only token `CLOUDFLARE_PRODUCTION_API_TOKEN`.
+4. Only builds from the last 30 days can be promoted (artifact retention). For an older commit, re-run *Deploy Trial Site* first.
+5. The workflow runs only from `main`'s copy of itself (`github.ref` check). Because a person with write access could dispatch a changed copy from another branch, the real protection is the `production` environment: restricted to `main`, with required reviewers, it never gives the production token to a run from another branch.
+
+**What the checks prove, and what they don't:** the checksums and the recorded commit and run ID are written by the trial run itself and fetched from GitHub by run ID, so they show the files weren't changed after that run. They are not a signature: they rely on GitHub's own artifact storage and on nobody being able to change `main`'s workflows without review.
+
+**Credential separation (caveat):** production uses its own token, stored only in the `production` environment, so the preview and trial workflows can't read it (tested). But Cloudflare API token permissions for Pages appear to be **account-wide**, not per project [verify in the Cloudflare dashboard when creating the token]. If so, the repository token used for previews and the trial site could still deploy to the production project. Full separation then needs either narrowing that token as far as Cloudflare allows or a separate Cloudflare account for production (an owner decision).
+
+**No successful trial run exists yet (2026-12-05).** *Deploy Trial Site* has failed on every push to `main` so far, on the banner test this change replaces. After this change merges, the next push to `main` deploys the trial site for the first time and creates the `mwt-website-test` Pages project if it doesn't exist. To avoid that until it's approved, set `TEST_DEPLOY_ENABLED=false` before merging.
+
+One build serves both sites, so the build-time switches (`TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED`) are the same on the trial site and production, and the Turnstile widget must list both hostnames (`docs/TURNSTILE-SETUP.md`). Server settings (secrets and email addresses) stay per Pages project (§7).
+
+**Owner setup before the first promotion** (none of it done yet):
+- add required reviewers to the `production` environment and restrict it to the `main` branch;
+- create a Cloudflare API token limited to Pages edits on this account, and store it as the environment secret `CLOUDFLARE_PRODUCTION_API_TOKEN` in `production` only;
+- create the production Pages project (`CF_PRODUCTION_PROJECT`, default `mwt-website`) in the Cloudflare dashboard; a promotion never creates it;
+- set `PRODUCTION_DEPLOY_ENABLED=true` only with separate written approval.
 
 ## 3. Content publishing flow
 Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code check → CEO approval → merge → deploy → revalidate.
@@ -88,7 +113,7 @@ Operational runbook (T-035, M2, written 2026-12-05).
 ### 6.2 Rollback
 | What | How | Time |
 |---|---|---|
-| **Website and functions** | Cloudflare → Workers & Pages → project → **Deployments** → choose the last good deployment → **Rollback to this deployment**. Or revert the pull request; production deploys still need approval | Minutes |
+| **Website and functions** | Cloudflare → Workers & Pages → project → **Deployments** → choose the last good deployment → **Rollback to this deployment**. Or run *Deploy Production* again with the trial run ID of the last good build (within 30 days); it still needs approval | Minutes |
 | **A Cloudflare setting** | Set it back from the register (§7), then redeploy so the functions pick it up | Minutes |
 | **Apps Script** (queries or Gift Aid) | Redeploy the previous **version** to the same web app deployment, so the URL is unchanged: run the *Deploy Apps Script* workflow with `version` set to the previous version number (`docs/APPS-SCRIPT-DEPLOY.md`), or use Deploy → Manage deployments → edit → version in the editor | Minutes |
 | **DNS / domain** (after cutover) | During the 1–3 month safety window, point DNS back at the frozen WordPress site (`specs/11` §5.3) | Up to the DNS cache time (5 minutes, lowered before cutover) |
@@ -152,7 +177,8 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 | `GITHUB_TOKEN` | Built-in | Every workflow (PR comments, labels, API reads) | Automatic, short-lived token | n/a | Automatic | Keep |
 | `GEMINI_API_KEY` | Secret | AI review, spell check, PR description, Dev & Tester, review-fix, comment responder | BAU AI provider | IT Director | Yearly, and at once if exposed | Keep |
 | `ANTHROPIC_API_KEY` | Secret | AI review and Dev & Tester when `AI_PROVIDER=claude` | Optional AI provider | IT Director | Yearly | **Review:** delete if Claude isn't used |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up, test and production deploy | Deploy to Cloudflare Pages | IT Director | Yearly, and at once if exposed | Keep. **Review (too broad):** the same token deploys PR previews and production. Recommended: a second token in the `production` GitHub environment, which then overrides the repository one for production deploys, and narrow the repository token |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up and trial deploy (not production) | Deploy to Cloudflare Pages | IT Director | Yearly, and at once if exposed | Keep. **Review:** once production has its own token, narrow this one (it no longer needs to reach the production project) |
+| `CLOUDFLARE_PRODUCTION_API_TOKEN` | Secret, **in the `production` GitHub environment only** | `deploy-production.yml` (manual promotion, §2) | Deploy to the production Pages project only | IT Director | Yearly, and at once if exposed | Not created yet (owner action, §2). See the credential caveat in §2 |
 | `AGENT_TOKEN` | Secret | Dev & Tester and review-fix pushes (falls back to `GITHUB_TOKEN`) | Lets agent commits trigger CI | IT Director | 90 days (fine-grained token) | **Review:** delete unless the paused agents are re-enabled |
 | `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `GDRIVE_PREVIEW_FOLDER_ID` | Secret | None (Drive preview removed) | Old Drive preview | IT Director | n/a | **Delete** (unused since T-040, kamilshah/mwt-website#58); also revoke the Google OAuth client |
 | `OPENAI_API_KEY` | Secret | None | Old fallback | IT Director | n/a | **Delete** (unused since T-038, kamilshah/mwt-website#59) |
@@ -162,7 +188,7 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 | `AI_DICTIONARY_SUGGESTIONS` | Variable | AI spell check | `true` turns on dictionary suggestions | IT Director | n/a | Keep (optional) |
 | `GATEKEEPER_MERGE_ENABLED` | Variable | Merge Gatekeeper | `true` lets it auto-merge | IT Director | n/a | Keep **unset** (auto-merge off) |
 | `TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED` | Variable | Builds (preview, test, production) | Build-time form switches and the public Turnstile site key | IT Director | n/a | Keep |
-| `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production deploy | Production deploy switch and Pages project (default `mwt-website`) | IT Director, with CEO approval | n/a | Keep |
+| `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production promotion | Production switch and Pages project (default `mwt-website`) | IT Director, with CEO approval | n/a | Keep (`PRODUCTION_DEPLOY_ENABLED` unset: production off) |
 | `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy | Switch (`false` turns it off) and Pages project (default `mwt-website-test`) | IT Director | n/a | Keep |
 | `CLASP_CREDENTIALS` | Secret, **in the `apps-script` GitHub environment only** | `deploy-apps-script.yml` (T-039) | Google sign-in (the `.clasprc.json` contents) of the account that maintains the two scripts | IT Director | When that person leaves, and at once if exposed. Revoke at myaccount.google.com → Security → Third-party access | Not created yet (owner action, `docs/APPS-SCRIPT-DEPLOY.md`) |
 | `QUERIES_SCRIPT_ID`, `QUERIES_DEPLOYMENT_ID`, `GIFTAID_SCRIPT_ID`, `GIFTAID_DEPLOYMENT_ID` | Variable, in the `apps-script` environment | `deploy-apps-script.yml` (T-039) | Which Apps Script project and web app deployment to update. Identifiers, not secrets | IT Director | n/a | Not created yet |
