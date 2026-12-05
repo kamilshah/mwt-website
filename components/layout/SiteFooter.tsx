@@ -1,7 +1,18 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
-import { CHARITY_NUMBER, CONTACT_EMAIL, LOGO_PATH, SITE_URL, logoSize } from '@/lib/site';
+import { DONATION_FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import {
+  CHARITY_LABEL,
+  CHARITY_NUMBER,
+  CONTACT_EMAIL,
+  LOGO_ALT,
+  LOGO_PATH,
+  SITE_DOMAIN,
+  SITE_NAME,
+  SITE_TAGLINE,
+  SITE_URL,
+  logoSize,
+} from '@/lib/site';
 
 export default function SiteFooter() {
   const year = new Date().getFullYear();
@@ -9,13 +20,13 @@ export default function SiteFooter() {
     <footer className="site-footer">
       <div className="container site-footer__grid">
         <div className="site-footer__brand">
-          <Image src={LOGO_PATH} alt="Mercy Welfare Trust logo" {...logoSize(72)} className="site-footer__logo" />
-          <p className="site-footer__tagline">Serving the needy since 2011</p>
+          <Image src={LOGO_PATH} alt={LOGO_ALT} {...logoSize(72)} className="site-footer__logo" />
+          {SITE_TAGLINE ? <p className="site-footer__tagline">{SITE_TAGLINE}</p> : null}
           <p>
-            © {year} Mercy Welfare Trust. UK Registered Charity {CHARITY_NUMBER}
+            © {year} {SITE_NAME}. {CHARITY_LABEL} {CHARITY_NUMBER}
           </p>
           <p>
-            <a href={SITE_URL}>mercywelfaretrust.com</a>
+            <a href={SITE_URL}>{SITE_DOMAIN}</a>
             {' · '}
             <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </p>
@@ -47,12 +58,11 @@ export default function SiteFooter() {
             <li>
               <Link href="/gift-aid-form/">Gift Aid</Link>
             </li>
-            <li>
-              <Link href="/product/zakat/">Zakat</Link>
-            </li>
-            <li>
-              <Link href="/product/sadaqah/">Sadaqah</Link>
-            </li>
+            {DONATION_FUNDS.map((fund) => (
+              <li key={fund.slug}>
+                <Link href={fundPath(fund.slug)}>{fund.name}</Link>
+              </li>
+            ))}
           </ul>
         </nav>
 

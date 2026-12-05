@@ -5,7 +5,7 @@ existing site at <https://mercywelfaretrust.com>. Public contact: info@mercywelf
 
 ## Getting started
 
-Requires Node.js 22 or later.
+Requires Node.js 22.18 or later: the tests load TypeScript files directly, which Node does without a flag from v22.18.0.
 
 ```bash
 npm ci

@@ -9,7 +9,7 @@
     "url": "https://github.com/kamilshah/mwt-website.git"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "next dev",

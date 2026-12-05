@@ -10,7 +10,7 @@ import { guideForFund } from '@/lib/content/guides';
 import { formatAsOf } from '@/lib/content/nisab';
 import ReactMarkdown from 'react-markdown';
 import { fitDescription, pageMetadata } from '@/lib/seo/metadata';
-import { CONTACT_EMAIL } from '@/lib/site';
+import { CHARITY_LABEL, CHARITY_NUMBER, CONTACT_EMAIL, SITE_NAME } from '@/lib/site';
 import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration } from '@/lib/illustrations';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
@@ -37,10 +37,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       fund.summary
         ? [
             `${fund.name}: ${fund.summary}`,
-            `Donate to ${fund.name} with Mercy Welfare Trust. ${fund.summary}`,
-            `Donate to ${fund.name} with Mercy Welfare Trust, UK Registered Charity 1147907. ${fund.summary}`,
+            `Donate to ${fund.name} with ${SITE_NAME}. ${fund.summary}`,
+            `Donate to ${fund.name} with ${SITE_NAME}, ${CHARITY_LABEL} ${CHARITY_NUMBER}. ${fund.summary}`,
           ]
-        : [`Donate to ${fund.name} with Mercy Welfare Trust, UK Registered Charity 1147907.`],
+        : [`Donate to ${fund.name} with ${SITE_NAME}, ${CHARITY_LABEL} ${CHARITY_NUMBER}.`],
     ),
     path: fundPath(fund.slug),
   });

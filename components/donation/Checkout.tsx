@@ -20,7 +20,7 @@ import {
 import { DECLARATION, DECLARATION_NOTES, RETENTION_NOTE } from '@/lib/giftaid/declaration';
 import { GIFT_AID_TITLES } from '@/lib/giftaid/validate';
 import { type DonorErrors, type DonorField, type DonorValues, EMPTY_DONOR, normaliseDonor, UK, validateDonor } from '@/lib/donation/donor';
-import { CONTACT_EMAIL } from '@/lib/site';
+import { CONTACT_EMAIL, SITE_NAME } from '@/lib/site';
 import { useBasket } from './useBasket';
 
 type FundRef = { slug: string; name: string; path: string };
@@ -236,7 +236,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
         </fieldset>
         <div className="field field--checkbox">
           <input id="checkout-marketing" type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
-          <label htmlFor="checkout-marketing">Send me updates about Mercy Welfare Trust’s work by email</label>
+          <label htmlFor="checkout-marketing">Send me updates about {SITE_NAME}’s work by email</label>
         </div>
         <div className="field field--checkbox">
           <input id="checkout-no-post" type="checkbox" checked={noPost} onChange={(e) => setNoPost(e.target.checked)} />

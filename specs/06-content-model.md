@@ -61,6 +61,9 @@ Markdown body (no HTML, no inline images), at least 50 characters.
 
 Rules live in `lib/content/validatePage.ts` and run in the build, in `npm run content:check` and in tests. The file name is the URL and must not clash with an existing route. Fund data stays developer-managed in `content/funds.json` for now (`[TBD]`: a Treasurer-only CMS collection).
 
+## 4b. Charity configuration (T-070, implemented)
+The charity's identity, contact details, logo, website metadata, bank details and which funds are "ways to give" are data in `content/charity.json`, checked when the site builds (`lib/tenant/config.ts`) and read by components through `lib/site.ts`. Shared components never hard-code them. Changes to the bank details need the Treasurer's review, as before. See `docs/TENANT-CONFIG.md`.
+
 ## 5. Google Drive media conventions
 - Folder: `Campaigns/<slug>/` (slug matches the campaign or fund slug)
 - Filename pattern: `<slug>-<n>-<descriptor>.jpg` (lowercase, hyphens, no personal names)

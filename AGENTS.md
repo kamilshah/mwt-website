@@ -29,7 +29,7 @@ Humans: the authoritative rules live in `specs/constitution.md`. This file summa
 
 ## 4. Commands
 
-Node.js 22 or later. Run `npm run check` before every PR.
+Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load `.ts` files directly, which needs type stripping on by default (from v22.18.0); CI uses the latest 22.x.
 
 | Purpose              | Command                       |
 | -------------------- | ----------------------------- |
@@ -60,6 +60,7 @@ Node.js 22 or later. Run `npm run check` before every PR.
 - Use design tokens from `specs/07-design-system.md`; no hard-coded colours.
 - Accessibility target: WCAG 2.2 AA. Semantic HTML first, labelled form controls, visible focus.
 - Fund names and slugs come from the catalogue in `specs/04-donation-and-payments.md`; never hard-code a new fund code.
+- The charity's name, registration, contact email, domain, tagline, logo and bank details come from `content/charity.json` through `lib/site.ts` (T-070); never hard-code them in shared components (`tests/unit/charity-config.test.mjs` checks).
 - Use typographic apostrophes in user-facing copy where the spec does.
 
 ## 6. Workflow

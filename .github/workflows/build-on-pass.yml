@@ -221,10 +221,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Everything the Pages Functions import, directly or indirectly (docs/TENANT-CONFIG.md §9). Cone mode also
+          # brings in files directly under lib/, such as lib/site.ts. lib/site.ts reads content/charity.json and checks
+          # it with lib/tenant/ and lib/cms/check.ts.
           sparse-checkout: |
             functions
             lib/contact
             lib/giftaid
+            lib/tenant
+            lib/cms
+            content
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
