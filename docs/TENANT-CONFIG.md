@@ -111,7 +111,7 @@ Revert the pull request. `lib/site.ts` keeps its exported names, so nothing else
 
 ## 9. Pages Functions dependency boundary
 
-The PR preview job (`deploy-preview-comment` in `.github/workflows/build-on-pass.yml`) bundles the Pages Functions from a **partial checkout**. Wrangler can only bundle files on its sparse-checkout list. The test and production deploy workflows check out the whole repository, so they aren't affected.
+The Pages Functions are bundled once, from a **full checkout**, with the lockfile-pinned Wrangler in `tools/deploy/`: in *Build on Pass* for a PR's preview, and in *Deploy Trial Site* for the trial site (that bundle is what production promotes). Deploys upload the bundle with `--no-bundle` and never compile anything (T-034, `docs/CLOUDFLARE-CREDENTIALS.md` §2). Until 2026-12-05 the preview job bundled from a partial checkout, which is why this section listed paths; that limit no longer applies.
 
 **What the functions import, directly or indirectly** (checked on 5 December 2026):
 
@@ -119,27 +119,16 @@ The PR preview job (`deploy-preview-comment` in `.github/workflows/build-on-pass
 |---|---|
 | `functions/` | The functions themselves (contact, Gift Aid, editor sign-in) |
 | `lib/contact/`, `lib/giftaid/` | Shared form code |
-| `lib/site.ts` | Imported by `functions/api/contact.ts` and `functions/api/gift-aid.ts`. It's included without being listed, because cone-mode checkouts also bring in files directly under `lib/` |
+| `lib/site.ts` | Imported by `functions/api/contact.ts` and `functions/api/gift-aid.ts` |
 | `content/charity.json` | Read by `lib/site.ts` |
 | `lib/tenant/config.ts` | Checks the configuration for `lib/site.ts` |
 | `lib/cms/check.ts` | The validation helpers `lib/tenant/config.ts` uses |
 
-The functions use no npm packages, so the preview job needs no `npm ci`.
+The functions use no npm packages. Adding one needs approval (AGENTS.md §7): anything the functions import is bundled into code that runs on Cloudflare with the project's secrets. Use relative `.ts` imports only (`specs/01`).
 
-**The rule:** `lib/site.ts`, and anything else the functions import, may only import from paths on that list. If a change adds an import outside it, for example a new `lib/<folder>/` or a file outside `content/`, the preview job fails with `Could not resolve "…"`. Fix it in the same PR by either:
-- adding that path to the job's `sparse-checkout` list; or
-- not importing it from code the functions load.
-
-Use relative `.ts` imports only (`specs/01`).
-
-**How to check locally** before pushing, with the same partial checkout as CI (a worktree shares the repository's objects, so nothing is cloned):
+**How to check locally** that the functions still bundle:
 
 ```sh
-git worktree add --no-checkout --detach /tmp/fn-check <commit>
-git -C /tmp/fn-check sparse-checkout set --cone functions lib/contact lib/giftaid lib/tenant lib/cms content
-git -C /tmp/fn-check checkout <commit>
-(cd /tmp/fn-check && npx --yes wrangler@4.169.1 pages functions build --outdir /tmp/fn-out)
-git worktree remove --force /tmp/fn-check
+npm ci --prefix tools/deploy --ignore-scripts
+tools/deploy/node_modules/.bin/wrangler pages functions build functions --outdir /tmp/fn-out/_worker.js --output-routes-path /tmp/fn-out/_routes.json
 ```
-
-`<commit>` must be committed; the check doesn't see uncommitted changes. On 5 December 2026 this reproduced the CI failure with the old three-path list, and compiled successfully with the list above.

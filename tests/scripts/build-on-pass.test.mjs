@@ -20,57 +20,43 @@ describe("build-on-pass workflow configuration", () => {
     assert.ok(yaml.includes('echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"'));
   });
 
-  it("passes BUILD_VERSION to deploy-preview-comment and includes it in the PR comment", () => {
+  it("writes BUILD_VERSION into the build, so every preview and test run can show which build it is", () => {
     const yaml = fs.readFileSync(workflowPath, "utf8");
-    assert.match(
-      yaml,
-      /deploy-preview-comment:\s*\n(?:\s+.*\n)*?\s+needs:\s*\[verify,\s*build\]/m
-    );
-    assert.match(
-      yaml,
-      /BUILD_VERSION:\s*\$\{\{\s*needs\.build\.outputs\.build_version\s*\}\}/
-    );
-    assert.ok(yaml.includes('gh pr comment "$PR_NUMBER" --body "Preview build \\`$BUILD_VERSION\\`'));
+    assert.ok(yaml.includes('echo "BUILD_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"'));
+    assert.ok(yaml.indexOf('echo "BUILD_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"') < yaml.indexOf("run: npm run build"));
   });
 
-  it("parses the Cloudflare Pages URL and posts it to the PR", () => {
-    const yaml = fs.readFileSync(workflowPath, "utf8");
-    assert.match(yaml, /wrangler(@[0-9.]+)? pages deploy dist --project-name=mwt-website-preview/);
+  // The preview is deployed by Deploy Preview, never from this pull-request workflow (T-034).
+  it("posts the preview URL from Deploy Preview, which parses Wrangler's output", () => {
+    const preview = fs.readFileSync(path.join(repoRoot, ".github", "workflows", "deploy-preview.yml"), "utf8");
     assert.ok(
-      yaml.includes(
+      preview.includes(
         "PREVIEW_URL=$(printf '%s\\n' \"$DEPLOY_OUTPUT\" | grep -Eo 'https://[a-zA-Z0-9.-]+\\.pages\\.dev' | head -n 1)"
       )
     );
-    assert.ok(yaml.includes('echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"'));
-    assert.ok(
-      yaml.includes(
-        'gh pr comment "$PR_NUMBER" --body "Preview build \\`$BUILD_VERSION\\` deployed for \\`$BRANCH_NAME\\`: $PREVIEW_URL'
-      )
-    );
+    assert.ok(preview.includes('echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"'));
+    assert.ok(preview.includes('gh pr comment "$PR_NUMBER" --body "Preview of commit \\`$short\\` (Build on Pass run $RUN_NUMBER) deployed for \\`$BRANCH_NAME\\`: $PREVIEW_URL'));
   });
 
   it("never interpolates the branch name directly into a run script", () => {
-    const yaml = fs.readFileSync(workflowPath, "utf8");
-    const runBlocks = yaml.split(/\n\s+run: \|/).slice(1).map((b) => b.split(/\n\s+- name:/)[0]);
-    for (const block of runBlocks) {
-      assert.ok(!block.includes("${{ github.head_ref }}"), "github.head_ref must be passed via env");
+    for (const file of ["build-on-pass.yml", "deploy-preview.yml"]) {
+      const yaml = fs.readFileSync(path.join(repoRoot, ".github", "workflows", file), "utf8");
+      const runBlocks = yaml.split(/\n\s+run: \|/).slice(1).map((b) => b.split(/\n\s+- name:/)[0]);
+      for (const block of runBlocks) {
+        assert.ok(!block.includes("${{ github.head_ref }}"), `${file}: github.head_ref must be passed via env`);
+        assert.ok(!block.includes("${{ github.event.workflow_run.head_branch"), `${file}: the branch must be passed via env`);
+      }
     }
   });
 
-  it("inspects dist and logs Wrangler errors before exiting", () => {
-    const yaml = fs.readFileSync(workflowPath, "utf8");
-    const inspectIndex = yaml.indexOf("ls -la dist");
-    const deployIndex = yaml.search(/wrangler(@[0-9.]+)? pages deploy dist --project-name=mwt-website-preview/);
-
-    assert.notEqual(inspectIndex, -1);
-    assert.notEqual(deployIndex, -1);
-    assert.ok(inspectIndex < deployIndex, "Expected 'ls -la dist' before 'wrangler pages deploy'");
+  it("checks and inspects the preview build, and logs Wrangler errors before exiting", () => {
+    const yaml = fs.readFileSync(path.join(repoRoot, ".github", "workflows", "deploy-preview.yml"), "utf8");
+    const indexCheck = yaml.indexOf('if [ ! -f "$SITE/dist/index.html" ]; then');
+    const inspectIndex = yaml.indexOf('ls -la "$SITE/dist"');
+    const deployIndex = yaml.indexOf('"$wrangler" pages deploy "$SITE/dist" --project-name="$PROJECT"');
+    assert.ok(indexCheck > 0 && inspectIndex > indexCheck && deployIndex > inspectIndex, "check index.html, inspect, then deploy");
     assert.ok(yaml.includes('if [ "$DEPLOY_EXIT" -ne 0 ]; then'));
-    assert.ok(
-      yaml.includes(
-        "ERROR: wrangler pages deploy exited with status $DEPLOY_EXIT for project 'mwt-website-preview'"
-      )
-    );
+    assert.ok(yaml.includes("wrangler pages deploy exited with status $DEPLOY_EXIT for project '$PROJECT'"));
     assert.ok(yaml.includes('exit "$DEPLOY_EXIT"'));
   });
 
@@ -81,7 +67,7 @@ describe("build-on-pass workflow configuration", () => {
     assert.match(yaml, /\n  e2e:\n(?:.*\n)*?    needs: build\n/);
     assert.match(yaml, /\n  report:\n(?:.*\n)*?    needs: \[verify, build\]\n/);
     assert.ok(yaml.includes("run: npx playwright test"));
-    for (const job of ["e2e", "report", "deploy-preview-comment"]) {
+    for (const job of ["e2e", "report"]) {
       const block = yaml.split(`\n  ${job}:\n`)[1].split(/\n  [a-z-]+:\n/)[0];
       assert.ok(block.includes("name: mwt-preview-dist"), `${job} downloads the build artifact`);
     }
@@ -101,15 +87,18 @@ describe("build-on-pass workflow configuration", () => {
     assert.ok(yaml.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
   });
 
-  it("uploads every lib folder the Pages Functions import with the preview", () => {
+  it("bundles the Pages Functions from the full checkout, so every lib folder they import is in the preview", () => {
     const yaml = fs.readFileSync(workflowPath, "utf8");
-    const sparse = yaml.match(/sparse-checkout: \|\n((?: {12}\S+\n)+)/)[1].split("\n").map((l) => l.trim()).filter(Boolean);
+    const build = yaml.split("\n  build:\n")[1].split(/\n  [a-z-]+:\n/)[0];
+    const checkout = build.split("uses: actions/checkout@")[1].split(/\n\s+- name:/)[0];
+    assert.doesNotMatch(checkout, /sparse-checkout/, "the whole repository, so esbuild resolves every import");
+    assert.ok(build.includes("pages functions build functions --outdir dist/_worker.js"));
     const imported = new Set();
     for (const f of fs.readdirSync("functions/api")) {
       const src = fs.readFileSync(path.join("functions/api", f), "utf8");
       for (const m of src.matchAll(/from '\.\.\/\.\.\/(lib\/[^/']+)\//g)) imported.add(m[1]);
     }
     assert.ok(imported.has("lib/giftaid"));
-    for (const dir of imported) assert.ok(sparse.includes(dir), `${dir} is imported by a function but not deployed`);
+    for (const dir of imported) assert.ok(fs.existsSync(dir), `${dir} is imported by a function`);
   });
 });

@@ -15,27 +15,27 @@
 | Environment | URL | Purpose |
 |---|---|---|
 | Local | `npm run dev` (http://localhost:3000) or `npm run preview:local` for the built site | Development |
-| Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review. Deleted automatically when the PR is merged or closed (workflow *Clean Up Cloudflare Preview*, `scripts/delete-branch-previews.mjs`) |
-| Trial (test) | `https://mwt-website-test.pages.dev` (noindex) | User trials. Deployed from `main` by *Deploy Trial Site* on every merge (off with `TEST_DEPLOY_ENABLED=false`; project name `CF_TEST_PROJECT`, default `mwt-website-test`). Shows a "Test version" banner on any `*.pages.dev` address (`components/layout/TestSiteBanner.tsx`, decided in the browser, so the same build can be promoted). Each successful run keeps its build as the artifact `site` for 30 days (§2). Emails from any `*.pages.dev` or local host get "[TEST]" in the subject (`lib/contact/environment.ts`). Its forms need the production Cloudflare settings added to this project. |
+| Preview (per PR/branch) | `https://<branch>.mwt-website-preview.pages.dev` (posted on each PR) | CEO/volunteer review. Built by *Build on Pass* with no secrets; deployed by *Deploy Preview*, which runs `main`'s copy after the build passes and holds the preview-only token (§2, `docs/CLOUDFLARE-CREDENTIALS.md`). Deleted daily once the PR is merged or closed (*Clean Up Cloudflare Preview*, `scripts/delete-branch-previews.mjs`). Test settings only (§7) |
+| Trial (test) | `https://mwt-website-test.pages.dev` (noindex) | User trials. Deployed from `main` by *Deploy Trial Site* on every merge, **only while `TEST_DEPLOY_ENABLED` is `true`** (unset or any other value: off), in the `trial` GitHub environment with the trial-only token (project name `CF_TEST_PROJECT`, default `mwt-website-test`; a deploy never creates it). Shows a "Test version" banner on any `*.pages.dev` address (`components/layout/TestSiteBanner.tsx`, decided in the browser, so the same build can be promoted). Each successful run keeps its build as the artifact `site` for 30 days (§2). Emails from any `*.pages.dev` or local host get "[TEST]" in the subject (`lib/contact/environment.ts`). Its forms use test settings only (a test mailbox, test Sheets), never production Gmail credentials, donor data or production integrations (§7, `docs/CLOUDFLARE-CREDENTIALS.md` §4). |
 | Production | `https://mercywelfaretrust.com` (until DNS is switched: `https://<CF_PRODUCTION_PROJECT>.pages.dev`, noindex) | Manual promotion only (§2): *Deploy Production* deploys a build already tested on the trial site, after approval in the `production` GitHub environment. Off until `PRODUCTION_DEPLOY_ENABLED=true` (separate written approval). DNS switch at IONOS `[TBD]` |
 
 ## 2. Branching and release
 Branch naming, PR template, merge rules, who may merge.
 
 **Production releases: manual promotion of a tested build (decided 2026-12-05, constitution decision log).**
-1. A merge to `main` deploys to the trial site only (*Deploy Trial Site*). That run keeps the exact build it deployed as the artifact `site`, with the commit (`site-commit.txt`) and a SHA-256 checksum of every file (`site-manifest.sha256`). Nothing reaches production on a push.
+1. A merge to `main` deploys to the trial site only (*Deploy Trial Site*, when `TEST_DEPLOY_ENABLED=true`). That run bundles the Pages Functions once (`dist/_worker.js/`, `dist/_routes.json`) and keeps the exact build it deployed as the artifact `site`, with the commit (`site-commit.txt`), the run (`site-run.txt`) and a SHA-256 checksum of every file, the bundle included (`site-manifest.sha256`, written by `scripts/site-artifact.mjs`). Nothing reaches production on a push.
 2. Test it on `https://mwt-website-test.pages.dev`.
 3. To release, run *Deploy Production* (Actions → Deploy Production → Run workflow) with that trial run's ID (shown in its summary). The workflow:
    - checks that the run is a successful *Deploy Trial Site* run in this repository, started by a push to `main` or by hand on `main`, and that its commit is on `main`;
    - waits for approval by a required reviewer of the `production` GitHub environment (the CEO, `[TBD: approvers]`);
-   - downloads that run's build, checks that it records the same commit and the same run ID, checks every checksum and that there are no extra files, and runs the privacy scan again. **It never rebuilds**;
-   - deploys the build, with the Pages Functions from a checkout of the same commit, using the production-only token `CLOUDFLARE_PRODUCTION_API_TOKEN`.
-4. Only builds from the last 30 days can be promoted (artifact retention). For an older commit, re-run *Deploy Trial Site* first.
+   - downloads that run's build, checks that it records the same commit and the same run ID, checks every checksum, that there are no extra files or symbolic links and that the Functions bundle is listed, and runs the privacy scan again. **It never rebuilds or re-bundles**: it checks out only `scripts/` and `tools/deploy/` of that commit, never `functions/`;
+   - uploads the build exactly as tested (`--no-bundle`, with the lockfile-pinned Wrangler in `tools/deploy/`), using the production-only token `CLOUDFLARE_PRODUCTION_API_TOKEN` and account `CLOUDFLARE_PRODUCTION_ACCOUNT_ID`.
+4. Only builds from the last 30 days can be promoted (artifact retention). For an older commit, re-run *Deploy Trial Site* first. Trial runs from before the T-034 change have no Functions bundle and can't be promoted.
 5. The workflow runs only from `main`'s copy of itself (`github.ref` check). Because a person with write access could dispatch a changed copy from another branch, the real protection is the `production` environment: restricted to `main`, with required reviewers, it never gives the production token to a run from another branch.
 
 **What the checks prove, and what they don't:** the checksums and the recorded commit and run ID are written by the trial run itself and fetched from GitHub by run ID, so they show the files weren't changed after that run. They are not a signature: they rely on GitHub's own artifact storage and on nobody being able to change `main`'s workflows without review.
 
-**Credential separation (caveat):** production uses its own token, stored only in the `production` environment, so the preview and trial workflows can't read it (tested). But Cloudflare API token permissions for Pages appear to be **account-wide**, not per project [verify in the Cloudflare dashboard when creating the token]. If so, the repository token used for previews and the trial site could still deploy to the production project. Full separation then needs either narrowing that token as far as Cloudflare allows or a separate Cloudflare account for production (an owner decision).
+**Credential separation (T-034, after the post-merge audit of #104 and #105):** no Cloudflare token is stored at repository level, and none is available to a job a pull request can start. Each token is an environment secret: `preview` and `trial` (non-production Cloudflare account) and `production` (a separate Cloudflare account, because Pages token permissions appear to be account-wide [verify when creating the tokens]). Each environment is restricted to `main`. The old repository token `CLOUDFLARE_API_TOKEN` is treated as exposed and is revoked by the owner at cutover. Design, token permissions, audit logging and cutover order: `docs/CLOUDFLARE-CREDENTIALS.md`. Tests: `tests/scripts/cloudflare-credentials.test.mjs`.
 
 **Trial deployment history (updated 2026-12-05, after PRs #104 and #105).** Before 2026-12-05, *Deploy Trial Site* failed on every push to `main`, on the banner test that PR #103 replaced. `TEST_DEPLOY_ENABLED` was not set to `false` when PR #104 merged, so:
 - merging **PR #104** (merge commit `3be8bc9`) ran *Deploy Trial Site* successfully for the first time (run 47542262516). That run **created the `mwt-website-test` Pages project** and deployed it to `https://mwt-website-test.pages.dev`;
@@ -47,8 +47,8 @@ One build serves both sites, so the build-time switches (`TURNSTILE_SITE_KEY`, `
 
 **Owner setup before the first promotion** (none of it done yet):
 - add required reviewers to the `production` environment and restrict it to the `main` branch;
-- create a Cloudflare API token limited to Pages edits on this account, and store it as the environment secret `CLOUDFLARE_PRODUCTION_API_TOKEN` in `production` only;
-- create the production Pages project (`CF_PRODUCTION_PROJECT`, default `mwt-website`) in the Cloudflare dashboard; a promotion never creates it;
+- create a **separate production Cloudflare account**, and in it the production Pages project (`CF_PRODUCTION_PROJECT`, default `mwt-website`); a promotion never creates it;
+- create a Cloudflare API token limited to Pages edits on that account only, and store it as the environment secret `CLOUDFLARE_PRODUCTION_API_TOKEN`, with the account ID as `CLOUDFLARE_PRODUCTION_ACCOUNT_ID`, in `production` only (`docs/CLOUDFLARE-CREDENTIALS.md` §3);
 - set `PRODUCTION_DEPLOY_ENABLED=true` only with separate written approval.
 
 ## 3. Content publishing flow
@@ -81,7 +81,7 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 - [x] Frontmatter validation for `content/pages` (campaign Markdown: `[TBD]`)
 
 ### Pipeline shape (T-032)
-*Build on Pass*: `verify` (lint, types, all unit tests, spellcheck, privacy scan) → `build` (one build per run, privacy scan of the output, artifact `mwt-preview-dist`; on `main` also caches page weights) → in parallel `e2e` (Playwright on the artifact), `report` (Lighthouse and page weight vs `main`, PR comment) and `deploy-preview-comment` (Cloudflare preview). A new push to a PR cancels its older run. Job `ai-spellcheck` (AI spelling report as a PR comment, never pushes) runs only when CSpell failed in `verify`.
+*Build on Pass*: `verify` (lint, types, all unit tests, spellcheck, privacy scan) → `build` (one build per run, privacy scan of the output, artifact `mwt-preview-dist`; on `main` also caches page weights) → in parallel `e2e` (Playwright on the artifact), `report` (Lighthouse and page weight vs `main`, PR comment) and the preview package (the site plus its pre-built Functions bundle, artifact `preview-site`, same-repository PRs only; no secrets). *Deploy Preview* then deploys it from `main`'s copy (§2). A new push to a PR cancels its older run. Job `ai-spellcheck` (AI spelling report as a PR comment, never pushes) runs only when CSpell failed in `verify`.
 
 ### CI minutes (T-059)
 Actions minutes are billed once the repository is private, so CI does only the work a change needs:
@@ -145,7 +145,7 @@ Operational runbook (T-035, M2, written 2026-12-05).
 - **The inventory test:** `tests/scripts/secrets-inventory.test.mjs` fails if a workflow, or a Pages Function, uses a name that isn't in these tables.
 
 ### Cloudflare Pages: function settings
-Cloudflare → Workers & Pages → project → Settings → Variables and Secrets. Set them in Production. Only the settings marked "Preview too" may go in Preview, and **never** with production values. For local work they go in `.dev.vars` (git-ignored). Names are listed, without values, in `.env.example`.
+Cloudflare → Workers & Pages → project → Settings → Variables and Secrets. Set them in Production. The preview and trial projects (`mwt-website-preview`, `mwt-website-test`) hold test values only, never the production Gmail credentials, the real Sheets webhooks or the production editor sign-in (`docs/CLOUDFLARE-CREDENTIALS.md` §4). Only the settings marked "Preview too" may go in Preview, and **never** with production values. For local work they go in `.dev.vars` (git-ignored). Names are listed, without values, in `.env.example`.
 
 | Name | Kind | Used by | Purpose | Owner | Rotation |
 |---|---|---|---|---|---|
@@ -181,8 +181,12 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 | `GITHUB_TOKEN` | Built-in | Every workflow (PR comments, labels, API reads) | Automatic, short-lived token | n/a | Automatic | Keep |
 | `GEMINI_API_KEY` | Secret | AI review, spell check, PR description, Dev & Tester, review-fix, comment responder | BAU AI provider | IT Director | Yearly, and at once if exposed | Keep |
 | `ANTHROPIC_API_KEY` | Secret | AI review and Dev & Tester when `AI_PROVIDER=claude` | Optional AI provider | IT Director | Yearly | **Review:** delete if Claude isn't used |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secret | Preview deploy, preview clean-up and trial deploy (not production) | Deploy to Cloudflare Pages | IT Director | Yearly, and at once if exposed | Keep. **Review:** once production has its own token, narrow this one (it no longer needs to reach the production project) |
-| `CLOUDFLARE_PRODUCTION_API_TOKEN` | Secret, **in the `production` GitHub environment only** | `deploy-production.yml` (manual promotion, §2) | Deploy to the production Pages project only | IT Director | Yearly, and at once if exposed | Not created yet (owner action, §2). See the credential caveat in §2 |
+| `CLOUDFLARE_API_TOKEN` | Secret (repository) | **None** since T-034 | Old token for previews and the trial site | IT Director | n/a | **Treat as exposed. Revoke** in Cloudflare and **delete** in GitHub at cutover (`docs/CLOUDFLARE-CREDENTIALS.md` §6) |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret (repository, or the `preview` and `trial` environments) | Preview deploy, preview clean-up, trial deploy | The non-production Cloudflare account | IT Director | n/a (an identifier) | Keep |
+| `CLOUDFLARE_PREVIEW_API_TOKEN` | Secret, **in the `preview` GitHub environment only** (restricted to `main`) | `deploy-preview.yml`, `cleanup-cloudflare-preview.yml` | Pages Edit on the non-production account only | IT Director | 90 days to a year, and at once if exposed | Not created yet (owner action) |
+| `CLOUDFLARE_TRIAL_API_TOKEN` | Secret, **in the `trial` GitHub environment only** (restricted to `main`) | `deploy-test.yml` | Pages Edit on the non-production account only | IT Director | 90 days to a year, and at once if exposed | Not created yet (owner action) |
+| `CLOUDFLARE_PRODUCTION_API_TOKEN` | Secret, **in the `production` GitHub environment only** | `deploy-production.yml` (manual promotion, §2) | Pages Edit on the **separate production Cloudflare account** only | IT Director | 90 days to a year, and at once if exposed | Not created yet (owner action, §2; later, with the production account) |
+| `CLOUDFLARE_PRODUCTION_ACCOUNT_ID` | Secret, **in the `production` GitHub environment only** | `deploy-production.yml` | The production Cloudflare account | IT Director | n/a (an identifier) | Not created yet (with the production account) |
 | `AGENT_TOKEN` | Secret | Dev & Tester and review-fix pushes (falls back to `GITHUB_TOKEN`) | Lets agent commits trigger CI | IT Director | 90 days (fine-grained token) | **Review:** delete unless the paused agents are re-enabled |
 | `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `GDRIVE_PREVIEW_FOLDER_ID` | Secret | None (Drive preview removed) | Old Drive preview | IT Director | n/a | **Delete** (unused since T-040, kamilshah/mwt-website#58); also revoke the Google OAuth client |
 | `OPENAI_API_KEY` | Secret | None | Old fallback | IT Director | n/a | **Delete** (unused since T-038, kamilshah/mwt-website#59) |
@@ -193,7 +197,7 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 | `GATEKEEPER_MERGE_ENABLED` | Variable | Merge Gatekeeper | `true` lets it auto-merge | IT Director | n/a | Keep **unset** (auto-merge off) |
 | `TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED` | Variable | Builds (preview, test, production) | Build-time form switches and the public Turnstile site key | IT Director | n/a | Keep |
 | `PRODUCTION_DEPLOY_ENABLED`, `CF_PRODUCTION_PROJECT` | Variable | Production promotion | Production switch and Pages project (default `mwt-website`) | IT Director, with CEO approval | n/a | Keep (`PRODUCTION_DEPLOY_ENABLED` unset: production off) |
-| `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy | Switch (`false` turns it off) and Pages project (default `mwt-website-test`) | IT Director | n/a | Keep |
+| `TEST_DEPLOY_ENABLED`, `CF_TEST_PROJECT` | Variable | Trial site deploy | Switch (only `true` turns it on; unset means off) and Pages project (default `mwt-website-test`) | IT Director | n/a | Keep |
 | `CLASP_CREDENTIALS` | Secret, **in the `apps-script` GitHub environment only** | `deploy-apps-script.yml` (T-039) | Google sign-in (the `.clasprc.json` contents) of the account that maintains the two scripts | IT Director | When that person leaves, and at once if exposed. Revoke at myaccount.google.com → Security → Third-party access | Not created yet (owner action, `docs/APPS-SCRIPT-DEPLOY.md`) |
 | `QUERIES_SCRIPT_ID`, `QUERIES_DEPLOYMENT_ID`, `GIFTAID_SCRIPT_ID`, `GIFTAID_DEPLOYMENT_ID` | Variable, in the `apps-script` environment | `deploy-apps-script.yml` (T-039) | Which Apps Script project and web app deployment to update. Identifiers, not secrets | IT Director | n/a | Not created yet |
 
@@ -219,6 +223,6 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 - `SECURITY.md` says how to report a problem privately; `.github/CODEOWNERS` names the owner for CI, scripts, server code, headers, the editor config, agent rules and dependencies.
 - Owner settings (not in code): secret scanning and push protection on; Dependabot alerts on; private vulnerability reporting on; fork PR workflows need approval for all external contributors; "Require review from Code Owners" in the `main` ruleset; write access only for trusted people.
 
-The preview deploy job checks out `functions/`, `lib/contact/` and `lib/giftaid/` (sparse checkout) so `wrangler pages deploy dist` uploads the Pages Function with the static site. Production deployment: `[TBD]`.
+The Pages Functions are bundled once from a full checkout: in the PR build for previews, and in *Deploy Trial Site* for the trial site and production. Every deploy uploads that bundle with `--no-bundle` (§2).
 ## 8. DNS and hosting runbook (IONOS)
 Not yet. The launch gate, target environments and cutover/WordPress removal plan are in `11-plan-and-tasks.md` §5. Do not change DNS or IONOS until that gate is fully ticked.

@@ -4,12 +4,14 @@
   "ignorePaths": [
     "cspell.json",
     "node_modules/**",
+    "**/node_modules/**",
     "dist/**",
     "out/**",
     ".next/**",
     ".tmp/**",
     ".git/**",
     "package-lock.json",
+    "tools/deploy/package-lock.json",
     "next-env.d.ts",
     "**/*.zip",
     "*.tsbuildinfo",
@@ -17,6 +19,7 @@
     "playwright-report/**"
   ],
   "words": [
+    "mktemp",
     "Assalamu",
     "alaikum",
     "insha",

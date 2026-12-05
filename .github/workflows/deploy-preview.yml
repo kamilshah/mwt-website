@@ -1,0 +1,183 @@
+name: Deploy Preview
+
+# Deploys a pull request's preview to the mwt-website-preview Pages project (specs/09 §1 and §2), without ever
+# giving a Cloudflare credential to code from the pull request:
+# - Build on Pass builds the PR with no secrets and keeps the site plus its pre-built Pages Functions bundle as the
+#   artifact "preview-site" (with a SHA-256 manifest).
+# - This workflow is started by workflow_run, so GitHub always runs main's copy of it, never the PR's.
+# - The "check" job (no secrets) asks GitHub's API where the run came from: Build on Pass, a pull_request event,
+#   this repository (no forks), successful, for the commit that is the head of exactly one open PR into main.
+# - The "deploy" job runs in the "preview" GitHub environment (restricted to main), which holds the preview-only
+#   token. It checks out only main's scripts and the pinned deploy toolchain, verifies every file of the artifact
+#   against the manifest, and uploads it with --no-bundle. It never runs, installs or builds anything from the PR.
+# The previews' Pages project must hold only test settings, never production credentials or donor data (§7).
+
+on:
+  workflow_run:
+    workflows: ["Build on Pass"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  # Repository and branch, so a fork's branch with the same name can't cancel this repository's preview.
+  group: deploy-preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+      run_id: ${{ steps.check.outputs.run_id }}
+      sha: ${{ steps.check.outputs.sha }}
+      pr: ${{ steps.check.outputs.pr }}
+      branch: ${{ steps.check.outputs.branch }}
+      run_number: ${{ steps.check.outputs.run_number }}
+    steps:
+      - name: Check the build's repository, workflow, pull request and commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          skip() { echo "No preview: $1"; echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          case "$RUN_ID" in ''|*[!0-9]*) echo "::error::The run ID must be a number."; exit 1;; esac
+          # Everything below comes from GitHub's API, not from the event payload or the artifact.
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          field() { jq -r "$1 // \"\"" <<< "$run_json"; }
+          # GitHub documents a run's path as "the full path of the workflow", e.g. ".github/workflows/x.yml@main" or
+          # "owner/repo/.github/workflows/x.yml@main"; live runs return the bare path. Accept all three forms.
+          wf_file() { local p="${1%%@*}"; p="${p#"$GITHUB_REPOSITORY"/}"; printf '%s' "$p"; }
+          wf_ref() { case "$1" in *@*) printf '%s' "${1#*@}" ;; esac; }
+          path="$(field .path)"; event="$(field .event)"; conclusion="$(field .conclusion)"
+          repo="$(field .head_repository.full_name)"; sha="$(field .head_sha)"; run_number="$(field .run_number)"
+          [ "$(wf_file "$path")" = ".github/workflows/build-on-pass.yml" ] || skip "run $RUN_ID is not Build on Pass."
+          [ "$event" = "pull_request" ] || skip "run $RUN_ID was not started by a pull request."
+          [ "$conclusion" = "success" ] || skip "run $RUN_ID did not succeed."
+          [ "$repo" = "$GITHUB_REPOSITORY" ] || skip "run $RUN_ID is from another repository (fork)."
+          case "$sha" in *[!0-9a-f]*|'') echo "::error::Unexpected commit ID."; exit 1;; esac
+          [ "${#sha}" -eq 40 ] || { echo "::error::Unexpected commit ID."; exit 1; }
+          case "$run_number" in ''|*[!0-9]*) echo "::error::Unexpected run number."; exit 1;; esac
+          # Exactly one open PR into main, from this repository, whose head is still this commit.
+          prs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq "[.[] | select(.state == \"open\" and .base.ref == \"main\" and .head.sha == \"$sha\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\" and .user.login != \"dependabot[bot]\")]")"
+          [ "$(jq length <<< "$prs")" = "1" ] || skip "commit $sha is not the head of exactly one open pull request into main."
+          pr="$(jq -r '.[0].number' <<< "$prs")"; branch="$(jq -r '.[0].head.ref' <<< "$prs")"
+          case "$pr" in ''|*[!0-9]*) echo "::error::Unexpected pull request number."; exit 1;; esac
+          # The branch name becomes the preview's address, so allow only plain names.
+          if ! [[ "$branch" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]] || [ "$branch" = "main" ]; then
+            skip "the branch name is not allowed for a preview."
+          fi
+          # Docs-only PRs skip the build, so they have no preview artifact.
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "preview-site" and .expired == false)] | length')"
+          [ "$count" = "1" ] || skip "run $RUN_ID has no preview build (docs-only change)."
+          {
+            echo "deploy=true"; echo "run_id=$RUN_ID"; echo "sha=$sha"; echo "pr=$pr"
+            echo "branch=$branch"; echo "run_number=$run_number"
+          } >> "$GITHUB_OUTPUT"
+          echo "Preview for PR #$pr, commit $sha, from Build on Pass run $RUN_ID." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: check
+    # workflow_run always runs on the default branch; the ref check makes that explicit.
+    if: needs.check.outputs.deploy == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds CLOUDFLARE_PREVIEW_API_TOKEN; restricted to main, so a workflow on any other branch can't use it.
+    environment: preview
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    env:
+      PROJECT: mwt-website-preview
+      RUN_ID: ${{ needs.check.outputs.run_id }}
+      SHA: ${{ needs.check.outputs.sha }}
+      PR_NUMBER: ${{ needs.check.outputs.pr }}
+      BRANCH_NAME: ${{ needs.check.outputs.branch }}
+      RUN_NUMBER: ${{ needs.check.outputs.run_number }}
+    steps:
+      # main's scripts and the lockfile-pinned toolchain only: nothing from the pull request.
+      - name: Checkout main's deploy scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tools/deploy
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install the pinned deploy toolchain
+        run: npm ci --prefix tools/deploy --ignore-scripts --no-audit --no-fund
+
+      # Downloaded outside the workspace and treated as data: it is hashed and uploaded, never run.
+      - name: Download the preview build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-site
+          path: ${{ runner.temp }}/preview-site
+          run-id: ${{ needs.check.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify the preview build against its manifest
+        env:
+          SITE: ${{ runner.temp }}/preview-site
+        run: node scripts/site-artifact.mjs verify --dir "$SITE" --commit "$SHA" --run "$RUN_ID" --require-bundle
+
+      - name: Deploy the preview to Cloudflare Pages
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE: ${{ runner.temp }}/preview-site
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::CLOUDFLARE_PREVIEW_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in the preview environment."
+            exit 1
+          fi
+          if [ ! -f "$SITE/dist/index.html" ]; then
+            echo "::error::dist/index.html is missing from the preview build."
+            exit 1
+          fi
+          echo "Inspecting the preview build before the Wrangler deploy:"
+          ls -la "$SITE/dist"
+          wrangler="$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin/wrangler"
+          # An empty working directory: Wrangler finds no functions folder or config to build, and --no-bundle
+          # uploads the verified bundle exactly as built.
+          empty="$(mktemp -d)"; cd "$empty"
+          set +e
+          DEPLOY_OUTPUT=$("$wrangler" pages deploy "$SITE/dist" --project-name="$PROJECT" --branch="$BRANCH_NAME" --commit-hash="$SHA" --no-bundle 2>&1)
+          DEPLOY_EXIT=$?
+          set -e
+          echo "$DEPLOY_OUTPUT"
+          if [ "$DEPLOY_EXIT" -ne 0 ]; then
+            echo "::error::wrangler pages deploy exited with status $DEPLOY_EXIT for project '$PROJECT'."
+            exit "$DEPLOY_EXIT"
+          fi
+          PREVIEW_URL=$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[a-zA-Z0-9.-]+\.pages\.dev' | head -n 1)
+          [ -n "$PREVIEW_URL" ] || echo "::warning::No *.pages.dev URL matched in Wrangler output."
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Post the preview address on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        run: |
+          short="${SHA:0:7}"
+          if [ -n "$PREVIEW_URL" ]; then
+            gh pr comment "$PR_NUMBER" --body "Preview of commit \`$short\` (Build on Pass run $RUN_NUMBER) deployed for \`$BRANCH_NAME\`: $PREVIEW_URL — Mercy Welfare Trust (https://mercywelfaretrust.com, info@mercywelfaretrust.com, UK Registered Charity 1147907)."
+          else
+            gh pr comment "$PR_NUMBER" --body "Preview of commit \`$short\` (Build on Pass run $RUN_NUMBER) deployed to \`$PROJECT\` for \`$BRANCH_NAME\`, but no URL was parsed from Wrangler output — Mercy Welfare Trust (https://mercywelfaretrust.com, info@mercywelfaretrust.com, UK Registered Charity 1147907)."
+          fi
