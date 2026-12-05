@@ -37,7 +37,11 @@ Branch naming, PR template, merge rules, who may merge.
 
 **Credential separation (caveat):** production uses its own token, stored only in the `production` environment, so the preview and trial workflows can't read it (tested). But Cloudflare API token permissions for Pages appear to be **account-wide**, not per project [verify in the Cloudflare dashboard when creating the token]. If so, the repository token used for previews and the trial site could still deploy to the production project. Full separation then needs either narrowing that token as far as Cloudflare allows or a separate Cloudflare account for production (an owner decision).
 
-**No successful trial run exists yet (2026-12-05).** *Deploy Trial Site* has failed on every push to `main` so far, on the banner test this change replaces. After this change merges, the next push to `main` deploys the trial site for the first time and creates the `mwt-website-test` Pages project if it doesn't exist. To avoid that until it's approved, set `TEST_DEPLOY_ENABLED=false` before merging.
+**Trial deployment history (updated 2026-12-05, after PRs #104 and #105).** Before 2026-12-05, *Deploy Trial Site* failed on every push to `main`, on the banner test that PR #103 replaced. `TEST_DEPLOY_ENABLED` was not set to `false` when PR #104 merged, so:
+- merging **PR #104** (merge commit `3be8bc9`) ran *Deploy Trial Site* successfully for the first time (run 47542262516). That run **created the `mwt-website-test` Pages project** and deployed it to `https://mwt-website-test.pages.dev`;
+- merging **PR #105** (merge commit `d083b06`) deployed the trial site again (run 47543389200).
+
+Both runs kept their build as the artifact `site`. The trial site is noindex and shows the "Test version" banner. **This is not a production launch:** no production Pages project has been created, `mercywelfaretrust.com` still points at the old site, and production promotion stays manual, separately approved and off (`PRODUCTION_DEPLOY_ENABLED` is not `true`). No smoke test of the trial site has been recorded yet.
 
 One build serves both sites, so the build-time switches (`TURNSTILE_SITE_KEY`, `QUERIES_STORED`, `CONTACT_COPY_ENABLED`, `GIFTAID_FORM_ENABLED`) are the same on the trial site and production, and the Turnstile widget must list both hostnames (`docs/TURNSTILE-SETUP.md`). Server settings (secrets and email addresses) stay per Pages project (§7).
 
