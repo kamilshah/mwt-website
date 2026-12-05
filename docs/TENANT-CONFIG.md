@@ -103,8 +103,43 @@ The site was built from `main` and from this change, and every page was compared
 - **`sitemap.xml`, `robots.txt`, `_redirects` and `_headers`:** byte-identical.
 - **The only internal difference:** React's serialised page data splits some text into more pieces (for example `"UK Registered Charity"," ","1147907"`). Browsers and search engines render it the same.
 
-The Pages Functions still compile with wrangler 4.169.1, the version the deploy workflows use.
+The Pages Functions still compile with wrangler 4.169.1, the version the deploy workflows use, from the same partial checkout the preview job uses (§9).
 
 ## 8. Rollback
 
 Revert the pull request. `lib/site.ts` keeps its exported names, so nothing else depends on the new files. There is no data migration and no infrastructure change: reverting restores the previous constants exactly.
+
+## 9. Pages Functions dependency boundary
+
+The PR preview job (`deploy-preview-comment` in `.github/workflows/build-on-pass.yml`) bundles the Pages Functions from a **partial checkout**. Wrangler can only bundle files on its sparse-checkout list. The test and production deploy workflows check out the whole repository, so they aren't affected.
+
+**What the functions import, directly or indirectly** (checked on 5 December 2026):
+
+| Path | Why it's needed |
+|---|---|
+| `functions/` | The functions themselves (contact, Gift Aid, editor sign-in) |
+| `lib/contact/`, `lib/giftaid/` | Shared form code |
+| `lib/site.ts` | Imported by `functions/api/contact.ts` and `functions/api/gift-aid.ts`. It's included without being listed, because cone-mode checkouts also bring in files directly under `lib/` |
+| `content/charity.json` | Read by `lib/site.ts` |
+| `lib/tenant/config.ts` | Checks the configuration for `lib/site.ts` |
+| `lib/cms/check.ts` | The validation helpers `lib/tenant/config.ts` uses |
+
+The functions use no npm packages, so the preview job needs no `npm ci`.
+
+**The rule:** `lib/site.ts`, and anything else the functions import, may only import from paths on that list. If a change adds an import outside it, for example a new `lib/<folder>/` or a file outside `content/`, the preview job fails with `Could not resolve "…"`. Fix it in the same PR by either:
+- adding that path to the job's `sparse-checkout` list; or
+- not importing it from code the functions load.
+
+Use relative `.ts` imports only (`specs/01`).
+
+**How to check locally** before pushing, with the same partial checkout as CI (a worktree shares the repository's objects, so nothing is cloned):
+
+```sh
+git worktree add --no-checkout --detach /tmp/fn-check <commit>
+git -C /tmp/fn-check sparse-checkout set --cone functions lib/contact lib/giftaid lib/tenant lib/cms content
+git -C /tmp/fn-check checkout <commit>
+(cd /tmp/fn-check && npx --yes wrangler@4.169.1 pages functions build --outdir /tmp/fn-out)
+git worktree remove --force /tmp/fn-check
+```
+
+`<commit>` must be committed; the check doesn't see uncommitted changes. On 5 December 2026 this reproduced the CI failure with the old three-path list, and compiled successfully with the list above.
