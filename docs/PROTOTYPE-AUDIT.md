@@ -1,6 +1,6 @@
 # Prototype audit: Cloudflare usage, CI/CD and scripts
 
-Part of the MVP specification (`docs/mvp/README.md`). This is a **read-only audit** of this repository (the MWT website prototype) on 3 December 2026, at commit `0f2ce4d` on `main`. Nothing was changed, deleted or deployed.
+Written as part of the platform MVP specification, which now lives in the **charity-platform** repository (`charity-platform:docs/product/README.md`; see `docs/PLATFORM.md`). This audit stays here because it owns this repository's cleanup backlog. This is a **read-only audit** of this repository (the MWT website prototype) on 3 December 2026, at commit `0f2ce4d` on `main`. Nothing was changed, deleted or deployed.
 
 **Update (T-059, PR #84):** that PR acts on findings F3, F4 and F5 and cleanup items C1 and C3. It removes the duplicate Unit Tests and AI Spell Check workflows (the AI spell check now runs inside Build on Pass, only when CSpell fails), and docs-only PRs no longer build, run browser tests, deploy a preview or run Lighthouse. The findings below describe the repository before that change.
 
@@ -56,7 +56,7 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 
 | # | Finding | Evidence | Effect |
 |---|---|---|---|
-| F1 | **The repository is public,** so GitHub Actions minutes on standard runners are free | Repository settings | Minutes cost nothing here. The concern is noise and Cloudflare deploy volume. The private platform repository is designed separately (`docs/mvp/TESTING.md` §7) |
+| F1 | **The repository is public,** so GitHub Actions minutes on standard runners are free | Repository settings | Minutes cost nothing here. The concern is noise and Cloudflare deploy volume. The private platform repository is designed separately (`charity-platform:docs/architecture/TESTING.md` §7) |
 | F2 | **Heavy run volume** | 100 Build on Pass runs in about 38 hours; one PR run is about 7.6 job-minutes (verify 52 s, build 44 s, e2e 112 s, report 205 s, preview 43 s) | Most of the volume comes from agent and AI-driven pushes |
 | F3 | **Duplicate tests** (fixed by T-059): the former `unit-tests.yml` workflow ran `node --test`, which `verify` already runs through `npm test` | Both workflows, before T-059 | About 22 minutes per 100 PR pushes, for no extra assurance. It is not a required check (the ruleset requires only a review), so removing it doesn't block merges |
 | F4 | **Duplicate spell check** (fixed by T-059): CSpell runs in `verify` and again in AI Spell Check | Both workflows | Small. Keep `verify`'s; AI Spell Check adds only Gemini suggestions, which are off by default |
@@ -91,7 +91,7 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 - **Clean:** `npm run clean` (new; safe list only)
 - **Deploy:** through CI only
 
-**For the platform:** the command set is defined in `docs/mvp/TESTING.md` and `docs/mvp/MILESTONE-1.md`:
+**For the platform:** the command set is defined in `charity-platform:docs/architecture/TESTING.md` and `charity-platform:docs/delivery/MILESTONE-1.md`:
 - **Develop:** `dev`
 - **Check everything:** `check`
 - **Test:** `test`, `test:unit`, `test:int`, `test:e2e`
@@ -135,7 +135,7 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 | Resource | Reuse in the platform | Reconfigure | Replace | Retire after MWT moves |
 |---|---|---|---|---|
 | Cloudflare account | No: the platform has its own (D2) | n/a | n/a | Keep until the last prototype project is retired |
-| `mwt-website-preview` | No | Deploy only on site changes (C1) | Platform previews on demand (`docs/mvp/TESTING.md` §6) | Yes |
+| `mwt-website-preview` | No | Deploy only on site changes (C1) | Platform previews on demand (`charity-platform:docs/architecture/TESTING.md` §6) | Yes |
 | `mwt-website-test` | No | Fix (C2) | Platform staging | Yes |
 | `mwt-website` (production) | No | Stays off unless the CEO decides to launch the prototype in place of WordPress | The platform's public site, **if** the website moves (decision pending) | Yes, after the platform serves MWT's public pages, or never created |
 | Pages Functions (contact, Gift Aid) | Validation, signing and no-PII logging patterns | n/a | Platform endpoints with settings for each charity | Yes, after each form switches (one change of endpoint, with the Sheet kept for one claim cycle) |
@@ -145,9 +145,9 @@ Monthly: Update nisab (GitHub schedule) · Manual only: Dev & Tester agent, revi
 | Google Sheet and Apps Script webhooks | No | n/a | D1 (MVP-09 import, MVP-20 parallel run) | Archive read-only, **never delete** (HMRC: 6 years) |
 | Gmail API refresh token | No | n/a | An email provider, when the platform needs one (BACKLOG M8) | Revoke after the switch |
 | Cloudflare API token (prototype) | **Never** | Narrow scope if wider than Pages: Edit | n/a | Revoke when the account's projects are retired |
-| AI workflows and keys | No | n/a | Platform AI is charity-paid and metered (`docs/mvp/OBSERVABILITY.md` §4) | C6 |
+| AI workflows and keys | No | n/a | Platform AI is charity-paid and metered (`charity-platform:docs/architecture/OBSERVABILITY.md` §4) | C6 |
 
-**Not provisioned in advance:** nothing for 100 charities. The platform starts with one Worker, one D1 database (`eu`) and staging only (`docs/mvp/MILESTONE-1.md`).
+**Not provisioned in advance:** nothing for 100 charities. The platform starts with one Worker, one D1 database (`eu`) and staging only (`charity-platform:docs/delivery/MILESTONE-1.md`).
 
 ## 8. Proposed first cleanup PR (not opened)
 
