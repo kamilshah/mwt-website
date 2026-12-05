@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { handleContact } from '../../functions/api/contact.ts';
 import { escapeHtml, renderContactEmail } from '../../lib/contact/emailTemplate.ts';
 import { base64Url, buildMimeMessage, headerValue } from '../../lib/contact/gmail.ts';
+import { resetOpsThrottle } from '../../lib/contact/opsEvent.ts';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 // Synthetic values only, assembled at runtime (no real person, no literal address in the repo).
@@ -18,6 +19,8 @@ const VALID = {
   subject: 'Gift Aid',
   message: 'A question about <b>Gift Aid</b> & "receipts".',
   verify: '28',
+  // T-045: every submission carries a Turnstile token, checked with Cloudflare before anything else happens.
+  turnstileToken: 'token-ok',
 };
 const ENV = {
   CONTACT_TO_EMAIL: INBOX,
@@ -25,6 +28,7 @@ const ENV = {
   GMAIL_CLIENT_ID: 'client-id',
   GMAIL_CLIENT_SECRET: 'client-secret',
   GMAIL_REFRESH_TOKEN: 'refresh-token',
+  TURNSTILE_SECRET_KEY: 'ts-secret',
 };
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
@@ -74,6 +78,7 @@ function fakeFetch(status = 200, { tokenStatus = 200, turnstileSuccess = true } 
 let logs;
 const originals = {};
 beforeEach(() => {
+  resetOpsThrottle();
   logs = [];
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     originals[level] = console[level];
@@ -97,8 +102,10 @@ describe('POST /api/contact', () => {
     const res = await handleContact(request(VALID), ENV, send);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true });
-    const token = new URLSearchParams(send.all[0].init.body);
-    assert.equal(send.all[0].url, TOKEN_URL);
+    // T-045: Cloudflare checks the token first; only then does the Gmail token exchange happen.
+    assert.equal(send.all[0].url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    const token = new URLSearchParams(send.all[1].init.body);
+    assert.equal(send.all[1].url, TOKEN_URL);
     assert.equal(token.get('grant_type'), 'refresh_token');
     assert.equal(token.get('refresh_token'), 'refresh-token');
     assert.equal(token.get('client_id'), 'client-id');
@@ -203,7 +210,8 @@ describe('POST /api/contact', () => {
   });
 
   it('returns 502 when Google is unreachable', async () => {
-    const res = await handleContact(request(VALID), ENV, async () => {
+    const res = await handleContact(request(VALID), ENV, async (url) => {
+      if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: true }) };
       throw new Error(`network down for ${VISITOR_EMAIL}`);
     });
     assert.equal(res.status, 502);
@@ -215,14 +223,20 @@ describe('Turnstile spam protection', () => {
   const TS_ENV = { ...ENV, TURNSTILE_SECRET_KEY: 'ts-secret' };
   const routedFetch = ({ turnstileSuccess = true } = {}) => fakeFetch(200, { turnstileSuccess });
 
-  it('is not required when no secret is configured', async () => {
-    const res = await handleContact(request(VALID), ENV, fakeFetch(200));
-    assert.equal(res.status, 200);
+  it('is mandatory: without a secret key every submission is refused (503) and nothing is sent', async () => {
+    const send = fakeFetch(200);
+    const res = await handleContact(request(VALID), { ...ENV, TURNSTILE_SECRET_KEY: undefined }, send);
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).code, 'unavailable');
+    assert.equal(send.all.length, 0);
+    assert.ok(logs.some((l) => l.includes('not configured: verification')));
   });
 
   it('rejects a submission without a token and sends nothing', async () => {
     const send = routedFetch();
-    const res = await handleContact(request(VALID), TS_ENV, send);
+    const withoutToken = { ...VALID };
+    delete withoutToken.turnstileToken;
+    const res = await handleContact(request(withoutToken), TS_ENV, send);
     assert.equal(res.status, 403);
     assert.equal(send.all.length, 0);
   });
@@ -247,6 +261,56 @@ describe('Turnstile spam protection', () => {
     assert.equal(res.status, 403);
     assert.equal(send.all.length, 1, 'only the verification call is made');
   });
+});
+
+describe('Turnstile outcomes on the contact form (T-045)', () => {
+  /** Cloudflare answers `reply` to the check; Google calls are counted but never needed. */
+  const answering = (reply) => {
+    const all = [];
+    const fn = async (url) => {
+      all.push(url);
+      if (!url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ access_token: 'a' }) };
+      if (reply instanceof Error) throw reply;
+      const { status = 200, ...body } = reply;
+      return { ok: status < 400, status, json: async () => body };
+    };
+    return Object.assign(fn, { all });
+  };
+
+  for (const [label, reply] of [
+    ['an expired or reused token', { success: false, 'error-codes': ['timeout-or-duplicate'] }],
+    ['an invalid token', { success: false, 'error-codes': ['invalid-input-response'] }],
+    ['a token made for the Gift Aid form', { success: true, action: 'gift-aid' }],
+  ]) {
+    it(`rejects ${label} with 403 and a fixed message, and sends nothing`, async () => {
+      const cf = answering(reply);
+      const res = await handleContact(request(VALID), ENV, cf);
+      assert.equal(res.status, 403);
+      const body = await res.json();
+      assert.equal(body.code, 'verification');
+      assert.ok(!/timeout|invalid|gift-aid|secret/i.test(body.error), 'no internal detail for visitors');
+      assert.ok(cf.all.every((u) => u.includes('turnstile')), 'Google is never called');
+      assertNoPiiLogged();
+    });
+  }
+
+  for (const [label, reply] of [
+    ['Cloudflare is unreachable', new Error('network down')],
+    ['Cloudflare keeps failing', { status: 500 }],
+    ['the secret key is wrong', { success: false, 'error-codes': ['invalid-input-secret'] }],
+  ]) {
+    it(`answers 503 when ${label}, without processing or revealing why`, async () => {
+      const cf = answering(reply);
+      const res = await handleContact(request(VALID), ENV, cf);
+      assert.equal(res.status, 503);
+      const body = await res.json();
+      assert.equal(body.code, 'unavailable');
+      assert.ok(!/cloudflare|secret|network|500/i.test(body.error));
+      assert.ok(cf.all.every((u) => u.includes('turnstile')));
+      assert.ok(!logs.join('\n').includes('ts-secret') && !logs.join('\n').includes('token-ok'), 'secret and token never logged');
+      assertNoPiiLogged();
+    });
+  }
 });
 
 describe('Gmail MIME message', () => {
@@ -336,8 +400,12 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     const g = google({ gmailStatus: 500 });
     const res = await handleContact(request(VALID), SHEET_ENV, g);
     assert.equal(res.status, 502);
-    assert.equal(g.sheet.length, 1);
     assert.equal(g.sheet[0].record.emailed, false, 'the Sheet records that the email failed (T-035)');
+    // Monitoring (T-035): a failure event follows, with only fixed fields and nothing the visitor typed.
+    assert.equal(g.sheet.length, 2);
+    assert.match(g.sheet[1].id, /^E-[0-9a-f]{8}$/);
+    assert.deepEqual(g.sheet[1].record, { kind: 'contact', outcome: 'email-failed', status: '500' });
+    assert.ok(!JSON.stringify(g.sheet[1]).includes(VISITOR_EMAIL) && !JSON.stringify(g.sheet[1]).includes('A Visitor'));
   });
 
   it('does not call the Sheet when it is not set up', async () => {
@@ -362,8 +430,11 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
   });
 
   it('never sends a copy without the spam check, when disabled, or when not ticked', async () => {
+    // Without the spam check the whole form is refused (T-045), so no copy can be sent.
+    const unprotected = google();
+    assert.equal((await handleContact(request({ ...VALID, sendCopy: true }), { ...COPY_ENV, TURNSTILE_SECRET_KEY: undefined }, unprotected)).status, 503);
+    assert.equal(unprotected.mails.length, 0);
     for (const [env, body] of [
-      [{ ...COPY_ENV, TURNSTILE_SECRET_KEY: undefined }, { ...VALID, sendCopy: true }],
       [{ ...COPY_ENV, CONTACT_COPY_ENABLED: undefined }, { ...VALID, sendCopy: true, turnstileToken: 't' }],
       [COPY_ENV, { ...VALID, turnstileToken: 't' }],
       [COPY_ENV, { ...VALID, sendCopy: 'true', turnstileToken: 't' }],

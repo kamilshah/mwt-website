@@ -369,3 +369,39 @@ describe('Gift Aid Apps Script (integrations/google-sheet/GiftAid.gs)', () => {
   });
 });
 
+describe('Gift Aid form: Turnstile outcomes (T-045)', () => {
+  const cloudflare = (reply) => {
+    const urls = [];
+    const fn = async (url) => {
+      urls.push(url);
+      if (!url.includes('turnstile')) throw new Error('nothing else may be called');
+      if (reply instanceof Error) throw reply;
+      const { status = 200, ...body } = reply;
+      return { ok: status < 400, status, json: async () => body };
+    };
+    return Object.assign(fn, { urls });
+  };
+
+  it('rejects an expired or reused token, or one made for the contact form, with 403 and saves nothing', async () => {
+    for (const reply of [{ success: false, 'error-codes': ['timeout-or-duplicate'] }, { success: true, action: 'contact' }]) {
+      const res = await handleGiftAid(request(VALID), ENV, cloudflare(reply));
+      assert.equal(res.status, 403);
+      assert.equal((await res.json()).code, 'verification');
+    }
+  });
+
+  it('answers 503 when Cloudflare is unreachable, and saves nothing', async () => {
+    const res = await handleGiftAid(request(VALID), ENV, cloudflare(new Error('down')));
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).code, 'unavailable');
+  });
+
+  it('rejects a submission without a token before calling anything', async () => {
+    const cf = cloudflare({ success: true });
+    const withoutToken = { ...VALID };
+    delete withoutToken.turnstileToken;
+    assert.equal((await handleGiftAid(request(withoutToken), ENV, cf)).status, 403);
+    assert.equal(cf.urls.length, 0);
+  });
+});
+

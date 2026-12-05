@@ -83,4 +83,24 @@ describe('GiftAidForm', () => {
     expect(await screen.findByText('Please complete the verification check.')).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('renders the check with the Gift Aid form action (T-045)', async () => {
+    await renderForm({ status: 200, body: {} });
+    const render$ = vi.spyOn(window.turnstile!, 'render');
+    vi.resetModules();
+    const { default: GiftAidForm } = await import('./GiftAidForm');
+    render(<GiftAidForm post={vi.fn()} />);
+    await waitFor(() => expect(render$).toHaveBeenCalled());
+    expect((render$.mock.calls[0] as unknown as [HTMLElement, Record<string, unknown>])[1].action).toBe('gift-aid');
+  });
+
+  it('asks the donor to redo the check when the server says it expired (T-045)', async () => {
+    const post = await renderForm({ status: 403, body: { ok: false, code: 'verification', error: 'x' } });
+    fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: DECLARATION }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make my Gift Aid declaration' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/The verification check expired or did not work/)).toBeInTheDocument();
+  });
 });
+

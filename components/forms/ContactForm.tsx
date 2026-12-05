@@ -21,7 +21,7 @@ const COPY_ENABLED = process.env.NEXT_PUBLIC_CONTACT_COPY_ENABLED === 'true' && 
 /** T-011: set when queries are also kept in the queries Sheet, so the notice tells visitors. */
 const QUERIES_STORED = process.env.NEXT_PUBLIC_QUERIES_STORED === 'true';
 
-type Status = 'idle' | 'sending' | 'sent' | 'failed';
+type Status = 'idle' | 'sending' | 'sent' | 'failed' | 'verify-again';
 type Post = (url: string, init: RequestInit) => Promise<Response>;
 
 const EMPTY: ContactValues = { title: '', name: '', email: '', subject: SUBJECTS[0], message: '', verify: '' };
@@ -77,10 +77,15 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
         return;
       }
       // The server re-validates; show its (fixed-wording) field errors if any.
-      const body = (await res.json().catch(() => ({}))) as { errors?: ContactErrors };
+      const body = (await res.json().catch(() => ({}))) as { errors?: ContactErrors; code?: string };
       if (res.status === 422 && body.errors) {
         setErrors(body.errors);
         setStatus('idle');
+        return;
+      }
+      // The server checked the Turnstile token and it had expired or been used: the widget has been reset above.
+      if (res.status === 403 && body.code === 'verification') {
+        setStatus('verify-again');
         return;
       }
       setStatus('failed');
@@ -160,7 +165,7 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
         </div>
       ) : null}
 
-      <TurnstileWidget onToken={onToken} resetSignal={resetSignal} />
+      <TurnstileWidget onToken={onToken} resetSignal={resetSignal} action="contact" />
       {needsCheck ? (
         <p role="alert" className="field-error">
           Please complete the verification check.
@@ -186,6 +191,9 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
       </button>
       <div role="status" aria-live="polite">
         {status === 'sent' ? <p className="note">Thank you. Your message has been sent and we will reply by email.</p> : null}
+        {status === 'verify-again' ? (
+          <p className="note">The verification check expired or did not work. Please complete it again, then press the button to send.</p>
+        ) : null}
         {status === 'failed' ? (
           <p className="note">
             Sorry, we could not send your message just now. Please try again later or email us at{' '}

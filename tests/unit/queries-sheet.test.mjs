@@ -26,6 +26,7 @@ function loadAppsScript({ secret = SECRET, recipients = 'accounts-team', rows = 
   const sheetRows = [['Received', 'Reference', 'Title', 'Name', 'Email', 'Subject', 'Message', 'Copy requested', 'Status', 'Notes'], ...rows];
   const sent = [];
   const deleted = [];
+  const otherTabs = {};
   const sheet = {
     appendRow: (row) => sheetRows.push(row),
     getDataRange: () => ({ getValues: () => sheetRows.map((r) => [...r]) }),
@@ -55,7 +56,12 @@ function loadAppsScript({ secret = SECRET, recipients = 'accounts-team', rows = 
       getScriptProperties: () => ({ getProperty: (k) => ({ WEBHOOK_SECRET: secret, REPORT_RECIPIENTS: recipients })[k] ?? null }),
     },
     SpreadsheetApp: {
-      getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet, getUrl: () => 'https://docs.google.com/spreadsheets/d/sheet-id' }),
+      // The "Queries" tab is the sheet above; any other tab (e.g. "Ops events", T-035) is a separate empty one.
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (name) => (name === 'Queries' ? sheet : (otherTabs[name] ?? null)),
+        insertSheet: (name) => (name === 'Queries' ? sheet : (otherTabs[name] = { appendRow: () => {}, getDataRange: () => ({ getValues: () => [] }), deleteRow: () => {}, setFrozenRows: () => {} })),
+        getUrl: () => 'https://docs.google.com/spreadsheets/d/sheet-id',
+      }),
     },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     ContentService: {

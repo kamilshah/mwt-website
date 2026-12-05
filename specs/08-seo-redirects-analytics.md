@@ -55,6 +55,8 @@ NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbLis
 Landing pages, mission alignment, policy links, speed.
 
 ## 6. Analytics and consent
+> **Superseded on 2026-12-05 (T-060, owner decision W7):** the website will use **Cloudflare Web Analytics** (cookieless, aggregate), not PostHog, once the privacy check (T-026) and privacy-policy update are approved (T-025). The PostHog design below is kept for reference only. **It is not to be built**, and the PostHog tasks T-022 to T-024 and T-027 are on hold.
+
 
 ### 6.1 Approach (decided 2026-12-01; build tasks T-022–T-026)
 - **Central tool:** PostHog, EU region. The browser sends events only to our own function `POST /api/event` (same origin); the function checks them and forwards them to PostHog. No PostHog script, cookies, local storage or device identifiers in visitors' browsers.
@@ -109,6 +111,42 @@ GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship
 ## 7. Monitoring
 Search Console, broken links, Core Web Vitals.
 
+### 7.0 Production monitoring and alerts (T-035; built 2026-12-05, not yet set up)
+**Why it looks like this:** Cloudflare doesn't keep Pages Functions logs: they can only be watched live. Its Health Checks and their alerts need the Pro plan or above (<https://developers.cloudflare.com/pages/functions/debugging-and-logging/>, <https://developers.cloudflare.com/health-checks/>, read 2026-12-05). The site is on the Free plan, so monitoring combines a free external uptime check, failure events counted by the existing queries Apps Script, and Cloudflare's free deployment notifications. There is no new platform or database.
+
+| What | How | Alert when | Who gets it |
+|---|---|---|---|
+| **Site up** | External uptime monitor fetches `https://mercywelfaretrust.com/` every 5 minutes | Not HTTP 200 twice in a row | Maintainers (owner decision) |
+| **Functions up and forms set up** | The monitor fetches `/api/health` (`functions/api/health.ts`) and looks for `"contactForm":"ready"`, plus `"giftAidForm":"ready"` once the Gift Aid form is on | Not 200, or the keyword is missing: a setting was removed, or the functions aren't running | Maintainers |
+| **Repeated submission failures** | On a server-side failure (email not sent, Sheet not saved, spam check unreachable or misconfigured), the contact and Gift Aid functions send a signed **failure event** to the queries Apps Script (`lib/contact/opsEvent.ts`). It goes to an "Ops events" tab. `checkOpsAlerts` runs every hour (`integrations/google-sheet/Code.gs`) | **3 or more failures of one form in an hour**, or **any** "verification-misconfigured" (a wrong key breaks every submission). At most one alert per form every 6 hours | `ALERT_RECIPIENTS` (Script property), else `REPORT_RECIPIENTS` |
+| **Queries saved but not emailed** | The "Emailed" column and the weekly report (T-013) | Weekly count | `REPORT_RECIPIENTS` |
+| **Deployments** | Cloudflare Notifications → Pages → "Deployment failed" (all plans) | A deployment fails | Maintainers |
+| **Spam pressure** | Turnstile analytics in the Cloudflare dashboard (solve and fail rates) | Checked weekly by hand. Rejected visitors deliberately send **no** event, so they can't flood the Sheet | IT Director |
+
+**Privacy:**
+- **What an event holds:** only the form (`contact` or `gift-aid`), the failure (one of four fixed values) and a status code. A status that isn't a short code becomes "other".
+- **Where it's checked:** the Apps Script refuses events with any other field, and the alert email has counts only. Both are tested (`tests/unit/ops-events.test.mjs`).
+- **What's never in it:** no name, email, message, token, IP address or payment detail.
+- **Health endpoint:** `/api/health` returns no setting values (`tests/unit/health.test.mjs`).
+- **Retention:** events are deleted after 90 days.
+
+**Abuse limits:**
+- Events are sent only for server-side failures.
+- Each kind of failure is sent at most once a minute per function instance.
+
+So visitors, or attackers, can't make the functions write to the Sheet or use up the Apps Script's quotas.
+
+**Uptime provider (owner decision):**
+- **Requirement:** a provider with a free plan that can check an HTTPS URL for a keyword and email the maintainers, for example UptimeRobot or Better Stack.
+- **Check before choosing:** current free-plan limits and terms [verify before choosing].
+- **What it processes:** it only fetches the two public URLs, and stores the maintainers' email addresses for alerts. No visitor data.
+- **Cost:** £0 on a free plan.
+- **Setup:** `specs/11` §5.4.
+
+**Before go-live:** the monitor targets the trial site (`mwt-website-test.pages.dev`). Point it at the apex domain only after cutover.
+
+**What happens on an alert:** see the runbook in `specs/09` §6.
+
 **Failed contact queries (T-035):** a query saved to the queries Sheet whose notification email failed is marked "Emailed: No", and the weekly report counts them (`integrations/google-sheet/Code.gs`, REQ-REPORT-001). Alerts for `/api/*` errors and an uptime monitor: `[TBD]` (needs a choice of service).
 
 ### 7.1 Per-PR quality report (tasks T-020, T-021, implemented)
@@ -116,4 +154,4 @@ Job `report` in workflow *Build on Pass* (`.github/workflows/build-on-pass.yml`;
 - Lighthouse CI scores (performance, accessibility, SEO, best practices) for the home, donate, one fund, contact and about pages on mobile; fails below the budgets in the constitution §4 (mobile ≥ 90, LCP ≤ 2.5 s).
 - Page weight and JavaScript size per page, with the change against `main`.
 - Accessibility: axe-core checks inside the Playwright E2E tests; any serious or critical issue fails the PR.
-- The PR template asks which KPI (§6.3) the change aims to move, so it can be checked in PostHog after release.
+- The PR template asks which KPI (§6.3) the change aims to move, so it can be checked after release (in Cloudflare Web Analytics once T-025 is done; PostHog is superseded, §6).
