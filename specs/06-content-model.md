@@ -83,3 +83,33 @@ Rules live in `lib/content/validatePage.ts` and run in the build, in `npm run co
 - Test fixtures never contain a literal postcode or street address: detection samples are assembled at runtime in `tests/helpers/privacy-samples.mjs`.
 - Personal data (beneficiary or testimonial names, villages, ages) is not stored in specs or content; case studies need documented consent or anonymisation (constitution R6).
 ## 8. Examples
+
+## 9. CMS content model (REQ-CMS-001)
+Pages created in the CMS are **data, not files in this repository**: editing and publishing them runs no build and no CI. CI still checks the code that validates and renders them. The model is the charity platform's Website Module (W-1), ported unchanged so the CMS can move to the platform later (T-060). It names no charity: MWT's pages are data like any other charity's (a test keeps charity names out of `lib/cms/`).
+
+- **Site settings** (`lib/cms/settings.ts`):
+  - name, optional tagline, language tag and charity registrations;
+  - public contact email and logo;
+  - navigation: up to 8 items, each a link or a group of up to 12 links;
+  - footer groups and legal lines;
+  - interface labels;
+  - a title template containing `%s`, and a default description.
+- **Pages** (`lib/cms/page.ts`):
+  - **Templates:** `home`, `information`, `project`, `appeal`, `campaign`, `contact` or `policy`.
+  - **Slug:** up to 3 lower-case segments. `api`, `admin`, `_next`, `assets` and `media` are reserved.
+  - **Text limits:** title 3–60 and description 50–160 characters.
+  - **Blocks:** 1–40, of the types `hero`, `richText`, `cardList`, `gallery`, `callToAction` and `faq`. Rich text is structured headings, paragraphs, lists, bold and links: never HTML or Markdown.
+  - **Images:** alt text of 5–150 characters, or empty only when the image is marked decorative.
+  - **Consent:** a consent reference is required when an image shows people or the page names real people (§4a, constitution R6). The reference is a record ID, never a name.
+  - **Schedule:** required for campaigns (start and end) and appeals (start).
+  - **Optional:** a review date.
+- **Protected content** (`protected: { reason, reviewer }`): for pages AI must never draft or change, such as religious guidance (AGENTS.md rule 5). Publishing them needs the named reviewer role. The approval rules enforcing this are planned (T-066).
+- **Published snapshot** (`lib/cms/snapshot.ts`): one immutable, versioned JSON document (format 1, at most 1 MB) with the settings and every published page. `buildSnapshot` refuses the whole snapshot when:
+  - any page is invalid;
+  - two pages share an address;
+  - a page takes an address the static site already serves;
+  - an internal link reaches no page.
+
+  Storing snapshots in R2 and serving them from a Pages Function is planned (T-063).
+- **Fields are strict:** unknown fields are refused, so a draft can't carry extra data (for example a tenant or charity ID).
+

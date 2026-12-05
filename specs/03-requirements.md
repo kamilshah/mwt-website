@@ -90,6 +90,19 @@
 ## Proposed Requirements (draft – need Treasurer and CEO approval before build)
 These stories record the direction agreed on 2026-12-01. They involve personal data, so each needs approval, and the privacy policy must be updated before any of them goes live. When approved, REQ-DATA-001 replaces the "nothing is stored" criterion in REQ-CONTACT-001 and REQ-CORE-INFO-001.
 
+### REQ-CMS-001 – Editing and publishing pages without a build (owner decision 2026-12-05; T-061 to T-067)
+- **Story:** As a staff member, I want to create, review and publish pages without a code change or CI run, with optional AI help, so that the website can be updated quickly while every page is still checked and approved by a person.
+- **Decisions (owner, 2026-12-05):**
+  - **Built here first:** the CMS is built in this repository, following the charity platform's Website Module design (its W-1 schemas and its published-snapshot rule), so it can be moved onto the platform with MWT's content as data (T-060).
+  - **Decap and existing pages stay:** Decap CMS and the existing pages are unchanged until the new CMS is proven.
+- **Acceptance criteria:**
+  - **Built (T-061):** a page is validated as data by `lib/cms/`: a template, typed blocks, alt text and consent references, safe links, and the protected-content flag. Publishing builds one versioned snapshot of the whole site, which is refused if any page is invalid, two pages share an address, a page takes an address the site already serves, or a site link leads nowhere.
+  - **Planned (T-062 to T-067):**
+    - CMS pages are served from the published snapshot by a Pages Function, with no build. Existing static pages are untouched.
+    - Drafts, revisions and approvals are kept; publishing needs an authorised person, and a second person when a revision contains AI-written text.
+    - AI can only make drafts, never touches protected content (such as religious guidance), and its figures, quotes and named people are flagged unless they match approved facts.
+    - **Resources:** the R2 bucket, D1 database, Cloudflare Access and the AI key need the owner's setup.
+
 ### REQ-DATA-001 – Contact queries log in Google Drive (implemented 2026-12-01, switched off until set up)
 - **Story:** As a member of the team, I want every contact query saved to a spreadsheet in our Google Drive, so that queries are tracked and followed up even when the inbox is busy.
 - **Acceptance criteria (draft):**

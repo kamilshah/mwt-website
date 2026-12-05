@@ -41,6 +41,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | REQ-POLICY-001 | — | `tests/e2e/pages.spec.mjs` (policy copy, `[TBD]` markers) |
 | REQ-SEO-001 | `lib/seo/seo.test.ts`, `tests/unit/redirects.test.mjs` | `tests/e2e/seo.spec.mjs` (canonicals, Open Graph, titles, sitemap, robots, JSON-LD, breadcrumbs) |
 | REQ-CONTENT-001 | `tests/unit/content-pages.test.mjs`, `tests/unit/cms-config.test.mjs`, `tests/unit/cms-auth.test.mjs` | `tests/e2e/pages.spec.mjs` (content page), `tests/e2e/seo.spec.mjs` (sitemap, `/admin/` headers) |
+| REQ-CMS-001 (T-061) | `lib/cms/settings.test.ts`, `lib/cms/page.test.ts` (two fictional charities, strict fields, safe links, consent, protected content, no charity names in the code), `lib/cms/snapshot.test.ts` (whole-site checks, duplicate and taken addresses, broken links, size limit) | Planned with T-063 |
 | REQ-IMAGES-001 | `tests/unit/images.test.mjs` | `tests/e2e/pages.spec.mjs` (logo is a small WebP) |
 | REQ-SEC-001 | `tests/unit/headers.test.mjs`, `tests/unit/contact-handler.test.mjs` (Turnstile), `components/forms/ContactForm.turnstile.test.tsx` | `tests/e2e/seo.spec.mjs` (headers, no CSP violations) |
 | REQ-DATA-001, REQ-CONTACT-002, REQ-REPORT-001 | `tests/unit/queries-sheet.test.mjs` (runs the real Apps Script in a sandbox), `tests/unit/contact-handler.test.mjs`, `components/forms/ContactForm.copy.test.tsx` | — |
