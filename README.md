@@ -59,9 +59,10 @@ All agent output is checked by `scripts/apply-agent-files.mjs` and `scripts/vali
 | `GEMINI_MODELS` | Variable (optional) | Gemini models for every AI job, tried in order (default `gemini-3.5-flash-lite,gemini-3.8-flash`) |
 | `AI_PROVIDER` | Variable (optional) | `claude` to run the AI review and Dev & Tester on Claude instead of Gemini (`scripts/lib/ai-defaults.mjs`) |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Secret / variables (optional) | Only when `AI_PROVIDER=claude` |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Secrets | PR previews, preview clean-up and the trial site (never production) |
+| `CLOUDFLARE_PRODUCTION_API_TOKEN` | Secret in the `production` GitHub environment only | Manual production promotion (`specs/09` §2). Not created yet |
 | `AGENT_TOKEN` | Secret (optional) | Lets agent pushes trigger normal PR checks |
 | Merge Gatekeeper | After Build on Pass or AI PR Reviewer finishes | Escalates risky PRs; optional auto-merge only after an AI review approves the head commit |
-| Deploy Trial Site | Push to `main` (unless `TEST_DEPLOY_ENABLED=false`) | Tests, builds (with the "Test version" banner) and deploys to `https://mwt-website-test.pages.dev` for user trials |
-| Deploy Production | Push to `main` (when `PRODUCTION_DEPLOY_ENABLED=true`) | Tests, builds and deploys the site and its functions to the production Pages project |
+| Deploy Trial Site | Push to `main` (unless `TEST_DEPLOY_ENABLED=false`) | Tests, builds and deploys to `https://mwt-website-test.pages.dev` for user trials (the "Test version" banner shows on any `*.pages.dev` address); keeps the build for promotion |
+| Deploy Production | Manual only, with a *Deploy Trial Site* run ID (when `PRODUCTION_DEPLOY_ENABLED=true`), after approval in the `production` environment | Promotes that tested build, unchanged, and its functions to the production Pages project (`specs/09` §2) |
 | Clean Up Cloudflare Preview | PR merged or closed (or manual, by branch) | Deletes that branch's Cloudflare Pages preview deployments to stay within the free tier; never touches production |

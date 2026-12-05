@@ -55,46 +55,30 @@ NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbLis
 Landing pages, mission alignment, policy links, speed.
 
 ## 6. Analytics and consent
-> **Superseded on 2026-12-05 (T-060, owner decision W7):** the website will use **Cloudflare Web Analytics** (cookieless, aggregate), not PostHog, once the privacy check (T-026) and privacy-policy update are approved (T-025). The PostHog design below is kept for reference only. **It is not to be built**, and the PostHog tasks T-022 to T-024 and T-027 are on hold.
+**Decision (owner, 2026-12-05; W7, T-060):** the website uses **Cloudflare Web Analytics**, which is cookieless and aggregate. It replaces the earlier PostHog plan (decided 2026-12-01). The constitution and task register record the change. PostHog is not to be built; T-022 to T-024 and T-027 are on hold.
 
+### 6.1 Approach (build T-025, after the privacy check T-026)
+- **Tool:** Cloudflare Web Analytics, turned on for the production Pages project, either in the project's settings or with Cloudflare's beacon script. If it adds a script, the security policy (`public/_headers`) has to allow Cloudflare's analytics hosts; T-025 changes that and its test together [verify the exact hosts when building T-025].
+- **What it measures:** page views, visits, top pages, referrers, countries and device types, plus real-visitor Core Web Vitals. These are aggregate figures only: no cookies, no local storage, no per-visitor profile [verify against Cloudflare's current documentation in T-026].
+- **What it doesn't measure:** custom events, so there's no click-through rate, funnel, form-completion rate or calculator use. They are **not** rebuilt with another tool without a new decision.
+- **Production only:** analytics are on only for the production project (`mercywelfaretrust.com`), never for previews or the trial site.
+- **Privacy (T-026, before switching on):**
+  - confirm against UK PECR and GDPR that no consent banner is needed for cookieless aggregate analytics;
+  - add Cloudflare as a processor in the privacy policy (CEO approval);
+  - no personal data in page URLs: the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. An automated check that no page puts form values in a URL is a follow-up for T-025 [planned].
+- **GA4 and Google Ads:** deferred (§6.4).
 
-### 6.1 Approach (decided 2026-12-01; build tasks T-022–T-026)
-- **Central tool:** PostHog, EU region. The browser sends events only to our own function `POST /api/event` (same origin); the function checks them and forwards them to PostHog. No PostHog script, cookies, local storage or device identifiers in visitors' browsers.
-- **Backup:** Cloudflare Web Analytics (cookieless) for traffic and real-visitor Core Web Vitals.
-- **Production only:** events are sent only on `mercywelfaretrust.com`; previews, test and local builds send nothing.
-- **Privacy:** no PII in any event. The function accepts only the events and parameters in §6.2, drops everything else, rejects values matching the privacy patterns (emails, postcodes, phone numbers, street addresses), never forwards or stores the visitor's IP address, and logs status codes only. Country comes from Cloudflare at country level only.
-- **Visits without cookies:** events within one page load share a random id held in memory. Linking page loads into a visit (for funnels across pages) uses `[TBD – privacy check]`; default: a daily-rotating server-side hash that is never stored with the IP. Confirm against UK PECR/GDPR guidance and update the privacy policy before go-live (T-026).
-- **Release:** every event carries the site version (for example `0.1.0+44.743a894`), so KPIs can be compared before and after each release.
-- **GA4 and Google Ads:** deferred until Google Ads is planned; they would need a consent banner (§6.4) and reuse the event names below.
+### 6.2 What is not collected
+Form contents, names, emails, phone numbers, addresses, donation amounts, Gift Aid details and payment details never reach analytics, and pages never put them in URLs. Server-side monitoring (§7.0) is separate: it records only fixed failure types.
 
-### 6.2 Event catalogue (allowed parameters only)
-| Event | Trigger | Parameters allowed |
-|---|---|---|
-| `page_view` | Page load | path, referrer domain (not full URL), device class, release |
-| `cta_impression` | A tracked call-to-action is at least half visible for 1 second (once per page load) | cta_id, path |
-| `cta_click` | A tracked call-to-action is clicked | cta_id, path |
-| `fund_view` | A fund page is viewed | fund slug |
-| `donate_outbound_click` | Click out to a giving channel | fund slug, channel (`paypal`, `justgiving`, `muslimgiving`, `bank-details`) |
-| `contact_started` / `contact_submitted` / `contact_failed` | First field focused / success / failure | none |
-| `calculator_used` | Zakat, Fidya, Kaffarah or Gift Aid estimator gives a result | calculator name only (never amounts) |
-| `web_vital` | LCP, INP, CLS measured | metric, rounded value, path |
-| `not_found` | 404 page shown | path |
-| `donation_complete` | `/donate/thank-you` (after checkout exists, T-014) | fund slug, value |
-| `gift_aid_submitted` | Gift Aid form success (after T-010) | none |
-
-CTA ids are fixed in code (for example `home-hero-donate`, `fund-card-zakat`, `header-donate`); adding one needs a PR.
-
-### 6.3 KPIs and dashboards (PostHog)
-| KPI | Definition |
+### 6.3 KPIs (available from Cloudflare Web Analytics)
+| KPI | Source |
 |---|---|
-| Visits, top pages, traffic sources | `page_view` |
-| CTA click-through rate (CTR) | `cta_click` ÷ `cta_impression`, per CTA and page |
-| Donate intent | `donate_outbound_click` by fund and channel; funnel fund page → donate page → outbound click |
-| Contact completion rate | `contact_submitted` ÷ `contact_started` |
-| Calculator use | `calculator_used` by calculator |
-| Real-visitor speed | `web_vital` (p75 LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) |
-| Broken links | `not_found` by path |
-| Completed donations and value by fund (later) | `donation_complete` (T-014) |
+| Visits, top pages, traffic sources | Web Analytics: visits, page views, referrers |
+| Real-visitor speed | Web Analytics: Core Web Vitals (p75 LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) |
+| Broken links | Cloudflare's 404 counts in Web Analytics, and Search Console |
+| Completed donations by fund (after T-052 to T-058) | The Donations tab in the charity's Google Sheet (Treasurer), not analytics |
+| Contact queries | The weekly queries report (T-013), not analytics |
 
 ### 6.4 Google Ads / GA4 (deferred)
 GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship until this table is confirmed.

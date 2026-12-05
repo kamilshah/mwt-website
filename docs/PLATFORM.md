@@ -25,3 +25,12 @@ The founder decided that MWT's website will become the first charity website bui
 - **Content becomes tenant data.** MWT's pages, funds' text, photos (with their consent references), redirects, branding and tagline are imported into the platform as MWT's own content, never copied into platform code.
 - **Decap CMS is replaced** by the platform's editor (drafts, review and publishing) and is retired only after cutover.
 - **Analytics:** the platform uses Cloudflare Web Analytics instead of PostHog, subject to the privacy check (T-026). The PostHog tasks (T-022 to T-024 and T-027) are on hold.
+
+## Update, 5 December 2026 (later): MWT first, then extraction
+The owner's approved decisions Q-1 to Q-10 ([charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md); summary in `docs/PLATFORM-MIGRATION-READINESS.md` §6) and binding decisions B1–B7 (constitution §5) change the earlier plan:
+- **Built here first:** Gift Aid, donations (PayPal), contact and notifications are **completed and proven in this repository first**, behind storage and provider adapters. They are then extracted into the Charity Platform deliberately.
+- **Donor records:** they stay in the charity's own Google Drive. The platform keeps no donations database.
+- **Running independently:** this website stays live and independently deployable until the migration is tested and approved.
+- **MWT's own CMS infrastructure is paused (Q-8):** content is edited through pull requests, with AI drafts and human approval.
+- **The register:** `docs/PLATFORM-MIGRATION-READINESS.md` tracks each capability's readiness, interfaces and data. It replaces the "Nothing changes here yet" and "Gift Aid is frozen" points above.
+
