@@ -65,7 +65,8 @@ function assertNothingPersonal(result) {
   for (const value of [RECIPIENT, REPLY_TO, SENDER, 'Synthetic', 'access-token', 'refresh-token', 'client-secret']) {
     assert.ok(!json.includes(value), `result must not contain ${value}`);
   }
-  assert.deepEqual(logs, [], 'the sender never logs');
+  // Node's own one-off module-type warning can land in any test; everything else would be ours.
+  assert.deepEqual(logs.filter((l) => !l.startsWith('(node:')), [], 'the sender never logs');
 }
 
 const sender = (g, extra = {}) => createGmailSender({ from: SENDER, env: GMAIL_ENV, fetch: g, ...extra });
