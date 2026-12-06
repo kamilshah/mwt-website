@@ -65,7 +65,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 
 ## 6. Workflow
 
-- **One task per branch and PR.** Title: `T-### short description`. Link the spec section(s) and task ID.
+- **One task per branch and PR.** Title: `T-### short description` (a bug without a task ID: `Bug #N short description`, §10 "Bugs"). Link the spec section(s) and task ID.
 - Every PR must have a green CI run and a preview URL.
 - Content and campaign changes need review by the Treasurer (fund codes) and approval by the CEO before merge to production.
 - Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
@@ -182,9 +182,52 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 - A story that touches donor data, payments, reconciliation, analytics tags, the privacy policy, religious text, DNS, custom domains or go-live says so in its first lines; the owner decides it before it is accepted (section 7).
 
 ### Picking up issues
-- Labels: `story` and `proposed` (drafted) → `ready` (accepted by the owner) → `in-progress` (Claude working) → closed by the merged PR (`Closes #N`). `priority` marks what to take first.
-- Only the owner adds `ready` or `priority`. Before starting, Claude checks in the issue's events that @kamilshah added `ready`; if not, it reports this and does not start.
+- Labels: `story` and `proposed` (drafted) → `ready` (accepted by the owner) → `in-progress` (Claude working) → closed by the merged PR (`Closes #N`). `priority` marks what to take first. Bugs follow "Bugs" below instead: they are not closed by the merged PR.
+- Only the owner adds `ready` or `priority`, except that Claude may add `ready` to a bug under "Bugs" below. Before starting, Claude checks in the issue's events that @kamilshah added `ready` (or, for a bug, that Claude added it under that rule, with its triage comment); if not, it reports this and does not start.
 - Claude picks up an issue only when the owner asks in the Claude session ("pick up #N", or "the next ready issue": `priority` first, then the oldest `ready`). No scheduled or automatic pickup without the owner's approval.
 - Before starting, Claude checks the issue is ready: acceptance criteria present, blockers cleared, no section 7 area unless the owner approved it on the issue, and small enough for one reviewable PR. Otherwise it asks on the issue or proposes a split.
 - Claude comments a short plan (files, tests, open questions) on the issue, adds `in-progress`, and works on its own branch: one issue per PR, titled `T-### short description`, with `Closes #N`, tests, spec updates (the accepted story recorded where "User stories and GitHub Issues" above says, if it isn't there yet: the relevant spec file, and `specs/11-plan-and-tasks.md` for its task) and `npm run check` passing.
 - The review-response loop above then applies. If work stops, Claude removes `in-progress` and says why on the issue.
+
+### Bugs
+A **bug** is an observable deviation from approved requirements or acceptance criteria (`specs/03-requirements.md`), existing documented behaviour (specs, docs), an established API contract, or expected security, privacy or data-integrity behaviour. A feature request, an architectural improvement or an unresolved business decision is not a bug: use `story`/`proposed` or a `[Decision]` issue (above) instead, and never label it `bug`. Severity levels and UAT triage for the CEO and Treasurer belong in `specs/10-test-plan.md` §7 (planned, #139); this section is the engineering workflow.
+
+**Reporting.** Title `[BUG] concise description`. The issue contains:
+- **Summary:** what is wrong.
+- **Expected behaviour** and **Actual behaviour**, citing the spec, `REQ-*`, doc or contract that sets the expectation.
+- **Reproduction steps:** minimal and repeatable; or a failing automated test.
+- **Impact:** user, business, security, privacy or operational.
+- **Environment:** browser, runtime, deployment (local, preview, trial) or configuration, as relevant.
+- **Evidence:** logs, screenshots or failing test output, with personal data, postcodes, addresses and secrets removed (section 3 and "User stories and GitHub Issues" above apply in full).
+- **Acceptance criteria:** specific conditions that show the fix works.
+- **Regression risk:** existing behaviour that must stay intact.
+
+Missing information is named as missing (for example "Environment: not yet known"), never invented. An issue drafted by an AI says so in its first line.
+
+**Triage and labels.** Existing labels only:
+
+| State | Labels |
+|---|---|
+| Confirmed and understood: reproduced or evidenced, with clear acceptance criteria | `bug` and `ready` |
+| Confirmed, needs more investigation | `bug`, no `ready` |
+| Depends on a decision, an external action or an unresolved requirement | `bug`, no `ready`; the blocker is named in the issue and in the master issue (#150) |
+| Feature request or enhancement | not `bug` (`enhancement` or a story) |
+
+There is no `blocked` label; a blocked bug simply stays without `ready`, and `needs-human` stays reserved for agent and gatekeeper escalation (section 8a). `ready` means the bug is understood well enough for an engineer to pick up. It does not mean fixed or verified, and a report alone never earns it. Claude may add `bug` and `ready` when the owner has asked it to triage that issue in the Claude session, and the issue meets the first row; it then comments the triage (which criteria are met, the evidence and what is still missing), and the owner may remove the label. Claude does not bulk-label issues or change the labels of issues it was not asked to triage. `priority` stays owner-only.
+
+**Fixing.** For each `ready` bug the owner asks Claude to pick up, "Picking up issues" applies, plus:
+1. Reproduce it, or show it with a failing automated test.
+2. Find the root cause.
+3. Add a regression test that fails before the fix (and say so in the PR, with the failing output).
+4. Make the smallest appropriate fix.
+5. Run the relevant tests and `npm run check`.
+6. Check for regressions and for security and privacy effects; section 7 areas (donor data, payments, Gift Aid and the rest) still need the owner's approval on the issue.
+7. Open one focused PR per bug, never combining unrelated bugs, titled `T-### short description` when the bug has a task ID, otherwise `Bug #N short description`.
+8. In the PR description: root cause, fix, test evidence (including the test failing before the fix) and limitations. Reference the issue with `Refs #N`, not `Closes #N`, so merging does not close it.
+
+**Verification and closure.** A merged PR does not close a bug. It is closed only when the fix is merged, the required automated tests pass, its acceptance criteria are met, the relevant functional verification is recorded on the issue (for example on the preview or trial site), and any outstanding owner or external approval is resolved. Where independent verification is required, the issue stays open until it is recorded. Only the owner closes a bug issue, or an automated process the owner has explicitly approved.
+
+**Roles.**
+- **Claude:** investigates and reproduces bugs; creates or updates bug issues when the owner authorises it; applies `bug` and `ready` under the rules above; implements fixes and supplies test evidence; never closes a bug, or treats it as fixed, because its PR merged.
+- **ChatGPT:** independent QA reviewer under the review-response loop; challenges the reproduction, root cause, fix and regression coverage of the exact head SHA; reports **PASS**, **FAIL**, **BLOCKED** or **NOT TESTED** for the bug's verification (its PR review status stays as in "Escalation and final status"); recommends closure when the acceptance criteria are met.
+- **Human owner:** business decisions, external approvals, merging and final closure.
