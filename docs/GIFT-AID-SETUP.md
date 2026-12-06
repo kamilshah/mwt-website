@@ -39,7 +39,7 @@ Task T-042 (`specs/05-gift-aid.md`). Switching it on is tracked as T-043 to T-04
 3. Click **Deploy** and copy the **Web app URL**, which ends in `/exec`.
 
 ## 4. Cloudflare settings
-Cloudflare → Workers & Pages → the project → **Settings → Variables and Secrets** (Production, and Preview if you want to test there):
+Cloudflare → Workers & Pages → the `mwt-website` project → **Settings → Variables and Secrets** → **Production** only. Never add these to the Preview environment, or to `mwt-website-preview` or `mwt-website-test`: those run code written in pull requests, and must not reach the real Gift Aid Sheet or mailboxes (`docs/CLOUDFLARE-CREDENTIALS.md` §4).
 
 | Name | Type | Value |
 |---|---|---|
@@ -56,18 +56,18 @@ Repository → **Settings → Secrets and variables → Actions → Variables**:
 |---|---|---|
 | `GIFTAID_FORM_ENABLED` | `true` | Shows the form on `/gift-aid-form/` instead of "coming soon". Only works when `TURNSTILE_SITE_KEY` is also set. |
 
-It takes effect from the next build, for both previews and production.
+It takes effect from the next build, for both previews and production. Previews show the form but answer that it's temporarily unavailable, because they have none of the settings in §4.
 
 ## 6. Rate limiting (recommended)
 Cloudflare → the domain → **Security → WAF → Rate limiting rules**. Add a rule for `/api/gift-aid`, for example 5 requests per 10 minutes per visitor.
 
 ## 7. Test
-Make a declaration on a preview with your own details. Check that:
-- a new row appears in the Sheet, with status "Active" and a `GA-` reference
-- the confirmation arrives at the address you used, from info@
-- the notice arrives at the Gift Aid mailbox.
+Test on the trial site (`mwt-website-test`) only, with **test copies** of the script and Sheet and a **test mailbox** set in that project, never the real ones (`docs/CLOUDFLARE-CREDENTIALS.md` §4; how the test copies are set up is decided in #132). Never test on a PR preview, and never with your own or anyone's real details: use made-up details and the test mailbox's address. Check that:
+- a new row appears in the test Sheet, with status "Active" and a `GA-` reference
+- the confirmation arrives at the test mailbox
+- the notice arrives where the test copy sends it.
 
-Then delete the test row.
+Then delete the test row. Until the test copies exist, leave the trial site's settings unset: the form then says it's temporarily unavailable.
 
 ## Day to day
 - **Last donation date is automatic (T-049).** Add each offline donation as a row in the **Donations** tab: date, amount, fund, channel, and the donor's email, or their surname and postcode. Every morning the script matches each new row to one declaration (the same email, or the same surname and postcode), writes the declaration's reference in "Matched declaration", and moves that declaration's "Last donation date" forward. Online donations will be added automatically once online checkout exists (T-014). The 4-year review counts from this date, or from the declaration date if there has been no donation.
