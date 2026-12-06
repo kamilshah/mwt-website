@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { deleteBranchPreviews } from '../../scripts/delete-branch-previews.mjs';
+import { deleteBranchPreviews, deleteStalePreviews } from '../../scripts/delete-branch-previews.mjs';
 
 const BRANCH = 'feat/example';
 const deployment = (id, branch, environment = 'preview') => ({ id, environment, deployment_trigger: { metadata: { branch } } });
@@ -60,6 +60,35 @@ describe('deleteBranchPreviews', () => {
     assert.deepEqual(await deleteBranchPreviews({ ...base, fetchImpl: failing.fetchImpl, log: () => {} }), { found: 3, deleted: 0, failed: 3 });
     const listError = fakeCloudflare({ listStatus: 403 });
     await assert.rejects(deleteBranchPreviews({ ...base, fetchImpl: listError.fetchImpl, log: () => {} }), /HTTP 403/);
+  });
+
+  it('daily cleanup: deletes previews only for branches without an open pull request, never main or production', async () => {
+    const pages = [[
+      deployment('aaaa1111-0000', 'open-pr'),
+      deployment('bbbb2222-0000', 'merged-pr'),
+      deployment('cccc3333-0000', 'main'),
+      deployment('dddd4444-0000', 'merged-pr', 'production'),
+      deployment('eeee5555-0000', 'closed-pr'),
+    ]];
+    const calls = [];
+    const fetchImpl = async (url, init = {}) => {
+      calls.push({ url, method: init.method ?? 'GET' });
+      if ((init.method ?? 'GET') === 'GET') return { ok: true, status: 200, json: async () => ({ result: pages[0], result_info: { total_pages: 1 } }) };
+      return { ok: true, status: 200 };
+    };
+    const lines = [];
+    const result = await deleteStalePreviews({ accountId: 'acct', token: 'secret-token', project: 'mwt-website-preview', keepBranches: ['open-pr'], fetchImpl, log: (l) => lines.push(l) });
+    assert.deepEqual(result, { found: 2, deleted: 2, failed: 0, branches: 2 });
+    const deleted = calls.filter((c) => c.method === 'DELETE').map((c) => c.url.split('/deployments/')[1]);
+    assert.deepEqual(deleted, ['bbbb2222-0000?force=true', 'eeee5555-0000?force=true']);
+    assert.ok(!lines.join('\n').includes('secret-token'), 'token is never logged');
+    assert.ok(!lines.join('\n').includes('merged-pr'), 'branch names are not logged');
+  });
+
+  it('daily cleanup refuses to run without credentials or the open-branch list', async () => {
+    const { fetchImpl } = fakeCloudflare();
+    await assert.rejects(deleteStalePreviews({ accountId: 'acct', token: '', project: 'p', keepBranches: [], fetchImpl }), /required/);
+    await assert.rejects(deleteStalePreviews({ accountId: 'acct', token: 't', project: 'p', fetchImpl }), /open pull-request branches/);
   });
 
   it('refuses to run without credentials, without a branch, or for main', async () => {

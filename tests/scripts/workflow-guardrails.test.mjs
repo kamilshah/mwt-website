@@ -219,7 +219,10 @@ describe('CI minutes (T-059)', () => {
 
   it('skips the build (and so e2e, the preview and Lighthouse) for docs-only PRs', () => {
     assert.match(job('build'), /if: needs\.verify\.outputs\.site == 'true'/);
-    for (const name of ['e2e', 'deploy-preview-comment', 'report']) assert.match(job(name), /needs: (build|\[verify, build\])/, name);
+    for (const name of ['e2e', 'report']) assert.match(job(name), /needs: (build|\[verify, build\])/, name);
+    // The preview build steps sit in the build job, so docs-only PRs (no build) get no preview either.
+    const buildJob = bop.split('\n  build:\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
+    assert.match(buildJob, /- name: Build the Pages Functions bundle \(preview\)/);
     assert.match(job('report'), /needs\.verify\.outputs\.ui == 'true'/);
     assert.match(bop, /grep -qvE '\^\(specs\/\|docs\/\|/, 'only docs paths count as docs');
   });

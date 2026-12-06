@@ -1,33 +1,36 @@
 name: Clean Up Cloudflare Preview
 
-# When a PR is merged or closed, delete its branch's Cloudflare Pages preview deployments
-# (project mwt-website-preview) to stay within the free tier. Production is never touched.
+# Deletes the Cloudflare Pages preview deployments (project mwt-website-preview) of branches that no longer have an
+# open pull request, to stay within the free tier. Production and main are never touched.
+# It runs from main only (daily, or by hand), in the "preview" GitHub environment, so the preview token is never
+# available to a pull request's workflow (specs/09 §2 and §7). pull_request_target is not used.
 
 on:
-  pull_request:
-    types: [closed]
+  schedule:
+    - cron: "41 3 * * *" # 03:41 UTC daily
   workflow_dispatch:
     inputs:
       branch:
-        description: "Branch whose preview deployments should be deleted"
-        required: true
+        description: "Only this branch's previews (leave empty to delete every branch without an open PR)"
+        required: false
         type: string
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: cf-preview-cleanup-${{ github.event.pull_request.head.ref || inputs.branch }}
+  group: cf-preview-cleanup
   cancel-in-progress: false
 
 jobs:
   delete-previews:
-    # Fork PRs never get previews (and have no secrets), so only same-repo branches are cleaned.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: preview
     steps:
-      - name: Checkout repository
+      - name: Checkout main's scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -38,9 +41,26 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Delete the branch's preview deployments
+      - name: List the branches of open pull requests
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Only same-repository, non-Dependabot PRs get previews (deploy-preview.yml), so only their branches keep one:
+          # a fork PR that reuses a branch name must not hold a stale preview open.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.repo.full_name == \"$GITHUB_REPOSITORY\" and .user.login != \"dependabot[bot]\") | .head.ref" \
+            > "$RUNNER_TEMP/open-branches.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/open-branches.txt") open same-repository pull request(s)."
+
+      - name: Delete stale preview deployments
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BRANCH: ${{ github.event.pull_request.head.ref || inputs.branch }}
-        run: node scripts/delete-branch-previews.mjs --branch "$BRANCH" --project mwt-website-preview
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          if [ -n "$BRANCH" ]; then
+            node scripts/delete-branch-previews.mjs --branch "$BRANCH" --project mwt-website-preview
+          else
+            node scripts/delete-branch-previews.mjs --keep-branches-file "$RUNNER_TEMP/open-branches.txt" --project mwt-website-preview
+          fi
