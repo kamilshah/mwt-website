@@ -1,21 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { installFakeTurnstile } from '../../tests/helpers/fake-turnstile';
 
 // Synthetic values only; the address is assembled at runtime.
 const VISITOR_EMAIL = ['visitor', 'example.org'].join('@');
 
 describe('ContactForm with Turnstile switched on', () => {
+  let tokenIssued: () => Promise<void>;
   beforeEach(() => {
     vi.resetModules();
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key');
-    // Stand-in for Cloudflare's script: renders immediately and hands back a token.
-    window.turnstile = {
-      render: (_el, opts) => {
-        setTimeout(() => (opts.callback as (t: string) => void)('token-abc'), 0);
-        return 'w1';
-      },
-      reset: vi.fn(),
-      remove: vi.fn(),
-    };
+    // Stand-in for Cloudflare's script: renders and hands back a token asynchronously, like the real one.
+    ({ tokenIssued } = installFakeTurnstile());
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -30,8 +25,8 @@ describe('ContactForm with Turnstile switched on', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: VISITOR_EMAIL } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'A question about Gift Aid.' } });
     fireEvent.change(screen.getByLabelText(/twenty-five plus three/i), { target: { value: '28' } });
-    await waitFor(() => expect(post).not.toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 5));
+    await tokenIssued();
+    expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     const [, init] = post.mock.calls[0] as unknown as [string, RequestInit];
@@ -59,7 +54,7 @@ describe('ContactForm with Turnstile switched on', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: VISITOR_EMAIL } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'A question about Gift Aid.' } });
     fireEvent.change(screen.getByLabelText(/twenty-five plus three/i), { target: { value: '28' } });
-    await new Promise((r) => setTimeout(r, 5));
+    await tokenIssued();
   }
 
   it('renders the check with the contact form action', async () => {
