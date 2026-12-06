@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SAMPLE_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { DECLARATION } from '@/lib/giftaid/declaration';
+import { installFakeTurnstile } from '../../tests/helpers/fake-turnstile';
 
 // T-042: Gift Aid declaration form. Synthetic values only; the address is assembled at runtime.
 const DONOR_EMAIL = ['donor', 'example.org'].join('@');
@@ -8,18 +9,12 @@ const DONOR_EMAIL = ['donor', 'example.org'].join('@');
 async function renderForm(response: { status: number; body: unknown }, { token = true } = {}) {
   vi.resetModules();
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key');
-  window.turnstile = {
-    render: (_el, opts) => {
-      if (token) setTimeout(() => (opts.callback as (t: string) => void)('token-abc'), 0);
-      return 'w1';
-    },
-    reset: vi.fn(),
-    remove: vi.fn(),
-  };
+  const { tokenIssued } = installFakeTurnstile({ token });
   const { default: GiftAidForm } = await import('./GiftAidForm');
   const post = vi.fn(() => Promise.resolve(new Response(JSON.stringify(response.body), { status: response.status })));
   render(<GiftAidForm post={post} />);
-  await new Promise((r) => setTimeout(r, 5));
+  // Wait for the widget's token before the test submits (T-076). Without a token there is nothing to wait for.
+  if (token) await tokenIssued();
   return post;
 }
 

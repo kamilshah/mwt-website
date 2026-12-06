@@ -4,6 +4,6 @@
   "description": "Pinned deployment toolchain for the credential-bearing workflows (specs/09 §2). Installed with npm ci --ignore-scripts; never imported by the site.",
   "license": "UNLICENSED",
   "dependencies": {
-    "wrangler": "4.169.1"
+    "wrangler": "4.170.0"
   }
 }
