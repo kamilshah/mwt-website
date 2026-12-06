@@ -1,0 +1,102 @@
+// T-086 (#160): the storage contract for donation work items. Cloudflare code depends on this interface only, so
+// the store can be the charity's Google Workspace (an Apps Script adapter, planned) in trial and production, an
+// in-memory ledger in tests, and something else after platform extraction, without changing the workflow rules.
+//
+// Guarantees every adapter must give (checked by ledgerContract in tests/unit/donation-ledger.test.mjs):
+// - create is idempotent on workRef: a repeated create returns the stored item, never a second one;
+// - update is compare-and-set on version: a stale writer gets a conflict, never a lost update;
+// - claim gives one worker an exclusive, expiring lease; an expired lease (a crashed worker) can be taken over;
+// - due lists unfinished items whose next step is due, oldest first, and never drops an item.
+// Work items are PII-free (workflow.ts). Relative imports only.
+
+import { type WorkItem, type WorkflowEvent, type AuditEntry, applyEvent, dueStage, workflowComplete } from './workflow.ts';
+
+export type UpdateResult = { ok: true; item: WorkItem } | { ok: false; reason: 'conflict' | 'not-found' };
+export type ClaimResult = { ok: true; leaseUntil: number } | { ok: false; reason: 'held' | 'not-found' };
+
+export interface WorkLedger {
+  /** Stores a new item; if one with the same workRef exists, returns that one unchanged (created: false). */
+  create(item: WorkItem): Promise<{ item: WorkItem; created: boolean }>;
+  get(workRef: string): Promise<WorkItem | null>;
+  /** Replaces the item only if the stored version still equals expectedVersion. */
+  update(workRef: string, expectedVersion: number, next: WorkItem): Promise<UpdateResult>;
+  /** Exclusive lease for one worker until now + leaseMs. Re-claiming by the same worker extends it. */
+  claim(workRef: string, worker: string, leaseMs: number, now: number): Promise<ClaimResult>;
+  release(workRef: string, worker: string): Promise<void>;
+  /** Unfinished items with work due at `now`, oldest first, at most `limit`. */
+  due(now: number, limit: number): Promise<WorkItem[]>;
+}
+
+/** Reference implementation: the semantics every adapter must match. Used in tests and local development only. */
+export class MemoryLedger implements WorkLedger {
+  private readonly items = new Map<string, WorkItem>();
+  private readonly leases = new Map<string, { worker: string; until: number }>();
+
+  async create(item: WorkItem) {
+    const existing = this.items.get(item.workRef);
+    if (existing) return { item: structuredClone(existing), created: false };
+    this.items.set(item.workRef, structuredClone(item));
+    return { item: structuredClone(item), created: true };
+  }
+
+  async get(workRef: string) {
+    const item = this.items.get(workRef);
+    return item ? structuredClone(item) : null;
+  }
+
+  async update(workRef: string, expectedVersion: number, next: WorkItem): Promise<UpdateResult> {
+    const current = this.items.get(workRef);
+    if (!current) return { ok: false, reason: 'not-found' };
+    if (current.version !== expectedVersion || next.workRef !== workRef) return { ok: false, reason: 'conflict' };
+    this.items.set(workRef, structuredClone(next));
+    return { ok: true, item: structuredClone(next) };
+  }
+
+  async claim(workRef: string, worker: string, leaseMs: number, now: number): Promise<ClaimResult> {
+    if (!this.items.has(workRef)) return { ok: false, reason: 'not-found' };
+    const lease = this.leases.get(workRef);
+    if (lease && lease.worker !== worker && lease.until > now) return { ok: false, reason: 'held' };
+    const until = now + leaseMs;
+    this.leases.set(workRef, { worker, until });
+    return { ok: true, leaseUntil: until };
+  }
+
+  async release(workRef: string, worker: string) {
+    if (this.leases.get(workRef)?.worker === worker) this.leases.delete(workRef);
+  }
+
+  async due(now: number, limit: number) {
+    return [...this.items.values()]
+      .filter((item) => !workflowComplete(item) && dueStage(item, now) !== null)
+      .sort((a, b) => a.createdAt - b.createdAt || a.workRef.localeCompare(b.workRef))
+      .slice(0, limit)
+      .map((item) => structuredClone(item));
+  }
+}
+
+export type RecordResult = { ok: true; item: WorkItem; changed: boolean } | { ok: false; reason: 'not-found' | 'conflict' };
+
+/**
+ * Applies an event and stores the result atomically: read, apply, compare-and-set, re-reading on a conflict
+ * (at most `attempts` times). An event already reflected is a no-op (changed: false). A transition the workflow
+ * refuses throws TransitionError, so callers never store an impossible state.
+ */
+export async function recordEvent(
+  ledger: WorkLedger,
+  workRef: string,
+  event: WorkflowEvent,
+  now: number,
+  actor: AuditEntry['actor'] = 'system',
+  attempts = 5,
+): Promise<RecordResult> {
+  for (let i = 0; i < attempts; i++) {
+    const current = await ledger.get(workRef);
+    if (!current) return { ok: false, reason: 'not-found' };
+    const next = applyEvent(current, event, now, actor);
+    if (next === current) return { ok: true, item: current, changed: false };
+    const stored = await ledger.update(workRef, current.version, next);
+    if (stored.ok) return { ok: true, item: stored.item, changed: true };
+    if (stored.reason === 'not-found') return { ok: false, reason: 'not-found' };
+  }
+  return { ok: false, reason: 'conflict' };
+}
