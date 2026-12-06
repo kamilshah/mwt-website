@@ -16,8 +16,9 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 - **Idempotent:** applying an event that is already reflected returns the item unchanged (same version). A repeated request, a refreshed browser or a replayed webhook does nothing.
 - **Uncertain outcomes are reconciled, never repeated blindly:** a capture that timed out becomes `capture-unknown`, and the next step is to ask PayPal what happened (`dueStage` returns `reconcile-capture`). A Sheet write or email that timed out becomes `uncertain`, and the next step is a lookup before any second attempt.
 - **PayPal idempotency keys** come from the work reference (`DW-…-create`, `DW-…-capture`), so a repeated call to PayPal is the same call.
-- **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts and the manual-resolution workflow are #165.
-- **Audit:** every change adds an entry (time, event, `system` or `owner`).
+- **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). The processor, alerts, replay and manual resolution are in `docs/DONATION-RECOVERY.md` (#165).
+- **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
+- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code).
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
@@ -55,6 +56,6 @@ The planned production adapter is a signed call to an Apps Script web app on a c
 - Recording (#162).
 - Receipts (#163).
 - Checkout wiring (#164).
-- The retry processor, alerts and manual resolution (#165).
+- The scheduler that runs the retry processor every minute, and alert delivery by email (#165; the processor, alerts and manual resolution themselves are built).
 
 Real Workspace testing waits for the isolated trial resources (#132). Live payments need the owner's separate approval (#129).

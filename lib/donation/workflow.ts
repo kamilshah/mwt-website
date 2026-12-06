@@ -45,7 +45,31 @@ export type StageStatus = {
 
 export type FailureCategory = 'timeout' | 'unavailable' | 'rejected' | 'invalid-response' | 'misconfigured';
 
-export type AuditEntry = { at: number; event: WorkflowEvent['type']; actor: 'system' | 'owner' };
+/**
+ * Why the owner settled a stage by hand (T-091, #165). A fixed set of codes, never free text, so no personal data
+ * can enter the audit trail. `stages` lists the stages each code may settle.
+ */
+export const RESOLUTION_REASONS = {
+  'recorded-manually': ['recording'],
+  'duplicate-of-existing-record': ['recording'],
+  'receipt-sent-manually': ['receipt'],
+  'receipt-not-required': ['receipt'],
+  other: ['recording', 'receipt'],
+} as const satisfies Record<string, readonly Stage[]>;
+
+export type ResolutionReason = keyof typeof RESOLUTION_REASONS;
+
+export function isResolutionReason(value: unknown): value is ResolutionReason {
+  return typeof value === 'string' && Object.hasOwn(RESOLUTION_REASONS, value);
+}
+
+/** True when `reason` is a known code that may settle `stage`. */
+export function reasonFits(reason: unknown, stage: Stage): reason is ResolutionReason {
+  return isResolutionReason(reason) && (RESOLUTION_REASONS[reason] as readonly Stage[]).includes(stage);
+}
+
+/** `reason` is present only on a manual resolution that gave one (T-091). */
+export type AuditEntry = { at: number; event: WorkflowEvent['type']; actor: 'system' | 'owner'; reason?: ResolutionReason };
 
 export type WorkItem = {
   /** Opaque, stable reference (DW- plus 16 hex characters); also the PayPal idempotency key's root. */
@@ -82,7 +106,11 @@ export type WorkflowEvent =
   | { type: 'stage-uncertain'; stage: Stage }
   | { type: 'stage-done'; stage: Stage; ref: string }
   | { type: 'stage-failed'; stage: Stage; failure: FailureCategory }
-  | { type: 'stage-resolved-manually'; stage: Stage }
+  | { type: 'stage-resolved-manually'; stage: Stage; reason?: ResolutionReason }
+  // T-091: the lookup before repeating an uncertain (or abandoned in-progress) stage could not tell; try again later.
+  | { type: 'stage-lookup-failed'; stage: Stage; failure: FailureCategory }
+  // T-091: the owner asks for a failed, unsettled stage to be retried now instead of at its scheduled time.
+  | { type: 'stage-replay-requested'; stage: Stage }
   | { type: 'payload-removed' };
 
 export class TransitionError extends Error {
@@ -170,7 +198,11 @@ export function payloadRemovable(item: WorkItem): boolean {
   return item.payloadRef !== null && !item.payloadRemoved && workflowComplete(item);
 }
 
-/** Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. */
+/**
+ * Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. A stage left
+ * `in-progress` is also listed (T-091): while its worker holds the lease the processor skips it; once the lease has
+ * expired (the worker died), the processor takes it over and looks it up before repeating anything.
+ */
 export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | null {
   if (item.payment.state === 'capture-unknown' || item.payment.state === 'capture-pending') return 'reconcile-capture';
   if (item.payment.state !== 'captured') return null;
@@ -178,6 +210,7 @@ export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-captur
     const s = item[stage];
     if (stage === 'receipt' && !stageSettled(item.recording)) return null;
     if ((s.state === 'pending' || s.state === 'uncertain') && (s.nextAttemptAt === null || s.nextAttemptAt <= now)) return stage;
+    if (s.state === 'in-progress') return stage;
   }
   return null;
 }
@@ -199,7 +232,9 @@ function withStage(item: WorkItem, stage: Stage, next: Partial<StageStatus>): Wo
 export function applyEvent(item: WorkItem, event: WorkflowEvent, now: number, actor: AuditEntry['actor'] = 'system'): WorkItem {
   const next = transition(item, event, now);
   if (next === item) return item;
-  return { ...next, version: item.version + 1, updatedAt: now, audit: [...item.audit, { at: now, event: event.type, actor }] };
+  const entry: AuditEntry = { at: now, event: event.type, actor };
+  if (event.type === 'stage-resolved-manually' && event.reason !== undefined) entry.reason = event.reason;
+  return { ...next, version: item.version + 1, updatedAt: now, audit: [...item.audit, entry] };
 }
 
 function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem {
@@ -273,7 +308,20 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       const attempts = s.attempts + 1;
       return withStage(item, event.stage, { state: 'pending', attempts, lastFailure: event.failure, nextAttemptAt: now + retryDelayMs(attempts) });
     }
+    case 'stage-lookup-failed': {
+      const s = item[event.stage];
+      if (s.state !== 'uncertain' && s.state !== 'in-progress') return fail();
+      const attempts = s.attempts + 1;
+      return withStage(item, event.stage, { state: 'uncertain', attempts, lastFailure: event.failure, nextAttemptAt: now + retryDelayMs(attempts) });
+    }
+    case 'stage-replay-requested': {
+      const s = item[event.stage];
+      if (p.state !== 'captured' || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return fail();
+      if (s.nextAttemptAt !== null && s.nextAttemptAt <= now) return item;
+      return withStage(item, event.stage, { nextAttemptAt: now });
+    }
     case 'stage-resolved-manually': {
+      if (event.reason !== undefined && !reasonFits(event.reason, event.stage)) return fail();
       const s = item[event.stage];
       if (s.state === 'manual') return item;
       if (p.state !== 'captured' || s.state === 'done' || s.state === 'not-started') return fail();
