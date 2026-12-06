@@ -30,6 +30,7 @@
     "preview:wrangler": "npx wrangler pages deploy dist --project-name=mwt-website-preview",
     "test:e2e": "npm run build && playwright test",
     "content:check": "node scripts/check-content.mjs",
+    "content:readiness": "node scripts/content-readiness.mjs",
     "spec:lint": "node scripts/spec-lint.mjs",
     "legacy:check": "node scripts/legacy-url-inventory.mjs",
     "quality": "lhci autorun && node scripts/page-weight.mjs dist"
