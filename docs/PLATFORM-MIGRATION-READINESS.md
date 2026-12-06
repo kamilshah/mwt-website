@@ -221,5 +221,5 @@ This matches the order in charity-platform's revised sequence (gap assessment §
 - **Rules in Apps Script:** two copies of the Gift Aid rules could drift. Mitigation: port with the same golden tests, and retire one copy at extraction.
 - **Retention not yet confirmed:** Gift Aid's 4-year rule versus HMRC's record-keeping period.
 - **One Workspace account owns the Apps Scripts:** if that person leaves, the scripts and web apps stop. Mitigation: move ownership to a role account (owner action).
-- **Personal data in URLs:** the forms send what visitors type only in a POST body, but no automated test checks that no page ever puts form values in a URL. The existing privacy-surface test doesn't prove this. Follow-up for T-025 [planned] (`specs/08` §6).
+- **Personal data in URLs:** the forms send what visitors type only in a POST body. Since T-083, `tests/unit/url-privacy.test.mjs` and `tests/e2e/url-privacy.spec.mjs` check that no form value reaches a page address or request URL (`specs/08` §6).
 - **No production evidence yet:** every capability is at R1 or below for production. The trial site was first deployed on 2026-12-05 (the PR #104 merge) but has no recorded smoke test, and a trial deployment is not production evidence. Extraction before R2 would move unproven code.
