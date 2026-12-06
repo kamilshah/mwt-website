@@ -137,6 +137,13 @@ describe('Cloudflare credentials never reach pull-request code (T-034)', () => {
     }
   });
 
+  it('preview cleanup keeps previews only for open same-repository, non-Dependabot PRs (a fork PR reusing a branch name keeps none)', () => {
+    const list = byName('cleanup-cloudflare-preview.yml').split('- name: List the branches of open pull requests')[1].split('- name:')[0];
+    assert.ok(list.includes('select(.head.repo.full_name == \\"$GITHUB_REPOSITORY\\"'), 'fork PRs are excluded');
+    assert.ok(list.includes('.user.login != \\"dependabot[bot]\\"'), 'Dependabot PRs are excluded');
+    assert.doesNotMatch(list, /--jq '\.\[\]\.head\.ref'/, 'not every open PR');
+  });
+
   it('every Pages deploy uploads a pre-built bundle (--no-bundle) with the pinned Wrangler, and none creates a project', () => {
     let deploys = 0;
     for (const { name, text } of workflows) {

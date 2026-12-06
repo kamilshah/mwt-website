@@ -46,8 +46,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' > "$RUNNER_TEMP/open-branches.txt"
-          echo "$(wc -l < "$RUNNER_TEMP/open-branches.txt") open pull request(s)."
+          # Only same-repository, non-Dependabot PRs get previews (deploy-preview.yml), so only their branches keep one:
+          # a fork PR that reuses a branch name must not hold a stale preview open.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.repo.full_name == \"$GITHUB_REPOSITORY\" and .user.login != \"dependabot[bot]\") | .head.ref" \
+            > "$RUNNER_TEMP/open-branches.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/open-branches.txt") open same-repository pull request(s)."
 
       - name: Delete stale preview deployments
         env:
