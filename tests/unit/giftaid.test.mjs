@@ -211,19 +211,39 @@ describe('POST /api/gift-aid', () => {
       return { status: res.status, error: (await res.json()).error };
     };
     const REFUSED = { status: 400, error: 'We could not read your declaration. Please try again.' };
+    const base = { ...VALID, firstName: 'Zoë' };
     for (const ch of ['a', '€', '😀']) {
-      assert.notDeepEqual(await outcome(sizedBody(VALID, 10000, ch)), REFUSED, `${ch}: exactly at the limit`);
-      const over = sizedBody(VALID, 10001, ch);
+      // Exactly at the limit: accepted and processed in full (Sheet, then both emails), not merely "not refused".
+      // The size padding goes in a field the handler ignores. A synthetic first name with a 2-byte letter (names
+      // allow any Unicode letter) proves the body is decoded as UTF-8 on the way downstream.
+      const atLimit = fakeFetch();
+      const res = await handleGiftAid(request(sizedBody(base, 10000, ch)), ENV, atLimit, () => NOW);
+      assert.equal(res.status, 200, `${ch}: exactly at the limit is accepted`);
+      const body = await res.json();
+      assert.match(body.reference, /^GA-[0-9a-f]{8}$/, `${ch}: a reference is issued`);
+      assert.equal(atLimit.sheet.length, 1, `${ch}: saved to the Sheet once`);
+      assert.equal(atLimit.sheet[0].id, body.reference);
+      assert.equal(atLimit.sheet[0].record.postcode, SAMPLE_POSTCODE, `${ch}: the declaration is decoded intact`);
+      assert.equal(atLimit.sheet[0].record.firstName, base.firstName, `${ch}: the name is decoded intact`);
+      assert.equal(atLimit.emails.length, 2, `${ch}: donor and Gift Aid mailbox emails sent`);
+      assert.equal(atLimit.emails[0].headers.To, DONOR_EMAIL);
+      for (const email of atLimit.emails) assert.ok(email.text.includes(base.firstName), `${ch}: the name reaches both emails`);
+
+      const over = sizedBody(base, 10001, ch);
       const f = fakeFetch();
       assert.deepEqual(await outcome(over, f), REFUSED, `${ch}: one byte over`);
       assert.equal(f.all.length, 0, `${ch}: nothing processed`);
       if (ch !== 'a') assert.ok(over.length <= 10000, 'the old string-length check would have let this through');
     }
-    const double = sizedBody(VALID, 20000, '€');
+    const double = sizedBody(base, 20000, '€');
     assert.ok(double.length < 10000);
-    assert.deepEqual(await outcome(double), REFUSED);
+    const doubleFetch = fakeFetch();
+    assert.deepEqual(await outcome(double, doubleFetch), REFUSED);
+    assert.equal(doubleFetch.all.length, 0, 'nothing processed');
     const logged = logs.join('\n');
     for (const ch of ['€', '😀', 'aaaaaaaaaa']) assert.ok(!logged.includes(ch), 'no body content in logs');
+    assertNoPersonalData(logged);
+    assert.ok(!logged.includes(base.firstName), 'the donor name is not logged');
   });
 });
 

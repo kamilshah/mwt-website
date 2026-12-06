@@ -199,19 +199,34 @@ describe('POST /api/contact', () => {
       return { status: res.status, error: (await res.json()).error };
     };
     const REFUSED = { status: 400, error: 'We could not read your message. Please try again.' };
+    // The message itself carries multibyte text, so the test also proves it is decoded intact downstream;
+    // the size padding goes in a field the handler ignores, because the message is capped at 2,000 characters.
+    const base = { ...VALID, message: 'A question about the £7 Fidyah, € gifts and 😀 replies.' };
     for (const ch of ['a', '€', '😀']) {
-      assert.notDeepEqual(await outcome(sizedBody(VALID, 20000, ch)), REFUSED, `${ch}: exactly at the limit`);
-      const over = sizedBody(VALID, 20001, ch);
+      // Exactly at the limit: accepted and processed in full, not merely "not refused".
+      const atLimit = fakeFetch(200);
+      const res = await handleContact(request(sizedBody(base, 20000, ch)), ENV, atLimit);
+      assert.equal(res.status, 200, `${ch}: exactly at the limit is accepted`);
+      assert.deepEqual(await res.json(), { ok: true }, `${ch}: success response`);
+      assert.ok(atLimit.all.some((c) => c.url.includes('turnstile')), `${ch}: verification ran`);
+      assert.equal(atLimit.calls.length, 1, `${ch}: one internal email sent`);
+      assert.equal(atLimit.calls[0].email.headers.To, INBOX, `${ch}: to the inbox`);
+      assert.ok(atLimit.calls[0].email.text.includes(base.message), `${ch}: the message arrives decoded intact`);
+
+      const over = sizedBody(base, 20001, ch);
       const f = fakeFetch(200);
       assert.deepEqual(await outcome(over, f), REFUSED, `${ch}: one byte over`);
       assert.equal(f.all.length, 0, `${ch}: nothing processed`);
       if (ch !== 'a') assert.ok(over.length <= 20000, 'the old string-length check would have let this through');
     }
-    const double = sizedBody(VALID, 40000, '€');
+    const double = sizedBody(base, 40000, '€');
     assert.ok(double.length < 20000);
-    assert.deepEqual(await outcome(double), REFUSED);
+    const doubleFetch = fakeFetch(200);
+    assert.deepEqual(await outcome(double, doubleFetch), REFUSED);
+    assert.equal(doubleFetch.all.length, 0, 'nothing processed');
     const logged = logs.join('\n');
     for (const ch of ['€', '😀', 'aaaaaaaaaa']) assert.ok(!logged.includes(ch), 'no body content in logs');
+    assertNoPiiLogged();
   });
 
   it('returns 503 without sending when email settings are missing', async () => {
