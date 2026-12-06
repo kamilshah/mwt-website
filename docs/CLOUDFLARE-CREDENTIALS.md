@@ -93,4 +93,4 @@ The settings each function reads are listed in `specs/09-editorial-and-delivery.
 
 ## 7. Not covered here
 
-The second reviewer, the `main` ruleset's administrator bypass, code-owner review and required checks are **review governance**, decided separately by the owner. They matter here because anyone who can change `main` can change these workflows.
+The second reviewer, the `main` ruleset's administrator bypass, code-owner review and required checks are **review governance**, decided separately by the owner (the `main` ruleset decision of 2026-12-06 is in `specs/09-editorial-and-delivery.md` §7). They matter here because anyone who can change `main` can change these workflows.

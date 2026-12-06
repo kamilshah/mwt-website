@@ -88,7 +88,7 @@ Actions minutes are billed once the repository is private, so CI does only the w
 - A PR that only changes docs (`specs/`, `docs/`, `.claude/` or Markdown at the root) runs `verify` only; `build`, `e2e`, the preview and the report skip. Anything else, including tests, scripts and workflows, runs the full pipeline.
 - `report` (Lighthouse, about 3 minutes) runs only when the built pages could change: `app/`, `components/`, `content/`, `lib/`, `public/`, the packages, `next.config`, `lighthouserc.cjs` or the build and report scripts.
 - The Playwright browser is cached per Playwright version.
-- The *Unit Tests* and *AI Spell Check* workflows were removed: `verify` already runs every test and CSpell (the `main` ruleset requires no status checks).
+- The *Unit Tests* and *AI Spell Check* workflows were removed: `verify` already runs every test and CSpell (the `main` ruleset requires no status checks today; requiring them was decided on 2026-12-06, §7).
 - The Merge Gatekeeper runs only after *Build on Pass* or *AI PR Reviewer*, not after every workflow.
 - Every job has `timeout-minutes`, so a stuck job cannot use up the allowance.
 - Dependabot opens its PRs monthly (security updates still arrive when published).
@@ -221,7 +221,11 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 - No workflow uses `pull_request_target`. A job run for a pull request may only use a secret (other than `GITHUB_TOKEN`) behind a same-repository check, so forks run the tests without secrets (`tests/scripts/workflow-guardrails.test.mjs`).
 - `/ai-fix` comments only run for the owner, members and collaborators, on same-repository PRs.
 - `SECURITY.md` says how to report a problem privately; `.github/CODEOWNERS` names the owner for CI, scripts, server code, headers, the editor config, agent rules and dependencies, and (T-078) the pinned deploy toolchain `tools/`, the guardrail tests `tests/scripts/`, npm and Wrangler configuration and `next.config.ts`; `tests/scripts/codeowners.test.mjs` keeps every entry.
-- Owner settings (not in code): secret scanning and push protection on; Dependabot alerts on; private vulnerability reporting on; fork PR workflows need approval for all external contributors; "Require review from Code Owners" in the `main` ruleset; write access only for trusted people.
+- Owner settings (not in code): secret scanning and push protection on; Dependabot alerts on; private vulnerability reporting on; fork PR workflows need approval for all external contributors; write access only for trusted people.
+- **The `main` ruleset** (owner decision, 2026-12-06, #125; the owner applies it in GitHub, `11` §5.4 decision 9):
+  - Required status checks must pass. Which checks is confirmed by the owner when applying; proposed: `verify`, `build` and `e2e` from *Build on Pass* (docs-only PRs skip `build` and `e2e`, §5, and GitHub counts a skipped required check as passing), not `report` (Lighthouse timing varies between runs) and not the AI review (advisory, `AGENTS.md` §8a).
+  - "Require review from Code Owners" is on, for paths in `.github/CODEOWNERS`.
+  - Administrators may bypass, because the repository has one human administrator and GitHub can stop the owner merging their own PR. Bypass is an exception, not a replacement for the PR workflow: every change still goes through a PR (no direct commits to `main`); independent agent reviews are obtained where practical; CI results are checked and review comments resolved before merging; bypass is used only when the normal merge path is unavailable or an explicitly justified exception applies; and the reason for any bypass is recorded in the PR.
 
 The Pages Functions are bundled once from a full checkout: in the PR build for previews, and in *Deploy Trial Site* for the trial site and production. Every deploy uploads that bundle with `--no-bundle` (§2).
 ## 8. DNS and hosting runbook (IONOS)
