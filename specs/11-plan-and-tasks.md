@@ -93,6 +93,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-041 | Tests: one layout, fail instead of skip in CI, counts derived from data (Lighthouse median of 3 runs: done in T-030) | 10 | T-032 | IT Director | Done (2026-12-01) |
 | T-048 | Illustrations: original token-coloured SVG scenes for page banners and funds without photos, echoing the previous website's imagery | 07 §6 | | IT Director | Done (2026-12-01) |
 | T-070 | Charity configuration: the charity's identity, contact details, logo, website metadata, bank details and "ways to give" funds move into `content/charity.json`, checked by `lib/tenant/config.ts`; shared components read them through `lib/site.ts` instead of hard-coding them. Every page's text, links, metadata and structured data are unchanged (`docs/TENANT-CONFIG.md`) | `docs/TENANT-CONFIG.md`, 01, 06 | | IT Director | Done (2026-12-05) |
+| T-078 | CODEOWNERS covers the deploy guarantees (#125): `/tools/` (the pinned Wrangler every deploy installs), `/tests/scripts/` (workflow and credential guardrails), `/.npmrc`, `/wrangler.*` and `/next.config.ts` need the owner's review, and `tests/scripts/codeowners.test.mjs` keeps every entry. The `main` ruleset settings remain an owner decision (§5.4, decision 9) | 09 §7 | T-034 | IT Director | Done (2026-12-06) |
 
 
 **Q-8 (owner decision, 2026-12-05; [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md)):** the separate CMS infrastructure for MWT (T-063 to T-067: R2, D1, Cloudflare Access, editor screens and the AI key) is **paused**, so the owner doesn't create those resources. The code already built (T-061, T-062, and the T-066 and T-067 rules) stays, for extraction into the platform's Website Module. **Interim content editing stays required and is in place:**
@@ -154,6 +155,7 @@ This doesn't delay MWT's launch: no launch-gate item (§5.1) depends on T-063 to
 6. Backup frequency and encrypted store.
 7. The "Review" rows in 09 §7.
 8. CEO approval of the constitution's analytics note.
+9. The `main` ruleset (#125): whether to require passing status checks (none today, 09 §5), whether "Require review from Code Owners" is on (09 §7 lists it as an owner setting), and whether admins can bypass. CODEOWNERS entries only take effect with code-owner review on.
 
 ### 5.5 Readiness status after the 2026-12-05 merges (post-merge verification)
 
