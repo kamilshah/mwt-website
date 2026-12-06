@@ -23,6 +23,8 @@ It is **report-only**. It always finishes successfully, it isn't part of `npm ru
 | Duplicate canonical URLs | Two pages claim the same canonical address. |
 | Canonical points to another page | A page's canonical isn't its own address on the canonical domain. |
 | Indexable page with no canonical | A page that search engines may index has no canonical link. |
+| Should be kept out of search, but is indexable | `specs/01` §3 notes the page as `noindex`, but the build generated it without a `noindex` robots tag, so search engines may index it. |
+| Kept out of search, but `specs/01` doesn't say so | The page has a `noindex` robots tag that `specs/01` §3 doesn't note, so it may have dropped out of search by mistake. |
 | Indexable page absent from the sitemap | A page that search engines may index isn't listed in `sitemap.xml`. |
 | Sitemap entry with no page | `sitemap.xml` lists an address that wasn't built. |
 | noindex page listed in the sitemap | A page kept out of search is listed in the sitemap anyway. |

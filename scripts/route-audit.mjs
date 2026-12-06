@@ -159,13 +159,19 @@ export function audit({ inventory, funds, pages, redirects, build, siteUrl }) {
   }
   for (const [url, routes] of byCanonical) if (routes.length > 1) canonical.duplicate.push({ canonical: url, routes: routes.sort() });
 
+  // Robots, both ways: a page specs/01 keeps out of search must be built with noindex, and a noindex page must be
+  // one specs/01 says is kept out of search (otherwise it may have dropped out of search by mistake).
+  const robots = { notNoindex: [], unexpectedNoindex: [] };
   const sitemap = { absent: [], noPage: [], noindexListed: [] };
   for (const [route, page] of built) {
     if (SYSTEM_PAGES.includes(route)) continue;
+    const meant = inventory.noindex.has(route);
     if (page.noindex) {
-      classified.noindex.push({ route, inInventory: inventory.noindex.has(route) });
+      if (meant) classified.noindex.push({ route });
+      else robots.unexpectedNoindex.push({ route });
       if (inSitemap.has(route)) sitemap.noindexListed.push({ route });
-    } else if (!inSitemap.has(route)) sitemap.absent.push({ route });
+    } else if (meant) robots.notNoindex.push({ route });
+    else if (!inSitemap.has(route)) sitemap.absent.push({ route });
   }
   for (const route of build.sitemap) if (!built.has(route)) sitemap.noPage.push({ route });
 
@@ -207,7 +213,7 @@ export function audit({ inventory, funds, pages, redirects, build, siteUrl }) {
     else classified.draft.push({ route, redirect: redirected(redirects, route)?.to ?? null });
   }
 
-  return { missing, unexpected, canonical, sitemap, funds: fundCheck, conflicts, differences, classified };
+  return { missing, unexpected, canonical, robots, sitemap, funds: fundCheck, conflicts, differences, classified };
 }
 
 /** The number of findings that need a look (classified items are accounted for). */
@@ -218,6 +224,8 @@ export function findingCount(r) {
     r.canonical.duplicate.length +
     r.canonical.elsewhere.length +
     r.canonical.absent.length +
+    r.robots.notNoindex.length +
+    r.robots.unexpectedNoindex.length +
     r.sitemap.absent.length +
     r.sitemap.noPage.length +
     r.sitemap.noindexListed.length +
@@ -241,6 +249,8 @@ export function formatReport(r) {
   section('Duplicate canonical URLs', r.canonical.duplicate, (i) => `${i.canonical}: ${i.routes.join(', ')}`);
   section('Canonical points to another page', r.canonical.elsewhere, (i) => `${i.route} -> ${i.canonical}`);
   section('Indexable page with no canonical', r.canonical.absent, (i) => i.route);
+  section('Should be kept out of search (specs/01 §3), but is indexable', r.robots.notNoindex, (i) => i.route);
+  section('Kept out of search (noindex), but specs/01 §3 does not say so', r.robots.unexpectedNoindex, (i) => i.route);
   section('Indexable page absent from the sitemap', r.sitemap.absent, (i) => i.route);
   section('Sitemap entry with no page', r.sitemap.noPage, (i) => i.route);
   section('noindex page listed in the sitemap', r.sitemap.noindexListed, (i) => i.route);
@@ -255,7 +265,7 @@ export function formatReport(r) {
   section('  Redirects (public/_redirects)', c.redirect, (i) => `${i.from} -> ${i.to} (${i.status})`);
   section('  Retired (specs/02 §2 drop)', c.retired, (i) => i.from);
   section('  Drafts (published: false)', c.draft, (i) => (i.redirect ? `${i.route} (redirected to ${i.redirect} meanwhile)` : i.route));
-  section('  Kept out of search (noindex)', c.noindex, (i) => (i.inInventory ? i.route : `${i.route} (noindex not noted in specs/01 §3)`));
+  section('  Kept out of search (noindex, as specs/01 §3 says)', c.noindex, (i) => i.route);
   section('  Old addresses still to triage (specs/02 §2)', c.triage, (i) => i.from);
   section('  Framework pages', c.system, (i) => i.route);
   out.push('', 'How to act on these: docs/ROUTE-AUDIT.md');

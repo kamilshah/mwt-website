@@ -107,7 +107,8 @@ describe('route parity audit (T-075)', () => {
     assert.deepEqual(r.classified.retired, [{ from: '/old-gone/' }]);
     assert.deepEqual(r.classified.triage, [{ from: '/?p=NNN' }]);
     assert.deepEqual(r.classified.draft, [{ route: '/guide/', redirect: null }, { route: '/kaffarah/', redirect: '/product/alpha/' }]);
-    assert.deepEqual(r.classified.noindex, [{ route: '/donate/basket/', inInventory: true }]);
+    assert.deepEqual(r.classified.noindex, [{ route: '/donate/basket/' }]);
+    assert.deepEqual(r.robots, { notNoindex: [], unexpectedNoindex: [] });
     assert.deepEqual(r.classified.system, [{ route: '/404/' }]);
     assert.deepEqual(r.missing, [], 'a draft page is not missing');
   });
@@ -157,10 +158,20 @@ describe('route parity audit (T-075)', () => {
     assert.deepEqual(r.unexpected, [], 'a published editor page is expected');
   });
 
-  it('notes a noindex page the inventory does not mention', () => {
-    const r = run({ ...CLEAN, '/secret/': { noindex: true } }, CLEAN_SITEMAP);
-    assert.ok(r.classified.noindex.some((n) => n.route === '/secret/' && !n.inInventory));
+  it('reports a page specs/01 keeps out of search that was built indexable, even if the sitemap lists it', () => {
+    const r = run({ ...CLEAN, '/donate/basket/': {} }, [...CLEAN_SITEMAP, '/donate/basket/']);
+    assert.deepEqual(r.robots.notNoindex, [{ route: '/donate/basket/' }]);
+    assert.deepEqual(r.classified.noindex, []);
+    assert.ok(findingCount(r) >= 1);
+    assert.match(formatReport(r), /Should be kept out of search \(specs\/01 §3\), but is indexable: 1\n {2}- \/donate\/basket\//);
+  });
+
+  it('reports a page kept out of search that specs/01 does not mention, whether or not it is in the inventory', () => {
+    const r = run({ ...CLEAN, '/secret/': { noindex: true }, '/about-us/': { noindex: true } }, CLEAN_SITEMAP);
+    assert.deepEqual(r.robots.unexpectedNoindex, [{ route: '/about-us/' }, { route: '/secret/' }]);
     assert.deepEqual(r.unexpected, [{ route: '/secret/' }]);
+    assert.ok(!r.classified.noindex.some((n) => n.route === '/secret/' || n.route === '/about-us/'), 'not accounted for');
+    assert.deepEqual(r.sitemap.noindexListed, [{ route: '/about-us/' }]);
   });
 
   it('prints paths and classifications only, never page text', () => {
