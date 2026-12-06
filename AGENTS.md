@@ -65,7 +65,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 
 ## 6. Workflow
 
-- **One task per branch and PR.** Title: `T-### short description` (a bug without a task ID: `Bug #N short description`, §10 "Bugs"). Link the spec section(s) and task ID.
+- **One task per branch and PR.** Title: `T-### short description` (a bug without a task ID: `Bug #N short description`, §10 "Bugs"). Link the spec section(s) and the task ID where there is one; a bug without a task ID links its bug issue (`Refs #N`) and the requirement, spec section or documented behaviour it restores.
 - Every PR must have a green CI run and a preview URL.
 - Content and campaign changes need review by the Treasurer (fund codes) and approval by the CEO before merge to production.
 - Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
