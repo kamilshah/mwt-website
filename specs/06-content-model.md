@@ -112,6 +112,8 @@ Pages created in the CMS are **data, not files in this repository**: editing and
   - **FAQs:** native `<details>`, with no JavaScript.
   - **Images:** plain `<img>` with width and height (next/image needs the Next.js runtime). The first block's image loads eagerly; the rest load lazily.
   - **Media:** found through a resolver; unknown items, and unsafe addresses, are left out.
+  - **Never shown:** protected-content metadata, consent references and review dates stay in the data and are never printed on the page.
+  - **Coverage (T-074):** every template and block type is rendered end to end (check, snapshot, lookup, render) in `components/cms/CmsPage.templates.test.tsx`; a new template or block type fails it until covered.
 - **Published snapshot** (`lib/cms/snapshot.ts`): one immutable, versioned JSON document (format 1, at most 1 MB) with the settings and every published page. `buildSnapshot` refuses the whole snapshot when:
   - any page is invalid;
   - two pages share an address;
