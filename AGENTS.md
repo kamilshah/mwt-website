@@ -169,3 +169,11 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 - Don't invent facts in a story: fund codes, amounts, Zakat eligibility, rates, dates, legacy URLs and religious content come from a cited source or the responsible person, or are marked `[TBD]`.
 - A story that would add a workflow, schedule, secret, Cloudflare resource or dependency says so, and needs the owner's approval before it is built.
 - A story that touches donor data, payments, reconciliation, analytics tags, the privacy policy, religious text, DNS, custom domains or go-live says so in its first lines; the owner decides it before it is accepted (section 7).
+
+### Picking up issues
+- Labels: `story` and `proposed` (drafted) → `ready` (accepted by the owner) → `in-progress` (Claude working) → closed by the merged PR (`Closes #N`). `priority` marks what to take first.
+- Only the owner adds `ready` or `priority`. Before starting, Claude checks in the issue's events that @kamilshah added `ready`; if not, it reports this and does not start.
+- Claude picks up an issue only when the owner asks in the Claude session ("pick up #N", or "the next ready issue": `priority` first, then the oldest `ready`). No scheduled or automatic pickup without the owner's approval.
+- Before starting, Claude checks the issue is ready: acceptance criteria present, blockers cleared, no section 7 area unless the owner approved it on the issue, and small enough for one reviewable PR. Otherwise it asks on the issue or proposes a split.
+- Claude comments a short plan (files, tests, open questions) on the issue, adds `in-progress`, and works on its own branch: one issue per PR, titled `T-### short description`, with `Closes #N`, tests, spec updates (including moving the accepted story into `specs/03`/`specs/11` if it isn't there yet) and `npm run check` passing.
+- The review-response loop above then applies. If work stops, Claude removes `in-progress` and says why on the issue.
