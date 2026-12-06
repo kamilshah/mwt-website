@@ -98,6 +98,6 @@ Each row of 08 redirect map returns 308 to the expected URL.
 
 ## 5. Accessibility and performance gates
 - axe-core in the E2E tests (`tests/e2e/a11y.spec.mjs`, 12 key pages plus the open Projects menu, the checkout form (with a basket, the Gift Aid declaration open, and its error state) and the contact form's error state, desktop and mobile): no serious or critical WCAG 2.x A/AA issues (T-021, implemented).
-- Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: job `report` in *Build on Pass*; unit tests `tests/scripts/quality-report.test.mjs`).
+- Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: job `report` in *Build on Pass*; unit tests `tests/scripts/quality-report.test.mjs`, which also check that `lighthouserc.cjs` keeps the budgets and asserts them on the median of an odd number of runs (at least 3), and run Lighthouse CI's own assertion code to show one slow LCP run passes while a slow median fails).
 ## 6. UAT checklist (CEO, Treasurer)
 ## 7. Defect triage
