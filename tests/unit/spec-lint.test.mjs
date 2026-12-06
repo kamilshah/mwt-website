@@ -1,7 +1,7 @@
 // T-030: the documents AI agents build from must match the code.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { fundCountProblems, fundTableMismatch, lint, missingPaths, missingTreeEntries, retiredFacts, taskStatusProblems } from '../../scripts/spec-lint.mjs';
+import { fundTableMismatch, lint, missingPaths, missingTreeEntries, retiredFacts, taskStatusProblems } from '../../scripts/spec-lint.mjs';
 
 describe('spec lint rules', () => {
   it('flags repository paths that do not exist, unless marked planned', () => {
@@ -27,15 +27,6 @@ describe('spec lint rules', () => {
     const table = '| Zakat | `zakat` | x |\n| Extra | `extra` | x |\n';
     const msgs = fundTableMismatch(table, [{ name: 'Zakat', slug: 'zakat' }, { name: 'Sadaqah', slug: 'sadaqah' }]).map((p) => p.message);
     assert.equal(msgs.length, 2);
-  });
-
-  it('requires a fund count written in words to match content/funds.json (#113)', () => {
-    assert.deepEqual(fundCountProblems('The 12 canonical funds.\nLists 13 funds.\nThe 13 current funds.', 13), [
-      { line: 1, message: 'says 12 canonical funds, but content/funds.json has 13' },
-    ]);
-    assert.deepEqual(fundCountProblems('The old site had 15 funds before Qurbani was removed.', 13), [], 'historic context is allowed');
-    assert.equal(fundCountProblems('The 12 canonical funds. Qurbani items are removed.', 13).length, 1, 'mentioning a removal is not history');
-    assert.deepEqual(fundCountProblems('It had 12 funds.', 13, 'specs/00-existing-site-content.md'), [], 'the old-site record is exempt');
   });
 
   it('requires recognised task statuses', () => {

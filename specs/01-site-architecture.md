@@ -32,7 +32,7 @@
 
 ### Treasurer (Multi-Channel Donation Reconciliation & Reporting)
 
-- **Canonical Fund Mapping:** Every fund and campaign uses a standardized canonical fund slug/code aligned with `specs/00-existing-site-content.md` and the donation catalogue (every fund in `content/funds.json`, listed in `04-donation-and-payments.md` §2) so website orders, bank transfer references, JustGiving, and MuslimGiving campaigns map consistently.
+- **Canonical Fund Mapping:** Every fund and campaign uses a standardized canonical fund slug/code aligned with `specs/00-existing-site-content.md` and the donation catalogue (the 13 funds in `content/funds.json`, listed in `04-donation-and-payments.md` §2) so website orders, bank transfer references, JustGiving, and MuslimGiving campaigns map consistently.
 - **Multi-Channel Reporting (planned, `[TBD]`):** Supports exporting structured reconciliation data (such as CSV reports for Microsoft 365 Excel / Google Sheets workflows) broken down by canonical fund, giving channel (website checkout, bank transfer, JustGiving, MuslimGiving), and reporting period.
 - **PII & Gift Aid Separation:** Donor financial reconciliation and HMRC Gift Aid records stay in restricted, access-controlled accounting/reporting flows—never exposed in public pages, static builds, CI/PR logs, or analytics events.
 
@@ -120,7 +120,7 @@ components/
 ├── illustrations/                    # Illustration (inline SVG scenes), PageBanner (T-048)
 └── Tbd.tsx                           # "[To be confirmed]" marker
 content/
-├── funds.json                        # The canonical funds (04 §2): single source of truth
+├── funds.json                        # The 13 funds (04 §2): single source of truth
 ├── funds/                            # Optional long descriptions per fund (source recorded)
 └── pages/                            # Editor-managed pages (06 §4a)
 functions/
