@@ -158,3 +158,13 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 - Existing stop-and-ask rules for donor data, Gift Aid, payments, privacy, security, religious content and launch gates remain in force.
 - Material architectural, legal, privacy, security or product decisions not settled by the specifications must be escalated to the owner; agents must not settle them by consensus.
 - Final independent status is **PASS**, **REQUEST CHANGES**, or **BLOCKED**, with exact SHA, unresolved findings and checks actually verified. PASS is not merge permission.
+
+### User stories and GitHub Issues
+- GitHub Issues are drafts for discussion, not the source of truth. Accepted stories move into `specs/03-requirements.md` (Given/When/Then, with a `REQ-*` ID) and tasks into `specs/11-plan-and-tasks.md` (`T-*` ID) in a PR; until then an issue's task ID is provisional.
+- Label proposed stories `story` and `proposed`; the owner alone accepts, rejects or reorders them.
+- An issue drafted by an AI says so in its first line (for example `Drafted by ChatGPT`), because GitHub shows the owner as its author.
+- Before proposing a story, check the existing specs, scripts and tests (for example `tests/unit/redirects.test.mjs`, `legacy-urls.test.mjs`, `old-site-parity.test.mjs`) and either extend them or name the gap; never propose a check that already exists.
+- Reference the existing `REQ-*`/`T-*` IDs a story builds on, or mark it as new. Name blockers: owner inputs, Treasurer/CEO/scholar decisions, and other PRs.
+- This repository is public, so its issues are public: section 3 applies to them in full (no personal data, street addresses, postcodes, extra email addresses or secrets).
+- Don't invent facts in a story: fund codes, amounts, Zakat eligibility, rates, dates, legacy URLs and religious content come from a cited source or the responsible person, or are marked `[TBD]`.
+- A story that would add a workflow, schedule, secret, Cloudflare resource or dependency says so, and needs the owner's approval before it is built.
