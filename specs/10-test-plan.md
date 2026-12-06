@@ -25,7 +25,8 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Test ID | Requirement | Steps | Expected result | Type | Status |
 |---|---|---|---|---|---|
 | T-DON-001 | REQ-DON-001 | | | E2E | |
-| T-GA-001 | REQ-GA-001 | | | E2E | |
+| T-GA-001 | REQ-PAY-001 donation recording (T-088, #162) | `tests/unit/donation-recording.test.mjs` with `tests/helpers/donations-apps-script.mjs` (valid capture with the reconciliation fields; PayPal fee and net amount not invented; multiple fund lines; Gift Aid present and absent, one declaration per donation; duplicate request; timeout after the append, then lookup before retry; partial Sheet failure and safe replay; conflicting lines or captures refused; only a captured payment; lines must add up; payload missing; wrong secret and stale requests; counts-only responses; formula injection and numeric-looking IDs; payload put, get and remove; removal blanks and never deletes, Donations rows kept; failed and abandoned payments recorded without the address; no row ever deleted) | — |
+| REQ-GA-001 | | | E2E | |
 | T-CEO-001 | REQ-CEO-001 | | | Manual | |
 
 ### Implemented automated tests
