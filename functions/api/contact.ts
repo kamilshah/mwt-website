@@ -45,8 +45,10 @@ function logEvent(event: string, status?: number) {
 }
 
 async function readBody(request: Request): Promise<unknown> {
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) throw new Error('too-large');
+  // The limit is in bytes as received (#149): measure them before decoding, not JavaScript string length.
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > MAX_BODY_BYTES) throw new Error('too-large');
+  const raw = new TextDecoder().decode(bytes);
   const type = request.headers.get('content-type') ?? '';
   if (type.includes('application/json')) return JSON.parse(raw);
   if (type.includes('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(raw));

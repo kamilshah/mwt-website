@@ -44,6 +44,16 @@ function decodeRaw(raw) {
   return { mime, headers, text: parts[0], html: parts[1] };
 }
 
+/** Bug #149: a JSON body of exactly `bytes` UTF-8 bytes, padded with `ch` (so its JavaScript length can be far smaller). */
+function sizedBody(base, bytes, ch) {
+  const size = (s) => Buffer.byteLength(s, 'utf8');
+  const rest = bytes - size(JSON.stringify({ ...base, pad: '' }));
+  const pad = ch.repeat(Math.floor(rest / size(ch))) + 'a'.repeat(rest % size(ch));
+  const body = JSON.stringify({ ...base, pad });
+  assert.equal(size(body), bytes);
+  return body;
+}
+
 function request(body, { origin = ORIGIN, type = 'application/json', method = 'POST' } = {}) {
   const headers = { 'content-type': type };
   if (origin) headers.origin = origin;
@@ -180,6 +190,28 @@ describe('POST /api/contact', () => {
     assert.equal((await handleContact(request('{not json'), ENV, fakeFetch())).status, 400);
     assert.equal((await handleContact(request('x', { type: 'text/plain' }), ENV, fakeFetch())).status, 400);
     assert.equal((await handleContact(request({ ...VALID, message: 'a'.repeat(25_000) }), ENV, fakeFetch())).status, 400);
+  });
+
+  // Bug #149: the 20,000-byte limit is counted in UTF-8 bytes, not JavaScript string length.
+  it('rejects bodies over 20,000 UTF-8 bytes, whatever the characters, and accepts them at the limit (#149)', async () => {
+    const outcome = async (body, f = fakeFetch(200)) => {
+      const res = await handleContact(request(body), ENV, f);
+      return { status: res.status, error: (await res.json()).error };
+    };
+    const REFUSED = { status: 400, error: 'We could not read your message. Please try again.' };
+    for (const ch of ['a', '€', '😀']) {
+      assert.notDeepEqual(await outcome(sizedBody(VALID, 20000, ch)), REFUSED, `${ch}: exactly at the limit`);
+      const over = sizedBody(VALID, 20001, ch);
+      const f = fakeFetch(200);
+      assert.deepEqual(await outcome(over, f), REFUSED, `${ch}: one byte over`);
+      assert.equal(f.all.length, 0, `${ch}: nothing processed`);
+      if (ch !== 'a') assert.ok(over.length <= 20000, 'the old string-length check would have let this through');
+    }
+    const double = sizedBody(VALID, 40000, '€');
+    assert.ok(double.length < 20000);
+    assert.deepEqual(await outcome(double), REFUSED);
+    const logged = logs.join('\n');
+    for (const ch of ['€', '😀', 'aaaaaaaaaa']) assert.ok(!logged.includes(ch), 'no body content in logs');
   });
 
   it('returns 503 without sending when email settings are missing', async () => {

@@ -61,7 +61,9 @@ function decodeRaw(raw) {
 function fakeFetch({ sheetOk = true, sendStatus = 200, turnstile = true } = {}) {
   const sheet = [];
   const emails = [];
+  const all = [];
   const fn = async (url, init) => {
+    all.push(url);
     if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: turnstile }) };
     if (url === SHEET_URL) {
       sheet.push(JSON.parse(init.body));
@@ -71,13 +73,23 @@ function fakeFetch({ sheetOk = true, sendStatus = 200, turnstile = true } = {}) 
     emails.push(decodeRaw(JSON.parse(init.body).raw));
     return { ok: sendStatus === 200, status: sendStatus };
   };
-  return Object.assign(fn, { sheet, emails });
+  return Object.assign(fn, { sheet, emails, all });
+}
+
+/** Bug #149: a JSON body of exactly `bytes` UTF-8 bytes, padded with `ch` (so its JavaScript length can be far smaller). */
+function sizedBody(base, bytes, ch) {
+  const size = (s) => Buffer.byteLength(s, 'utf8');
+  const rest = bytes - size(JSON.stringify({ ...base, pad: '' }));
+  const pad = ch.repeat(Math.floor(rest / size(ch))) + 'a'.repeat(rest % size(ch));
+  const body = JSON.stringify({ ...base, pad });
+  assert.equal(size(body), bytes);
+  return body;
 }
 
 function request(body, { origin = ORIGIN } = {}) {
   const headers = { 'content-type': 'application/json' };
   if (origin) headers.origin = origin;
-  return new Request(`${ORIGIN}/api/gift-aid`, { method: 'POST', headers, body: JSON.stringify(body) });
+  return new Request(`${ORIGIN}/api/gift-aid`, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
 }
 
 let logs;
@@ -190,6 +202,28 @@ describe('POST /api/gift-aid', () => {
     assert.deepEqual(Object.keys((await res.json()).errors).sort(), ['declaration', 'postcode']);
     assert.equal(f.sheet.length + f.emails.length, 0);
     assertNoPersonalData(logs.join('\n'));
+  });
+
+  // Bug #149: the 10,000-byte limit is counted in UTF-8 bytes, not JavaScript string length.
+  it('rejects bodies over 10,000 UTF-8 bytes, whatever the characters, and accepts them at the limit (#149)', async () => {
+    const outcome = async (body, f = fakeFetch()) => {
+      const res = await handleGiftAid(request(body), ENV, f, () => NOW);
+      return { status: res.status, error: (await res.json()).error };
+    };
+    const REFUSED = { status: 400, error: 'We could not read your declaration. Please try again.' };
+    for (const ch of ['a', '€', '😀']) {
+      assert.notDeepEqual(await outcome(sizedBody(VALID, 10000, ch)), REFUSED, `${ch}: exactly at the limit`);
+      const over = sizedBody(VALID, 10001, ch);
+      const f = fakeFetch();
+      assert.deepEqual(await outcome(over, f), REFUSED, `${ch}: one byte over`);
+      assert.equal(f.all.length, 0, `${ch}: nothing processed`);
+      if (ch !== 'a') assert.ok(over.length <= 10000, 'the old string-length check would have let this through');
+    }
+    const double = sizedBody(VALID, 20000, '€');
+    assert.ok(double.length < 10000);
+    assert.deepEqual(await outcome(double), REFUSED);
+    const logged = logs.join('\n');
+    for (const ch of ['€', '😀', 'aaaaaaaaaa']) assert.ok(!logged.includes(ch), 'no body content in logs');
   });
 });
 
