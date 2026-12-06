@@ -5,7 +5,8 @@
 //      the thing is planned (planned, [TBD], not built, deferred, later phase).
 //   2. Retired facts (removed Qurbani funds, Ramadan 2026, the old Fidya rate and nisab) may only appear
 //      where the text says they were removed, renamed or redirected; specs/00 (old-site record) is exempt.
-//   3. The fund table in specs/04 must list exactly the funds in content/funds.json.
+//   3. The fund table in specs/04 must list exactly the funds in content/funds.json, and a fund count written in
+//      words ("13 funds", "the 12 canonical funds") must match it (stale "12" fixed, #113, owner 2026-12-06).
 //   4. Every task in specs/11 has a recognised status.
 // Usage: node scripts/spec-lint.mjs   (exit 1 and a list of problems when anything is out of step)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -23,6 +24,8 @@ const RETIRED = [
   { re: /£379\.66/, label: 'old nisab figure (now ≈£651.55 as of 30 Nov 2026)' },
 ];
 const RETIRED_CONTEXT = /\b(removed?|removing|redirect|renamed?|drop|legacy|old|retired|previous|historic|crawl|replace|instead|was|no Qurbani|not publish|never)/i;
+// Narrower than RETIRED_CONTEXT: a fund count is only historic when the line says so in the past tense.
+const COUNT_HISTORY = /\b(was|were|had|previously|formerly|old site)\b/i;
 const TASK_STATUS = /^(Todo|In progress|Blocked\b.*|Done\b.*)$/;
 
 function walk(dir, out = []) {
@@ -115,6 +118,18 @@ export function fundTableMismatch(specText, funds) {
   return problems;
 }
 
+/** A number of funds written in a document ("13 funds", "the 12 canonical funds") must equal the catalogue's. */
+export function fundCountProblems(text, count, file = '') {
+  if (/00-existing-site-content\.md$/.test(file)) return [];
+  const problems = [];
+  text.split('\n').forEach((line, i) => {
+    for (const m of line.matchAll(/\b(\d+) (?:canonical |current )?funds\b/gi)) {
+      if (Number(m[1]) !== count && !COUNT_HISTORY.test(line)) problems.push({ line: i + 1, message: `says ${m[0]}, but content/funds.json has ${count}` });
+    }
+  });
+  return problems;
+}
+
 export function taskStatusProblems(specText) {
   const problems = [];
   specText.split('\n').forEach((line, i) => {
@@ -126,15 +141,16 @@ export function taskStatusProblems(specText) {
 
 export function lint(root = '.') {
   const all = [];
+  const spec04 = path.join(root, 'specs/04-donation-and-payments.md');
+  const fundsFile = path.join(root, 'content/funds.json');
+  const funds = existsSync(fundsFile) ? JSON.parse(readFileSync(fundsFile, 'utf8')).funds : null;
   for (const file of documents(root)) {
     const text = readFileSync(file, 'utf8');
     const rel = path.relative(root, file);
-    for (const p of [...missingPaths(text, root), ...missingTreeEntries(text, root), ...retiredFacts(text, rel)]) all.push({ file: rel, ...p });
+    const counts = funds ? fundCountProblems(text, funds.length, rel) : [];
+    for (const p of [...missingPaths(text, root), ...missingTreeEntries(text, root), ...retiredFacts(text, rel), ...counts]) all.push({ file: rel, ...p });
   }
-  const spec04 = path.join(root, 'specs/04-donation-and-payments.md');
-  const fundsFile = path.join(root, 'content/funds.json');
-  if (existsSync(spec04) && existsSync(fundsFile)) {
-    const funds = JSON.parse(readFileSync(fundsFile, 'utf8')).funds;
+  if (existsSync(spec04) && funds) {
     for (const p of fundTableMismatch(readFileSync(spec04, 'utf8'), funds)) all.push({ file: 'specs/04-donation-and-payments.md', ...p });
   }
   const spec11 = path.join(root, 'specs/11-plan-and-tasks.md');

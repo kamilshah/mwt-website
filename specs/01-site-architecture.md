@@ -32,7 +32,7 @@
 
 ### Treasurer (Multi-Channel Donation Reconciliation & Reporting)
 
-- **Canonical Fund Mapping:** Every fund and campaign uses a standardized canonical fund slug/code aligned with `specs/00-existing-site-content.md` and the donation catalogue (the 13 funds in `content/funds.json`, listed in `04-donation-and-payments.md` §2) so website orders, bank transfer references, JustGiving, and MuslimGiving campaigns map consistently.
+- **Canonical Fund Mapping:** Every fund and campaign uses a standardized canonical fund slug/code aligned with `specs/00-existing-site-content.md` and the donation catalogue (every fund in `content/funds.json`, listed in `04-donation-and-payments.md` §2) so website orders, bank transfer references, JustGiving, and MuslimGiving campaigns map consistently.
 - **Multi-Channel Reporting (planned, `[TBD]`):** Supports exporting structured reconciliation data (such as CSV reports for Microsoft 365 Excel / Google Sheets workflows) broken down by canonical fund, giving channel (website checkout, bank transfer, JustGiving, MuslimGiving), and reporting period.
 - **PII & Gift Aid Separation:** Donor financial reconciliation and HMRC Gift Aid records stay in restricted, access-controlled accounting/reporting flows—never exposed in public pages, static builds, CI/PR logs, or analytics events.
 
@@ -63,7 +63,7 @@
 | `/gift-aid-form/` | `app/gift-aid-form/page.tsx` | Rules and estimator; online declaration form (`components/forms/GiftAidForm.tsx`, posting to `/api/gift-aid`) when `GIFTAID_FORM_ENABLED` is on, otherwise "coming soon" (T-042) |
 | `/contact-us/` | `app/contact-us/page.tsx` | Contact form posting to `/api/contact` |
 | `/100-donation-policy/`, `/privacy-policy/` | `app/100-donation-policy/page.tsx`, `app/privacy-policy/page.tsx` | Policy drafts from `02` §5a |
-| `/<slug>/` | `app/[slug]/page.tsx` | Editor-managed pages in `content/pages/`: the giving guides (`/zakat/`, `/sadaqah/`, `/fidiyah/`, `/kaffarah/`, `/lillah/`; `/ahlul-bayth-fund/` is a draft until consent is recorded) and `/counselling-and-psychotherapy/` |
+| `/<slug>/` | `app/[slug]/page.tsx` | Editor-managed pages in `content/pages/`: the giving guides (`/zakat/`, `/sadaqah/`, `/fidiyah/`, `/kaffarah/`, `/lillah/`, `/ahlul-bayth-fund/`) and `/counselling-and-psychotherapy/` |
 | `/admin/` | `public/admin/` | Website editor (Decap CMS), `noindex` |
 | `/sitemap.xml`, `/robots.txt` | `app/sitemap.ts`, `app/robots.ts` | |
 
@@ -120,7 +120,7 @@ components/
 ├── illustrations/                    # Illustration (inline SVG scenes), PageBanner (T-048)
 └── Tbd.tsx                           # "[To be confirmed]" marker
 content/
-├── funds.json                        # The 13 funds (04 §2): single source of truth
+├── funds.json                        # The canonical funds (04 §2): single source of truth
 ├── funds/                            # Optional long descriptions per fund (source recorded)
 └── pages/                            # Editor-managed pages (06 §4a)
 functions/
