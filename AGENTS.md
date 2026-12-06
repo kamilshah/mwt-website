@@ -71,6 +71,17 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 - Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
 - Add or update tests with each change; map them to requirement IDs in `specs/10-test-plan.md`. Test layout (`specs/10-test-plan.md` §1): component tests next to the code, `tests/unit/`, `tests/scripts/` (tooling, sensitive) and `tests/e2e/`; no `.only`, no silent skips, counts from the data.
 
+### Owner and governance tracking
+
+- Use the repository's **master owner/governance issue** ([#150](https://github.com/kamilshah/mwt-website/issues/150)) as the single living index for owner actions, decisions, approvals, external dependencies and governance blockers. Do not use a GitHub Project or create a separate Markdown action register.
+- Keep the master issue open. Maintain its current summary through concise, dated comments; update it when priorities, blockers, decisions or evidence materially change.
+- Link to existing implementation issues, PRs, specs and ADRs. Do not duplicate their detail in the master issue. Use child issues for discrete implementation or investigation work.
+- Distinguish owner actions, external approvals (CEO/Treasurer/trustees/specialists), technical follow-ups and evidence required. A tracker update or closure is not approval evidence.
+- Record material decisions and rationale in the authoritative spec, constitution/decision log or other appropriate record through the normal PR process. Formal or confidential approvals stay in the appropriate restricted governance record; put only a safe status and reference in the public issue.
+- Never put donor PII, credentials, secrets, confidential trustee deliberations or sensitive legal advice in GitHub issues.
+- Routine master-issue updates do not require a repository PR. Repository policy, code, specs and ADR changes still use a branch and PR; never commit directly to `main`.
+- Reconcile the master issue against open issues, PRs and relevant specs during engineering-management reviews. Do not claim it is current unless the linked records have been checked.
+
 ## 7. Stop and ask when
 
 - Two specs disagree, or a spec is silent on something the task needs.
