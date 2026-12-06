@@ -4,6 +4,8 @@ Written as part of the platform MVP specification, which now lives in the **char
 
 **Update (T-059, PR #84):** that PR acts on findings F3, F4 and F5 and cleanup items C1 and C3. It removes the duplicate Unit Tests and AI Spell Check workflows (the AI spell check now runs inside Build on Pass, only when CSpell fails), and docs-only PRs no longer build, run browser tests, deploy a preview or run Lighthouse. The findings below describe the repository before that change.
 
+**Update (2026-12-05, after PRs #104 and #105):** the audit text below is kept as written on 3 December. Since then, the trial deploy has succeeded, which supersedes the `mwt-website-test` row in §1, finding F6 and the "never succeeded" item in §5. Merging PR #104 (commit `3be8bc9`) ran *Deploy Trial Site* successfully for the first time (run 47542262516). It created the `mwt-website-test` Pages project and deployed the trial site. Merging PR #105 (commit `d083b06`) deployed it again (run 47543389200). This was a trial deployment, not a production launch: no production Pages project exists, and production promotion stays manual, separately approved and off (`specs/09-editorial-and-delivery.md` §2).
+
 **What was checked:**
 - the code and workflow files
 - GitHub's workflow-run history through the API
