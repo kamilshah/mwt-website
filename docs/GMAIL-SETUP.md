@@ -31,7 +31,7 @@ Use a new client for the website. Do not reuse any other Google credentials.
 6. Close the playground. The refresh token is a secret; treat it like a password.
 
 ## 5. Cloudflare Pages settings
-Cloudflare dashboard → Workers & Pages → the project → **Settings → Variables and Secrets**. Add, for the environment that should send email (Production, and Preview only if you want to test on previews):
+Cloudflare dashboard → Workers & Pages → the project → **Settings → Variables and Secrets**. Add these to the `mwt-website` project's **Production** environment only. Never add the charity's real mailbox credentials to the Preview environment, or to `mwt-website-preview` or `mwt-website-test`: those run code written in pull requests (`docs/CLOUDFLARE-CREDENTIALS.md` §4). To test on the trial site, use a separate test mailbox and OAuth client there (#132), or leave these unset and the forms say they're temporarily unavailable.
 
 | Name | Type | Value |
 |---|---|---|
