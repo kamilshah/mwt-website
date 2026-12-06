@@ -65,7 +65,7 @@ Landing pages, mission alignment, policy links, speed.
 - **Privacy (T-026, before switching on):**
   - confirm against UK PECR and GDPR that no consent banner is needed for cookieless aggregate analytics;
   - add Cloudflare as a processor in the privacy policy (CEO approval);
-  - no personal data in page URLs: the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. An automated check that no page puts form values in a URL is a follow-up for T-025 [planned].
+  - no personal data in page URLs: the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. T-083 checks this automatically: `tests/unit/url-privacy.test.mjs` (every form posts or has no named fields, so even a submission before scripts load carries no values; client code never navigates to or builds a URL; every form submission is a POST) and `tests/e2e/url-privacy.spec.mjs` (the contact form and checkout, submitted with synthetic values on the built site, leave them in no page address or request URL).
 - **GA4 and Google Ads:** deferred (§6.4).
 
 ### 6.2 What is not collected
