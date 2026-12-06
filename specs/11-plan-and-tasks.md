@@ -161,7 +161,7 @@ This doesn't delay MWT's launch: no launch-gate item (§5.1) depends on T-063 to
 6. Backup frequency and encrypted store.
 7. The "Review" rows in 09 §7.
 8. CEO approval of the constitution's analytics note.
-9. The `main` ruleset (#125). **Decided 2026-12-06 (owner):** require passing status checks, require review from Code Owners, and allow administrator bypass as a recorded exception (details and safeguards in 09 §7). Still open: the owner confirms which checks are required (09 §7 proposes `verify`, `build` and `e2e`) and applies the settings in GitHub. CODEOWNERS entries only take effect once code-owner review is on.
+9. The `main` ruleset (#125). **Decided 2026-12-06 (owner):** require passing status checks, require review from Code Owners, and allow administrator bypass as a recorded exception, "For pull requests only" where GitHub offers it (details, fallback and safeguards in 09 §7). Still open: the owner confirms which checks are required (09 §7 proposes `verify`, `build` and `e2e`) and applies the settings in GitHub. CODEOWNERS entries only take effect once code-owner review is on.
 
 ### 5.5 Readiness status after the 2026-12-05 merges (post-merge verification)
 
