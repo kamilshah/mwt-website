@@ -1,0 +1,277 @@
+// T-089 (#163, T-054): the donation receipt. An accessible HTML email with a plain-text alternative, sent from the
+// charity's own connected mailbox through the NotificationSender (lib/notify/sender.ts, T-085). HTML only: no
+// PDF, no attachment, no link to a PDF, no remote image or script (owner decision, #126 and #163).
+//
+// - Every donor-controlled and fund-derived value is HTML-escaped; the copy is fixed.
+// - The charity's name, website, registration, contact address and colours come from content/charity.json
+//   (lib/notify/brand.ts); fund names come from content/funds.json.
+// - sendReceipt is the workflow's receipt step (lib/donation/workflow.ts, T-086). It reads the work item but
+//   never changes it, and never touches the payment: it returns an outcome that the caller records as a receipt
+//   event (receiptEvent). Its idempotency reference is derived from the work reference.
+// - Trial restriction: unless RECEIPT_MODE is exactly "live", receipts go only to the addresses listed in
+//   RECEIPT_TEST_RECIPIENTS; any other recipient is refused without sending. Live sending needs the owner's
+//   approval, so the default is restricted.
+// - Never logs. The donor payload (name, email, lines) is passed in and is never logged or stored here.
+// Relative imports only, so Node tests and the Pages Functions can load it.
+
+import funds from '../../content/funds.json' with { type: 'json' };
+import { escapeHtml, singleLine } from '../contact/emailTemplate.ts';
+import { TEST_SUBJECT_PREFIX } from '../contact/environment.ts';
+import { EMAIL_BRAND } from '../notify/brand.ts';
+import type { NotificationSender } from '../notify/sender.ts';
+import { LOCALE } from '../site.ts';
+import { type FailureCategory, type WorkItem, type WorkflowEvent, isWorkRef } from './workflow.ts';
+
+const B = EMAIL_BRAND;
+const C = EMAIL_BRAND.colours;
+
+const FUND_NAMES: ReadonlyMap<string, string> = new Map(funds.funds.map((f): [string, string] => [f.slug, f.name]));
+
+/** One fund line of a donation, in pence. */
+export type ReceiptLine = { fundSlug: string; amountPence: number };
+
+/**
+ * The donor's details for the receipt: held only in the charity's Workspace (the temporary payload,
+ * docs/DONATION-WORKFLOW.md), passed in by the caller, never logged.
+ */
+export type ReceiptPayload = {
+  name: string;
+  email: string;
+  lines: readonly ReceiptLine[];
+  /** The donor's optional contribution to processing costs, in pence (0 when they didn't add one). */
+  contributionPence: number;
+  /** The Gift Aid declaration reference, when the donor made one. */
+  giftAidRef: string | null;
+};
+
+export type ReceiptInput = {
+  workRef: string;
+  donorName: string;
+  lines: readonly ReceiptLine[];
+  contributionPence: number;
+  /** When the payment was captured. */
+  date: Date;
+  /** PayPal capture reference. */
+  captureId: string;
+  giftAidRef: string | null;
+};
+
+export type RenderedReceipt = { subject: string; html: string; text: string; totalPence: number };
+
+export class ReceiptInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReceiptInputError';
+  }
+}
+
+/** Thrown when the step is called for a work item whose receipt is not due: a caller error, not a send outcome. */
+export class ReceiptStepError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReceiptStepError';
+  }
+}
+
+export const RECEIPT_SUBJECT = `Your donation receipt from ${B.name}`;
+export const CONTRIBUTION_LABEL = 'Your contribution to processing costs';
+
+/** The receipt's idempotency reference: the same work item always uses the same one. */
+export function receiptKey(workRef: string): string {
+  if (!isWorkRef(workRef)) throw new TypeError('invalid work reference');
+  return `${workRef}-receipt`;
+}
+
+export function fundName(slug: string): string {
+  const name = FUND_NAMES.get(slug);
+  if (!name) throw new ReceiptInputError('unknown fund');
+  return name;
+}
+
+const pence = (value: number, min: number) => Number.isInteger(value) && value >= min && value <= 99_999_999;
+
+export function formatAmount(amountPence: number): string {
+  return new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'GBP' }).format(amountPence / 100);
+}
+
+export function formatReceiptDate(date: Date): string {
+  return new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }).format(date);
+}
+
+/**
+ * Renders the receipt. Throws ReceiptInputError on an unknown fund, a bad amount or a bad date. `resolveFund`
+ * gives each line's fund name (content/funds.json by default; tests pass hostile names to check escaping).
+ */
+export function renderReceipt(input: ReceiptInput, resolveFund: (slug: string) => string = fundName): RenderedReceipt {
+  if (input.lines.length === 0) throw new ReceiptInputError('no fund lines');
+  for (const line of input.lines) if (!pence(line.amountPence, 1)) throw new ReceiptInputError('invalid amount');
+  if (!pence(input.contributionPence, 0)) throw new ReceiptInputError('invalid contribution');
+  if (Number.isNaN(input.date.getTime())) throw new ReceiptInputError('invalid date');
+
+  const rows: [string, string][] = input.lines.map((line) => [resolveFund(line.fundSlug), formatAmount(line.amountPence)]);
+  if (input.contributionPence > 0) rows.push([CONTRIBUTION_LABEL, formatAmount(input.contributionPence)]);
+  const totalPence = input.lines.reduce((sum, line) => sum + line.amountPence, 0) + input.contributionPence;
+  const total = formatAmount(totalPence);
+
+  const details: [string, string][] = [
+    ['Date', formatReceiptDate(input.date)],
+    ['PayPal reference', singleLine(input.captureId)],
+    ...(input.giftAidRef ? [['Gift Aid reference', singleLine(input.giftAidRef)] as [string, string]] : []),
+    ['Receipt reference', input.workRef],
+  ];
+
+  const name = singleLine(input.donorName);
+  const greeting = name ? `Dear ${name},` : '';
+  const thanks = `Thank you for your donation to ${B.name}. This email is your receipt.`;
+  const questions = `If you have a question about this donation, reply to this email or write to ${B.contactEmail}.`;
+  const footer = `${B.footerLine} ${B.url}`;
+  const heading = `${B.name}: donation receipt`;
+
+  const cell = 'padding:8px 0;border-bottom:1px solid ' + C.surfaceTint + ';';
+  const html = `<!doctype html>
+<html lang="${escapeHtml(LOCALE)}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(RECEIPT_SUBJECT)}</title></head>
+<body style="margin:0;padding:0;background:${C.surfaceTint};font-family:system-ui,sans-serif;color:${C.text};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.surfaceTint};padding:24px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:${C.surface};border-radius:8px;overflow:hidden;">
+        <tr><td style="background:${C.primary};color:${C.onPrimary};padding:16px 24px;"><h1 style="margin:0;font-size:20px;font-weight:700;">${escapeHtml(heading)}</h1></td></tr>
+        <tr><td style="padding:24px;">
+${greeting ? `          <p style="margin:0 0 16px;">${escapeHtml(greeting)}</p>\n` : ''}          <p style="margin:0 0 16px;">${escapeHtml(thanks)}</p>
+          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 24px;">
+            <caption style="text-align:left;font-size:16px;font-weight:700;color:${C.primary};padding:0 0 8px;">Your donation</caption>
+            <thead><tr><th scope="col" align="left" style="${cell}">Fund</th><th scope="col" align="right" style="${cell}">Amount</th></tr></thead>
+            <tbody>
+${rows.map(([label, amount]) => `              <tr><td style="${cell}">${escapeHtml(label)}</td><td align="right" style="${cell}">${escapeHtml(amount)}</td></tr>`).join('\n')}
+            </tbody>
+            <tfoot><tr><th scope="row" align="left" style="padding:8px 0;">Total</th><td align="right" style="padding:8px 0;font-weight:700;">${escapeHtml(total)}</td></tr></tfoot>
+          </table>
+          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <caption style="text-align:left;font-size:16px;font-weight:700;color:${C.primary};padding:0 0 8px;">Details</caption>
+            <tbody>
+${details.map(([label, value]) => `              <tr><th scope="row" align="left" style="padding:4px 12px 4px 0;color:${C.primary};width:170px;vertical-align:top;">${escapeHtml(label)}</th><td style="padding:4px 0;">${escapeHtml(value)}</td></tr>`).join('\n')}
+            </tbody>
+          </table>
+          <p style="margin:24px 0 0;">${escapeHtml(questions)}</p>
+        </td></tr>
+        <tr><td style="padding:16px 24px;font-size:12px;color:${C.mutedText};border-top:1px solid ${C.surfaceTint};">${escapeHtml(footer)}</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    heading,
+    '',
+    ...(greeting ? [greeting, ''] : []),
+    thanks,
+    '',
+    'Your donation:',
+    ...rows.map(([label, amount]) => `${label}: ${amount}`),
+    `Total: ${total}`,
+    '',
+    'Details:',
+    ...details.map(([label, value]) => `${label}: ${value}`),
+    '',
+    questions,
+    '',
+    footer,
+  ].join('\n');
+
+  return { subject: RECEIPT_SUBJECT, html, text, totalPence };
+}
+
+/** Receipt settings for this environment (Cloudflare variables). Names only appear in docs; values never logged. */
+export type ReceiptEnv = {
+  /** "live" sends to any donor. Anything else, or unset, is restricted to RECEIPT_TEST_RECIPIENTS. */
+  RECEIPT_MODE?: string;
+  /** Comma-separated controlled internal test addresses allowed while restricted. */
+  RECEIPT_TEST_RECIPIENTS?: string;
+};
+
+export function receiptLive(env: ReceiptEnv): boolean {
+  return env.RECEIPT_MODE === 'live';
+}
+
+/** Server-side trial restriction: in restricted mode only listed test addresses may receive a receipt. */
+export function recipientAllowed(recipient: string, env: ReceiptEnv): boolean {
+  if (receiptLive(env)) return true;
+  const allowed = (env.RECEIPT_TEST_RECIPIENTS ?? '')
+    .split(',')
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(recipient.trim().toLowerCase());
+}
+
+/** What the receipt step reports; the caller records it with receiptEvent. */
+export type ReceiptOutcome = { status: 'done'; ref: string } | { status: 'failed'; failure: FailureCategory } | { status: 'uncertain' };
+
+/** The workflow event for an outcome. Only receipt-stage events: the payment state is never part of it. */
+export function receiptEvent(outcome: ReceiptOutcome): WorkflowEvent {
+  if (outcome.status === 'done') return { type: 'stage-done', stage: 'receipt', ref: outcome.ref };
+  if (outcome.status === 'failed') return { type: 'stage-failed', stage: 'receipt', failure: outcome.failure };
+  return { type: 'stage-uncertain', stage: 'receipt' };
+}
+
+/** When the payment was verified as captured: the receipt's date. */
+function capturedAt(item: WorkItem): Date {
+  const entry = [...item.audit].reverse().find((e) => e.event === 'capture-verified');
+  if (!entry) throw new ReceiptStepError('no verified capture');
+  return new Date(entry.at);
+}
+
+/**
+ * The workflow's receipt step. Call it for a work item whose payment is captured and whose receipt is due
+ * (`pending`, or `in-progress` once the caller has recorded stage-started).
+ * - Already sent (`done`): returns the stored reference without sending again.
+ * - `uncertain` (an earlier send may have gone out): returns uncertain without sending, so no duplicate receipt
+ *   is sent automatically; the owner looks it up in the Sent folder by its reference and resolves it (#165).
+ * - Restricted mode and a recipient not on the test list: `rejected`, nothing sent.
+ * - Fund lines that don't add up to the verified total, or an unknown fund: `rejected`, nothing sent.
+ * Never changes `item` and never throws for a send problem; a sender that throws counts as uncertain.
+ */
+export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayload; sender: NotificationSender; env: ReceiptEnv }): Promise<ReceiptOutcome> {
+  const { item, payload, sender, env } = args;
+  const key = receiptKey(item.workRef);
+  if (item.payment.state !== 'captured' || !item.payment.captureId) throw new ReceiptStepError('payment is not captured');
+  const stage = item.receipt;
+  if (stage.state === 'done' && stage.ref) return { status: 'done', ref: stage.ref };
+  if (stage.state === 'uncertain') return { status: 'uncertain' };
+  if (stage.state !== 'pending' && stage.state !== 'in-progress') throw new ReceiptStepError('receipt is not due');
+
+  if (!recipientAllowed(payload.email, env)) return { status: 'failed', failure: 'rejected' };
+
+  let receipt: RenderedReceipt;
+  try {
+    receipt = renderReceipt({
+      workRef: item.workRef,
+      donorName: payload.name,
+      lines: payload.lines,
+      contributionPence: payload.contributionPence,
+      date: capturedAt(item),
+      captureId: item.payment.captureId,
+      giftAidRef: payload.giftAidRef,
+    });
+  } catch {
+    return { status: 'failed', failure: 'rejected' };
+  }
+  if (receipt.totalPence !== item.amountPence) return { status: 'failed', failure: 'rejected' };
+
+  let result;
+  try {
+    result = await sender.send({
+      to: payload.email.trim(),
+      replyTo: B.contactEmail,
+      subject: receiptLive(env) ? receipt.subject : `${TEST_SUBJECT_PREFIX}${receipt.subject}`,
+      html: receipt.html,
+      text: receipt.text,
+      reference: key,
+    });
+  } catch {
+    return { status: 'uncertain' };
+  }
+  if (result.status === 'sent') return { status: 'done', ref: result.id ?? key };
+  if (result.status === 'failed') return { status: 'failed', failure: result.failure };
+  return { status: 'uncertain' };
+}
