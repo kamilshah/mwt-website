@@ -1,0 +1,289 @@
+// T-086 (#160): the donation workflow's state model. One work item follows one checkout from order creation to
+// payment, recording in the charity's Sheet and receipt delivery. The three stages have independent states:
+// a payment, once captured and verified, stays captured whatever happens to recording or the receipt, and no
+// later failure can lead to another charge.
+//
+// A work item holds operational metadata only: opaque references, amounts, states, attempt counts and times.
+// It never holds a donor's name, email, phone, address or declaration. Those travel separately, in a temporary
+// payload kept in the charity's own Google Workspace (docs/DONATION-WORKFLOW.md), referenced here by `payloadRef`.
+//
+// Pure functions only, so the same rules run in Cloudflare Pages Functions, Node tests and (mirrored) Apps Script.
+// Relative imports only (no @/ alias), so Node can run it directly in tests.
+
+export const WORKFLOW_VERSION = 1;
+
+export type PaymentState =
+  | 'pending' // work item created; no PayPal order yet
+  | 'order-created' // PayPal order exists; donor has not approved it yet
+  | 'capture-pending' // capture requested; outcome not yet known
+  | 'capture-unknown' // capture outcome uncertain (timeout, 5xx): reconcile with PayPal before any retry
+  | 'captured' // capture verified server-side (status, amount, currency, order): terminal success
+  | 'failed' // PayPal declined or the capture failed definitively: terminal
+  | 'cancelled'; // donor cancelled before capture: terminal
+
+export type StageState =
+  | 'not-started' // waiting for the previous stage
+  | 'pending' // due to run (first attempt or a retry)
+  | 'in-progress' // a worker has started it; a lost worker's lease expires and the stage becomes due again
+  | 'uncertain' // the call may have succeeded (timeout): look up before repeating
+  | 'done' // recorded / sent
+  | 'manual'; // resolved by the owner, with a reason (T-091)
+
+export type Stage = 'recording' | 'receipt';
+
+export type StageStatus = {
+  state: StageState;
+  /** Failed attempts so far. */
+  attempts: number;
+  /** When the next attempt is due (ms since epoch); null when not scheduled. */
+  nextAttemptAt: number | null;
+  /** Short, fixed failure category of the last failure (never a message from an external service). */
+  lastFailure: FailureCategory | null;
+  /** Reference the downstream system returned (donation reference, message id); opaque. */
+  ref: string | null;
+};
+
+export type FailureCategory = 'timeout' | 'unavailable' | 'rejected' | 'invalid-response' | 'misconfigured';
+
+export type AuditEntry = { at: number; event: WorkflowEvent['type']; actor: 'system' | 'owner' };
+
+export type WorkItem = {
+  /** Opaque, stable reference (DW- plus 16 hex characters); also the PayPal idempotency key's root. */
+  workRef: string;
+  schema: typeof WORKFLOW_VERSION;
+  /** Incremented on every stored change; used for compare-and-set (see ledger.ts). */
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+  /** Server-calculated total charged, in pence, and its currency. Never taken from the browser. */
+  amountPence: number;
+  currency: 'GBP';
+  payment: {
+    state: PaymentState;
+    orderId: string | null;
+    captureId: string | null;
+  };
+  recording: StageStatus;
+  receipt: StageStatus;
+  /** Opaque reference to the temporary donor payload in the charity's Workspace, and whether it still exists. */
+  payloadRef: string | null;
+  payloadRemoved: boolean;
+  audit: AuditEntry[];
+};
+
+export type WorkflowEvent =
+  | { type: 'order-created'; orderId: string }
+  | { type: 'capture-requested' }
+  | { type: 'capture-unknown' }
+  | { type: 'capture-verified'; captureId: string; amountPence: number; currency: 'GBP' }
+  | { type: 'payment-failed' }
+  | { type: 'payment-cancelled' }
+  | { type: 'stage-started'; stage: Stage }
+  | { type: 'stage-uncertain'; stage: Stage }
+  | { type: 'stage-done'; stage: Stage; ref: string }
+  | { type: 'stage-failed'; stage: Stage; failure: FailureCategory }
+  | { type: 'stage-resolved-manually'; stage: Stage }
+  | { type: 'payload-removed' };
+
+export class TransitionError extends Error {
+  readonly from: string;
+  readonly event: WorkflowEvent['type'];
+  constructor(from: string, event: WorkflowEvent['type']) {
+    super(`transition not allowed: ${event} from ${from}`);
+    this.name = 'TransitionError';
+    this.from = from;
+    this.event = event;
+  }
+}
+
+/** Retry delays agreed by the owner (#121, 2026-12-06): 1 min, 5 min, 15 min, 1 h, then every 6 h. */
+export const RETRY_DELAYS_MS = [60_000, 300_000, 900_000, 3_600_000] as const;
+export const RETRY_STEADY_MS = 21_600_000;
+
+/** Delay before the next attempt after `attempts` failures (attempts >= 1). Never stops: no automatic discard. */
+export function retryDelayMs(attempts: number): number {
+  if (!Number.isInteger(attempts) || attempts < 1) throw new RangeError('attempts must be a positive integer');
+  return attempts <= RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempts - 1] : RETRY_STEADY_MS;
+}
+
+const WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
+
+export function isWorkRef(value: unknown): value is string {
+  return typeof value === 'string' && WORK_REF_RE.test(value);
+}
+
+/** A new opaque work reference. 64 random bits: unguessable, and short enough for a Sheet cell and PayPal. */
+export function newWorkRef(random: () => string = () => crypto.randomUUID()): string {
+  return `DW-${random().replace(/-/g, '').slice(0, 16)}`;
+}
+
+const idleStage = (): StageStatus => ({ state: 'not-started', attempts: 0, nextAttemptAt: null, lastFailure: null, ref: null });
+
+export function newWorkItem(input: { workRef: string; amountPence: number; payloadRef: string | null; now: number }): WorkItem {
+  if (!isWorkRef(input.workRef)) throw new TypeError('invalid work reference');
+  if (!Number.isInteger(input.amountPence) || input.amountPence <= 0) throw new RangeError('amount must be a positive whole number of pence');
+  return {
+    workRef: input.workRef,
+    schema: WORKFLOW_VERSION,
+    version: 1,
+    createdAt: input.now,
+    updatedAt: input.now,
+    amountPence: input.amountPence,
+    currency: 'GBP',
+    payment: { state: 'pending', orderId: null, captureId: null },
+    recording: idleStage(),
+    receipt: idleStage(),
+    payloadRef: input.payloadRef,
+    payloadRemoved: false,
+    audit: [],
+  };
+}
+
+/** PayPal idempotency keys (PayPal-Request-Id) derived from the work reference, so a repeated call is the same call. */
+export function paypalRequestId(workRef: string, operation: 'create' | 'capture'): string {
+  if (!isWorkRef(workRef)) throw new TypeError('invalid work reference');
+  return `${workRef}-${operation}`;
+}
+
+const PAYMENT_TERMINAL: readonly PaymentState[] = ['captured', 'failed', 'cancelled'];
+
+export function paymentTerminal(item: WorkItem): boolean {
+  return PAYMENT_TERMINAL.includes(item.payment.state);
+}
+
+function stageSettled(s: StageStatus): boolean {
+  return s.state === 'done' || s.state === 'manual';
+}
+
+/** True when the whole workflow needs no more work. A failed/cancelled payment needs no recording or receipt here. */
+export function workflowComplete(item: WorkItem): boolean {
+  if (item.payment.state === 'failed' || item.payment.state === 'cancelled') return true;
+  return item.payment.state === 'captured' && stageSettled(item.recording) && stageSettled(item.receipt);
+}
+
+/**
+ * The temporary payload may be removed only once nothing still needs it: the payment ended, the charity's
+ * permanent record was written (or the owner resolved it) and the receipt was sent (or resolved). The charity's
+ * permanent Sheet record is a separate thing and is never removed by the workflow (#160 owner reconciliation).
+ */
+export function payloadRemovable(item: WorkItem): boolean {
+  return item.payloadRef !== null && !item.payloadRemoved && workflowComplete(item);
+}
+
+/** Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. */
+export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | null {
+  if (item.payment.state === 'capture-unknown' || item.payment.state === 'capture-pending') return 'reconcile-capture';
+  if (item.payment.state !== 'captured') return null;
+  for (const stage of ['recording', 'receipt'] as const) {
+    const s = item[stage];
+    if (stage === 'receipt' && !stageSettled(item.recording)) return null;
+    if ((s.state === 'pending' || s.state === 'uncertain') && (s.nextAttemptAt === null || s.nextAttemptAt <= now)) return stage;
+  }
+  return null;
+}
+
+/** An item is in the recovery (DLQ) view while a stage has failed at least once and is not settled. Never discarded. */
+export function inRecovery(item: WorkItem): boolean {
+  return (['recording', 'receipt'] as const).some((stage) => item[stage].attempts > 0 && !stageSettled(item[stage]));
+}
+
+function withStage(item: WorkItem, stage: Stage, next: Partial<StageStatus>): WorkItem {
+  return { ...item, [stage]: { ...item[stage], ...next } };
+}
+
+/**
+ * Applies one event. Returns the same object (unchanged, same version) when the event is already reflected, so a
+ * repeated request, retry or webhook replay is a no-op; returns a new item with version + 1 otherwise; throws
+ * TransitionError when the event is not allowed from the current state.
+ */
+export function applyEvent(item: WorkItem, event: WorkflowEvent, now: number, actor: AuditEntry['actor'] = 'system'): WorkItem {
+  const next = transition(item, event, now);
+  if (next === item) return item;
+  return { ...next, version: item.version + 1, updatedAt: now, audit: [...item.audit, { at: now, event: event.type, actor }] };
+}
+
+function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem {
+  const p = item.payment;
+  const fail = (): never => {
+    throw new TransitionError(event.type.startsWith('stage') ? `${'stage' in event ? item[event.stage].state : ''}` : p.state, event.type);
+  };
+  switch (event.type) {
+    case 'order-created':
+      if (p.state === 'order-created' && p.orderId === event.orderId) return item;
+      if (p.state !== 'pending') return fail();
+      return { ...item, payment: { ...p, state: 'order-created', orderId: event.orderId } };
+    case 'capture-requested':
+      if (p.state === 'capture-pending') return item;
+      if (p.state !== 'order-created' && p.state !== 'capture-unknown') return fail();
+      return { ...item, payment: { ...p, state: 'capture-pending' } };
+    case 'capture-unknown':
+      if (p.state === 'capture-unknown') return item;
+      if (p.state !== 'capture-pending') return fail();
+      return { ...item, payment: { ...p, state: 'capture-unknown' } };
+    case 'capture-verified': {
+      if (p.state === 'captured') {
+        if (p.captureId === event.captureId) return item;
+        return fail(); // a second, different capture for one work item must never be accepted silently
+      }
+      if (p.state !== 'capture-pending' && p.state !== 'capture-unknown' && p.state !== 'order-created') return fail();
+      if (event.currency !== item.currency || event.amountPence !== item.amountPence) return fail();
+      return {
+        ...item,
+        payment: { ...p, state: 'captured', captureId: event.captureId },
+        recording: { ...item.recording, state: 'pending', nextAttemptAt: now },
+      };
+    }
+    case 'payment-failed':
+      if (p.state === 'failed') return item;
+      if (PAYMENT_TERMINAL.includes(p.state)) return fail();
+      return { ...item, payment: { ...p, state: 'failed' } };
+    case 'payment-cancelled':
+      if (p.state === 'cancelled') return item;
+      if (p.state !== 'pending' && p.state !== 'order-created') return fail();
+      return { ...item, payment: { ...p, state: 'cancelled' } };
+    case 'stage-started': {
+      const s = item[event.stage];
+      if (p.state !== 'captured') return fail();
+      if (event.stage === 'receipt' && !stageSettled(item.recording)) return fail();
+      if (s.state === 'in-progress') return item;
+      if (s.state !== 'pending' && s.state !== 'uncertain') return fail();
+      return withStage(item, event.stage, { state: 'in-progress' });
+    }
+    case 'stage-uncertain': {
+      const s = item[event.stage];
+      if (s.state === 'uncertain') return item;
+      if (s.state !== 'in-progress') return fail();
+      const attempts = s.attempts + 1;
+      return withStage(item, event.stage, { state: 'uncertain', attempts, lastFailure: 'timeout', nextAttemptAt: now + retryDelayMs(attempts) });
+    }
+    case 'stage-done': {
+      const s = item[event.stage];
+      if (s.state === 'done') {
+        if (s.ref === event.ref) return item;
+        return fail();
+      }
+      if (s.state !== 'in-progress' && s.state !== 'uncertain') return fail();
+      const done = withStage(item, event.stage, { state: 'done', ref: event.ref, nextAttemptAt: null });
+      if (event.stage === 'recording' && done.receipt.state === 'not-started') return withStage(done, 'receipt', { state: 'pending', nextAttemptAt: now });
+      return done;
+    }
+    case 'stage-failed': {
+      const s = item[event.stage];
+      if (s.state !== 'in-progress') return fail();
+      const attempts = s.attempts + 1;
+      return withStage(item, event.stage, { state: 'pending', attempts, lastFailure: event.failure, nextAttemptAt: now + retryDelayMs(attempts) });
+    }
+    case 'stage-resolved-manually': {
+      const s = item[event.stage];
+      if (s.state === 'manual') return item;
+      if (p.state !== 'captured' || s.state === 'done' || s.state === 'not-started') return fail();
+      const resolved = withStage(item, event.stage, { state: 'manual', nextAttemptAt: null });
+      if (event.stage === 'recording' && resolved.receipt.state === 'not-started') return withStage(resolved, 'receipt', { state: 'pending', nextAttemptAt: now });
+      return resolved;
+    }
+    case 'payload-removed':
+      if (item.payloadRemoved) return item;
+      if (!payloadRemovable(item)) return fail();
+      return { ...item, payloadRemoved: true };
+  }
+}
