@@ -50,6 +50,7 @@ Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the res
 2. Basket: several funds, kept in the browser (fund slug and amount only).
 3. Checkout (`/donate/basket/`): optional title, name, email and home address with country (all required, owner 2026-12-02), unticked email marketing opt-in, unticked "no post" opt-out (updates and appeals by post otherwise), optional Gift Aid declaration (`05` §2–§3), processing-fee box ticked by default with the fee and total shown by the button (fee rate `[TBD – Treasurer]`), PayPal and card buttons.
 4. Server: amounts recalculated from `content/funds.json`, PayPal order created, captured and verified; one row per fund line written to the Donations tab; receipt emailed from Apps Script.
+   - Order creation, capture and verification are built (T-087, #161; `docs/DONATION-WORKFLOW.md`) but off until the ledger adapter, the Treasurer settings and fund codes exist. The optional donor contribution is `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review), worked out on the server and never described as PayPal's fee. Sandbox by default; live only with `PAYPAL_MODE=live` and the owner's `PAYPAL_LIVE_APPROVED=true` (#129).
 5. Confirmation: `/donate/thank-you` (funds and amounts only).
 - Cancel: the basket is kept and the donor returns to checkout. Errors: a plain message with info@mercywelfaretrust.com; nothing is recorded as paid.
 - Recurring: no online subscriptions; monthly giving is by standing order (`/bank-transfer/`).
