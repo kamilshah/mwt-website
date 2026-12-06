@@ -38,7 +38,7 @@
 6. **First run:** Actions → *Deploy Apps Script* → `script: queries`, `mode: check`. It should say the live code matches the repository, or by how much it differs. Do the same for `gift-aid`. **Only deploy once the check looks right.**
 
 ## 3. Deploy and roll back
-- **Deploy:** run with `mode: deploy`. The job summary shows the new version number. Keep it in the PR or release notes. Then test the form on the trial site.
+- **Deploy:** run with `mode: deploy`. The job summary shows the new version number. Keep it in the PR or release notes. Then test as in §7 of the script's setup guide. Never point the trial site or a preview at the real Sheet to do so (`docs/CLOUDFLARE-CREDENTIALS.md` §4).
 - **Roll back the web app:** run with `mode: rollback` and `version` set to the previous number (from the earlier job summary, or the editor's **Deploy → Manage deployments**). To roll back the code that timed schedules run, deploy the matching earlier commit (§6.2 of `specs/09`).
 - **Without CI:** the editor still works: **Deploy → Manage deployments → Edit → Version**.
 
