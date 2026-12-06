@@ -15,3 +15,10 @@
 /specs/constitution.md     @kamilshah
 /package.json              @kamilshah
 /package-lock.json         @kamilshah
+# Deploy tooling and guardrails (T-078): the pinned Wrangler every deploy installs, the tests that guard the
+# workflows and credentials, npm and Wrangler configuration, and the build configuration of every deployed site.
+/tools/                    @kamilshah
+/tests/scripts/            @kamilshah
+/.npmrc                    @kamilshah
+/wrangler.*                @kamilshah
+/next.config.ts            @kamilshah

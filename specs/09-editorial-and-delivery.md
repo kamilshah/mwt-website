@@ -220,7 +220,7 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 **Public repository (2026-12-02):** the code is public; keys stay in GitHub and Cloudflare settings, whose values nobody can read back. Guardrails:
 - No workflow uses `pull_request_target`. A job run for a pull request may only use a secret (other than `GITHUB_TOKEN`) behind a same-repository check, so forks run the tests without secrets (`tests/scripts/workflow-guardrails.test.mjs`).
 - `/ai-fix` comments only run for the owner, members and collaborators, on same-repository PRs.
-- `SECURITY.md` says how to report a problem privately; `.github/CODEOWNERS` names the owner for CI, scripts, server code, headers, the editor config, agent rules and dependencies.
+- `SECURITY.md` says how to report a problem privately; `.github/CODEOWNERS` names the owner for CI, scripts, server code, headers, the editor config, agent rules and dependencies, and (T-078) the pinned deploy toolchain `tools/`, the guardrail tests `tests/scripts/`, npm and Wrangler configuration and `next.config.ts`; `tests/scripts/codeowners.test.mjs` keeps every entry.
 - Owner settings (not in code): secret scanning and push protection on; Dependabot alerts on; private vulnerability reporting on; fork PR workflows need approval for all external contributors; "Require review from Code Owners" in the `main` ruleset; write access only for trusted people.
 
 The Pages Functions are bundled once from a full checkout: in the PR build for previews, and in *Deploy Trial Site* for the trial site and production. Every deploy uploads that bundle with `--no-bundle` (§2).
