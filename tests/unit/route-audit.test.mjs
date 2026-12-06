@@ -95,7 +95,9 @@ describe('route parity audit (T-075)', () => {
     assert.deepEqual(inv.files, ['/sitemap.xml', '/robots.txt']);
     assert.ok(inv.patterns.includes('/product/<slug>/') && inv.patterns.includes('/<slug>/'));
     const kinds = new Set(inv.legacy.map((l) => l.kind));
-    for (const k of ['redirect', 'keep', 'draft', 'triage']) assert.ok(kinds.has(k), k);
+    // Drafts come and go as pages are published (#113: Ahlul Bayt), so only these kinds must stay present;
+    // draft handling is covered on the synthetic site below.
+    for (const k of ['redirect', 'keep', 'triage']) assert.ok(kinds.has(k), k);
     assert.ok(!kinds.has('unknown'), 'every specs/02 action is understood');
   });
 
