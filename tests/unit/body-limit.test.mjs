@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { handleContact } from '../../functions/api/contact.ts';
 import { handleGiftAid } from '../../functions/api/gift-aid.ts';
+import { SAMPLE_POSTCODE } from '../helpers/privacy-samples.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 const utf8 = (s) => new TextEncoder().encode(s).byteLength;
@@ -199,3 +200,120 @@ for (const ep of ENDPOINTS) {
     });
   });
 }
+
+// Consolidated from #158 (ChatGPT QA): at exactly the limit, a valid request must be accepted and processed in full,
+// not merely "not refused". Multibyte text in fields the handler really processes must arrive decoded intact.
+// The size padding goes in a field the handlers ignore (the contact message is capped at 2,000 characters).
+
+function decodeRaw(raw) {
+  const mime = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  const [head] = mime.split('\r\n\r\n');
+  const headers = Object.fromEntries(head.split('\r\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 2)]));
+  const parts = [...mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((m) =>
+    Buffer.from(m[1].replace(/\r\n/g, ''), 'base64').toString('utf8'),
+  );
+  return { headers, text: parts[0] };
+}
+
+const SHEET_URL = 'https://script.google.com/macros/s/abc/exec';
+/** Turnstile passes, the Sheet saves, Google issues a token and Gmail sends; every call is recorded. */
+function workingServices() {
+  const calls = { turnstile: 0, sheet: [], emails: [], all: 0 };
+  const fn = async (url, init) => {
+    calls.all += 1;
+    if (url.includes('turnstile')) {
+      calls.turnstile += 1;
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    }
+    if (url === SHEET_URL) {
+      calls.sheet.push(JSON.parse(init.body));
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    }
+    if (url.includes('oauth2')) return { ok: true, status: 200, json: async () => ({ access_token: 'access' }) };
+    calls.emails.push(decodeRaw(JSON.parse(init.body).raw));
+    return { ok: true, status: 200 };
+  };
+  return Object.assign(fn, { calls });
+}
+
+/** `base` as JSON, padded in an ignored field to exactly `bytes` UTF-8 bytes with `ch`. */
+function paddedTo(base, bytes, ch) {
+  const room = bytes - utf8(JSON.stringify({ ...base, pad: '' }));
+  const per = utf8(ch);
+  const body = JSON.stringify({ ...base, pad: ch.repeat(Math.floor(room / per)) + 'a'.repeat(room % per) });
+  assert.equal(utf8(body), bytes);
+  return body;
+}
+
+const SENDER = ['website', 'example.net'].join('@');
+const INBOX = ['inbox', 'example.net'].join('@');
+const DONOR = ['donor', 'example.org'].join('@');
+const NOTIFY = ['giftaid-team', 'example.net'].join('@');
+const GMAIL = { GMAIL_CLIENT_ID: 'client-id', GMAIL_CLIENT_SECRET: 'client-secret', GMAIL_REFRESH_TOKEN: 'refresh-token' };
+
+describe('contact: a valid body exactly at 20,000 UTF-8 bytes is processed in full (#149)', () => {
+  const env = { ...GMAIL, CONTACT_TO_EMAIL: INBOX, CONTACT_FROM_EMAIL: SENDER, TURNSTILE_SECRET_KEY: 'ts-secret' };
+  const base = {
+    title: 'Dr',
+    name: 'A Visitor',
+    email: ['visitor', 'example.org'].join('@'),
+    subject: 'Gift Aid',
+    message: 'A question about the £7 Fidyah, € gifts and 😀 replies.',
+    verify: '28',
+    turnstileToken: 'token-ok',
+  };
+  for (const ch of ['a', '€', '😀']) {
+    it(`${ch}: 200 {ok:true}, verification, one internal email with the message intact; 1 byte over reaches nothing`, async () => {
+      const services = workingServices();
+      const res = await handleContact(request('/api/contact', paddedTo(base, 20_000, ch)), env, services);
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { ok: true });
+      assert.equal(services.calls.turnstile, 1, 'verification ran');
+      assert.equal(services.calls.emails.length, 1, 'one internal email sent');
+      assert.equal(services.calls.emails[0].headers.To, INBOX);
+      assert.ok(services.calls.emails[0].text.includes(base.message), 'the multibyte message arrives decoded intact');
+
+      const none = workingServices();
+      const over = await handleContact(request('/api/contact', paddedTo(base, 20_001, ch)), env, none);
+      assert.equal(over.status, 400);
+      assert.equal(none.calls.all, 0, 'an oversized body reaches no service');
+    });
+  }
+});
+
+describe('gift-aid: a valid body exactly at 10,000 UTF-8 bytes is processed in full (#149)', () => {
+  const env = { ...GMAIL, CONTACT_FROM_EMAIL: SENDER, GIFTAID_NOTIFY_EMAIL: NOTIFY, GIFTAID_SHEETS_WEBHOOK_URL: SHEET_URL, GIFTAID_SHEETS_WEBHOOK_SECRET: 'test-secret-value-0123456789', TURNSTILE_SECRET_KEY: 'turnstile-secret' };
+  // Synthetic details; names accept any Unicode letter, so a 2-byte letter proves UTF-8 decoding downstream.
+  const base = {
+    title: 'Ms',
+    firstName: 'Zoë',
+    surname: 'Example',
+    houseNameOrNumber: '1',
+    street: 'Example Lane',
+    town: 'Example Town',
+    postcode: SAMPLE_POSTCODE,
+    email: DONOR,
+    declaration: true,
+    turnstileToken: 'token',
+  };
+  for (const ch of ['a', '€', '😀']) {
+    it(`${ch}: 200 with a reference, saved once, both emails sent with the name intact; 1 byte over reaches nothing`, async () => {
+      const services = workingServices();
+      const res = await handleGiftAid(request('/api/gift-aid', paddedTo(base, 10_000, ch)), env, services, () => new Date('2026-12-01T10:00:00Z'));
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.match(body.reference, /^GA-[0-9a-f]{8}$/);
+      assert.equal(services.calls.turnstile, 1, 'verification ran');
+      assert.equal(services.calls.sheet.length, 1, 'saved to the Sheet once');
+      assert.equal(services.calls.sheet[0].id, body.reference);
+      assert.equal(services.calls.sheet[0].record.firstName, 'Zoë', 'the name is decoded intact');
+      assert.equal(services.calls.emails.length, 2, 'donor and Gift Aid mailbox emails sent');
+      for (const email of services.calls.emails) assert.ok(email.text.includes('Zoë'), 'the name reaches both emails');
+
+      const none = workingServices();
+      const over = await handleGiftAid(request('/api/gift-aid', paddedTo(base, 10_001, ch)), env, none);
+      assert.equal(over.status, 400);
+      assert.equal(none.calls.all, 0, 'an oversized body reaches no service');
+    });
+  }
+});
