@@ -73,6 +73,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | Old addresses (launch gate 5.1) | `tests/unit/legacy-urls.test.mjs`, `tests/scripts/legacy-url-inventory.test.mjs` | `tests/e2e/legacy-urls.spec.mjs` (every WordPress address ends on a real page) |
 | Illustrations (T-048) | `components/illustrations/Illustration.test.tsx` (token colours only, hidden from screen readers, every fund and page covered) | `tests/e2e/pages.spec.mjs` (banners on each page, fund card and page art) |
 | Privacy (T-PRIV-001..003) | `tests/unit/privacy-surface.test.mjs`, `tests/scripts/privacy-scan.test.mjs` | `tests/e2e/privacy.spec.mjs` (rendered HTML and text of every page) |
+| Form values never in URLs (T-083, T-PRIV-008) | `tests/unit/url-privacy.test.mjs` (forms post or have no named fields; client code never navigates to or builds a URL; submissions are POST bodies) | `tests/e2e/url-privacy.spec.mjs` (contact form and checkout with synthetic values: no page address or request URL contains them; the contact values travel in the POST body) |
 
 ## 3. Privacy guardrail tests
 | ID | Input | Expected |
@@ -84,6 +85,7 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | T-PRIV-005 | Unknown event name or parameter sent to `/api/event` | Dropped; nothing forwarded |
 | T-PRIV-006 | Analytics on a preview, test or local host | No events sent |
 | T-PRIV-007 | Visitor IP or cookies in forwarded analytics | Never present |
+| T-PRIV-008 | A form value in a page address or request URL (T-083) | Never present: forms post or have no named fields |
 
 ## 4. Redirect tests
 Each row of 08 redirect map returns 308 to the expected URL.
