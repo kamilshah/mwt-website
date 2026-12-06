@@ -110,7 +110,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 
 ## 8b. Agent roles
 
-AGENTS.md is the only instruction file (`GEMINI.md` just loads it for Gemini CLI). Every role follows sections 2–7 and the collaboration protocol in §10; this is what each role is for.
+AGENTS.md is the only instruction file (`GEMINI.md` and `CLAUDE.md` just load it for Gemini CLI and Claude Code). Every role follows sections 2–7 and the collaboration protocol in §10; this is what each role is for.
 
 - **Product owner:** gathers and refines requirements with the human owner; writes user stories (Given/When/Then) in `specs/03-requirements.md` and tasks in `specs/11-plan-and-tasks.md`; asks short, high-impact questions with a proposed default; flags what needs the CEO, Treasurer, IT Director or a scholar. Writes no application code and merges nothing.
 - **Developer:** one task per branch and PR; builds from the specs; adds tests and updates the specs in the same PR; runs `npm run check` and states anything left unverified.
@@ -160,7 +160,7 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 - Final independent status is **PASS**, **REQUEST CHANGES**, or **BLOCKED**, with exact SHA, unresolved findings and checks actually verified. PASS is not merge permission.
 
 ### User stories and GitHub Issues
-- GitHub Issues are drafts for discussion, not the source of truth. Accepted stories move into `specs/03-requirements.md` (Given/When/Then, with a `REQ-*` ID) and tasks into `specs/11-plan-and-tasks.md` (`T-*` ID) in a PR; until then an issue's task ID is provisional.
+- GitHub Issues are drafts for discussion, not the source of truth. Accepted stories move into `specs/03-requirements.md` (Given/When/Then, with a `REQ-*` ID) and tasks into `specs/11-plan-and-tasks.md` (`T-*` ID), or into the relevant spec file (for example `specs/01-site-architecture.md` or `specs/04-donation-and-payments.md`), in a PR; until then an issue's task ID is provisional.
 - Label proposed stories `story` and `proposed`; the owner alone accepts, rejects or reorders them.
 - An issue drafted by an AI says so in its first line (for example `Drafted by ChatGPT`), because GitHub shows the owner as its author.
 - Before proposing a story, check the existing specs, scripts and tests (for example `tests/unit/redirects.test.mjs`, `legacy-urls.test.mjs`, `old-site-parity.test.mjs`) and either extend them or name the gap; never propose a check that already exists.
@@ -168,3 +168,12 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 - This repository is public, so its issues are public: section 3 applies to them in full (no personal data, street addresses, postcodes, extra email addresses or secrets).
 - Don't invent facts in a story: fund codes, amounts, Zakat eligibility, rates, dates, legacy URLs and religious content come from a cited source or the responsible person, or are marked `[TBD]`.
 - A story that would add a workflow, schedule, secret, Cloudflare resource or dependency says so, and needs the owner's approval before it is built.
+- A story that touches donor data, payments, reconciliation, analytics tags, the privacy policy, religious text, DNS, custom domains or go-live says so in its first lines; the owner decides it before it is accepted (section 7).
+
+### Picking up issues
+- Labels: `story` and `proposed` (drafted) → `ready` (accepted by the owner) → `in-progress` (Claude working) → closed by the merged PR (`Closes #N`). `priority` marks what to take first.
+- Only the owner adds `ready` or `priority`. Before starting, Claude checks in the issue's events that @kamilshah added `ready`; if not, it reports this and does not start.
+- Claude picks up an issue only when the owner asks in the Claude session ("pick up #N", or "the next ready issue": `priority` first, then the oldest `ready`). No scheduled or automatic pickup without the owner's approval.
+- Before starting, Claude checks the issue is ready: acceptance criteria present, blockers cleared, no section 7 area unless the owner approved it on the issue, and small enough for one reviewable PR. Otherwise it asks on the issue or proposes a split.
+- Claude comments a short plan (files, tests, open questions) on the issue, adds `in-progress`, and works on its own branch: one issue per PR, titled `T-### short description`, with `Closes #N`, tests, spec updates (the accepted story recorded where "User stories and GitHub Issues" above says, if it isn't there yet: the relevant spec file, and `specs/11-plan-and-tasks.md` for its task) and `npm run check` passing.
+- The review-response loop above then applies. If work stops, Claude removes `in-progress` and says why on the issue.
