@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { installFakeTurnstile } from '../../tests/helpers/fake-turnstile';
 
 // T-011 / T-012: build-time switches for "Email me a copy" and the stored-queries notice.
 const VISITOR_EMAIL = ['visitor', 'example.org'].join('@');
@@ -6,18 +7,11 @@ const VISITOR_EMAIL = ['visitor', 'example.org'].join('@');
 async function renderForm(env: Record<string, string>) {
   vi.resetModules();
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  window.turnstile = {
-    render: (_el, opts) => {
-      setTimeout(() => (opts.callback as (t: string) => void)('token-abc'), 0);
-      return 'w1';
-    },
-    reset: vi.fn(),
-    remove: vi.fn(),
-  };
+  const { tokenIssued } = installFakeTurnstile();
   const { default: ContactForm } = await import('./ContactForm');
   const post = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 })));
   render(<ContactForm post={post} />);
-  return post;
+  return { post, tokenIssued };
 }
 
 afterEach(() => {
@@ -32,13 +26,13 @@ describe('ContactForm "Email me a copy"', () => {
   });
 
   it('sends sendCopy only when ticked', async () => {
-    const post = await renderForm({ NEXT_PUBLIC_CONTACT_COPY_ENABLED: 'true', NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'k' });
+    const { post, tokenIssued } = await renderForm({ NEXT_PUBLIC_CONTACT_COPY_ENABLED: 'true', NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'k' });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'A Visitor' } });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: VISITOR_EMAIL } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'A question about Gift Aid.' } });
     fireEvent.change(screen.getByLabelText(/twenty-five plus three/i), { target: { value: '28' } });
     fireEvent.click(screen.getByLabelText('Email me a copy of my message'));
-    await new Promise((r) => setTimeout(r, 5));
+    await tokenIssued();
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     const [, init] = post.mock.calls[0] as unknown as [string, RequestInit];
