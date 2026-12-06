@@ -5,9 +5,11 @@
 It prints markers, field names and section headings only, never page text or anyone's personal details.
 
 ## What it checks
-- **Fund data** in `content/funds.json`, which the Treasurer owns: a missing Zakat eligibility, amount or summary, and the dates of a seasonal fund. These show on the fund's page (`/product/<slug>/`) and, for the amount and summary, on `/donate/`.
-- **Videos** in `content/videos.json` without a transcript, on the pages that show them.
-- **Page code and editor content** (`app/`, `components/`, `content/pages/`, `content/funds/`): `<Tbd>` placeholders and literal `[TBD]` or `[To be confirmed]` markers. Comments in the code aren't shown to visitors, so they aren't reported.
+- **Fund data** in `content/funds.json`, which the Treasurer owns: a missing Zakat eligibility, amount or summary, the dates of a seasonal fund, and any field whose text is itself a placeholder, such as `amountRule: "[TBD]"`. These show on the fund's page (`/product/<slug>/`) and, for the name, amount and summary, on `/donate/`.
+- **Site settings and metadata** in `content/charity.json` (name, tagline, page titles and descriptions, footer), which appear on every page.
+- **Videos** in `content/videos.json` without a transcript, or with a placeholder in their title or caption, on the pages that show them.
+- JSON keys starting with `_` (such as `_source` and `_note`) are notes for editors, never shown, and never reported.
+- **Page code and editor content** (`app/`, `components/`, `content/pages/`, `content/funds/`): `<Tbd>` placeholders and literal `[TBD]`, `[To be confirmed]` or `[coming soon]` markers. Comments in the code aren't shown to visitors, so they aren't reported.
 
 ## How to act on a finding
 1. Find the role on the **who** line. Where no spec names one, it says `[TBD]`; ask the owner who decides.

@@ -73,6 +73,25 @@ describe('content-readiness report (T-073)', () => {
     assert.equal(routes['/product/alpha/'][0].source, 'content/videos.json (v1.transcript)');
   });
 
+  it('reports markers typed into fund fields, site metadata and video data, not only missing values', () => {
+    const root = fixture({
+      'content/funds.json': JSON.stringify({
+        _source: 'Notes like this [TBD] are never shown and never reported.',
+        funds: [{ name: 'Gamma Fund', slug: 'gamma', code: null, zakatEligible: true, amountRule: '[TBD]', availability: 'ongoing', summary: 'Help [To be confirmed] families.' }],
+      }),
+      'content/charity.json': JSON.stringify({ _note: '[TBD] internal', tagline: '[TBD – CEO]', seo: { defaultDescription: 'We help people [coming soon].' } }),
+      'content/videos.json': JSON.stringify({ videos: [{ id: 'v2', fund: 'gamma', onHome: false, caption: 'Our work in [TBD]', transcript: [{ start: 0, text: 'x' }] }] }),
+      'content/pages/news.md': '---\ntitle: News\n---\nUpdates [coming soon].\n',
+    });
+    const routes = Object.fromEntries(contentReadiness(root).routes.map((r) => [r.route, r.items]));
+    const gamma = routes['/product/gamma/'].map((i) => i.item);
+    assert.deepEqual(gamma, ['Gamma Fund: amountRule says "TBD"', 'Gamma Fund: summary says "To be confirmed"', 'Video caption says "TBD"']);
+    assert.deepEqual(routes['/donate/'].map((i) => i.item), ['Gamma Fund: amountRule says "TBD"', 'Gamma Fund: summary says "To be confirmed"']);
+    assert.deepEqual(routes['every page (site settings and metadata)'].map((i) => i.source), ['content/charity.json (seo.defaultDescription)', 'content/charity.json (tagline)']);
+    assert.equal(routes['/news/'][0].item, '"coming soon"');
+    assert.doesNotMatch(JSON.stringify(routes), /never shown|internal/);
+  });
+
   it('allow-lists only an exact file, marker and count: one more marker in that file is reported', () => {
     const marker = (n) => Array.from({ length: n }, (_, i) => ({ file: 'components/donation/FundCard.tsx', line: i + 1, marker: 'To be confirmed' }));
     const entry = ALLOW_LIST.find((e) => e.file === 'components/donation/FundCard.tsx');

@@ -32,7 +32,22 @@ export const ALLOW_LIST = [
   { file: 'components/media/VideoTestimonial.tsx', marker: 'Transcript to be confirmed', count: 1, reason: 'renders a video without a transcript; reported per video from content/videos.json' },
 ];
 
-const LITERAL = /\[(TBD[^\]]*|To be confirmed)\]/g;
+const LITERAL = /\[(TBD[^\]]*|To be confirmed|coming soon)\]/gi;
+
+/** Every string value in a JSON document with its dotted path; keys starting with "_" are notes, never shown. */
+function jsonStrings(value, at = '') {
+  if (typeof value === 'string') return [{ at, text: value }];
+  if (Array.isArray(value)) return value.flatMap((v, i) => jsonStrings(v, `${at}[${i}]`));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).filter(([k]) => !k.startsWith('_')).flatMap(([k, v]) => jsonStrings(v, at ? `${at}.${k}` : k));
+  }
+  return [];
+}
+
+/** Markers written into a JSON value (rather than left null), e.g. amountRule: "[TBD]". */
+function markersIn(value) {
+  return jsonStrings(value).flatMap(({ at, text }) => [...text.matchAll(LITERAL)].map((m) => ({ at, marker: m[1] })));
+}
 const TBD_ELEMENT = /<Tbd\s*\/>|<Tbd>([^<]*)<\/Tbd>/g;
 
 function walk(dir, ext) {
@@ -114,6 +129,11 @@ function dataFindings(root) {
     if (f.zakatEligible === null) on('zakatEligible', `${f.name}: Zakat eligibility`, ROLES.zakat, [page]);
     if (f.amountRule === null) on('amountRule', `${f.name}: amount`, ROLES.treasurer, [page, '/donate/']);
     if (f.availability === 'seasonal') on('availability', `${f.name}: seasonal dates`, ROLES.treasurer, [page]);
+    // A marker typed into any shown field counts as unresolved too (fund pages, and the card on /donate/).
+    for (const { at, marker } of markersIn(f)) {
+      const role = at === 'zakatEligible' ? ROLES.zakat : ['summary', 'image', 'gallery'].some((k) => at.startsWith(k)) ? ROLES.editor : ROLES.treasurer;
+      on(at, `${f.name}: ${at} says "${marker}"`, role, ['name', 'summary', 'amountRule'].includes(at) ? [page, '/donate/'] : [page]);
+    }
     if (f.summary === null || f.summary === undefined) {
       const md = path.join(root, 'content/funds', `${f.slug}.md`);
       const hasSummary = existsSync(md) && /^summary:\s*\S/m.test(readFileSync(md, 'utf8'));
@@ -123,9 +143,19 @@ function dataFindings(root) {
   const videosFile = path.join(root, 'content/videos.json');
   if (existsSync(videosFile)) {
     for (const v of JSON.parse(readFileSync(videosFile, 'utf8')).videos) {
-      if (v.transcript && v.transcript.length) continue;
       const routes = [...(v.onHome ? ['/'] : []), ...(v.fund ? [`/product/${v.fund}/`] : [])];
+      for (const { at, marker } of markersIn(v)) {
+        findings.push({ routes, source: `content/videos.json (${v.id}.${at})`, item: `Video ${at} says "${marker}"`, role: ROLES.content });
+      }
+      if (v.transcript && v.transcript.length) continue;
       findings.push({ routes, source: `content/videos.json (${v.id}.transcript)`, item: 'Video transcript', role: ROLES.undefined });
+    }
+  }
+  // Site settings and metadata (name, tagline, page titles and descriptions, footer) appear on every page.
+  const charityFile = path.join(root, 'content/charity.json');
+  if (existsSync(charityFile)) {
+    for (const { at, marker } of markersIn(JSON.parse(readFileSync(charityFile, 'utf8')))) {
+      findings.push({ routes: ['every page (site settings and metadata)'], source: `content/charity.json (${at})`, item: `${at} says "${marker}"`, role: ROLES.content });
     }
   }
   return findings;
