@@ -14,7 +14,7 @@
 | Fund summaries, photos, galleries | `content/funds/<slug>.md` | Tenant data, editor-owned | Unchanged: already data |
 | Checkout settings: suggested amounts, minimum gift, fee, online payment switch | `content/checkout.json` | Tenant data, owned by the Treasurer | Unchanged: already data. Donation processing isn't touched |
 | Page copy: home, About, policies, Gift Aid page and others, plus their page descriptions | `app/**/page.tsx` | Tenant content | **Still in code.** It moves to the CMS (T-060 to T-067), not into configuration |
-| Contact form emails and function error messages | `lib/contact/emailTemplate.ts`, `functions/api/*.ts` | Tenant data | Still in code; a follow-up |
+| Contact form emails and function error messages | `lib/contact/emailTemplate.ts`, `functions/api/*.ts` | Tenant data | **Contact emails: configuration (T-085, 6 December 2026).** They take the name, website, registration and colours from `content/charity.json` through `lib/notify/brand.ts`. Function error messages are still in code; a follow-up |
 | Gift Aid declaration wording and emails | `lib/giftaid/` | Tenant data with legal weight | **Not touched:** Gift Aid is frozen. Per-charity wording comes with the platform's Gift Aid work |
 | Brand colours and fonts | `:root` tokens in `app/globals.css` | Tenant branding | Still in CSS. The platform's validated per-charity theme is the intended replacement |
 | Navigation, fund pages, catalogue, basket, forms, image pipeline, SEO helpers, accessibility behaviour | `components/`, `lib/` | Reusable application behaviour | Unchanged |
@@ -34,6 +34,7 @@
 | `contact.email` | An email address |
 | `logo` | A file under `/images/`, with width, height and alt text (5 to 150 characters) |
 | `bankTransfer` (optional) | Account name, bank, a UK sort code and an 8-digit account number. This website has a bank transfer page, so `lib/site.ts` requires it |
+| `emailTheme` (optional) | The colours of the charity's emails (T-085): `primary`, `accent`, `text`, `mutedText`, `surface`, `surfaceTint`, `onPrimary`, each a six-digit lower-case hex colour. Email clients don't support CSS variables, so the values repeat the design tokens in `app/globals.css`, and a test keeps them equal. This website sends email, so `lib/site.ts` requires it |
 | `funds.donationCategorySlugs` | Fund slugs, no repeats. Each must name a fund in `content/funds.json`: see §3 |
 
 - **Strict fields:** unknown fields are refused, so a typo or a stray tenant ID can't slip in.
@@ -90,7 +91,7 @@ Mostly from the platform's Website Module design (decisions W1 to W7):
 ## 6. Limitations and technical debt
 
 - **Page text in code:** the home, About and policy pages, and most page descriptions, still contain MWT's text in code. That's deliberate: they are content, and belong in the CMS rather than configuration.
-- **Contact emails:** `lib/contact/emailTemplate.ts` still repeats the charity's name, address and a hard-coded colour.
+- **Gift Aid emails:** `lib/giftaid/emailTemplate.ts` still repeats the charity's name, registration and colours, and the declaration wording names the charity. Gift Aid is left unchanged (§1); the contact emails moved to configuration in T-085.
 - **One registration shown:** the site displays only the first registration.
 - **Locale only partly used:** the configured locale sets the Open Graph locale. The page's `<html lang>` and the dates and currency formats in emails and the basket still use `en-GB` directly. They move to configuration when a charity in another language needs them.
 - **Node version:** the Node tests load `lib/site.ts` and other `.ts` files directly, which needs Node.js **22.18.0 or later**: type stripping is on by default from v22.18.0 (<https://nodejs.org/api/typescript.html>). JSON imports (`with { type: 'json' }`) are stable from v22.12.0 (<https://nodejs.org/api/esm.html>). `package.json` `engines` says `>=22.18.0`, and CI uses the latest 22.x. The site build and the Cloudflare functions bundle don't depend on it.
