@@ -65,7 +65,7 @@
 ### REQ-SEO-001 – Search engine basics
 - **Acceptance criteria:**
   - Every page has a unique title, a description, an absolute canonical on `https://mercywelfaretrust.com` (trailing slash) and Open Graph data.
-  - `/sitemap.xml` lists all public pages and the 12 fund pages; `/robots.txt` allows crawling and points to the sitemap.
+  - `/sitemap.xml` lists all public pages and the 13 fund pages (one per fund in `content/funds.json`); `/robots.txt` allows crawling and points to the sitemap.
   - Every page includes NGO JSON-LD with the charity number, URL, email and `https://mercywelfaretrust.com/images/mwt-logo.png`, and no address or postcode; `<` is escaped as `\u003c`.
   - Legacy WordPress URLs redirect as listed in `08-seo-redirects-analytics.md` §2.
 
