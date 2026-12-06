@@ -17,6 +17,20 @@
  *    Work items are operational metadata only: opaque references, amounts, states, counts and times. The
  *    script refuses any item with fields other than the known ones, so no personal data can be stored in the
  *    "Workflow" tab. One row per work reference; rows are updated in place and never deleted.
+ *  - Temporary donor payload (T-088, #162; lib/donation/recording.ts), in the restricted "Payloads" tab:
+ *      payload.put     store a donor's details under an opaque payload reference, once
+ *      payload.get     read them back (to record the donation and send the receipt)
+ *      payload.remove  blank the personal cell and mark the row "Removed" (the row itself is kept)
+ *  - The charity's permanent donation record (T-088), in the "Donations" tab, kept for six years (#160/#162
+ *    owner decision, subject to the compliance review in #120); the script never deletes or blanks it:
+ *      donation.record  one row per fund line for a server-verified capture (status Completed), or for a failed
+ *                       or abandoned payment (status Failed/Abandoned: name, email and phone, never the address).
+ *                       Idempotent by capture (or outcome) and line number: a retry, duplicate webhook or a
+ *                       timeout-then-retry never appends a second row for the same line.
+ *      donation.lookup  what is already recorded for a work reference, so an uncertain write is looked up first
+ *    The column layout is PROPOSED and must be reviewed with the Treasurer before production use
+ *    (docs/DONATION-WORKFLOW.md). Gift Aid: only the association (Yes/No and the GA- reference) is recorded here;
+ *    GiftAid.gs is unchanged (any additive change there needs Treasurer review under #127).
  *  - setup: creates the tabs and headers. No triggers yet (the retry processor is #165).
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET).
  *
@@ -36,7 +50,49 @@ var WORKFLOW_SHEET = 'Workflow';
 var WORKFLOW_HEADERS = ['Work reference', 'Version', 'Created', 'Updated', 'Payment', 'Recording', 'Receipt', 'Lease', 'Item (JSON)'];
 var WF = { ref: 0, version: 1, created: 2, updated: 3, payment: 4, recording: 5, receipt: 6, lease: 7, item: 8 };
 
+var PAYLOADS_SHEET = 'Payloads';
+var PAYLOAD_HEADERS = ['Payload reference', 'Work reference', 'Stored', 'Status', 'Removed', 'Payload (JSON)'];
+var PL = { ref: 0, workRef: 1, stored: 2, status: 3, removed: 4, json: 5 };
+var PAYLOAD_HELD = 'Held';
+var PAYLOAD_REMOVED = 'Removed';
+var MAX_PAYLOAD_CHARS = 5000;
+// The temporary donor payload: exactly these fields (lib/donation/recording.ts DonorPayload).
+var PAYLOAD_TEXT = ['title', 'firstName', 'surname', 'email', 'phone', 'houseNameOrNumber', 'street', 'town', 'postcode', 'country'];
+var PAYLOAD_FLAGS = ['emailUpdates', 'noPost']; // checkout: email updates opt-in; "no post about our work" opt-out
+var PAYLOAD_KEYS = PAYLOAD_TEXT.concat(PAYLOAD_FLAGS);
+var PAYLOAD_LIMITS = {
+  title: [0, 20], firstName: [1, 100], surname: [1, 100], email: [3, 254], phone: [0, 30],
+  houseNameOrNumber: [1, 100], street: [1, 100], town: [1, 100], postcode: [0, 20], country: [1, 60],
+};
+
+// PROPOSED Donations tab layout: must be reviewed with the Treasurer before production use.
+var DONATIONS_SHEET = 'Donations';
+var DONATION_HEADERS = [
+  'Recorded', 'Donation reference', 'Line', 'Lines', 'Record key', 'Payment status', 'Payment date', 'PayPal transaction ID',
+  'PayPal order ID', 'Title', 'First name', 'Surname', 'Email', 'Phone', 'House name or number', 'Street', 'Town or city',
+  'Postcode', 'Country', 'Email updates', 'No post', 'Fund', 'Fund code', 'Fund slug', 'Amount (£)', 'Currency',
+  'Donor fee contribution (£)', 'Donation total (£)', 'PayPal fee (£)', 'Net amount received (£)', 'Gift Aid',
+  'Gift Aid declaration', 'Channel', 'Notes',
+];
+var DN = {
+  ref: DONATION_HEADERS.indexOf('Donation reference'),
+  lines: DONATION_HEADERS.indexOf('Lines'),
+  key: DONATION_HEADERS.indexOf('Record key'),
+  slug: DONATION_HEADERS.indexOf('Fund slug'),
+  amount: DONATION_HEADERS.indexOf('Amount (£)'),
+  giftAidRef: DONATION_HEADERS.indexOf('Gift Aid declaration'),
+};
+var OUTCOME_STATUS = { completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned' };
+var PENDING_RECONCILIATION = '[pending reconciliation]';
+var CHANNEL = 'PayPal (website)'; // specs/03 REQ-PAY-001
+var MAX_LINES = 20;
+
 var WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
+var PAYLOAD_REF_RE = /^DP-[0-9a-f]{16}$/;
+var GIFT_AID_REF_RE = /^GA-[0-9a-f]{8}$/;
+var FUND_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+var FUND_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/;
+var CONTROL_RE = /[\u0000-\u001f\u007f]/;
 var REQUEST_ID_RE = /^DR-[0-9a-f]{16}$/;
 var OPAQUE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/; // PayPal order/capture ids, payload and stage references
 var WORKER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -61,7 +117,14 @@ var OPS = {
   'ledger.claim': ['op', 'workRef', 'worker', 'leaseMs', 'now'],
   'ledger.release': ['op', 'workRef', 'worker'],
   'ledger.due': ['op', 'now', 'limit'],
+  'payload.put': ['op', 'payloadRef', 'workRef', 'payload'],
+  'payload.get': ['op', 'payloadRef'],
+  'payload.remove': ['op', 'payloadRef'],
+  'donation.record': ['op', 'workRef', 'payloadRef', 'outcome', 'captureId', 'orderId', 'paymentDate', 'amountPence', 'contributionPence', 'lines', 'giftAid'],
+  'donation.lookup': ['op', 'workRef', 'outcome', 'captureId'],
 };
+var LINE_KEYS = ['slug', 'name', 'code', 'amountPence'];
+var GIFT_AID_KEYS = ['claimed', 'reference'];
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -174,6 +237,57 @@ function validWorker_(v) {
   return typeof v === 'string' && WORKER_RE.test(v);
 }
 
+/** The temporary donor payload: exactly the known fields; text within its limits and free of control characters. */
+function validPayload_(p) {
+  if (!exactKeys_(p, PAYLOAD_KEYS)) return false;
+  for (var f = 0; f < PAYLOAD_FLAGS.length; f++) if (typeof p[PAYLOAD_FLAGS[f]] !== 'boolean') return false;
+  for (var i = 0; i < PAYLOAD_TEXT.length; i++) {
+    var k = PAYLOAD_TEXT[i];
+    var v = p[k];
+    if (typeof v !== 'string' || v.length < PAYLOAD_LIMITS[k][0] || v.length > PAYLOAD_LIMITS[k][1] || CONTROL_RE.test(v)) return false;
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) return false;
+  return JSON.stringify(p).length <= MAX_PAYLOAD_CHARS;
+}
+
+function validPayloadRef_(v) {
+  return typeof v === 'string' && PAYLOAD_REF_RE.test(v);
+}
+
+function validLine_(l) {
+  return (
+    exactKeys_(l, LINE_KEYS) &&
+    typeof l.slug === 'string' && l.slug.length <= 60 && FUND_SLUG_RE.test(l.slug) &&
+    typeof l.name === 'string' && l.name.length >= 1 && l.name.length <= 120 && !CONTROL_RE.test(l.name) &&
+    (l.code === null || (typeof l.code === 'string' && FUND_CODE_RE.test(l.code))) &&
+    isWholeNumber_(l.amountPence, 1)
+  );
+}
+
+/** A capture (completed) or a failed/abandoned payment, with fund lines that add up to the amount charged. */
+function validRecord_(r) {
+  if (!validWorkRef_(r.workRef) || !validPayloadRef_(r.payloadRef) || !Object.prototype.hasOwnProperty.call(OUTCOME_STATUS, r.outcome)) return false;
+  if (r.outcome === 'completed' ? !(typeof r.captureId === 'string' && OPAQUE_REF_RE.test(r.captureId)) : r.captureId !== null) return false;
+  if (!isRefOrNull_(r.orderId)) return false;
+  if (!isWholeNumber_(r.paymentDate, 0) || !isWholeNumber_(r.amountPence, 1) || !isWholeNumber_(r.contributionPence, 0)) return false;
+  if (!Array.isArray(r.lines) || r.lines.length < 1 || r.lines.length > MAX_LINES) return false;
+  var total = r.contributionPence;
+  for (var i = 0; i < r.lines.length; i++) {
+    if (!validLine_(r.lines[i])) return false;
+    total += r.lines[i].amountPence;
+  }
+  if (total !== r.amountPence) return false;
+  var g = r.giftAid;
+  if (!exactKeys_(g, GIFT_AID_KEYS) || typeof g.claimed !== 'boolean') return false;
+  if (g.claimed ? !(g.reference === null || (typeof g.reference === 'string' && GIFT_AID_REF_RE.test(g.reference))) : g.reference !== null) return false;
+  return true;
+}
+
+function validLookup_(r) {
+  if (!validWorkRef_(r.workRef) || !Object.prototype.hasOwnProperty.call(OUTCOME_STATUS, r.outcome)) return false;
+  return r.outcome === 'completed' ? typeof r.captureId === 'string' && OPAQUE_REF_RE.test(r.captureId) : r.captureId === null;
+}
+
 /** Checks one operation's fields. Returns true when the request may run. */
 function validRequest_(r) {
   if (!isObject_(r) || typeof r.op !== 'string' || !Object.prototype.hasOwnProperty.call(OPS, r.op)) return false;
@@ -191,6 +305,15 @@ function validRequest_(r) {
       return validWorkRef_(r.workRef) && validWorker_(r.worker);
     case 'ledger.due':
       return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE;
+    case 'payload.put':
+      return validPayloadRef_(r.payloadRef) && validWorkRef_(r.workRef) && validPayload_(r.payload);
+    case 'payload.get':
+    case 'payload.remove':
+      return validPayloadRef_(r.payloadRef);
+    case 'donation.record':
+      return validRecord_(r);
+    case 'donation.lookup':
+      return validLookup_(r);
   }
   return false;
 }
@@ -331,6 +454,196 @@ function ledgerDue_(r) {
   return { items: due.slice(0, r.limit) };
 }
 
+// ---- Temporary donor payload (Payloads tab) ----------------------------------------------------------------
+
+function payloadsTab_() {
+  return tab_(PAYLOADS_SHEET, PAYLOAD_HEADERS);
+}
+
+function payloadRow_(rows, payloadRef) {
+  for (var i = 1; i < rows.length; i++) if (rows[i][PL.ref] === payloadRef) return i;
+  return -1;
+}
+
+/** Stores the payload once. A repeat keeps the stored one; a removed payload is never re-created. */
+function payloadPut_(r) {
+  var sheet = payloadsTab_();
+  var rows = sheet.getDataRange().getValues();
+  var at = payloadRow_(rows, r.payloadRef);
+  if (at !== -1) {
+    if (rows[at][PL.workRef] !== r.workRef) return { stored: false, reason: 'conflict' };
+    return { stored: false, reason: rows[at][PL.status] === PAYLOAD_REMOVED ? 'removed' : 'exists' };
+  }
+  // The JSON cell starts with "{", so it is never read as a formula.
+  sheet.appendRow([cell_(r.payloadRef), cell_(r.workRef), new Date(), PAYLOAD_HELD, '', JSON.stringify(r.payload)]);
+  return { stored: true };
+}
+
+/** The held payload and its work reference; payload is null when missing or removed. */
+function heldPayload_(payloadRef) {
+  var rows = payloadsTab_().getDataRange().getValues();
+  var at = payloadRow_(rows, payloadRef);
+  if (at === -1) return { found: false, removed: false, payload: null };
+  if (rows[at][PL.status] !== PAYLOAD_HELD) return { found: true, removed: true, payload: null };
+  var payload = parseCell_(rows[at][PL.json]);
+  if (!payload || !validPayload_(payload)) throw new Error('corrupt payload');
+  return { found: true, removed: false, payload: payload, workRef: rows[at][PL.workRef] };
+}
+
+function payloadGet_(r) {
+  var held = heldPayload_(r.payloadRef);
+  return { found: held.found, removed: held.removed, payload: held.payload };
+}
+
+/** Blanks the personal cell and marks the row Removed. Never deletes the row, and never touches the Donations tab. */
+function payloadRemove_(r) {
+  var sheet = payloadsTab_();
+  var rows = sheet.getDataRange().getValues();
+  var at = payloadRow_(rows, r.payloadRef);
+  if (at === -1) return { removed: false };
+  if (rows[at][PL.status] !== PAYLOAD_REMOVED) {
+    sheet.getRange(at + 1, PL.status + 1, 1, 3).setValues([[PAYLOAD_REMOVED, new Date(), '']]);
+  }
+  return { removed: true };
+}
+
+// ---- Permanent donation record (Donations tab) -------------------------------------------------------------
+
+function donationsTab_() {
+  return tab_(DONATIONS_SHEET, DONATION_HEADERS);
+}
+
+/** Record keys: "<captureId>#<line>" for a capture; "<workRef>#failed#<line>" or "<workRef>#abandoned#<line>" otherwise. */
+function keyPrefix_(r) {
+  return r.outcome === 'completed' ? r.captureId + '#' : r.workRef + '#' + r.outcome + '#';
+}
+
+/** IDs that Sheets could read as numbers (all digits, or "1E5…") are forced to text. */
+function idCell_(value) {
+  var text = cell_(value);
+  return /^[0-9]/.test(text) ? "'" + text : text;
+}
+
+/** Strips the apostrophe that idCell_ adds (the Sheet hides it; the stored value may still carry it). */
+function unquote_(value) {
+  var text = String(value === undefined || value === null ? '' : value);
+  return text.charAt(0) === "'" ? text.slice(1) : text;
+}
+
+function pounds_(pence) {
+  return Math.round(pence) / 100;
+}
+
+/** Rows already recorded for this work reference, and whether any belongs to a different capture or outcome. */
+function existingFor_(rows, r) {
+  var prefix = keyPrefix_(r);
+  var mine = {};
+  var count = 0;
+  var conflict = false;
+  for (var i = 1; i < rows.length; i++) {
+    var key = unquote_(rows[i][DN.key]);
+    if (rows[i][DN.ref] === r.workRef) {
+      if (key.indexOf(prefix) !== 0) conflict = true; // a different capture, or a different outcome
+      else {
+        mine[key] = rows[i];
+        count++;
+      }
+    } else if (key.indexOf(prefix) === 0) {
+      conflict = true; // this capture is already recorded under another work reference
+    }
+  }
+  return { mine: mine, count: count, conflict: conflict };
+}
+
+function donationLookup_(r) {
+  var found = existingFor_(donationsTab_().getDataRange().getValues(), r);
+  if (found.conflict) return { state: 'conflict', recorded: found.count, lines: 0 };
+  var lines = 0;
+  for (var k in found.mine) lines = Math.max(lines, Number(found.mine[k][DN.lines]) || 0);
+  var state = found.count === 0 ? 'none' : found.count >= lines ? 'complete' : 'partial';
+  return { state: state, recorded: found.count, lines: lines };
+}
+
+function donationRow_(r, line, index, donor) {
+  var completed = r.outcome === 'completed';
+  var first = index === 0;
+  // Failed or abandoned: name, email and phone only, never the address (owner decision, 2026-12-06).
+  var address = function (v) {
+    return completed ? cell_(v) : '';
+  };
+  return [
+    new Date(),
+    cell_(r.workRef),
+    index + 1,
+    r.lines.length,
+    idCell_(keyPrefix_(r) + (index + 1)),
+    OUTCOME_STATUS[r.outcome],
+    new Date(r.paymentDate),
+    completed ? idCell_(r.captureId) : '',
+    r.orderId ? idCell_(r.orderId) : '',
+    cell_(donor.title),
+    cell_(donor.firstName),
+    cell_(donor.surname),
+    cell_(donor.email),
+    cell_(donor.phone),
+    address(donor.houseNameOrNumber),
+    address(donor.street),
+    address(donor.town),
+    address(donor.postcode),
+    address(donor.country),
+    // Contact preferences are kept with a completed donation only (failed/abandoned: Treasurer review, #120).
+    completed ? (donor.emailUpdates ? 'Yes' : 'No') : '',
+    completed ? (donor.noPost ? 'Yes' : 'No') : '',
+    cell_(line.name),
+    line.code === null ? '' : cell_(line.code),
+    cell_(line.slug),
+    pounds_(line.amountPence),
+    'GBP',
+    // Donation-level amounts on line 1 only, so a column total counts them once.
+    first ? pounds_(r.contributionPence) : '',
+    first ? pounds_(r.amountPence) : '',
+    '', // the actual PayPal fee: reconciled separately by the Treasurer, never invented here
+    completed ? PENDING_RECONCILIATION : '',
+    r.giftAid.claimed ? 'Yes' : 'No',
+    r.giftAid.reference ? cell_(r.giftAid.reference) : '',
+    CHANNEL,
+    '',
+  ];
+}
+
+/**
+ * Appends the missing fund lines for one capture (or failed/abandoned payment). Lines already recorded are
+ * checked and skipped, so a repeat appends nothing, and after a partial failure only the missing lines are added.
+ */
+function donationRecord_(r) {
+  var sheet = donationsTab_();
+  var rows = sheet.getDataRange().getValues();
+  var found = existingFor_(rows, r);
+  if (found.conflict || found.count > r.lines.length) return { ok: false, reason: 'conflict' };
+  // A Gift Aid declaration is associated with one donation only.
+  if (r.giftAid.reference) {
+    for (var g = 1; g < rows.length; g++) {
+      if (rows[g][DN.giftAidRef] === r.giftAid.reference && rows[g][DN.ref] !== r.workRef) return { ok: false, reason: 'conflict' };
+    }
+  }
+  var prefix = keyPrefix_(r);
+  var missing = [];
+  for (var i = 0; i < r.lines.length; i++) {
+    var existing = found.mine[prefix + (i + 1)];
+    if (!existing) missing.push(i);
+    else if (existing[DN.slug] !== r.lines[i].slug || existing[DN.amount] !== pounds_(r.lines[i].amountPence) || Number(existing[DN.lines]) !== r.lines.length) {
+      return { ok: false, reason: 'conflict' }; // the same line already recorded with different details
+    }
+  }
+  if (!missing.length) return { ok: true, recorded: r.lines.length, appended: 0 };
+
+  var held = heldPayload_(r.payloadRef);
+  if (!held.payload) return { ok: false, reason: 'payload-missing' };
+  if (held.workRef !== r.workRef) return { ok: false, reason: 'conflict' };
+  for (var m = 0; m < missing.length; m++) sheet.appendRow(donationRow_(r, r.lines[missing[m]], missing[m], held.payload));
+  return { ok: true, recorded: r.lines.length, appended: missing.length };
+}
+
 var HANDLERS = {
   'ledger.create': ledgerCreate_,
   'ledger.get': ledgerGet_,
@@ -338,6 +651,11 @@ var HANDLERS = {
   'ledger.claim': ledgerClaim_,
   'ledger.release': ledgerRelease_,
   'ledger.due': ledgerDue_,
+  'payload.put': payloadPut_,
+  'payload.get': payloadGet_,
+  'payload.remove': payloadRemove_,
+  'donation.record': donationRecord_,
+  'donation.lookup': donationLookup_,
 };
 
 // ---- Web app entry point ----------------------------------------------------------------------------------
@@ -374,6 +692,8 @@ function doPost(e) {
 /** Run once from the Apps Script editor after pasting: creates the tabs and headers. */
 function setup() {
   tab_(WORKFLOW_SHEET, WORKFLOW_HEADERS);
+  payloadsTab_();
+  donationsTab_();
 }
 
 /**
