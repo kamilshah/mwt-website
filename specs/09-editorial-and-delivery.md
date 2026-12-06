@@ -157,6 +157,7 @@ Cloudflare → Workers & Pages → project → Settings → Variables and Secret
 | `CONTACT_COPY_ENABLED` | Variable | contact function | `true` allows "Email me a copy" (T-012; needs Turnstile) | IT Director | n/a (switch) |
 | `TURNSTILE_SECRET_KEY` | Secret | contact and Gift Aid functions | Spam check for the contact and Gift Aid forms, **required by both** (T-045): without it they refuse every submission. Production environments only, never Preview. Setup and test keys: `docs/TURNSTILE-SETUP.md`. Used with the GitHub variable `TURNSTILE_SITE_KEY` (public, built into the pages) | IT Director | At once if exposed (Turnstile → Rotate secret key) |
 | `GIFTAID_SHEETS_WEBHOOK_URL` / `GIFTAID_SHEETS_WEBHOOK_SECRET` | Variable / Secret | `lib/giftaid/sheet.ts` | Gift Aid Sheet (T-042): Apps Script web app URL and HMAC secret. Setup: `docs/GIFT-AID-SETUP.md` | Treasurer, with the IT Director | Secret: yearly, and at once if exposed |
+| `DONATION_LEDGER_URL` / `DONATION_LEDGER_SECRET` | Variable / Secret | `lib/donation/appsScriptLedger.ts` | Donations Sheet (T-086): Apps Script web app URL and HMAC secret. Not set yet: waits for the trial resources (#132) | Treasurer, with the IT Director | Secret: yearly, and at once if exposed |
 | `GIFTAID_NOTIFY_EMAIL` | Variable | Gift Aid function | Internal Gift Aid mailbox that gets a copy of each declaration (never in code or on the site) | Treasurer | When the mailbox changes |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | Variable / Secret | `functions/api/auth.ts`, `functions/api/callback.ts` | Sign-in for the website editor (`/admin/`). Callback URL `https://<host>/api/callback`. Preview too: a separate OAuth app is preferred | IT Director | Yearly, and at once if exposed |
 
@@ -169,6 +170,7 @@ These are in each script's **Project Settings → Script properties**, and never
 | `REPORT_RECIPIENTS` | Queries | Who gets the weekly summary (counts only) | IT Director | When staff change |
 | `ALERT_RECIPIENTS` | Queries | Who gets failure alerts from the website (T-035; counts only). Falls back to `REPORT_RECIPIENTS` | IT Director | When staff change |
 | `WEBHOOK_SECRET` | Gift Aid (`integrations/google-sheet/GiftAid.gs`) | Checks each signed declaration. The same value as `GIFTAID_SHEETS_WEBHOOK_SECRET` in Cloudflare | Treasurer, with the IT Director | As the Cloudflare secret |
+| `WEBHOOK_SECRET` | Donations (`integrations/google-sheet/Donations.gs`) | Checks each signed workflow request. The same value as `DONATION_LEDGER_SECRET` in Cloudflare; made by `generateSecret` | Treasurer, with the IT Director | As the Cloudflare secret |
 | `REVIEW_RECIPIENTS` | Gift Aid | Who gets the monthly and weekly counts | Treasurer | When staff change |
 
 ### GitHub secrets and variables (inventory, T-034)

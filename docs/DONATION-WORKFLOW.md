@@ -2,7 +2,7 @@
 
 How an online donation moves from checkout to a verified payment, a record in the charity's own Sheet and an emailed receipt, and how it recovers from failures without charging anyone twice. The payment, recording and receipt steps (#161 to #165) all build on this.
 
-**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested. The Apps Script ledger adapter and the processing steps are planned (#161 to #165). Nothing here takes a real payment, stores real donor data or sends email.
+**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested. The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. The processing steps are planned (#161 to #165). Nothing here takes a real payment, stores real donor data or sends email.
 
 ## One work item per checkout
 A work item has an opaque reference (`DW-` plus 16 hex characters) and three independent stages:
@@ -34,7 +34,44 @@ Cloudflare code depends only on the `WorkLedger` interface:
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
 
-The planned production adapter is a signed call to an Apps Script web app on a charity-owned Sheet, using the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app on a charity-owned donations Sheet (`integrations/google-sheet/Donations.gs`). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+
+### The Apps Script ledger (`Donations.gs`)
+- **A new, separate script project** on a new, private donations Sheet. It does not change `Code.gs` or `GiftAid.gs`.
+- **Signed requests only.** The body is `{ v: 1, ts, id, record, sig }`, where `sig` is HMAC-SHA256 over `<ts>.<id>.<record JSON>`. The secret is the script property `WEBHOOK_SECRET`. The script refuses:
+  - requests more than 5 minutes old or ahead;
+  - request ids other than `DR-` plus 16 hex characters;
+  - bodies over 100,000 characters;
+  - unknown operations or extra fields.
+- **Fixed answers.** It answers `{ ok: true, result }` or `{ ok: false, error }`, where `error` is one of `not-configured`, `stale`, `bad-request`, `bad-signature`, `busy` or `error`. It never echoes request data: `ledger.create` and `ledger.update` answer without the item.
+- **One writer at a time.** Every operation runs under `LockService.getScriptLock()`. The script waits at most 10 seconds for the lock; if it is still held, the answer is `busy` and nothing has run.
+- **Strict work items.** The script refuses any work item with a field it doesn't know, at any level. This means no name, email, phone or address can reach the `Workflow` tab. References, states, numbers and sizes are checked:
+  - an item's JSON is at most 40,000 characters;
+  - an item holds at most 400 audit entries;
+  - a lease lasts at most 1 hour;
+  - `ledger.due` returns at most 50 items per call.
+
+**`Workflow` tab layout.** One row per work reference, updated in place. Rows are never deleted.
+
+| Column | Holds |
+|---|---|
+| Work reference | `DW-` plus 16 hex characters |
+| Version | Compare-and-set version |
+| Created, Updated | Times, for people reading the Sheet |
+| Payment, Recording, Receipt | Current states, for people reading the Sheet |
+| Lease | `{"worker":…,"until":…}`, or blank when no worker holds it |
+| Item (JSON) | The whole work item, which is the authoritative copy |
+
+**Adapter (`lib/donation/appsScriptLedger.ts`).**
+- **Cloudflare variables:** `DONATION_LEDGER_URL` (must start `https://script.google.com/`) and the secret `DONATION_LEDGER_SECRET`. Neither is set anywhere yet.
+- **Not configured:** `appsScriptLedger` returns `{ status: 'off' }`, so callers fail closed.
+- **Failures:** every failure throws a `DonationScriptError` with a fixed category, and with `uncertain` set when the call may have taken effect:
+  - a timeout, network error, HTTP error, unreadable answer or script `error` is uncertain;
+  - `busy`, `bad-request`, a bad signature or a stale request is certain (nothing ran).
+- **Retrying is safe.** `create` is idempotent, and `recordEvent` re-reads before it repeats an update.
+- **No logging.** Errors never carry a request or response body.
+
+**Known limits.** A signed request could be replayed within its 5-minute window by someone who intercepted it over HTTPS. Every ledger operation is idempotent or compare-and-set, so a replay can't change the outcome. It could, at most, renew a worker's lease until that lease expires. Rows are found by scanning the tab, which is fine for the expected volumes.
 
 **Feasibility check against Google's published limits,** read 2026-12-06 (no "last updated" date was shown):
 - **Locking:** `LockService.getScriptLock()`: "A code section guarded by a script lock cannot be executed simultaneously regardless of the identity of the user", and "The lock is automatically released when the script terminates". Every ledger operation runs under the script lock, which gives compare-and-set and leases a single writer. ([Lock service](https://developers.google.com/apps-script/reference/lock/lock-service), [Lock](https://developers.google.com/apps-script/reference/lock/lock).)
@@ -50,7 +87,7 @@ The planned production adapter is a signed call to an Apps Script web app on a c
 - **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, the alternatives (Cloudflare D1 or Queues) need the owner's approval before use (#160).
 
 ## Not yet built
-- The Apps Script ledger adapter and its contract run against a sandboxed script.
+- Deploying the donations Sheet and `Donations.gs` (needs the isolated trial resources, #132, and the script-deploy controls, #135).
 - PayPal order creation and capture (#161).
 - Recording (#162).
 - Receipts (#163).
