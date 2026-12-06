@@ -152,6 +152,19 @@ describe('unsafe or unresolved links and media', () => {
     expect(container.querySelectorAll('img')).toHaveLength(0);
     expect(container.querySelector('figcaption')?.textContent).toBe('Before'); // the caption stays, the image goes
   });
+
+  it('leaves out media it cannot resolve, keeping the caption and the images it can', () => {
+    const page = findPage(published(), 'projects/wetlands') as PageContent;
+    // wet-2 is not in the media library; wet-1 and wet-3 are.
+    const partial: MediaResolver = (id) => (id === 'wet-2' ? undefined : { src: `/media/${id}.jpg`, width: 800, height: 600 });
+    const { container } = render(<CmsPage page={page} media={partial} />);
+    expect([...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['/media/wet-1.jpg', '/media/wet-3.jpg']);
+    const figures = [...container.querySelectorAll('figure')];
+    expect(figures).toHaveLength(2);
+    expect(figures[0]?.querySelector('img')).toBeNull(); // the unresolved image is left out of its figure
+    expect(figures[0]?.querySelector('figcaption')?.textContent).toBe('Before'); // its caption stays
+    expect(container.querySelector('h2')?.textContent).toBe('Restoring wetlands'); // the surrounding content stays
+  });
 });
 
 describe('protected content and consent references', () => {
@@ -172,8 +185,9 @@ describe('protected content and consent references', () => {
 });
 
 describe('reusable and charity-neutral code', () => {
+  // Recursive, so modules added in subfolders later are covered too.
   const sources = (dir: string, ext: string) =>
-    readdirSync(join(process.cwd(), dir))
+    (readdirSync(join(process.cwd(), dir), { recursive: true }) as string[])
       .filter((f) => f.endsWith(ext) && !f.includes('.test'))
       .map((f) => ({ file: `${dir}/${f}`, text: readFileSync(join(process.cwd(), dir, f), 'utf8') }));
 
