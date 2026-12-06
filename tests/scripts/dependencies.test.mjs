@@ -38,16 +38,20 @@ describe('Dependabot', () => {
   it('updates npm and GitHub Actions monthly, grouped (T-059)', () => {
     assert.match(dependabot, /^version: 2$/m);
     for (const eco of ['npm', 'github-actions']) assert.match(dependabot, new RegExp(`package-ecosystem: ${eco}\\n`));
-    assert.equal(dependabot.match(/interval: monthly/g)?.length, 2);
-    assert.equal(dependabot.match(/^ {4}groups:$/gm)?.length, 2);
+    // npm at the root and in tools/deploy (the pinned deploy toolchain, T-034), and GitHub Actions.
+    assert.equal(dependabot.match(/interval: monthly/g)?.length, 3);
+    assert.equal(dependabot.match(/^ {4}groups:$/gm)?.length, 3);
+    assert.match(dependabot, /package-ecosystem: npm\n\s+directory: \/tools\/deploy\n/);
     assert.match(dependabot, /versioning-strategy: increase/);
     assert.match(dependabot, /dependency-name: typescript\n\s+update-types: \[version-update:semver-major\]/, 'TypeScript majors held until typescript-eslint supports them');
   });
 
   it('skips the jobs that need secrets or post comments on Dependabot PRs', () => {
     const bop = read('build-on-pass.yml');
-    const deploy = bop.slice(bop.indexOf('  deploy-preview-comment:'), bop.indexOf('  report:'));
-    assert.ok(deploy.includes(SKIP_DEPENDABOT), 'preview deploy');
+    // The preview is packaged in the build job and deployed by Deploy Preview (T-034); both skip Dependabot.
+    const preview = bop.slice(bop.indexOf('- name: Build the Pages Functions bundle (preview)'));
+    assert.ok(preview.split('\n')[1].includes(SKIP_DEPENDABOT), 'preview build');
+    assert.ok(read('deploy-preview.yml').includes('.user.login != \\"dependabot[bot]\\"'), 'preview deploy');
     const report = bop.slice(bop.indexOf('  report:'));
     const commentStep = report.slice(report.indexOf('- name: Post or update the PR comment'));
     assert.ok(commentStep.split('\n').slice(0, 4).join('\n').includes(SKIP_DEPENDABOT), 'quality report comment');

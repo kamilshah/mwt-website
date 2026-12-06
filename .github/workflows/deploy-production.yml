@@ -2,9 +2,12 @@ name: Deploy Production
 
 # Manual promotion only (specs/09 §2, decided 2026-12-05). Nothing deploys to production on a push to main.
 # A person runs this workflow with the run ID of a successful "Deploy Trial Site" run; it deploys that run's
-# "site" artifact, the exact build already tested on the trial site, without rebuilding it. The Pages Functions
-# are deployed from a checkout of the same commit. The "production" GitHub environment holds the production-only
-# Cloudflare token and must have required reviewers (the CEO), so every promotion needs a human approval.
+# "site" artifact, the exact build already tested on the trial site, without rebuilding it. That includes the Pages
+# Functions: the trial run bundled them once into dist/_worker.js and dist/_routes.json, the manifest covers the
+# bundle, and this workflow uploads it with --no-bundle. It checks out only scripts/ and tools/deploy/ of the same
+# commit (the privacy scan, the artifact check and the lockfile-pinned Wrangler), never functions/.
+# The "production" GitHub environment holds the production-only Cloudflare token and account ID (a separate
+# Cloudflare account, specs/09 §7) and must have required reviewers (the CEO), so every promotion needs approval.
 # Off until the repository variable PRODUCTION_DEPLOY_ENABLED is "true", which needs separate written approval.
 # mercywelfaretrust.com keeps pointing at the old site until its DNS is switched; until then the production
 # project is only on <project>.pages.dev, which public/_headers marks noindex.
@@ -46,14 +49,21 @@ jobs:
           case "$TRIAL_RUN_ID" in ''|*[!0-9]*) echo "::error::The run ID must be a number."; exit 1;; esac
           run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIAL_RUN_ID")"
           field() { jq -r "$1 // \"\"" <<< "$run_json"; }
+          # GitHub documents a run's path as "the full path of the workflow", e.g. ".github/workflows/x.yml@main" or
+          # "owner/repo/.github/workflows/x.yml@main"; live runs return the bare path. Accept all three forms.
+          wf_file() { local p="${1%%@*}"; p="${p#"$GITHUB_REPOSITORY"/}"; printf '%s' "$p"; }
+          wf_ref() { case "$1" in *@*) printf '%s' "${1#*@}" ;; esac; }
           path="$(field .path)"; branch="$(field .head_branch)"; conclusion="$(field .conclusion)"
           event="$(field .event)"; repo="$(field .head_repository.full_name)"; sha="$(field .head_sha)"
           # Only this repository's own trial workflow, run on main by a push or by hand, and finished successfully.
-          if [ "$path" != ".github/workflows/deploy-test.yml" ] || [ "$branch" != "main" ] || [ "$conclusion" != "success" ] \
+          # The trial workflow file, and, if the path names a ref, main's copy of it.
+          ref="$(wf_ref "$path")"
+          if [ "$(wf_file "$path")" != ".github/workflows/deploy-test.yml" ] || { [ -n "$ref" ] && [ "$ref" != "main" ] && [ "$ref" != "refs/heads/main" ]; } || [ "$branch" != "main" ] || [ "$conclusion" != "success" ] \
             || [ "$repo" != "$GITHUB_REPOSITORY" ] || { [ "$event" != "push" ] && [ "$event" != "workflow_dispatch" ]; }; then
             echo "::error::Run $TRIAL_RUN_ID is not a successful Deploy Trial Site run on main in this repository."; exit 1
           fi
           case "$sha" in *[!0-9a-f]*|'') echo "::error::Unexpected commit ID."; exit 1;; esac
+          [ "${#sha}" -eq 40 ] || { echo "::error::Unexpected commit ID."; exit 1; }
           # The commit must be on main now (main contains it), not only have been tested on a branch once named main.
           status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
           if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
@@ -62,11 +72,20 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Promoting commit $sha from trial run $TRIAL_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Checkout the tested commit (for the Pages Functions)
+      # Only the scripts and the pinned toolchain of the tested commit. No functions/: nothing is bundled here.
+      - name: Checkout the tested commit's deploy scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.trial.outputs.sha }}
           persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tools/deploy
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
 
       - name: Download the tested build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -85,13 +104,25 @@ jobs:
           test "$(cat "$SITE/site-run.txt")" = "$TRIAL_RUN_ID" || { echo "::error::The artifact is from another run."; exit 1; }
           (cd "$SITE/dist" && sha256sum --check --quiet --strict ../site-manifest.sha256)
           test "$(cd "$SITE/dist" && find . -type f | wc -l)" = "$(wc -l < "$SITE/site-manifest.sha256")" || { echo "::error::The artifact has extra files."; exit 1; }
+          test -z "$(find "$SITE/dist" -type l)" || { echo "::error::The artifact contains symbolic links."; exit 1; }
+          # The same checks again, plus safe paths and the Functions bundle being present and listed.
+          node scripts/site-artifact.mjs verify --dir "$SITE" --commit "$EXPECTED_SHA" --run "$TRIAL_RUN_ID" --require-bundle
           rm -rf dist && mv "$SITE/dist" dist
           node scripts/privacy-scan.mjs dist
+
+      - name: Install the pinned deploy toolchain
+        run: npm ci --prefix tools/deploy --ignore-scripts --no-audit --no-fund
 
       - name: Deploy to Cloudflare Pages (production)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_PRODUCTION_ACCOUNT_ID }}
+          SHA: ${{ steps.trial.outputs.sha }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_PRODUCTION_API_TOKEN is not set in the production environment."; exit 1; }
-          npx --yes wrangler@4.169.1 pages deploy dist --project-name="$PROJECT" --branch=main
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_PRODUCTION_ACCOUNT_ID is not set in the production environment."; exit 1; }
+          wrangler="$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin/wrangler"
+          site="$GITHUB_WORKSPACE/dist"
+          # From an empty folder, so Wrangler finds no functions or config; --no-bundle uploads the tested bundle as built.
+          cd "$(mktemp -d)"
+          "$wrangler" pages deploy "$site" --project-name="$PROJECT" --branch=main --commit-hash="$SHA" --no-bundle

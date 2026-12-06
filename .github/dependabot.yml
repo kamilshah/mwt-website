@@ -36,6 +36,23 @@ updates:
       - dependency-name: typescript
         update-types: [version-update:semver-major]
 
+  # The pinned deploy toolchain (Wrangler) used by the credential-bearing workflows (specs/09 §2). Exact version,
+  # installed only from its lockfile with npm ci --ignore-scripts. Its PRs change CODEOWNERS-protected files.
+  - package-ecosystem: npm
+    directory: /tools/deploy
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/London
+    versioning-strategy: increase
+    open-pull-requests-limit: 1
+    labels: [dependencies]
+    commit-message:
+      prefix: "deps"
+    groups:
+      deploy-tools:
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
