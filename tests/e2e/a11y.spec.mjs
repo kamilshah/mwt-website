@@ -78,3 +78,44 @@ test('a focused video shows a 3:1 focus ring around its frame, not over the foot
   });
   expect(inControls).toBe('solid');
 });
+
+// The basket and checkout page is kept out of the sitemap (noindex), so the site sweep never checks it, and the
+// pages above are checked only as first loaded. These check the donation and contact forms in the states donors
+// actually see: with a basket, with the Gift Aid declaration open, and showing validation errors.
+async function seriousIssues(page) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  return results.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id} (${v.impact}): ${v.help} — ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ')}`);
+}
+
+test('the checkout form, with a basket and the Gift Aid declaration open, has no serious accessibility issues', async ({ page }) => {
+  await page.goto('/product/sadaqah/');
+  await page.getByLabel('Amount (£)').fill('25');
+  await page.getByRole('button', { name: 'Add to basket' }).click();
+  await page.goto('/donate/basket/');
+  await expect(page.getByLabel('Amount for Sadaqah in pounds')).toHaveValue('25.00');
+  await page.getByLabel(/Boost my donation by 25% with Gift Aid/).check();
+  await expect(page.getByRole('checkbox', { name: /I want to Gift Aid my donation/ })).toBeVisible();
+  const issues = await seriousIssues(page);
+  expect(issues, issues.join('\n')).toEqual([]);
+});
+
+test('the checkout form showing its validation errors has no serious accessibility issues', async ({ page }) => {
+  await page.goto('/product/sadaqah/');
+  await page.getByLabel('Amount (£)').fill('25');
+  await page.getByRole('button', { name: 'Add to basket' }).click();
+  await page.goto('/donate/basket/');
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await expect(page.locator('.error-summary')).toBeVisible();
+  const issues = await seriousIssues(page);
+  expect(issues, issues.join('\n')).toEqual([]);
+});
+
+test('the contact form showing its validation errors has no serious accessibility issues', async ({ page }) => {
+  await page.goto('/contact-us/');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.locator('.error-summary')).toBeVisible();
+  const issues = await seriousIssues(page);
+  expect(issues, issues.join('\n')).toEqual([]);
+});
