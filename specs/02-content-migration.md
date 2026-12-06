@@ -30,7 +30,7 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 | `/bank-transfer` | keep | `/bank-transfer` (app page) | old wording; bank details published (constitution decision 2026-12-01) | Treasurer |
 | `/our-projects` | keep | `/our-projects` (app page) | lists every fund except Zakat and Sadaqah (old "Projects" category) | CEO |
 | `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | keep | same URL (content pages) | old wording verbatim, formatting only, with the §4 nisab and Fidyah corrections | scholarly reviewer (PR approval) |
-| `/ahlul-bayth-fund` | keep (draft) | same URL once published | old wording verbatim; names four beneficiaries, so publishing needs their consent reference (R6) | CEO |
+| `/ahlul-bayth-fund` | keep | same URL (content page) | old wording verbatim; names four beneficiaries, so it is published with their consent reference (R6); consent recorded and publication authorised (owner, 2026-12-06) | CEO |
 | `/product-category/projects`, `/product-category/donation` | redirect 308 | `/our-projects`, `/donate` | | |
 
 ## 3. Page content template (repeat per page)

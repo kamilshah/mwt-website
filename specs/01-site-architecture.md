@@ -63,7 +63,7 @@
 | `/gift-aid-form/` | `app/gift-aid-form/page.tsx` | Rules and estimator; online declaration form (`components/forms/GiftAidForm.tsx`, posting to `/api/gift-aid`) when `GIFTAID_FORM_ENABLED` is on, otherwise "coming soon" (T-042) |
 | `/contact-us/` | `app/contact-us/page.tsx` | Contact form posting to `/api/contact` |
 | `/100-donation-policy/`, `/privacy-policy/` | `app/100-donation-policy/page.tsx`, `app/privacy-policy/page.tsx` | Policy drafts from `02` §5a |
-| `/<slug>/` | `app/[slug]/page.tsx` | Editor-managed pages in `content/pages/`: the giving guides (`/zakat/`, `/sadaqah/`, `/fidiyah/`, `/kaffarah/`, `/lillah/`; `/ahlul-bayth-fund/` is a draft until consent is recorded) and `/counselling-and-psychotherapy/` |
+| `/<slug>/` | `app/[slug]/page.tsx` | Editor-managed pages in `content/pages/`: the giving guides (`/zakat/`, `/sadaqah/`, `/fidiyah/`, `/kaffarah/`, `/lillah/`, `/ahlul-bayth-fund/`) and `/counselling-and-psychotherapy/` |
 | `/admin/` | `public/admin/` | Website editor (Decap CMS), `noindex` |
 | `/sitemap.xml`, `/robots.txt` | `app/sitemap.ts`, `app/robots.ts` | |
 

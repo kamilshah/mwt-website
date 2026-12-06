@@ -22,7 +22,7 @@ Online checkout was designed with the owner on 2026-12-02 (`03` REQ-PAY-001) and
 | MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 
 ## 2. Canonical fund catalogue
-The 12 canonical funds. Slugs follow the existing `/product/<slug>` URLs. Qurbani items are removed. Fund codes are not yet assigned: the Treasurer sets them (`[TBD – Treasurer]`); no one else may create a fund code. Zakat eligibility marked `[TBD]` needs Treasurer/scholarly confirmation. No donor data, addresses or postcodes belong in this table.
+The 13 canonical funds: `content/funds.json` is the authoritative catalogue and all 13 funds in it are current (owner for the Treasurer, 2026-12-06). Slugs follow the existing `/product/<slug>` URLs. Qurbani items are removed. Fund codes are not yet assigned: the Treasurer sets them (`[TBD – Treasurer]`); no one else may create a fund code. Zakat eligibility marked `[TBD]` needs Treasurer/scholarly confirmation. No donor data, addresses or postcodes belong in this table.
 
 | Fund | Slug | Fund code | Zakat-eligible? | Amount rules | Active dates / stock |
 |---|---|---|---|---|---|
