@@ -1,0 +1,104 @@
+# Donation delivery recovery runbook (T-091, #165)
+
+What to do when an online donation's recording or receipt keeps failing. It builds on the work items, states and retry schedule in `docs/DONATION-WORKFLOW.md`.
+
+**Status:**
+- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
+- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), the Apps Script ledger adapter (being built separately), the email that delivers alerts, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
+
+## The rules that never change
+- **Never charge again.** A payment captured once stays captured. Nothing in recovery creates an order or requests a capture. Capture reconciliation only asks PayPal what already happened.
+- **Never delete the charity's permanent Sheet record.** The six-year record of a donation and any Gift Aid declaration is kept whatever happens to the delivery work (#120). Manual resolution closes a delivery stage; it doesn't remove the record.
+- **Never discard a work item.** A failing stage is retried until it succeeds or the owner resolves it. There is no automatic expiry.
+- **No personal data in alerts, logs or reasons.** Alerts and the recovery view show opaque references (`DW-` plus 16 hex characters), the stage, a fixed failure category, the attempt count and timestamps only. Resolution reasons are fixed codes, never free text.
+
+## How the processor works
+Each run lists the work that is due, oldest first, up to a limit. For each item it:
+1. takes the item's lease under this run's own random id, and skips the item if another run holds it;
+2. re-reads the item and does only the one step that's due: reconcile an unknown capture, record the donation, or send the receipt;
+3. records what happened (`stage-started`, then done, failed or uncertain);
+4. releases the lease, even if the step threw an error.
+
+Details:
+- **Uncertain steps are looked up first.** A step that timed out, or one left in progress by a run that died (its lease expired), is checked first. The step runs again only if the lookup says it wasn't done. If the lookup can't tell, the step isn't repeated: the lookup is tried again on the retry schedule.
+- **Only the failed stage is retried.** A recorded donation is never recorded again to fix a receipt.
+- **Failed and cancelled payments are recorded too.** A payment that failed or was cancelled stays active: its `recording` stage writes the charity's failed/abandoned record through `recordUnsuccessful` (name, email and optional phone only, never the address; #120, #162). It follows the same retry schedule, lookup-before-repeat and recovery view. There is no receipt and never a capture retry. Its temporary payload is kept until that record is confirmed or the owner resolves it, and only then may it be removed. An item with no donor details (no payload) has nothing to record and is complete at once.
+- **A thrown error counts as `unavailable`.** Its message is never stored or logged, because it may hold data.
+- **Every run has its own lease id.** `processDue` makes a new random id (`W-` plus 32 hex characters) for each run and never takes one from its caller or the scheduler. The ledger lets a lease holder renew its own lease, so two overlapping runs sharing an id could both work on one item. With a unique id per run, a second run gets `held` and skips the item. The id is in the run summary, which is safe to log.
+- **Answers are checked before anything is stored.** A recording or receipt reference must be the work reference, the receipt key (`DW-…-receipt`) or a 16-hex-character provider message id. A PayPal capture id must be 10 to 32 upper-case letters and digits with at least one letter; this format is an assumption to confirm in the sandbox run (#132). Free text, an email-like value, a phone or card number is never stored or logged. A "done" carrying a malformed reference counts as `uncertain` (looked up next time, never treated as success). A lookup or reconciliation answering that way counts as not known, so the step is neither repeated nor marked done. The workflow refuses the same values, so no other path can store them.
+- **Lease length must be longer than the slowest step, including its timeout.** Otherwise another run could take the item over while the first is still working.
+- **Capture reconciliation waits 5 minutes after the last change (PROPOSED default).** That way a capture still completing is never marked failed. After that:
+  - PayPal says captured, with a matching amount: the payment is recorded as captured and recording starts.
+  - PayPal says not captured: the payment is marked failed and nobody was charged.
+  - PayPal can't say yet: it's asked again on the next run.
+  - The capture doesn't match the work item: it's refused and reported as `needs-owner`. Check it in PayPal.
+
+Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.
+
+## Triage: reading the recovery view
+The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled. Each row has these fields:
+
+| Field | Meaning |
+|---|---|
+| `workRef` | Opaque reference. Use it to find the donation in PayPal (from the order's request ID) and in the Sheet. |
+| `stage` | `recording` (the charity's Sheet record) or `receipt` (the donor's email). |
+| `state` | `pending` (retry scheduled), `uncertain` (to be looked up), or `in-progress` (a run is working on it, or one died and its lease will expire). |
+| `failure` | `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. |
+| `attempts` | Failed attempts so far. |
+| `nextAttemptAt` | When it will be tried again. |
+
+What each failure usually means:
+- **`timeout` or `unavailable`:** usually temporary (a Google or network problem). Let the retries run.
+- **`rejected` or `invalid-response`:** the other system refused or returned something unexpected. Retrying alone may not fix it. Check the Apps Script execution log, which must not contain personal data.
+- **`misconfigured`:** a setting or secret is missing or wrong. Fix the configuration, then replay.
+
+## Replay
+`replayStage` makes a failed, unsettled stage due now instead of at its next scheduled time. Use it once the cause is fixed. It:
+- is for the owner only;
+- keeps the attempt count;
+- never touches the payment or a stage that's already done;
+- isn't allowed while a run holds the item: wait a minute and try again.
+
+## Manual resolution
+`resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
+
+| Code | Stage | When |
+|---|---|---|
+| `recorded-manually` | recording | You added the donation to the Sheet yourself. |
+| `duplicate-of-existing-record` | recording | The Sheet already has this donation (for example the lookup couldn't match it). |
+| `receipt-sent-manually` | receipt | You sent the receipt yourself from the charity's mailbox. |
+| `receipt-not-required` | receipt | No receipt should be sent (for example the donor asked not to have one). |
+| `other` | either | Anything else. Write the details in the charity's own restricted records, never in the work item. |
+
+The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
+
+## Alerts
+- **Recipient:** the `DONATION_ALERT_TO` environment variable, holding the owner-approved operational recipient recorded in #121 and #150. No address is written in the repository. If the variable is missing or isn't a single address, no alert is sent.
+- **Content:** only `workRef`, `stage`, `failure`, `attempts`, `lastChangeAt`, `nextAttemptAt` and `alertedAt`. There are no names, emails, addresses, amounts or PayPal references.
+- **DLQ entry and alerts are separate things.**
+  - **DLQ entry:** a work item enters the recovery (DLQ) view as soon as a stage has failed once and isn't settled. It stays there until the stage succeeds or the owner resolves it.
+  - **First alert:** sent when a stage enters the DLQ, that is, on its first failed attempt. This follows the recorded requirement to alert "when records enter the DLQ" (#121, #165). The threshold is configurable (`AlertPolicy.threshold`, default 1 in `DEFAULT_ALERT_POLICY`). The owner has said a threshold of 3 would also be an acceptable tunable default. Changing it is the owner's decision.
+  - **Coalescing:** while a stage stays unresolved, at most one repeat alert per work item and stage every 6 hours. **This 6-hour interval is a PROPOSED default awaiting the owner's acceptance.** It isn't a recorded decision. It's a parameter (`repeatEveryMs`).
+  - No alert once the stage is done or resolved.
+- **History:** every alert sent is kept as `{ workRef, stage, sentAt }`. This suppresses repeats and gives the owner a visible alert history.
+- **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
+
+## Scheduler plan (planned, not built)
+An Apps Script time-driven trigger in the charity-owned project would run the processor every minute. Feasibility, quotas and locking are covered in `docs/DONATION-WORKFLOW.md`. The trigger would either:
+- call a signed Pages Function that runs `processDue`; or
+- run a mirrored processor in Apps Script under the script lock.
+
+The choice depends on the Apps Script ledger adapter, which is being built separately. Neither the trigger nor any change to the Apps Script files is part of T-091.
+
+If an Apps Script quota is hit:
+- runs stop until the quota resets;
+- nothing is lost, because due work stays in the ledger and is picked up by the next run.
+
+If quotas are hit repeatedly, the alternatives in `docs/DONATION-WORKFLOW.md` need the owner's approval.
+
+## What NOT to do
+- Don't re-run a capture, create a new PayPal order, or ask the donor to pay again to fix a recording or receipt.
+- Don't delete or edit the charity's permanent Sheet record to "clear" a failure.
+- Don't delete work items or alert history.
+- Don't put donor details in a reason, an issue, a pull request or a log.
+- Don't change the retry schedule or the alert recipient without the owner's approval.

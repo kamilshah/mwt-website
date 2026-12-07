@@ -45,7 +45,31 @@ export type StageStatus = {
 
 export type FailureCategory = 'timeout' | 'unavailable' | 'rejected' | 'invalid-response' | 'misconfigured';
 
-export type AuditEntry = { at: number; event: WorkflowEvent['type']; actor: 'system' | 'owner' };
+/**
+ * Why the owner settled a stage by hand (T-091, #165). A fixed set of codes, never free text, so no personal data
+ * can enter the audit trail. `stages` lists the stages each code may settle.
+ */
+export const RESOLUTION_REASONS = {
+  'recorded-manually': ['recording'],
+  'duplicate-of-existing-record': ['recording'],
+  'receipt-sent-manually': ['receipt'],
+  'receipt-not-required': ['receipt'],
+  other: ['recording', 'receipt'],
+} as const satisfies Record<string, readonly Stage[]>;
+
+export type ResolutionReason = keyof typeof RESOLUTION_REASONS;
+
+export function isResolutionReason(value: unknown): value is ResolutionReason {
+  return typeof value === 'string' && Object.hasOwn(RESOLUTION_REASONS, value);
+}
+
+/** True when `reason` is a known code that may settle `stage`. */
+export function reasonFits(reason: unknown, stage: Stage): reason is ResolutionReason {
+  return isResolutionReason(reason) && (RESOLUTION_REASONS[reason] as readonly Stage[]).includes(stage);
+}
+
+/** `reason` is present only on a manual resolution that gave one (T-091). */
+export type AuditEntry = { at: number; event: WorkflowEvent['type']; actor: 'system' | 'owner'; reason?: ResolutionReason };
 
 export type WorkItem = {
   /** Opaque, stable reference (DW- plus 16 hex characters); also the PayPal idempotency key's root. */
@@ -82,7 +106,11 @@ export type WorkflowEvent =
   | { type: 'stage-uncertain'; stage: Stage }
   | { type: 'stage-done'; stage: Stage; ref: string }
   | { type: 'stage-failed'; stage: Stage; failure: FailureCategory }
-  | { type: 'stage-resolved-manually'; stage: Stage }
+  | { type: 'stage-resolved-manually'; stage: Stage; reason?: ResolutionReason }
+  // T-091: the lookup before repeating an uncertain (or abandoned in-progress) stage could not tell; try again later.
+  | { type: 'stage-lookup-failed'; stage: Stage; failure: FailureCategory }
+  // T-091: the owner asks for a failed, unsettled stage to be retried now instead of at its scheduled time.
+  | { type: 'stage-replay-requested'; stage: Stage }
   | { type: 'payload-removed' };
 
 export class TransitionError extends Error {
@@ -110,6 +138,25 @@ const WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
 
 export function isWorkRef(value: unknown): value is string {
   return typeof value === 'string' && WORK_REF_RE.test(value);
+}
+
+// Downstream references (T-091 QA, #165). Only opaque identifiers are ever stored: never free text, and never
+// anything that could hold donor data (an email, a name, a phone or card number). A value that doesn't match is
+// refused by applyEvent, and the processor treats a "success" carrying one as uncertain.
+// - Stage references: the work reference itself (the recording, #162), the work reference plus a short lowercase
+//   suffix (the receipt key `DW-…-receipt`, #163), or a 16-hex-character provider message id (Gmail, #142).
+// - PayPal capture ids: 10 to 32 upper-case letters and digits with at least one letter. This is a conservative
+//   assumption about PayPal's id format, to be confirmed in the sandbox run (#132, T-058): letters only rule out a
+//   phone or card number being stored as an id.
+const STAGE_REF_RE = /^(?:DW-[0-9a-f]{16}(?:-[a-z]{1,16})?|[0-9a-f]{16})$/;
+const CAPTURE_ID_RE = /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,32}$/;
+
+export function isStageRef(value: unknown): value is string {
+  return typeof value === 'string' && STAGE_REF_RE.test(value);
+}
+
+export function isCaptureId(value: unknown): value is string {
+  return typeof value === 'string' && CAPTURE_ID_RE.test(value);
 }
 
 /** A new opaque work reference. 64 random bits: unguessable, and short enough for a Sheet cell and PayPal. */
@@ -155,9 +202,23 @@ function stageSettled(s: StageStatus): boolean {
   return s.state === 'done' || s.state === 'manual';
 }
 
-/** True when the whole workflow needs no more work. A failed/cancelled payment needs no recording or receipt here. */
+/**
+ * True when the payment ended without being captured. Its work is not finished yet: the charity's failed/abandoned
+ * record (#120, #162: name, email and optional phone only, never the address) is written through the `recording`
+ * stage first. There is no receipt and never a capture retry.
+ */
+export function paymentUnsuccessful(item: WorkItem): boolean {
+  return item.payment.state === 'failed' || item.payment.state === 'cancelled';
+}
+
+/**
+ * True when the whole workflow needs no more work.
+ * - Captured: the recording and the receipt are both settled (done or resolved by the owner).
+ * - Failed or cancelled: the unsuccessful record is settled, or there were never any donor details to record
+ *   (no payload). Until then the item stays active and its temporary payload is kept (#165 owner direction).
+ */
 export function workflowComplete(item: WorkItem): boolean {
-  if (item.payment.state === 'failed' || item.payment.state === 'cancelled') return true;
+  if (paymentUnsuccessful(item)) return item.payloadRef === null || stageSettled(item.recording);
   return item.payment.state === 'captured' && stageSettled(item.recording) && stageSettled(item.receipt);
 }
 
@@ -170,14 +231,20 @@ export function payloadRemovable(item: WorkItem): boolean {
   return item.payloadRef !== null && !item.payloadRemoved && workflowComplete(item);
 }
 
-/** Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. */
+/**
+ * Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. A stage left
+ * `in-progress` is also listed (T-091): while its worker holds the lease the processor skips it; once the lease has
+ * expired (the worker died), the processor takes it over and looks it up before repeating anything.
+ */
 export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | null {
   if (item.payment.state === 'capture-unknown' || item.payment.state === 'capture-pending') return 'reconcile-capture';
-  if (item.payment.state !== 'captured') return null;
+  const unsuccessful = paymentUnsuccessful(item);
+  if (item.payment.state !== 'captured' && !unsuccessful) return null;
   for (const stage of ['recording', 'receipt'] as const) {
     const s = item[stage];
-    if (stage === 'receipt' && !stageSettled(item.recording)) return null;
+    if (stage === 'receipt' && (unsuccessful || !stageSettled(item.recording))) return null; // no receipt for an unpaid donation
     if ((s.state === 'pending' || s.state === 'uncertain') && (s.nextAttemptAt === null || s.nextAttemptAt <= now)) return stage;
+    if (s.state === 'in-progress') return stage;
   }
   return null;
 }
@@ -191,6 +258,17 @@ function withStage(item: WorkItem, stage: Stage, next: Partial<StageStatus>): Wo
   return { ...item, [stage]: { ...item[stage], ...next } };
 }
 
+/** After a payment fails or is cancelled: the unsuccessful record becomes due, if there are donor details to record. */
+function unsuccessfulRecordDue(item: WorkItem, now: number): WorkItem {
+  if (item.payloadRef === null || item.payloadRemoved || item.recording.state !== 'not-started') return item;
+  return withStage(item, 'recording', { state: 'pending', nextAttemptAt: now });
+}
+
+/** A stage may run for a captured payment (recording, then receipt), or for an unsuccessful one (recording only). */
+function stageAllowed(item: WorkItem, stage: Stage): boolean {
+  return item.payment.state === 'captured' || (stage === 'recording' && paymentUnsuccessful(item));
+}
+
 /**
  * Applies one event. Returns the same object (unchanged, same version) when the event is already reflected, so a
  * repeated request, retry or webhook replay is a no-op; returns a new item with version + 1 otherwise; throws
@@ -199,7 +277,9 @@ function withStage(item: WorkItem, stage: Stage, next: Partial<StageStatus>): Wo
 export function applyEvent(item: WorkItem, event: WorkflowEvent, now: number, actor: AuditEntry['actor'] = 'system'): WorkItem {
   const next = transition(item, event, now);
   if (next === item) return item;
-  return { ...next, version: item.version + 1, updatedAt: now, audit: [...item.audit, { at: now, event: event.type, actor }] };
+  const entry: AuditEntry = { at: now, event: event.type, actor };
+  if (event.type === 'stage-resolved-manually' && event.reason !== undefined) entry.reason = event.reason;
+  return { ...next, version: item.version + 1, updatedAt: now, audit: [...item.audit, entry] };
 }
 
 function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem {
@@ -221,6 +301,7 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       if (p.state !== 'capture-pending') return fail();
       return { ...item, payment: { ...p, state: 'capture-unknown' } };
     case 'capture-verified': {
+      if (!isCaptureId(event.captureId)) return fail(); // never store a malformed or PII-like id
       if (p.state === 'captured') {
         if (p.captureId === event.captureId) return item;
         return fail(); // a second, different capture for one work item must never be accepted silently
@@ -236,14 +317,14 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
     case 'payment-failed':
       if (p.state === 'failed') return item;
       if (PAYMENT_TERMINAL.includes(p.state)) return fail();
-      return { ...item, payment: { ...p, state: 'failed' } };
+      return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'failed' } }, now);
     case 'payment-cancelled':
       if (p.state === 'cancelled') return item;
       if (p.state !== 'pending' && p.state !== 'order-created') return fail();
-      return { ...item, payment: { ...p, state: 'cancelled' } };
+      return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'cancelled' } }, now);
     case 'stage-started': {
       const s = item[event.stage];
-      if (p.state !== 'captured') return fail();
+      if (!stageAllowed(item, event.stage)) return fail();
       if (event.stage === 'receipt' && !stageSettled(item.recording)) return fail();
       if (s.state === 'in-progress') return item;
       if (s.state !== 'pending' && s.state !== 'uncertain') return fail();
@@ -257,6 +338,7 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       return withStage(item, event.stage, { state: 'uncertain', attempts, lastFailure: 'timeout', nextAttemptAt: now + retryDelayMs(attempts) });
     }
     case 'stage-done': {
+      if (!isStageRef(event.ref)) return fail(); // never store a malformed or PII-like reference
       const s = item[event.stage];
       if (s.state === 'done') {
         if (s.ref === event.ref) return item;
@@ -264,7 +346,8 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       }
       if (s.state !== 'in-progress' && s.state !== 'uncertain') return fail();
       const done = withStage(item, event.stage, { state: 'done', ref: event.ref, nextAttemptAt: null });
-      if (event.stage === 'recording' && done.receipt.state === 'not-started') return withStage(done, 'receipt', { state: 'pending', nextAttemptAt: now });
+      if (event.stage === 'recording' && p.state === 'captured' && done.receipt.state === 'not-started')
+        return withStage(done, 'receipt', { state: 'pending', nextAttemptAt: now });
       return done;
     }
     case 'stage-failed': {
@@ -273,12 +356,25 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       const attempts = s.attempts + 1;
       return withStage(item, event.stage, { state: 'pending', attempts, lastFailure: event.failure, nextAttemptAt: now + retryDelayMs(attempts) });
     }
+    case 'stage-lookup-failed': {
+      const s = item[event.stage];
+      if (s.state !== 'uncertain' && s.state !== 'in-progress') return fail();
+      const attempts = s.attempts + 1;
+      return withStage(item, event.stage, { state: 'uncertain', attempts, lastFailure: event.failure, nextAttemptAt: now + retryDelayMs(attempts) });
+    }
+    case 'stage-replay-requested': {
+      const s = item[event.stage];
+      if (!stageAllowed(item, event.stage) || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return fail();
+      if (s.nextAttemptAt !== null && s.nextAttemptAt <= now) return item;
+      return withStage(item, event.stage, { nextAttemptAt: now });
+    }
     case 'stage-resolved-manually': {
+      if (event.reason !== undefined && !reasonFits(event.reason, event.stage)) return fail();
       const s = item[event.stage];
       if (s.state === 'manual') return item;
-      if (p.state !== 'captured' || s.state === 'done' || s.state === 'not-started') return fail();
+      if (!stageAllowed(item, event.stage) || s.state === 'done' || s.state === 'not-started') return fail();
       const resolved = withStage(item, event.stage, { state: 'manual', nextAttemptAt: null });
-      if (event.stage === 'recording' && resolved.receipt.state === 'not-started') return withStage(resolved, 'receipt', { state: 'pending', nextAttemptAt: now });
+      if (event.stage === 'recording' && p.state === 'captured' && resolved.receipt.state === 'not-started') return withStage(resolved, 'receipt', { state: 'pending', nextAttemptAt: now });
       return resolved;
     }
     case 'payload-removed':
