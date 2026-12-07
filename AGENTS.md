@@ -233,6 +233,7 @@ There is no `blocked` label; a blocked bug simply stays without `ready`, and `ne
 **Roles.**
 - **Claude:** investigates and reproduces bugs; creates or updates bug issues when the owner authorises it; applies `bug` and `ready` under the rules above; implements fixes and supplies test evidence; never closes a bug, or treats it as fixed, because its PR merged.
 - **ChatGPT:** independent QA reviewer under the review-response loop; challenges the reproduction, root cause, fix and regression coverage of the exact head SHA; reports **PASS**, **FAIL**, **BLOCKED** or **NOT TESTED** for the bug's verification (its PR review status stays as in "Escalation and final status"); recommends closure when the acceptance criteria are met.
+- **Engineering Manager (ChatGPT EM session):** records Owner decisions and named assignments in #150 and the target issue; coordinates delivery and handoffs; cannot accept work, set priority, waive external approvals, merge or deploy.
 - **Human owner:** business decisions, external approvals, merging and final closure.
 
 
@@ -274,4 +275,4 @@ No role may redefine these roles, alter authority boundaries, weaken safeguards,
 - If a GitHub operation has an uncertain result, first read the current repository state and reconcile it against the intended change. Do not repeat a non-idempotent operation blindly. Record the actual result and escalate if it cannot be established.
 - Preserve an auditable trail in the relevant issue, PR or authoritative spec: decision-maker, decision, rationale, exact commit or evidence reference, and any outstanding limitation. Never put donor PII, credentials, secrets, confidential trustee deliberations or sensitive legal advice in public records.
 
-**Adoption status:** this section is a proposed governance clarification. It takes effect only after the human owner explicitly approves and merges this PR; until then, the existing `AGENTS.md` rules remain authoritative.
+**Adoption status:** this section and the shared operating model are proposed governance changes. They take effect only after the human owner explicitly approves and merges both paired PRs (#175 in MWT-Website and #43 in Charity-platform); until both are merged, the previously approved `AGENTS.md` rules remain authoritative.
