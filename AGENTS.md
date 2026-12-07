@@ -145,7 +145,7 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 
 ### Roles and authority
 - Claude (implementation agent) performs implementation, tests, commits and review responses only within an explicit EM-recorded assignment and owner-authorised scope. The human owner is the sponsor/accountable authority for AI-assisted delivery and retains all reserved decisions.
-- ChatGPT has a distinct Engineering Manager coordination responsibility and an Independent QA responsibility. Independent QA must be conducted in a separate review context, against the exact PR head SHA, repository instructions, relevant specifications, changed files and test evidence; EM coordination does not confer implementation or approval authority.
+- For MWT Website, Ali holds the delegated day-to-day Engineering Manager and Product Owner responsibilities defined in `docs/engineering/MWT-WEBSITE-DELEGATION.md`. ChatGPT's MWT role is independent QA only, conducted in a separate review context against the exact PR head SHA, repository instructions, relevant specifications, changed files and test evidence. ChatGPT does not retain MWT EM/PO authority through this delegation.
 - The human owner alone decides whether to approve or merge. AI agents must never merge, enable auto-merge, bypass human approvals, or deploy.
 - No production deployment or changes to DNS, IONOS, Cloudflare production settings, payment-provider configuration, Google Workspace, secrets or live services without the owner's explicit, specific permission.
 
@@ -239,12 +239,12 @@ There is no `blocked` label; a blocked bug simply stays without `ready`, and `ne
 
 ## 11. Governance integrity and workflow recovery
 
-These safeguards make the authority boundaries above explicit. The paired shared-operating-model proposal introduces a cross-repository Engineering Manager coordination role without transferring any decision-making power from the human owner. Until both repository PRs are approved and merged, the existing MWT role model remains in force.
+These safeguards make the authority boundaries above explicit. The shared operating model standardises common engineering mechanics; this MWT-specific delegation assigns day-to-day website EM/PO functions to Ali without transferring reserved decision-making power from the human owner. The delegation is effective only after the Owner merges the MWT governance PR and remains subject to `docs/engineering/MWT-WEBSITE-DELEGATION.md`.
 
 ### Decision and role boundaries
 
 - **Human owner:** sole authority to accept, reject or change work priorities; add or remove `ready` and `priority` (subject only to the explicit bug-triage exception in §10); approve scope-sensitive work; approve merges, production releases and final bug closure. A GitHub label, issue status, CI result or AI recommendation is not approval evidence.
-- **Product owner agent:** may clarify requirements and prepare proposed stories/spec changes. It cannot accept work, set priority, authorise implementation, approve content for publication or merge.
+- **Product Owner (Ali, delegated MWT role):** clarifies website requirements and prepares proposed stories/spec changes under `docs/engineering/MWT-WEBSITE-DELEGATION.md`. Ali cannot accept work, set priority, authorise implementation without the required Owner-approved assignment, approve content for publication or merge.
 - **Developer (Claude):** may implement only work explicitly picked up under §10. It owns its implementation branch, tests, commits and review responses. It cannot change requirements or governance, self-approve, merge, deploy, or grant itself authority.
 - **Tester:** supplies independent test design and evidence within the defined test scope. It does not implement the fix it is independently assessing, waive acceptance criteria, or approve a release.
 - **AI PR reviewer / Merge Gatekeeper:** automated checks and AI verdicts are advisory and bounded by their configured workflows. They do not replace independent review, required human approval or branch protection. Auto-merge remains disabled unless the owner separately approves a documented change.
