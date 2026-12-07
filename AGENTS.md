@@ -239,7 +239,7 @@ These safeguards make the authority boundaries above explicit. They do not creat
 
 ### Decision and role boundaries
 
-- **Human owner:** sole authority to accept, reject or reprioritise work; add or remove `ready` and `priority` (subject only to the explicit bug-triage exception in §10); approve scope-sensitive work; approve merges, production releases and final bug closure. A GitHub label, issue status, CI result or AI recommendation is not approval evidence.
+- **Human owner:** sole authority to accept, reject or change work priorities; add or remove `ready` and `priority` (subject only to the explicit bug-triage exception in §10); approve scope-sensitive work; approve merges, production releases and final bug closure. A GitHub label, issue status, CI result or AI recommendation is not approval evidence.
 - **Product owner agent:** may clarify requirements and prepare proposed stories/spec changes. It cannot accept work, set priority, authorise implementation, approve content for publication or merge.
 - **Developer (Claude):** may implement only work explicitly picked up under §10. It owns its implementation branch, tests, commits and review responses. It cannot change requirements or governance, self-approve, merge, deploy, or grant itself authority.
 - **Tester:** supplies independent test design and evidence within the defined test scope. It does not implement the fix it is independently assessing, waive acceptance criteria, or approve a release.
@@ -247,7 +247,7 @@ These safeguards make the authority boundaries above explicit. They do not creat
 - **ChatGPT:** independent reviewer of the exact PR head SHA and relevant requirements. It reports evidence and findings; PASS is not owner approval, merge authority, production approval or proof of live operational readiness.
 - **CEO, Treasurer, trustees and scholars:** retain their existing subject-matter approval gates. No engineering or AI role may substitute for these approvals.
 
-No role may redefine these roles, alter authority boundaries, weaken safeguards, or change the SDLC workflow by editing prompts, repository instructions, workflows or labels. A proposed governance change must be documented in a PR and receive the owner's explicit approval before it is merged or used operationally. Where an external approval is required by the existing specs, that approval remains separately necessary.
+No role may redefine these roles, alter authority boundaries, weaken safeguards, or change the engineering workflow by editing prompts, repository instructions, workflows or labels. A proposed governance change must be documented in a PR and receive the owner's explicit approval before it is merged or used operationally. Where an external approval is required by the existing specs, that approval remains separately necessary.
 
 ### Issue state and label integrity
 
