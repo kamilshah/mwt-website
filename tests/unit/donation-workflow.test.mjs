@@ -95,7 +95,7 @@ describe('payment states (#160)', () => {
     assert.throws(() => applyEvent(cancelled, { type: 'capture-requested' }, 9), TransitionError);
     assert.throws(() => applyEvent(captured(), { type: 'payment-cancelled' }, 9), TransitionError);
     assert.throws(() => applyEvent(captured(), { type: 'payment-failed' }, 9), TransitionError);
-    assert.ok(workflowComplete(failed) && workflowComplete(cancelled));
+    assert.ok(!workflowComplete(failed) && !workflowComplete(cancelled), 'still active: the unsuccessful record comes first');
   });
 });
 
@@ -197,9 +197,54 @@ describe('temporary payload lifecycle (#160)', () => {
     assert.equal(applyEvent(item, { type: 'payload-removed' }, 15), item);
   });
 
-  it('a failed or cancelled payment also releases its payload (its charity record is the Sheet\'s job, not the workflow\'s)', () => {
-    const cancelled = run([{ type: 'order-created', orderId: 'O' }, { type: 'payment-cancelled' }]);
-    assert.equal(payloadRemovable(cancelled), true);
+  it('a failed or cancelled payment keeps its payload until the unsuccessful record is confirmed (#165 owner direction)', () => {
+    for (const ending of [{ type: 'payment-failed' }, { type: 'payment-cancelled' }]) {
+      let item = run([{ type: 'order-created', orderId: 'O' }, ending]);
+      assert.equal(item.recording.state, 'pending', 'the failed/abandoned record is due');
+      assert.equal(dueStage(item, item.updatedAt), 'recording');
+      assert.equal(payloadRemovable(item), false);
+      assert.throws(() => applyEvent(item, { type: 'payload-removed' }, 9), TransitionError);
+      item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, 10);
+      assert.equal(payloadRemovable(item), false, 'not while the write is in progress');
+      item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, 11);
+      assert.equal(item.receipt.state, 'not-started', 'never a receipt for an unpaid donation');
+      assert.ok(workflowComplete(item));
+      assert.equal(dueStage(item, 99), null);
+      item = applyEvent(item, { type: 'payload-removed' }, 12);
+      assert.equal(item.payloadRemoved, true);
+    }
+  });
+
+  it('an unsuccessful payment with no donor details (no payload) has nothing to record and is complete', () => {
+    let item = newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: 0 });
+    item = applyEvent(item, { type: 'payment-cancelled' }, 1);
+    assert.equal(item.recording.state, 'not-started');
+    assert.ok(workflowComplete(item));
+    assert.equal(dueStage(item, 1), null);
+  });
+
+  it('a failing unsuccessful record is retried on the schedule, stays in recovery, never starts a receipt or a capture', () => {
+    let item = run([{ type: 'order-created', orderId: 'O' }, { type: 'payment-failed' }]);
+    for (let n = 1; n <= 5; n++) {
+      item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, n * 100);
+      item = applyEvent(item, { type: 'stage-failed', stage: 'recording', failure: 'unavailable' }, n * 100);
+      assert.equal(item.recording.nextAttemptAt, n * 100 + retryDelayMs(n));
+    }
+    assert.ok(inRecovery(item) && !workflowComplete(item) && !payloadRemovable(item));
+    assert.throws(() => applyEvent(item, { type: 'stage-started', stage: 'receipt' }, 9999), TransitionError);
+    assert.throws(() => applyEvent(item, { type: 'capture-requested' }, 9999), TransitionError);
+    assert.equal(item.payment.state, 'failed');
+  });
+
+  it('the owner can resolve the unsuccessful record manually (audited); then the payload may go, still no receipt', () => {
+    let item = run([{ type: 'order-created', orderId: 'O' }, { type: 'payment-cancelled' }]);
+    item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, 10);
+    item = applyEvent(item, { type: 'stage-failed', stage: 'recording', failure: 'rejected' }, 11);
+    item = applyEvent(item, { type: 'stage-resolved-manually', stage: 'recording', reason: 'recorded-manually' }, 12, 'owner');
+    assert.equal(item.recording.state, 'manual');
+    assert.equal(item.audit.at(-1).actor, 'owner');
+    assert.equal(item.receipt.state, 'not-started');
+    assert.ok(payloadRemovable(item));
   });
 });
 

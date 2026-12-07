@@ -14,6 +14,7 @@ const REF = 'DW-00000000000000a1';
 const fail = {
   reconcileCapture: async () => ({ status: 'unknown' }),
   record: async () => ({ status: 'failed', failure: 'unavailable' }),
+  recordUnsuccessful: async () => ({ status: 'failed', failure: 'unavailable' }),
   lookupRecord: async () => ({ status: 'not-done' }),
   sendReceipt: async () => ({ status: 'failed', failure: 'unavailable' }),
   lookupReceipt: async () => ({ status: 'not-done' }),
@@ -61,6 +62,17 @@ describe('alert policy (#165): DLQ entry vs coalescing', () => {
     assert.equal((await h.check(ledger, T0 + 6 * HOUR)).length, 1, 'repeat after 6 hours while unresolved');
     assert.equal(h.get().length, 2);
     assert.deepEqual(Object.keys(h.get()[0]).sort(), ['sentAt', 'stage', 'workRef']);
+  });
+
+  it('a failed payment whose unsuccessful record cannot be written also enters the DLQ and alerts (no receipt stage)', async () => {
+    const ledger = new MemoryLedger();
+    let item = newWorkItem({ workRef: REF, amountPence: 1000, payloadRef: 'P-1', now: T0 });
+    item = applyEvent(item, { type: 'order-created', orderId: 'O-1' }, T0);
+    item = applyEvent(item, { type: 'payment-failed' }, T0);
+    await ledger.create(item);
+    await tick(ledger, T0);
+    const alerts = alertsToSend([await ledger.get(REF)], [], T0);
+    assert.deepEqual(alerts.map((a) => [a.stage, a.attempts]), [['recording', 1]]);
   });
 
   it('the threshold is configurable: with 3, the first alert waits for the third failure', async () => {

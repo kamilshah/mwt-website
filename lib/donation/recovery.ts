@@ -1,6 +1,7 @@
 // T-091 (#165): owner-controlled recovery for donation work items that keep failing.
 //
-// - resolveManually settles one unsettled stage of a captured payment by hand, with a reason from a fixed list of
+// - resolveManually settles one unsettled stage by hand (a captured payment's recording or receipt, or an unsuccessful
+//   payment's failed/abandoned record), with a reason from a fixed list of
 //   codes (no free text, so no personal data can enter the audit). It closes the delivery work item's stage only:
 //   it never deletes the item, never changes the payment, and never touches the charity's permanent Sheet record.
 // - replayStage makes a failed, unsettled stage due now instead of at its scheduled retry. Only that stage; never
@@ -13,6 +14,7 @@
 
 import { type WorkLedger, recordEvent } from './ledger.ts';
 import {
+  paymentUnsuccessful,
   type FailureCategory,
   type ResolutionReason,
   type Stage,
@@ -53,7 +55,8 @@ async function underLease(input: ActionInput, act: (stage: Stage) => Promise<Rec
 }
 
 /**
- * Settles `stage` by hand. Owner only; needs a captured payment, an unsettled stage that has started, and a reason
+ * Settles `stage` by hand. Owner only; needs a captured payment (or, for the recording, a failed or cancelled one), an
+ * unsettled stage that has started, and a reason
  * code that fits the stage (for example `receipt-sent-manually` only for the receipt).
  */
 export async function resolveManually(input: ActionInput & { reason: unknown }): Promise<RecoveryResult> {
@@ -65,7 +68,7 @@ export async function resolveManually(input: ActionInput & { reason: unknown }):
     const current = await input.ledger.get(input.workRef);
     if (!current) return { ok: false, reason: 'not-found' };
     const s = current[stage].state;
-    if (current.payment.state !== 'captured' || s === 'done' || s === 'manual' || s === 'not-started') return { ok: false, reason: 'not-allowed' };
+    if (!(current.payment.state === 'captured' || (stage === 'recording' && paymentUnsuccessful(current))) || s === 'done' || s === 'manual' || s === 'not-started') return { ok: false, reason: 'not-allowed' };
     const r = await recordEvent(input.ledger, input.workRef, { type: 'stage-resolved-manually', stage, reason }, input.now, 'owner');
     return r.ok ? { ok: true, item: r.item } : { ok: false, reason: r.reason };
   });

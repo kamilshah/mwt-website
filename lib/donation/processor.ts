@@ -2,6 +2,8 @@
 // re-reads it and does exactly the one step that is due (dueStage), recording every change through recordEvent.
 //
 // Safety rules (#121, #165):
+// - A failed or cancelled payment stays active until its failed/abandoned record is written (recordUnsuccessful) or
+//   the owner resolves it; only then may its temporary payload be removed.
 // - It never charges anyone. It has no capture step: capture reconciliation only asks PayPal what already happened.
 // - Only the due stage runs. A recorded donation is never recorded again to repair a failed receipt.
 // - An uncertain stage (a timeout, or a worker that died mid-step) is looked up first, and the step runs again only
@@ -28,6 +30,11 @@ export type ReconcileOutcome =
 export type ProcessorSteps = {
   reconcileCapture(item: WorkItem): Promise<ReconcileOutcome>;
   record(item: WorkItem): Promise<StepOutcome>;
+  /**
+   * Writes the charity's failed/abandoned record for a payment that failed or was cancelled (#162: name, email and
+   * optional phone only, never the address). Idempotent. No receipt, and never a capture or charge.
+   */
+  recordUnsuccessful(item: WorkItem): Promise<StepOutcome>;
   lookupRecord(item: WorkItem): Promise<LookupOutcome>;
   sendReceipt(item: WorkItem): Promise<StepOutcome>;
   lookupReceipt(item: WorkItem): Promise<LookupOutcome>;
@@ -191,7 +198,9 @@ async function reconcile(
 }
 
 async function runStage(item: WorkItem, stage: Stage, steps: ProcessorSteps, record: (e: WorkflowEvent) => Promise<WorkItem>): Promise<ProcessOutcome> {
-  const run = stage === 'recording' ? steps.record.bind(steps) : steps.sendReceipt.bind(steps);
+  // A failed or cancelled payment's recording stage writes the unsuccessful record instead (never a receipt).
+  const record_ = item.payment.state === 'captured' ? steps.record.bind(steps) : steps.recordUnsuccessful.bind(steps);
+  const run = stage === 'recording' ? record_ : steps.sendReceipt.bind(steps);
   const lookup = stage === 'recording' ? steps.lookupRecord.bind(steps) : steps.lookupReceipt.bind(steps);
   let current = item;
 

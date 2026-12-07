@@ -202,9 +202,23 @@ function stageSettled(s: StageStatus): boolean {
   return s.state === 'done' || s.state === 'manual';
 }
 
-/** True when the whole workflow needs no more work. A failed/cancelled payment needs no recording or receipt here. */
+/**
+ * True when the payment ended without being captured. Its work is not finished yet: the charity's failed/abandoned
+ * record (#120, #162: name, email and optional phone only, never the address) is written through the `recording`
+ * stage first. There is no receipt and never a capture retry.
+ */
+export function paymentUnsuccessful(item: WorkItem): boolean {
+  return item.payment.state === 'failed' || item.payment.state === 'cancelled';
+}
+
+/**
+ * True when the whole workflow needs no more work.
+ * - Captured: the recording and the receipt are both settled (done or resolved by the owner).
+ * - Failed or cancelled: the unsuccessful record is settled, or there were never any donor details to record
+ *   (no payload). Until then the item stays active and its temporary payload is kept (#165 owner direction).
+ */
 export function workflowComplete(item: WorkItem): boolean {
-  if (item.payment.state === 'failed' || item.payment.state === 'cancelled') return true;
+  if (paymentUnsuccessful(item)) return item.payloadRef === null || stageSettled(item.recording);
   return item.payment.state === 'captured' && stageSettled(item.recording) && stageSettled(item.receipt);
 }
 
@@ -224,10 +238,11 @@ export function payloadRemovable(item: WorkItem): boolean {
  */
 export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | null {
   if (item.payment.state === 'capture-unknown' || item.payment.state === 'capture-pending') return 'reconcile-capture';
-  if (item.payment.state !== 'captured') return null;
+  const unsuccessful = paymentUnsuccessful(item);
+  if (item.payment.state !== 'captured' && !unsuccessful) return null;
   for (const stage of ['recording', 'receipt'] as const) {
     const s = item[stage];
-    if (stage === 'receipt' && !stageSettled(item.recording)) return null;
+    if (stage === 'receipt' && (unsuccessful || !stageSettled(item.recording))) return null; // no receipt for an unpaid donation
     if ((s.state === 'pending' || s.state === 'uncertain') && (s.nextAttemptAt === null || s.nextAttemptAt <= now)) return stage;
     if (s.state === 'in-progress') return stage;
   }
@@ -241,6 +256,17 @@ export function inRecovery(item: WorkItem): boolean {
 
 function withStage(item: WorkItem, stage: Stage, next: Partial<StageStatus>): WorkItem {
   return { ...item, [stage]: { ...item[stage], ...next } };
+}
+
+/** After a payment fails or is cancelled: the unsuccessful record becomes due, if there are donor details to record. */
+function unsuccessfulRecordDue(item: WorkItem, now: number): WorkItem {
+  if (item.payloadRef === null || item.payloadRemoved || item.recording.state !== 'not-started') return item;
+  return withStage(item, 'recording', { state: 'pending', nextAttemptAt: now });
+}
+
+/** A stage may run for a captured payment (recording, then receipt), or for an unsuccessful one (recording only). */
+function stageAllowed(item: WorkItem, stage: Stage): boolean {
+  return item.payment.state === 'captured' || (stage === 'recording' && paymentUnsuccessful(item));
 }
 
 /**
@@ -291,14 +317,14 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
     case 'payment-failed':
       if (p.state === 'failed') return item;
       if (PAYMENT_TERMINAL.includes(p.state)) return fail();
-      return { ...item, payment: { ...p, state: 'failed' } };
+      return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'failed' } }, now);
     case 'payment-cancelled':
       if (p.state === 'cancelled') return item;
       if (p.state !== 'pending' && p.state !== 'order-created') return fail();
-      return { ...item, payment: { ...p, state: 'cancelled' } };
+      return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'cancelled' } }, now);
     case 'stage-started': {
       const s = item[event.stage];
-      if (p.state !== 'captured') return fail();
+      if (!stageAllowed(item, event.stage)) return fail();
       if (event.stage === 'receipt' && !stageSettled(item.recording)) return fail();
       if (s.state === 'in-progress') return item;
       if (s.state !== 'pending' && s.state !== 'uncertain') return fail();
@@ -320,7 +346,8 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       }
       if (s.state !== 'in-progress' && s.state !== 'uncertain') return fail();
       const done = withStage(item, event.stage, { state: 'done', ref: event.ref, nextAttemptAt: null });
-      if (event.stage === 'recording' && done.receipt.state === 'not-started') return withStage(done, 'receipt', { state: 'pending', nextAttemptAt: now });
+      if (event.stage === 'recording' && p.state === 'captured' && done.receipt.state === 'not-started')
+        return withStage(done, 'receipt', { state: 'pending', nextAttemptAt: now });
       return done;
     }
     case 'stage-failed': {
@@ -337,7 +364,7 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
     }
     case 'stage-replay-requested': {
       const s = item[event.stage];
-      if (p.state !== 'captured' || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return fail();
+      if (!stageAllowed(item, event.stage) || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return fail();
       if (s.nextAttemptAt !== null && s.nextAttemptAt <= now) return item;
       return withStage(item, event.stage, { nextAttemptAt: now });
     }
@@ -345,9 +372,9 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       if (event.reason !== undefined && !reasonFits(event.reason, event.stage)) return fail();
       const s = item[event.stage];
       if (s.state === 'manual') return item;
-      if (p.state !== 'captured' || s.state === 'done' || s.state === 'not-started') return fail();
+      if (!stageAllowed(item, event.stage) || s.state === 'done' || s.state === 'not-started') return fail();
       const resolved = withStage(item, event.stage, { state: 'manual', nextAttemptAt: null });
-      if (event.stage === 'recording' && resolved.receipt.state === 'not-started') return withStage(resolved, 'receipt', { state: 'pending', nextAttemptAt: now });
+      if (event.stage === 'recording' && p.state === 'captured' && resolved.receipt.state === 'not-started') return withStage(resolved, 'receipt', { state: 'pending', nextAttemptAt: now });
       return resolved;
     }
     case 'payload-removed':

@@ -60,7 +60,8 @@ function checkPolicy(policy: AlertPolicy): void {
 const UNSETTLED = new Set(['pending', 'uncertain', 'in-progress']);
 
 /**
- * The alerts due now. A stage alerts when its payment is captured, it is unsettled and it has failed at least
+ * The alerts due now. A stage alerts when it is unsettled (a captured payment's recording or receipt, or an
+ * unsuccessful payment's failed/abandoned record), it is unsettled and it has failed at least
  * `threshold` times; it is not alerted again until `repeatEveryMs` after the last alert for that item and stage.
  * A settled stage (done, or resolved by the owner) never alerts.
  */
@@ -73,7 +74,6 @@ export function alertsToSend(items: readonly WorkItem[], history: readonly Alert
   }
   const alerts: Alert[] = [];
   for (const item of items) {
-    if (item.payment.state !== 'captured') continue;
     for (const stage of ['recording', 'receipt'] as const) {
       const s = item[stage];
       if (!UNSETTLED.has(s.state) || s.attempts < policy.threshold) continue;

@@ -116,6 +116,7 @@ describe('replayStage (#165)', () => {
     const steps = {
       reconcileCapture: async () => assert.fail('no capture work'),
       record: async () => (calls.record++, { status: 'done', ref: '000000000000ec0f' }),
+      recordUnsuccessful: async () => ({ status: 'done', ref: '000000000000ec0e' }),
       lookupRecord: async () => assert.fail('recording is done'),
       sendReceipt: async () => (calls.sendReceipt++, { status: 'done', ref: '000000000000a5e1' }),
       lookupReceipt: async () => ({ status: 'not-done' }),
