@@ -7,9 +7,15 @@
 // The recipient is not in the code or the repository: it is read from the DONATION_ALERT_TO environment variable
 // (the owner-approved operational recipient recorded in #121 and #150). Without it, nothing is sent.
 //
-// When to alert: the owner decided alerts go on "repeated failures". The exact threshold and the coalescing interval
-// are NOT decided. PROPOSED_ALERT_POLICY below is a proposal that needs the owner's confirmation before it becomes
-// authoritative. Pure functions only; sending is the caller's job. Relative imports only.
+// When to alert (#121, #165): two separate things.
+// - DLQ entry: a work item enters the recovery (DLQ) view as soon as a stage has failed once and is unsettled
+//   (inRecovery in workflow.ts). The recorded requirement is to alert when a record enters the DLQ (#121; #165
+//   acceptance criteria), so the default threshold is 1 failed attempt. It is configurable (AlertPolicy.threshold);
+//   a different threshold is the owner's call, and the owner has said 3 would also be an acceptable tunable default.
+// - Coalescing: while an item stays unresolved, at most one repeat alert per work item and stage per interval. The
+//   6-hour interval is a PROPOSED default awaiting the owner's acceptance (#121 says not to invent it as settled).
+// Neither value is presented as an owner approval. Pure functions only; sending is the caller's job. Relative
+// imports only.
 
 import type { FailureCategory, Stage, WorkItem } from './workflow.ts';
 
@@ -21,10 +27,11 @@ export type AlertPolicy = {
 };
 
 /**
- * PROPOSED, awaiting the owner's confirmation (#165): alert when a stage reaches 3 failed attempts (still failing
- * after the 15-minute retry), then at most one repeat alert per work item every 6 hours while it is unresolved.
+ * The default policy. threshold 1: alert when a stage enters the DLQ (its first failed attempt), per the recorded
+ * requirement in #121 and #165. repeatEveryMs 6 h: PROPOSED coalescing default, awaiting the owner's acceptance.
+ * Both are tunable by passing another policy; neither is an owner-approved policy value.
  */
-export const PROPOSED_ALERT_POLICY: AlertPolicy = { threshold: 3, repeatEveryMs: 21_600_000 };
+export const DEFAULT_ALERT_POLICY: AlertPolicy = { threshold: 1, repeatEveryMs: 21_600_000 };
 
 /** One sent alert, kept so repeats can be suppressed and the owner can see what was sent. PII-free. */
 export type AlertRecord = { workRef: string; stage: Stage; sentAt: number };
@@ -57,7 +64,7 @@ const UNSETTLED = new Set(['pending', 'uncertain', 'in-progress']);
  * `threshold` times; it is not alerted again until `repeatEveryMs` after the last alert for that item and stage.
  * A settled stage (done, or resolved by the owner) never alerts.
  */
-export function alertsToSend(items: readonly WorkItem[], history: readonly AlertRecord[], now: number, policy: AlertPolicy = PROPOSED_ALERT_POLICY): Alert[] {
+export function alertsToSend(items: readonly WorkItem[], history: readonly AlertRecord[], now: number, policy: AlertPolicy = DEFAULT_ALERT_POLICY): Alert[] {
   checkPolicy(policy);
   const lastSent = new Map<string, number>();
   for (const h of history) {
@@ -100,7 +107,7 @@ export function formatAlertEmail(alerts: readonly Alert[]): { subject: string; b
   return {
     subject: `Donation delivery needs attention: ${alerts.length} item${alerts.length === 1 ? '' : 's'}`,
     body: [
-      'These donation work items are still failing after repeated retries. Retries continue automatically.',
+      'These donation work items have failed and are in the recovery (DLQ) view. Retries continue automatically.',
       'See docs/DONATION-RECOVERY.md for triage, replay and manual resolution.',
       '',
       ...lines,

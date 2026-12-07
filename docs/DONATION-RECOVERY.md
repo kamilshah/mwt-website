@@ -14,7 +14,7 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 
 ## How the processor works
 Each run lists the work that is due, oldest first, up to a limit. For each item it:
-1. takes the item's lease, and skips the item if another run holds it;
+1. takes the item's lease under this run's own random id, and skips the item if another run holds it;
 2. re-reads the item and does only the one step that's due: reconcile an unknown capture, record the donation, or send the receipt;
 3. records what happened (`stage-started`, then done, failed or uncertain);
 4. releases the lease, even if the step threw an error.
@@ -23,6 +23,8 @@ Details:
 - **Uncertain steps are looked up first.** A step that timed out, or one left in progress by a run that died (its lease expired), is checked first. The step runs again only if the lookup says it wasn't done. If the lookup can't tell, the step isn't repeated: the lookup is tried again on the retry schedule.
 - **Only the failed stage is retried.** A recorded donation is never recorded again to fix a receipt.
 - **A thrown error counts as `unavailable`.** Its message is never stored or logged, because it may hold data.
+- **Every run has its own lease id.** `processDue` makes a new random id (`W-` plus 32 hex characters) for each run and never takes one from its caller or the scheduler. The ledger lets a lease holder renew its own lease, so two overlapping runs sharing an id could both work on one item. With a unique id per run, a second run gets `held` and skips the item. The id is in the run summary, which is safe to log.
+- **Answers are checked before anything is stored.** A recording or receipt reference must be the work reference, the receipt key (`DW-…-receipt`) or a 16-hex-character provider message id. A PayPal capture id must be 10 to 32 upper-case letters and digits with at least one letter; this format is an assumption to confirm in the sandbox run (#132). Free text, an email-like value, a phone or card number is never stored or logged. A "done" carrying a malformed reference counts as `uncertain` (looked up next time, never treated as success). A lookup or reconciliation answering that way counts as not known, so the step is neither repeated nor marked done. The workflow refuses the same values, so no other path can store them.
 - **Lease length must be longer than the slowest step, including its timeout.** Otherwise another run could take the item over while the first is still working.
 - **Capture reconciliation waits 5 minutes after the last change (PROPOSED default).** That way a capture still completing is never marked failed. After that:
   - PayPal says captured, with a matching amount: the payment is recorded as captured and recording starts.
@@ -72,7 +74,11 @@ The audit records the time, `owner`, the event and the code. It never records fr
 ## Alerts
 - **Recipient:** the `DONATION_ALERT_TO` environment variable, holding the owner-approved operational recipient recorded in #121 and #150. No address is written in the repository. If the variable is missing or isn't a single address, no alert is sent.
 - **Content:** only `workRef`, `stage`, `failure`, `attempts`, `lastChangeAt`, `nextAttemptAt` and `alertedAt`. There are no names, emails, addresses, amounts or PayPal references.
-- **When (PROPOSED, needs the owner's confirmation):** when a stage reaches 3 failed attempts (still failing after the 15-minute retry), then at most one repeat alert for that work item and stage every 6 hours while it's unresolved. No alert after the stage is done or resolved. The owner decided alerts go on "repeated failures". The threshold and the 6-hour interval are not decided yet. The policy is a parameter (`PROPOSED_ALERT_POLICY`), so the confirmed values can replace it without code changes elsewhere.
+- **DLQ entry and alerts are separate things.**
+  - **DLQ entry:** a work item enters the recovery (DLQ) view as soon as a stage has failed once and isn't settled. It stays there until the stage succeeds or the owner resolves it.
+  - **First alert:** sent when a stage enters the DLQ, that is, on its first failed attempt. This follows the recorded requirement to alert "when records enter the DLQ" (#121, #165). The threshold is configurable (`AlertPolicy.threshold`, default 1 in `DEFAULT_ALERT_POLICY`). The owner has said a threshold of 3 would also be an acceptable tunable default. Changing it is the owner's decision.
+  - **Coalescing:** while a stage stays unresolved, at most one repeat alert per work item and stage every 6 hours. **This 6-hour interval is a PROPOSED default awaiting the owner's acceptance.** It isn't a recorded decision. It's a parameter (`repeatEveryMs`).
+  - No alert once the stage is done or resolved.
 - **History:** every alert sent is kept as `{ workRef, stage, sentAt }`. This suppresses repeats and gives the owner a visible alert history.
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 

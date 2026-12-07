@@ -14,7 +14,7 @@ const REF = 'DW-00000000000000b1';
 function captured() {
   let item = newWorkItem({ workRef: REF, amountPence: 1500, payloadRef: 'P-1', now: T0 });
   item = applyEvent(item, { type: 'order-created', orderId: 'O-1' }, T0);
-  return applyEvent(item, { type: 'capture-verified', captureId: 'C-1', amountPence: 1500, currency: 'GBP' }, T0);
+  return applyEvent(item, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 1500, currency: 'GBP' }, T0);
 }
 
 /** A ledger whose item has a recorded donation and a receipt that has failed `n` times. */
@@ -22,7 +22,7 @@ async function receiptFailing(n = 2) {
   const ledger = new MemoryLedger();
   let item = captured();
   item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, T0);
-  item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'REC-1' }, T0);
+  item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: '000000000000ec01' }, T0);
   for (let i = 0; i < n; i++) {
     item = applyEvent(item, { type: 'stage-started', stage: 'receipt' }, T0 + i);
     item = applyEvent(item, { type: 'stage-failed', stage: 'receipt', failure: 'rejected' }, T0 + i);
@@ -49,7 +49,7 @@ describe('resolveManually (#165)', () => {
     assert.equal(item.receipt.state, 'manual');
     assert.deepEqual(item.audit.at(-1), { at: T0 + MIN, event: 'stage-resolved-manually', actor: 'owner', reason: 'receipt-sent-manually' });
     assert.equal(item.payment.state, 'captured');
-    assert.equal(item.recording.ref, 'REC-1');
+    assert.equal(item.recording.ref, '000000000000ec01');
     assert.ok(await ledger.get(REF), 'never deleted');
   });
 
@@ -115,12 +115,12 @@ describe('replayStage (#165)', () => {
     const calls = { record: 0, sendReceipt: 0 };
     const steps = {
       reconcileCapture: async () => assert.fail('no capture work'),
-      record: async () => (calls.record++, { status: 'done', ref: 'X' }),
+      record: async () => (calls.record++, { status: 'done', ref: '000000000000ec0f' }),
       lookupRecord: async () => assert.fail('recording is done'),
-      sendReceipt: async () => (calls.sendReceipt++, { status: 'done', ref: 'MSG-1' }),
+      sendReceipt: async () => (calls.sendReceipt++, { status: 'done', ref: '000000000000a5e1' }),
       lookupReceipt: async () => ({ status: 'not-done' }),
     };
-    await processDue({ ledger, now, worker: 'w', leaseMs: MIN, limit: 5, steps });
+    await processDue({ ledger, now, leaseMs: MIN, limit: 5, steps });
     assert.deepEqual(calls, { record: 0, sendReceipt: 1 });
     assert.equal((await ledger.get(REF)).receipt.state, 'done');
   });

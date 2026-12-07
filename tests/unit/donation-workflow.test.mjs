@@ -7,6 +7,8 @@ import {
   applyEvent,
   dueStage,
   inRecovery,
+  isCaptureId,
+  isStageRef,
   isWorkRef,
   newWorkItem,
   newWorkRef,
@@ -28,7 +30,7 @@ const captured = () =>
   run([
     { type: 'order-created', orderId: 'ORDER-1' },
     { type: 'capture-requested' },
-    { type: 'capture-verified', captureId: 'CAPTURE-1', amountPence: 5100, currency: 'GBP' },
+    { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 5100, currency: 'GBP' },
   ]);
 
 describe('work references and idempotency keys (#160)', () => {
@@ -56,7 +58,7 @@ describe('payment states (#160)', () => {
   it('pending → order created → capture requested → captured, with an audit entry per change', () => {
     const item = captured();
     assert.equal(item.payment.state, 'captured');
-    assert.equal(item.payment.captureId, 'CAPTURE-1');
+    assert.equal(item.payment.captureId, 'SYNTH0CAPTURE01');
     assert.equal(item.version, 4);
     assert.deepEqual(item.audit.map((a) => a.event), ['order-created', 'capture-requested', 'capture-verified']);
     assert.equal(item.recording.state, 'pending', 'recording becomes due as soon as the payment is verified');
@@ -65,7 +67,7 @@ describe('payment states (#160)', () => {
 
   it('a repeated event is a no-op returning the same object (duplicate request, refresh, webhook replay)', () => {
     const item = captured();
-    assert.equal(applyEvent(item, { type: 'capture-verified', captureId: 'CAPTURE-1', amountPence: 5100, currency: 'GBP' }, 9), item);
+    assert.equal(applyEvent(item, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 5100, currency: 'GBP' }, 9), item);
     const ordered = run([{ type: 'order-created', orderId: 'ORDER-1' }]);
     assert.equal(applyEvent(ordered, { type: 'order-created', orderId: 'ORDER-1' }, 9), ordered);
   });
@@ -75,15 +77,15 @@ describe('payment states (#160)', () => {
     assert.equal(unknown.payment.state, 'capture-unknown');
     assert.equal(dueStage(unknown, 0), 'reconcile-capture');
     // Reconciliation finds the capture did happen: verified, no second capture request needed.
-    const reconciled = applyEvent(unknown, { type: 'capture-verified', captureId: 'C-1', amountPence: 5100, currency: 'GBP' }, 99);
+    const reconciled = applyEvent(unknown, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 5100, currency: 'GBP' }, 99);
     assert.equal(reconciled.payment.state, 'captured');
     assert.equal(reconciled.audit.filter((a) => a.event === 'capture-requested').length, 1);
   });
 
   it('refuses a second, different capture for one work item, and a capture that does not match the amount', () => {
-    assert.throws(() => applyEvent(captured(), { type: 'capture-verified', captureId: 'CAPTURE-2', amountPence: 5100, currency: 'GBP' }, 9), TransitionError);
+    assert.throws(() => applyEvent(captured(), { type: 'capture-verified', captureId: 'SYNTH0CAPTURE02', amountPence: 5100, currency: 'GBP' }, 9), TransitionError);
     const pending = run([{ type: 'order-created', orderId: 'O' }, { type: 'capture-requested' }]);
-    assert.throws(() => applyEvent(pending, { type: 'capture-verified', captureId: 'C', amountPence: 5000, currency: 'GBP' }, 9), TransitionError);
+    assert.throws(() => applyEvent(pending, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE03', amountPence: 5000, currency: 'GBP' }, 9), TransitionError);
   });
 
   it('terminal payments stay terminal: no capture after failure or cancellation, no cancellation after capture', () => {
@@ -119,7 +121,7 @@ describe('recording and receipt stages are independent of the payment (#160)', (
     assert.equal(item.recording.state, 'uncertain');
     assert.equal(dueStage(item, 10 + MIN), 'recording');
     // The lookup finds the row was written: done, without a second write.
-    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'MWT-D-1' }, 20 + MIN);
+    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, 20 + MIN);
     assert.equal(item.recording.state, 'done');
     assert.equal(item.receipt.state, 'pending', 'the receipt becomes due once the donation is recorded');
   });
@@ -128,7 +130,7 @@ describe('recording and receipt stages are independent of the payment (#160)', (
     let item = captured();
     assert.throws(() => applyEvent(item, { type: 'stage-started', stage: 'receipt' }, 9), TransitionError);
     item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, 10);
-    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'MWT-D-1' }, 11);
+    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, 11);
     item = applyEvent(item, { type: 'stage-started', stage: 'receipt' }, 12);
     item = applyEvent(item, { type: 'stage-failed', stage: 'receipt', failure: 'timeout' }, 13);
     assert.equal(item.payment.state, 'captured');
@@ -139,9 +141,9 @@ describe('recording and receipt stages are independent of the payment (#160)', (
 
   it('a stage is done once; a different reference for the same stage is refused', () => {
     let item = applyEvent(captured(), { type: 'stage-started', stage: 'recording' }, 10);
-    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'R-1' }, 11);
-    assert.equal(applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'R-1' }, 12), item);
-    assert.throws(() => applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'R-2' }, 12), TransitionError);
+    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, 11);
+    assert.equal(applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, 12), item);
+    assert.throws(() => applyEvent(item, { type: 'stage-done', stage: 'recording', ref: '0000000000000ec2' }, 12), TransitionError);
   });
 
   it('manual resolution settles a stage, is audited as the owner, and needs a captured payment', () => {
@@ -156,20 +158,42 @@ describe('recording and receipt stages are independent of the payment (#160)', (
   });
 });
 
+describe('downstream references are opaque ids, never free text or PII (#165 QA)', () => {
+  it('stage references: the work reference, the receipt key or a 16-hex provider id only', () => {
+    for (const ok of [REF, `${REF}-receipt`, '18c2f0a1b2c3d4e5']) assert.ok(isStageRef(ok), ok);
+    for (const bad of ['', 'R-1', 'MWT-D-1', `${REF}-Receipt`, `${REF}-receipt-x`, 'donor' + '@' + 'example.org', 'Jane Smith', '07700900123', '18c2f0a1b2c3d4e', 7, null])
+      assert.ok(!isStageRef(bad), String(bad));
+  });
+
+  it('capture ids: 10–32 upper-case letters and digits with at least one letter', () => {
+    for (const ok of ['SYNTH0CAPTURE01', '1AB23456CD789012E']) assert.ok(isCaptureId(ok), ok);
+    for (const bad of ['C-1', 'CAPTURE-1', 'cap0000000001', '07700900123', '1234567890123456', 'A'.repeat(33), 'SHORT1', 'donor' + '@' + 'example.org', null])
+      assert.ok(!isCaptureId(bad), String(bad));
+  });
+
+  it('applyEvent refuses a malformed capture id or stage reference, storing nothing', () => {
+    const pending = run([{ type: 'order-created', orderId: 'O' }, { type: 'capture-requested' }]);
+    assert.throws(() => applyEvent(pending, { type: 'capture-verified', captureId: 'donor' + '@' + 'example.org', amountPence: 5100, currency: 'GBP' }, 9), TransitionError);
+    const started = applyEvent(captured(), { type: 'stage-started', stage: 'recording' }, 10);
+    assert.throws(() => applyEvent(started, { type: 'stage-done', stage: 'recording', ref: 'Jane Smith' }, 11), TransitionError);
+    assert.equal(started.recording.ref, null);
+  });
+});
+
 describe('temporary payload lifecycle (#160)', () => {
   it('the payload is removable only when payment, recording and receipt are all settled', () => {
     let item = captured();
     assert.equal(payloadRemovable(item), false);
     assert.throws(() => applyEvent(item, { type: 'payload-removed' }, 9), TransitionError);
     item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, 10);
-    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'R' }, 11);
+    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, 11);
     assert.equal(payloadRemovable(item), false, 'still needed for the receipt');
     item = applyEvent(item, { type: 'stage-started', stage: 'receipt' }, 12);
-    item = applyEvent(item, { type: 'stage-done', stage: 'receipt', ref: 'M' }, 13);
+    item = applyEvent(item, { type: 'stage-done', stage: 'receipt', ref: `${REF}-receipt` }, 13);
     assert.equal(payloadRemovable(item), true);
     item = applyEvent(item, { type: 'payload-removed' }, 14);
     assert.equal(item.payloadRemoved, true);
-    assert.equal(item.payment.captureId, 'CAPTURE-1', 'the PII-free metadata stays for audit and reconciliation');
+    assert.equal(item.payment.captureId, 'SYNTH0CAPTURE01', 'the PII-free metadata stays for audit and reconciliation');
     assert.equal(applyEvent(item, { type: 'payload-removed' }, 15), item);
   });
 

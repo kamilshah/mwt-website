@@ -14,7 +14,7 @@
 // docs/DONATION-RECOVERY.md. Pure apart from the injected ledger and steps. Relative imports only.
 
 import { type WorkLedger, recordEvent } from './ledger.ts';
-import { type FailureCategory, type Stage, type WorkItem, type WorkflowEvent, TransitionError, dueStage } from './workflow.ts';
+import { type FailureCategory, type Stage, type WorkItem, type WorkflowEvent, TransitionError, dueStage, isCaptureId, isStageRef } from './workflow.ts';
 
 export type StepOutcome = { status: 'done'; ref: string } | { status: 'failed'; failure: FailureCategory } | { status: 'uncertain' };
 /** What a lookup found: the earlier attempt did happen (with its reference), did not happen, or could not be checked. */
@@ -49,6 +49,8 @@ export type ProcessOutcome =
   | 'error'; // the ledger could not store the change; tried again on the next run
 
 export type ProcessSummary = {
+  /** This run's random lease-holder id: opaque, safe to log. */
+  worker: string;
   counts: Partial<Record<ProcessOutcome, number>>;
   results: { workRef: string; step: Stage | 'reconcile-capture' | null; outcome: ProcessOutcome }[];
 };
@@ -56,8 +58,13 @@ export type ProcessSummary = {
 export type ProcessOptions = {
   ledger: WorkLedger;
   now: number;
-  /** Opaque name of this run (for the lease); never personal data. */
-  worker: string;
+  /**
+   * Tests only: makes the lease-holder id. Leave it out in production. Each call of processDue takes a new random
+   * id (`W-` plus 32 hex characters) and never accepts one from its caller or the scheduler, because the ledger
+   * lets a lease holder renew its own lease (WorkLedger.claim): two overlapping runs sharing an id could both hold
+   * the same item. A unique id per run makes the lease exclusive between runs.
+   */
+  newWorkerId?: () => string;
   /** Lease length. Must be longer than the slowest step (including its timeout), or another worker may take over. */
   leaseMs: number;
   /** At most this many items per run, to stay inside the scheduler's time limit. */
@@ -73,28 +80,37 @@ export type ProcessOptions = {
 
 export const DEFAULT_CAPTURE_GRACE_MS = 300_000;
 
+/** A new, unguessable lease-holder id for one processor run. */
+export function newWorkerId(): string {
+  return `W-${crypto.randomUUID().replace(/-/g, '')}`;
+}
+
 const FAILURES: readonly FailureCategory[] = ['timeout', 'unavailable', 'rejected', 'invalid-response', 'misconfigured'];
-const isRef = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const isFailure = (v: unknown): v is FailureCategory => FAILURES.includes(v as FailureCategory);
 
-/** A step's answer, checked. A malformed "done" may still mean the work happened, so it counts as uncertain. */
+// Every answer from a step is untrusted. References must be opaque identifiers (isStageRef, isCaptureId in
+// workflow.ts); free text, an email-like value or anything else that could hold donor data is never stored or
+// logged. A malformed "done" or "captured" may still mean the work happened, so it counts as uncertain: never as
+// confirmed success, and never as "not done" (which would repeat the step).
+
+/** A step's answer, checked. A malformed "done" counts as uncertain. */
 function checkStep(o: unknown): StepOutcome {
   const r = o as { status?: unknown; ref?: unknown; failure?: unknown } | null;
-  if (r?.status === 'done') return isRef(r.ref) ? { status: 'done', ref: r.ref } : { status: 'uncertain' };
+  if (r?.status === 'done') return isStageRef(r.ref) ? { status: 'done', ref: r.ref } : { status: 'uncertain' };
   if (r?.status === 'failed') return { status: 'failed', failure: isFailure(r.failure) ? r.failure : 'invalid-response' };
   return { status: 'uncertain' };
 }
 
 function checkLookup(o: unknown): LookupOutcome {
   const r = o as { status?: unknown; ref?: unknown; failure?: unknown } | null;
-  if (r?.status === 'done' && isRef(r.ref)) return { status: 'done', ref: r.ref };
+  if (r?.status === 'done') return isStageRef(r.ref) ? { status: 'done', ref: r.ref } : { status: 'failed', failure: 'invalid-response' };
   if (r?.status === 'not-done') return { status: 'not-done' };
   return { status: 'failed', failure: r?.status === 'failed' && isFailure(r.failure) ? r.failure : 'invalid-response' };
 }
 
 function checkReconcile(o: unknown): ReconcileOutcome {
   const r = o as { status?: unknown; captureId?: unknown; amountPence?: unknown; currency?: unknown } | null;
-  if (r?.status === 'captured' && isRef(r.captureId) && Number.isInteger(r.amountPence) && r.currency === 'GBP')
+  if (r?.status === 'captured' && isCaptureId(r.captureId) && Number.isInteger(r.amountPence) && r.currency === 'GBP')
     return { status: 'captured', captureId: r.captureId, amountPence: r.amountPence as number, currency: 'GBP' };
   if (r?.status === 'not-captured') return { status: 'not-captured' };
   return { status: 'unknown' };
@@ -112,9 +128,11 @@ async function attempt<T>(run: () => Promise<T>, onThrow: T): Promise<T> {
 class StoreError extends Error {}
 
 export async function processDue(options: ProcessOptions): Promise<ProcessSummary> {
-  const { ledger, now, worker, leaseMs, limit, steps } = options;
+  const { ledger, now, leaseMs, limit, steps } = options;
+  const worker = (options.newWorkerId ?? newWorkerId)();
+  if (typeof worker !== 'string' || worker.length === 0) throw new TypeError('invalid worker id');
   const grace = options.captureGraceMs ?? DEFAULT_CAPTURE_GRACE_MS;
-  const summary: ProcessSummary = { counts: {}, results: [] };
+  const summary: ProcessSummary = { worker, counts: {}, results: [] };
   const note = (workRef: string, step: ProcessSummary['results'][number]['step'], outcome: ProcessOutcome) => {
     summary.counts[outcome] = (summary.counts[outcome] ?? 0) + 1;
     summary.results.push({ workRef, step, outcome });

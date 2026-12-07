@@ -140,6 +140,25 @@ export function isWorkRef(value: unknown): value is string {
   return typeof value === 'string' && WORK_REF_RE.test(value);
 }
 
+// Downstream references (T-091 QA, #165). Only opaque identifiers are ever stored: never free text, and never
+// anything that could hold donor data (an email, a name, a phone or card number). A value that doesn't match is
+// refused by applyEvent, and the processor treats a "success" carrying one as uncertain.
+// - Stage references: the work reference itself (the recording, #162), the work reference plus a short lowercase
+//   suffix (the receipt key `DW-…-receipt`, #163), or a 16-hex-character provider message id (Gmail, #142).
+// - PayPal capture ids: 10 to 32 upper-case letters and digits with at least one letter. This is a conservative
+//   assumption about PayPal's id format, to be confirmed in the sandbox run (#132, T-058): letters only rule out a
+//   phone or card number being stored as an id.
+const STAGE_REF_RE = /^(?:DW-[0-9a-f]{16}(?:-[a-z]{1,16})?|[0-9a-f]{16})$/;
+const CAPTURE_ID_RE = /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,32}$/;
+
+export function isStageRef(value: unknown): value is string {
+  return typeof value === 'string' && STAGE_REF_RE.test(value);
+}
+
+export function isCaptureId(value: unknown): value is string {
+  return typeof value === 'string' && CAPTURE_ID_RE.test(value);
+}
+
 /** A new opaque work reference. 64 random bits: unguessable, and short enough for a Sheet cell and PayPal. */
 export function newWorkRef(random: () => string = () => crypto.randomUUID()): string {
   return `DW-${random().replace(/-/g, '').slice(0, 16)}`;
@@ -256,6 +275,7 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       if (p.state !== 'capture-pending') return fail();
       return { ...item, payment: { ...p, state: 'capture-unknown' } };
     case 'capture-verified': {
+      if (!isCaptureId(event.captureId)) return fail(); // never store a malformed or PII-like id
       if (p.state === 'captured') {
         if (p.captureId === event.captureId) return item;
         return fail(); // a second, different capture for one work item must never be accepted silently
@@ -292,6 +312,7 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       return withStage(item, event.stage, { state: 'uncertain', attempts, lastFailure: 'timeout', nextAttemptAt: now + retryDelayMs(attempts) });
     }
     case 'stage-done': {
+      if (!isStageRef(event.ref)) return fail(); // never store a malformed or PII-like reference
       const s = item[event.stage];
       if (s.state === 'done') {
         if (s.ref === event.ref) return item;

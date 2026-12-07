@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MemoryLedger, recordEvent } from '../../lib/donation/ledger.ts';
-import { DEFAULT_CAPTURE_GRACE_MS, processDue } from '../../lib/donation/processor.ts';
+import { DEFAULT_CAPTURE_GRACE_MS, newWorkerId, processDue } from '../../lib/donation/processor.ts';
 import { applyEvent, inRecovery, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
 
 const MIN = 60_000;
@@ -18,9 +18,9 @@ function fakeSteps(answers = {}) {
   const calls = Object.fromEntries(STEP_NAMES.map((n) => [n, 0]));
   const defaults = {
     reconcileCapture: { status: 'unknown' },
-    record: { status: 'done', ref: 'REC-1' },
+    record: { status: 'done', ref: '000000000000ec01' },
     lookupRecord: { status: 'not-done' },
-    sendReceipt: { status: 'done', ref: 'MSG-1' },
+    sendReceipt: { status: 'done', ref: '000000000000a5e1' },
     lookupReceipt: { status: 'not-done' },
   };
   const steps = {};
@@ -40,12 +40,12 @@ async function capturedItem(ledger, n = 1, at = T0) {
   let item = newWorkItem({ workRef: ref(n), amountPence: 2500, payloadRef: `P-${n}`, now: at });
   item = applyEvent(item, { type: 'order-created', orderId: `ORDER-${n}` }, at);
   item = applyEvent(item, { type: 'capture-requested' }, at);
-  item = applyEvent(item, { type: 'capture-verified', captureId: `CAP-${n}`, amountPence: 2500, currency: 'GBP' }, at);
+  item = applyEvent(item, { type: 'capture-verified', captureId: `SYNTH0CAPTURE${String(n).padStart(4, '0')}`, amountPence: 2500, currency: 'GBP' }, at);
   await ledger.create(item);
   return item;
 }
 
-const run = (ledger, now, steps, worker = 'w1', extra = {}) => processDue({ ledger, now, worker, leaseMs: LEASE, limit: 50, steps, ...extra });
+const run = (ledger, now, steps, extra = {}) => processDue({ ledger, now, leaseMs: LEASE, limit: 50, steps, ...extra });
 
 describe('processDue: retries on the agreed schedule (#165)', () => {
   it('a failing recording is retried after 1 min, 5 min, 15 min, 1 h, then every 6 h, never early and never discarded', async () => {
@@ -89,8 +89,8 @@ describe('processDue: retries on the agreed schedule (#165)', () => {
     assert.deepEqual((await run(ledger, T0, steps)).counts, { done: 1 });
     assert.deepEqual((await run(ledger, T0 + 1, steps)).results, [{ workRef: ref(1), step: 'receipt', outcome: 'done' }]);
     const item = await ledger.get(ref(1));
-    assert.equal(item.recording.ref, 'REC-1');
-    assert.equal(item.receipt.ref, 'MSG-1');
+    assert.equal(item.recording.ref, '000000000000ec01');
+    assert.equal(item.receipt.ref, '000000000000a5e1');
     assert.ok(workflowComplete(item));
     assert.deepEqual(calls, { reconcileCapture: 0, record: 1, lookupRecord: 0, sendReceipt: 1, lookupReceipt: 0 });
     assert.equal((await run(ledger, T0 + 7 * HOUR, steps)).results.length, 0, 'nothing more to do');
@@ -120,14 +120,14 @@ describe('processDue: partial success and uncertain outcomes (#165)', () => {
   it('an uncertain recording is looked up first and not repeated when the lookup finds it done', async () => {
     const ledger = new MemoryLedger();
     await capturedItem(ledger);
-    const { steps, calls } = fakeSteps({ record: { status: 'uncertain' }, lookupRecord: { status: 'done', ref: 'REC-9' } });
+    const { steps, calls } = fakeSteps({ record: { status: 'uncertain' }, lookupRecord: { status: 'done', ref: '000000000000ec09' } });
     assert.deepEqual((await run(ledger, T0, steps)).counts, { uncertain: 1 });
     assert.equal((await ledger.get(ref(1))).recording.state, 'uncertain');
     assert.equal((await run(ledger, T0 + MIN - 1, steps)).results.length, 0, 'waits for the retry delay');
     assert.deepEqual((await run(ledger, T0 + MIN, steps)).counts, { 'found-done': 1 });
     const item = await ledger.get(ref(1));
     assert.equal(item.recording.state, 'done');
-    assert.equal(item.recording.ref, 'REC-9');
+    assert.equal(item.recording.ref, '000000000000ec09');
     assert.equal(calls.record, 1, 'never written twice');
     assert.equal(calls.lookupRecord, 1);
   });
@@ -137,7 +137,7 @@ describe('processDue: partial success and uncertain outcomes (#165)', () => {
     await capturedItem(ledger);
     const order = [];
     const { steps, calls } = fakeSteps({
-      sendReceipt: (n) => (order.push(`send${n}`), n === 1 ? { status: 'uncertain' } : { status: 'done', ref: 'MSG-2' }),
+      sendReceipt: (n) => (order.push(`send${n}`), n === 1 ? { status: 'uncertain' } : { status: 'done', ref: '000000000000a5e2' }),
       lookupReceipt: () => (order.push('lookup'), { status: 'not-done' }),
     });
     await run(ledger, T0, steps); // recording done
@@ -145,7 +145,7 @@ describe('processDue: partial success and uncertain outcomes (#165)', () => {
     await run(ledger, T0 + MIN, steps); // lookup, then send
     assert.deepEqual(order, ['send1', 'lookup', 'send2']);
     assert.equal(calls.sendReceipt, 2);
-    assert.equal((await ledger.get(ref(1))).receipt.ref, 'MSG-2');
+    assert.equal((await ledger.get(ref(1))).receipt.ref, '000000000000a5e2');
   });
 
   it('a lookup that cannot tell never repeats the step; it is looked up again on the schedule', async () => {
@@ -179,11 +179,11 @@ describe('processDue: restarts and overlapping workers (#165)', () => {
     // Worker A claims and starts the recording, then dies (no result recorded, lease never released).
     assert.equal((await ledger.claim(ref(1), 'A', LEASE, T0)).ok, true);
     await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
-    const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: 'REC-A' } });
-    assert.deepEqual((await run(ledger, T0 + LEASE - 1, steps, 'B')).counts, { 'skipped-held': 1 }, 'lease still held');
-    assert.deepEqual((await run(ledger, T0 + LEASE, steps, 'B')).counts, { 'found-done': 1 });
+    const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: '000000000000ec0a' } });
+    assert.deepEqual((await run(ledger, T0 + LEASE - 1, steps)).counts, { 'skipped-held': 1 }, 'lease still held');
+    assert.deepEqual((await run(ledger, T0 + LEASE, steps)).counts, { 'found-done': 1 });
     assert.equal(calls.record, 0, 'A had written it: B does not write it again');
-    assert.equal((await ledger.get(ref(1))).recording.ref, 'REC-A');
+    assert.equal((await ledger.get(ref(1))).recording.ref, '000000000000ec0a');
   });
 
   it('a dead worker that had not written anything: the next worker looks it up, then runs the step once', async () => {
@@ -192,7 +192,7 @@ describe('processDue: restarts and overlapping workers (#165)', () => {
     await ledger.claim(ref(1), 'A', LEASE, T0);
     await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
     const { steps, calls } = fakeSteps();
-    assert.deepEqual((await run(ledger, T0 + LEASE, steps, 'B')).counts, { done: 1 });
+    assert.deepEqual((await run(ledger, T0 + LEASE, steps)).counts, { done: 1 });
     assert.equal(calls.lookupRecord, 1);
     assert.equal(calls.record, 1);
   });
@@ -201,21 +201,126 @@ describe('processDue: restarts and overlapping workers (#165)', () => {
     const ledger = new MemoryLedger();
     for (let n = 1; n <= 5; n++) await capturedItem(ledger, n, T0 + n);
     const { steps, calls } = fakeSteps();
-    const [a, b] = await Promise.all([run(ledger, T0 + 10, steps, 'A'), run(ledger, T0 + 10, steps, 'B')]);
+    const [a, b] = await Promise.all([run(ledger, T0 + 10, steps), run(ledger, T0 + 10, steps)]);
     assert.equal((a.counts.done ?? 0) + (b.counts.done ?? 0), 5);
     assert.equal(calls.record, 5, 'each recording ran once');
-    const [c, d] = await Promise.all([run(ledger, T0 + 20, steps, 'A'), run(ledger, T0 + 20, steps, 'B')]);
+    const [c, d] = await Promise.all([run(ledger, T0 + 20, steps), run(ledger, T0 + 20, steps)]);
     assert.equal((c.counts.done ?? 0) + (d.counts.done ?? 0), 5);
     assert.equal(calls.sendReceipt, 5, 'each receipt sent once');
     for (let n = 1; n <= 5; n++) assert.ok(workflowComplete(await ledger.get(ref(n))));
+  });
+
+  it('each invocation takes its own random lease-holder id; a caller cannot choose it', async () => {
+    const ids = new Set(Array.from({ length: 50 }, () => newWorkerId()));
+    assert.equal(ids.size, 50);
+    for (const id of ids) assert.match(id, /^W-[0-9a-f]{32}$/);
+    const ledger = new MemoryLedger();
+    const { steps } = fakeSteps();
+    // A scheduler passing the same name to two overlapping runs (the old \`worker\` option) is ignored.
+    const [a, b] = await Promise.all([run(ledger, T0, steps, { worker: 'same' }), run(ledger, T0, steps, { worker: 'same' })]);
+    assert.notEqual(a.worker, b.worker);
+    assert.notEqual(a.worker, 'same');
+  });
+
+  it('concurrent invocations at the same moment (default ids): each item is processed by exactly one of them', async () => {
+    const ledger = new MemoryLedger();
+    for (let n = 1; n <= 8; n++) await capturedItem(ledger, n, T0 + n);
+    const { steps, calls } = fakeSteps();
+    const runs = await Promise.all(Array.from({ length: 4 }, () => run(ledger, T0 + 10, steps)));
+    assert.equal(new Set(runs.map((r) => r.worker)).size, 4);
+    assert.equal(calls.record, 8, 'every recording ran exactly once');
+    assert.equal(runs.reduce((n, r) => n + (r.counts.done ?? 0), 0), 8);
+    const doneBy = runs.flatMap((r) => r.results.filter((x) => x.outcome === 'done').map((x) => x.workRef));
+    assert.equal(new Set(doneBy).size, 8, 'no item processed twice');
+  });
+
+  it('same-identity hazard: the ledger lets a lease holder renew its own lease, which is why ids are never shared', async () => {
+    const ledger = new MemoryLedger();
+    await capturedItem(ledger);
+    // The WorkLedger contract (claim): the holder can extend. Two runs sharing one id would both hold the item.
+    assert.equal((await ledger.claim(ref(1), 'W-shared', LEASE, T0)).ok, true);
+    assert.equal((await ledger.claim(ref(1), 'W-shared', LEASE, T0)).ok, true, 'renewal by the same id');
+    assert.deepEqual(await ledger.claim(ref(1), 'W-other', LEASE, T0), { ok: false, reason: 'held' });
+    await ledger.release(ref(1), 'W-shared');
+    // processDue never shares: forcing a shared id is possible only through the test hook, and default runs differ.
+    const { steps, calls } = fakeSteps({ record: async () => ({ status: 'done', ref: '000000000000ec01' }) });
+    const [a, b] = await Promise.all([run(ledger, T0, steps), run(ledger, T0, steps)]);
+    assert.notEqual(a.worker, b.worker);
+    assert.equal(calls.record, 1, 'recorded once');
+    assert.deepEqual([a.counts, b.counts].map((c) => c.done ?? 0).sort(), [0, 1]);
   });
 
   it('releases the lease after each item, even when a step throws', async () => {
     const ledger = new MemoryLedger();
     await capturedItem(ledger);
     const { steps } = fakeSteps({ record: new Error('x') });
-    await run(ledger, T0, steps, 'A');
+    await run(ledger, T0, steps);
     assert.equal((await ledger.claim(ref(1), 'B', LEASE, T0)).ok, true);
+  });
+});
+
+describe('processDue: downstream references must be opaque ids (#165 QA)', () => {
+  const MALFORMED = [
+    '', 'REC-1', 'x'.repeat(16), 'donor.name' + '@' + 'example.org', 'Jane Smith', '07700900123', '4111111111111111x',
+    'DW-0123456789abcdef-Receipt', 'DW-0123', '<b>ref</b>', 42, null, undefined, { ref: 'DW-0123456789abcdef' },
+  ];
+
+  for (const [stage, step] of [['recording', 'record'], ['receipt', 'sendReceipt']]) {
+    it(`a "done" from ${step} with a malformed or PII-like reference is uncertain, never success`, async () => {
+      for (const [i, bad] of MALFORMED.entries()) {
+        const ledger = new MemoryLedger();
+        let item = await capturedItem(ledger, i + 1);
+        if (stage === 'receipt') {
+          await recordEvent(ledger, item.workRef, { type: 'stage-started', stage: 'recording' }, T0);
+          item = (await recordEvent(ledger, item.workRef, { type: 'stage-done', stage: 'recording', ref: item.workRef }, T0)).item;
+        }
+        const { steps } = fakeSteps({ [step]: { status: 'done', ref: bad } });
+        assert.deepEqual((await run(ledger, T0, steps)).counts, { uncertain: 1 }, String(bad));
+        const stored = await ledger.get(item.workRef);
+        assert.equal(stored[stage].state, 'uncertain');
+        assert.equal(stored[stage].ref, null, 'nothing stored');
+        assert.doesNotMatch(JSON.stringify(stored), /@|Jane|07700900123/);
+      }
+    });
+  }
+
+  it('a lookup "done" with a malformed reference is a failed lookup: the step is not repeated and not marked done', async () => {
+    const ledger = new MemoryLedger();
+    await capturedItem(ledger);
+    await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
+    await recordEvent(ledger, ref(1), { type: 'stage-uncertain', stage: 'recording' }, T0);
+    const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: 'Jane Smith' } });
+    assert.deepEqual((await run(ledger, T0 + MIN, steps)).counts, { 'lookup-failed': 1 });
+    assert.equal(calls.record, 0, 'never repeated on a malformed answer');
+    const stored = await ledger.get(ref(1));
+    assert.notEqual(stored.recording.state, 'done');
+    assert.equal(stored.recording.lastFailure, 'invalid-response');
+  });
+
+  it('accepts the real formats: the work reference (#162), the receipt key (#163) and a 16-hex provider id (#142)', async () => {
+    for (const [i, good] of [(n) => ref(n), (n) => `${ref(n)}-receipt`, () => '18c2f0a1b2c3d4e5'].entries()) {
+      const ledger = new MemoryLedger();
+      await capturedItem(ledger, i + 1);
+      const { steps } = fakeSteps({ record: { status: 'done', ref: good(i + 1) } });
+      assert.deepEqual((await run(ledger, T0, steps)).counts, { done: 1 });
+      assert.equal((await ledger.get(ref(i + 1))).recording.ref, good(i + 1));
+    }
+  });
+
+  it('a reconciled capture with a malformed or PII-like capture id stays unknown: never captured, never failed', async () => {
+    for (const bad of ['CAP-X', 'cap0000000001', '07700900123', '12345678901234', 'A'.repeat(33), 'donor' + '@' + 'example.org']) {
+      const ledger = new MemoryLedger();
+      let item = newWorkItem({ workRef: ref(1), amountPence: 2500, payloadRef: null, now: T0 });
+      item = applyEvent(item, { type: 'order-created', orderId: 'ORDER' }, T0);
+      item = applyEvent(item, { type: 'capture-requested' }, T0);
+      item = applyEvent(item, { type: 'capture-unknown' }, T0);
+      await ledger.create(item);
+      const { steps } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: bad, amountPence: 2500, currency: 'GBP' } });
+      assert.deepEqual((await run(ledger, T0 + DEFAULT_CAPTURE_GRACE_MS, steps)).counts, { 'capture-unknown': 1 }, bad);
+      const stored = await ledger.get(ref(1));
+      assert.equal(stored.payment.state, 'capture-unknown');
+      assert.equal(stored.payment.captureId, null);
+    }
   });
 });
 
@@ -232,11 +337,11 @@ describe('processDue: capture reconciliation only reads, never charges (#165)', 
   it('found captured: the capture is recorded and recording becomes due', async () => {
     const ledger = new MemoryLedger();
     await unknownCapture(ledger);
-    const { steps } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'CAP-X', amountPence: 2500, currency: 'GBP' } });
+    const { steps } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'SYNTH0CAPTURE9X1', amountPence: 2500, currency: 'GBP' } });
     assert.deepEqual((await run(ledger, later, steps)).counts, { captured: 1 });
     const item = await ledger.get(ref(1));
     assert.equal(item.payment.state, 'captured');
-    assert.equal(item.payment.captureId, 'CAP-X');
+    assert.equal(item.payment.captureId, 'SYNTH0CAPTURE9X1');
     assert.equal(item.recording.state, 'pending');
   });
 
@@ -272,7 +377,7 @@ describe('processDue: capture reconciliation only reads, never charges (#165)', 
   it('a capture that does not match the amount is refused and left for the owner', async () => {
     const ledger = new MemoryLedger();
     await unknownCapture(ledger);
-    const { steps } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'CAP-X', amountPence: 1, currency: 'GBP' } });
+    const { steps } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'SYNTH0CAPTURE9X1', amountPence: 1, currency: 'GBP' } });
     assert.deepEqual((await run(ledger, later, steps)).counts, { 'needs-owner': 1 });
     assert.equal((await ledger.get(ref(1))).payment.state, 'capture-unknown');
   });
@@ -282,7 +387,7 @@ describe('processDue: capture reconciliation only reads, never charges (#165)', 
     await unknownCapture(ledger, 1);
     await capturedItem(ledger, 2);
     const touched = new Set();
-    const { steps: base } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'CAP-X', amountPence: 2500, currency: 'GBP' } });
+    const { steps: base } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'SYNTH0CAPTURE9X1', amountPence: 2500, currency: 'GBP' } });
     const steps = new Proxy(
       { ...base, capture: () => assert.fail('capture must never be called'), createOrder: () => assert.fail('never') },
       { get: (target, key) => (touched.add(key), target[key]) },
@@ -303,7 +408,8 @@ describe('processDue: summary is PII-free (#165)', () => {
     await capturedItem(ledger);
     const { steps } = fakeSteps({ record: { status: 'failed', failure: 'not-a-category' } });
     const summary = await run(ledger, T0, steps);
-    assert.deepEqual(summary, { counts: { failed: 1 }, results: [{ workRef: ref(1), step: 'recording', outcome: 'failed' }] });
+    assert.match(summary.worker, /^W-[0-9a-f]{32}$/, 'the run id is random and opaque');
+    assert.deepEqual({ ...summary, worker: 'W' }, { worker: 'W', counts: { failed: 1 }, results: [{ workRef: ref(1), step: 'recording', outcome: 'failed' }] });
     assert.equal((await ledger.get(ref(1))).recording.lastFailure, 'invalid-response', 'unknown categories are normalised');
   });
 });
