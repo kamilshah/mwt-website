@@ -231,3 +231,44 @@ There is no `blocked` label; a blocked bug simply stays without `ready`, and `ne
 - **Claude:** investigates and reproduces bugs; creates or updates bug issues when the owner authorises it; applies `bug` and `ready` under the rules above; implements fixes and supplies test evidence; never closes a bug, or treats it as fixed, because its PR merged.
 - **ChatGPT:** independent QA reviewer under the review-response loop; challenges the reproduction, root cause, fix and regression coverage of the exact head SHA; reports **PASS**, **FAIL**, **BLOCKED** or **NOT TESTED** for the bug's verification (its PR review status stays as in "Escalation and final status"); recommends closure when the acceptance criteria are met.
 - **Human owner:** business decisions, external approvals, merging and final closure.
+
+
+## 11. Governance integrity and workflow recovery
+
+These safeguards make the authority boundaries above explicit. They do not create an Engineering Manager role or transfer any decision-making power from the human owner.
+
+### Decision and role boundaries
+
+- **Human owner:** sole authority to accept, reject or reprioritise work; add or remove `ready` and `priority` (subject only to the explicit bug-triage exception in §10); approve scope-sensitive work; approve merges, production releases and final bug closure. A GitHub label, issue status, CI result or AI recommendation is not approval evidence.
+- **Product owner agent:** may clarify requirements and prepare proposed stories/spec changes. It cannot accept work, set priority, authorise implementation, approve content for publication or merge.
+- **Developer (Claude):** may implement only work explicitly picked up under §10. It owns its implementation branch, tests, commits and review responses. It cannot change requirements or governance, self-approve, merge, deploy, or grant itself authority.
+- **Tester:** supplies independent test design and evidence within the defined test scope. It does not implement the fix it is independently assessing, waive acceptance criteria, or approve a release.
+- **AI PR reviewer / Merge Gatekeeper:** automated checks and AI verdicts are advisory and bounded by their configured workflows. They do not replace independent review, required human approval or branch protection. Auto-merge remains disabled unless the owner separately approves a documented change.
+- **ChatGPT:** independent reviewer of the exact PR head SHA and relevant requirements. It reports evidence and findings; PASS is not owner approval, merge authority, production approval or proof of live operational readiness.
+- **CEO, Treasurer, trustees and scholars:** retain their existing subject-matter approval gates. No engineering or AI role may substitute for these approvals.
+
+No role may redefine these roles, alter authority boundaries, weaken safeguards, or change the SDLC workflow by editing prompts, repository instructions, workflows or labels. A proposed governance change must be documented in a PR and receive the owner's explicit approval before it is merged or used operationally. Where an external approval is required by the existing specs, that approval remains separately necessary.
+
+### Issue state and label integrity
+
+- The issue workflow in §10 is authoritative. Do not import another repository's role model, master issue number, label policy, or automated state machine.
+- `ready` means owner-accepted work (or a bug made ready under the narrow, owner-requested triage exception); it is not permission for an agent to start without the owner's explicit pickup instruction in the Claude session.
+- `priority` remains owner-controlled. No agent or workflow may infer priority from age, comments, dependencies, labels, or a suggested plan.
+- Claude's only routine workflow-label mutation is adding or removing `in-progress` as explicitly permitted in §10. It must not add, remove, or replace `ready` or `priority`, except that the specific bug-triage rule in §10 permits adding `bug` and `ready` only when the owner explicitly requested triage in that Claude session and all stated evidence criteria are met.
+- Before changing labels, read the issue's current complete label set. Submit one replacement containing the complete intended set, preserving every unrelated label; do not issue separate add/remove mutations for a single transition. Read the labels back and verify the result.
+- If a complete-set update is unavailable, fails, times out, or has an uncertain outcome, stop and report the issue and observed state to the owner. Do not try a sequence of separate label mutations, retry blindly, or claim the transition succeeded without read-back verification.
+- A failed or partial label operation does not authorise an agent to change the issue's workflow state by another route. Preserve evidence and hand off to the owner.
+- Do not run scheduled or autonomous issue pickup, bulk labelling, or periodic label reconciliation. Work starts only through the owner-directed session process in §10; CI events may perform only their explicitly configured checks and advisory review.
+
+### Review, QA and recovery evidence
+
+- Keep implementation, testing, independent review and owner approval distinct. A passing test suite does not prove that the acceptance criteria were met; an AI review verdict does not replace tests; a merged PR does not itself verify a bug or satisfy an external approval.
+- Use the exact PR head SHA for every independent review. If the head changes, the prior review is historical and the new head requires review before it can be treated as current.
+- Findings must be actionable and evidence-based: identify severity, file/line or requirement, impact, supporting evidence and a safe remediation. Distinguish defects from risks, questions and suggestions.
+- When responding to a review finding, record one of **FIXED**, **DISAGREE** or **NOT FIXED**, with the relevant commit, test/spec evidence and any residual risk. Do not silently omit a finding or treat an unresolved thread as resolved.
+- Use explicit verification outcomes: **PASS** (acceptance criteria and required checks verified), **FAIL** (a verified criterion/check failed), **BLOCKED** (verification cannot proceed because of a named dependency or decision), and **NOT TESTED** (no adequate verification was performed). Never convert missing evidence into PASS.
+- For bugs, retain the separate bug-verification and owner-closure rules in §10. In particular, the merged PR is implementation evidence only; the bug stays open until the specified functional verification and any required approvals are recorded, and only the owner closes it.
+- If a GitHub operation has an uncertain result, first read the current repository state and reconcile it against the intended change. Do not repeat a non-idempotent operation blindly. Record the actual result and escalate if it cannot be established.
+- Preserve an auditable trail in the relevant issue, PR or authoritative spec: decision-maker, decision, rationale, exact commit or evidence reference, and any outstanding limitation. Never put donor PII, credentials, secrets, confidential trustee deliberations or sensitive legal advice in public records.
+
+**Adoption status:** this section is a proposed governance clarification. It takes effect only after the human owner explicitly approves and merges this PR; until then, the existing `AGENTS.md` rules remain authoritative.
