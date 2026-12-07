@@ -140,6 +140,8 @@ AGENTS.md is the only instruction file (`GEMINI.md` and `CLAUDE.md` just load it
 
 GitHub PRs are the shared source of truth for AI collaboration. These rules supplement, and never override, this repository's project safeguards.
 
+**Shared workflow baseline:** `docs/engineering/SHARED-OPERATING-MODEL.md` defines the common contributor, assignment, lifecycle, PR, review and handover contract shared with Charity-platform. MWT's charity-specific approvals, donor/privacy/payment/Gift Aid safeguards, issue #150 and bug-verification rules remain additive. Any conflicting older procedural wording is proposed for reconciliation by the paired governance PRs and is not changed operationally until both are approved and merged.
+
 ### Roles and authority
 - Claude (implementation agent) owns implementation, tests, commits and responses to review feedback.
 - ChatGPT (independent reviewer) independently inspects the exact PR head SHA, repository instructions, relevant specifications, changed files and test evidence.
@@ -235,7 +237,7 @@ There is no `blocked` label; a blocked bug simply stays without `ready`, and `ne
 
 ## 11. Governance integrity and workflow recovery
 
-These safeguards make the authority boundaries above explicit. They do not create an Engineering Manager role or transfer any decision-making power from the human owner.
+These safeguards make the authority boundaries above explicit. The paired shared-operating-model proposal introduces a cross-repository Engineering Manager coordination role without transferring any decision-making power from the human owner. Until both repository PRs are approved and merged, the existing MWT role model remains in force.
 
 ### Decision and role boundaries
 
@@ -251,7 +253,7 @@ No role may redefine these roles, alter authority boundaries, weaken safeguards,
 
 ### Issue state and label integrity
 
-- The issue workflow in §10 is authoritative. Do not import another repository's role model, master issue number, label policy, or automated state machine.
+- MWT's project-specific issue workflow in §10 remains authoritative for its task IDs, master issue #150, bug triage/closure exceptions and charity-specific approvals. The shared operating model standardises only the common lifecycle meanings and contributor handoffs; it does not import Charity-platform's master issue, task IDs or platform-specific rules.
 - `ready` means owner-accepted work (or a bug made ready under the narrow, owner-requested triage exception); it is not permission for an agent to start without the owner's explicit pickup instruction in the Claude session.
 - `priority` remains owner-controlled. No agent or workflow may infer priority from age, comments, dependencies, labels, or a suggested plan.
 - Claude's only routine workflow-label mutation is adding or removing `in-progress` as explicitly permitted in §10. It must not add, remove, or replace `ready` or `priority`, except that the specific bug-triage rule in §10 permits adding `bug` and `ready` only when the owner explicitly requested triage in that Claude session and all stated evidence criteria are met.
