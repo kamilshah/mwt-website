@@ -125,9 +125,11 @@ async function accessToken(env: GmailEnv, fetchImpl: GmailFetch): Promise<string
 
 /**
  * Exchanges the refresh token for an access token, then sends the message as the signed-in mailbox. Resolves to
- * the Gmail message id when the response carries one (null otherwise: the message was still accepted).
+ * the Gmail message id when the 2xx response carries a well-formed one (null otherwise) and the HTTP status.
+ * A 2xx without a readable id is not the documented response (a Message resource), so callers that need
+ * certainty (lib/notify/sender.ts) treat it as uncertain rather than sent.
  */
-export async function sendWithGmail(email: OutgoingEmail, env: GmailEnv, fetchImpl: GmailFetch): Promise<{ id: string | null }> {
+export async function sendWithGmail(email: OutgoingEmail, env: GmailEnv, fetchImpl: GmailFetch): Promise<{ id: string | null; status: number }> {
   const token = await accessToken(env, fetchImpl);
   const res = await fetchImpl(GMAIL_SEND_URL, {
     method: 'POST',
@@ -140,7 +142,7 @@ export async function sendWithGmail(email: OutgoingEmail, env: GmailEnv, fetchIm
     const data = (res.json ? await res.json() : null) as { id?: unknown } | null;
     if (data && typeof data.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(data.id)) id = data.id;
   } catch {
-    // An accepted send whose body can't be read is still sent; only the id is unknown.
+    // A 2xx whose body can't be read: the id is unknown (see above).
   }
-  return { id };
+  return { id, status: res.status };
 }
