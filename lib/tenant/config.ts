@@ -35,7 +35,16 @@ export type CharityConfig = {
      * checkFundReferences enforces this when the fund catalogue loads, so the build stops on a wrong slug. */
     readonly donationCategorySlugs: readonly string[];
   };
+  /**
+   * Colours of the charity's emails (T-085), as six-digit hex values. Optional here; lib/site.ts requires it
+   * because this website sends email. Email clients don't support CSS variables, so the values are repeated
+   * from the design tokens (a test keeps them equal to app/globals.css).
+   */
+  readonly emailTheme?: EmailTheme;
 };
+
+export const EMAIL_THEME_KEYS = ['primary', 'accent', 'text', 'mutedText', 'surface', 'surfaceTint', 'onPrimary'] as const;
+export type EmailTheme = { readonly [K in (typeof EMAIL_THEME_KEYS)[number]]: string };
 
 /** Language code (2-3 lower-case letters) with an optional region (2 upper-case letters). */
 const LOCALE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
@@ -45,6 +54,7 @@ const EMAIL = /^[^\s@<>]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 const REG_NUMBER = /^[A-Za-z0-9][A-Za-z0-9 -]{0,19}$/;
 const LOGO_PATH = /^\/images\/[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp|svg)$/;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const HEX_COLOUR = /^#[0-9a-f]{6}$/;
 
 const positiveInt = (c: Checker, v: unknown, path: string) => {
   if (!Number.isInteger(v) || (v as number) <= 0) c.add(path, 'must be a whole number above 0');
@@ -56,7 +66,7 @@ const pattern = (c: Checker, v: unknown, path: string, re: RegExp, message: stri
 /** Checks a charity configuration. Returns it, or every problem found. */
 export function checkCharityConfig(input: unknown): Result<CharityConfig> {
   const c = new Checker();
-  const s = c.object(input, '', ['name', 'locale', 'registrations', 'website', 'contact', 'logo', 'funds'], ['_source', 'tagline', 'bankTransfer']);
+  const s = c.object(input, '', ['name', 'locale', 'registrations', 'website', 'contact', 'logo', 'funds'], ['_source', 'tagline', 'bankTransfer', 'emailTheme']);
   if (!s) return c.result(input);
 
   c.text(s.name, 'name', 2, 80);
@@ -112,6 +122,11 @@ export function checkCharityConfig(input: unknown): Result<CharityConfig> {
     const slugs = c.list(funds.donationCategorySlugs, 'funds.donationCategorySlugs', 0, 20);
     slugs.forEach((slug, i) => pattern(c, slug, join('funds.donationCategorySlugs', i), SLUG, 'must be a fund slug'));
     if (new Set(slugs).size !== slugs.length) c.add('funds.donationCategorySlugs', 'must not repeat a fund');
+  }
+
+  if (s.emailTheme !== undefined) {
+    const t = c.object(s.emailTheme, 'emailTheme', [...EMAIL_THEME_KEYS]);
+    if (t) for (const key of EMAIL_THEME_KEYS) pattern(c, t[key], join('emailTheme', key), HEX_COLOUR, 'must be a six-digit lower-case hex colour such as #14532d');
   }
   return c.result(input);
 }

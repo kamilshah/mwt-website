@@ -21,7 +21,17 @@ export type OutgoingEmail = {
   subject: string;
   html: string;
   text: string;
+  /**
+   * Optional stable reference (T-085), e.g. a donation work reference plus "-receipt": letters, digits and
+   * hyphens only. Sent as an X-Notification-Ref header so the charity can find the message in its Sent folder
+   * when a send's outcome was uncertain. Never personal data.
+   */
+  reference?: string;
 };
+
+/** The header that carries OutgoingEmail.reference. */
+export const REFERENCE_HEADER = 'X-Notification-Ref';
+const REFERENCE_RE = /^[A-Za-z0-9-]{1,80}$/;
 
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
@@ -71,11 +81,13 @@ function wrap(base64: string): string {
 
 /** RFC 5322 message with plain-text and HTML parts, both base64-encoded UTF-8. */
 export function buildMimeMessage(email: OutgoingEmail, boundary = `mwt-${crypto.randomUUID()}`): string {
+  if (email.reference !== undefined && !REFERENCE_RE.test(email.reference)) throw new Error('invalid reference');
   const lines = [
     `From: ${address(email.from)}`,
     `To: ${address(email.to)}`,
     `Reply-To: ${address(email.replyTo)}`,
     `Subject: ${headerValue(email.subject)}`,
+    ...(email.reference === undefined ? [] : [`${REFERENCE_HEADER}: ${email.reference}`]),
     'MIME-Version: 1.0',
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
     '',
@@ -111,8 +123,13 @@ async function accessToken(env: GmailEnv, fetchImpl: GmailFetch): Promise<string
   return data.access_token;
 }
 
-/** Exchanges the refresh token for an access token, then sends the message as the signed-in mailbox. */
-export async function sendWithGmail(email: OutgoingEmail, env: GmailEnv, fetchImpl: GmailFetch): Promise<void> {
+/**
+ * Exchanges the refresh token for an access token, then sends the message as the signed-in mailbox. Resolves to
+ * the Gmail message id when the 2xx response carries a well-formed one (null otherwise) and the HTTP status.
+ * A 2xx without a readable id is not the documented response (a Message resource), so callers that need
+ * certainty (lib/notify/sender.ts) treat it as uncertain rather than sent.
+ */
+export async function sendWithGmail(email: OutgoingEmail, env: GmailEnv, fetchImpl: GmailFetch): Promise<{ id: string | null; status: number }> {
   const token = await accessToken(env, fetchImpl);
   const res = await fetchImpl(GMAIL_SEND_URL, {
     method: 'POST',
@@ -120,4 +137,12 @@ export async function sendWithGmail(email: OutgoingEmail, env: GmailEnv, fetchIm
     body: JSON.stringify({ raw: base64Url(buildMimeMessage(email)) }),
   });
   if (!res.ok) throw new GmailError('send', res.status);
+  let id: string | null = null;
+  try {
+    const data = (res.json ? await res.json() : null) as { id?: unknown } | null;
+    if (data && typeof data.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(data.id)) id = data.id;
+  } catch {
+    // A 2xx whose body can't be read: the id is unknown (see above).
+  }
+  return { id, status: res.status };
 }

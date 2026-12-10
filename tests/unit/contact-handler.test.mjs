@@ -67,7 +67,9 @@ function fakeFetch(status = 200, { tokenStatus = 200, turnstileSuccess = true } 
     }
     const payload = JSON.parse(init.body);
     calls.push({ url, init, payload, email: decodeRaw(payload.raw) });
-    return { ok: status >= 200 && status < 300, status };
+    // A 2xx carries Gmail's documented Message resource with its id (T-085: without it the send is uncertain).
+    const ok = status >= 200 && status < 300;
+    return { ok, status, json: async () => (ok ? { id: 'msg-1' } : { error: { code: status } }) };
   };
   fn.calls = calls;
   fn.all = all;
@@ -194,9 +196,39 @@ describe('POST /api/contact', () => {
   });
 
   it('returns 502 and logs only the status when Gmail rejects the message', async () => {
-    const res = await handleContact(request(VALID), ENV, fakeFetch(500));
+    const send = fakeFetch(400);
+    const res = await handleContact(request(VALID), ENV, send);
     assert.equal(res.status, 502);
-    assert.deepEqual(logs, ['[contact] gmail send error (status 500)']);
+    assert.equal(send.calls.length, 1, 'sent once, never retried');
+    assert.deepEqual(logs, ['[contact] gmail send error (status 400)']);
+    assertNoPiiLogged();
+  });
+
+  // T-085: after the send request went out, a 408 or 5xx (or no answer) does not show the email was not
+  // accepted. The handler never retries it, and logs it as uncertain so the inbox owner checks the inbox; the
+  // visitor still gets the 502 (delivery not confirmed) and the queries Sheet keeps the query.
+  for (const status of [408, 500, 503]) {
+    it(`returns 502 without retrying, logged as uncertain, when Gmail answers ${status}`, async () => {
+      const send = fakeFetch(status);
+      const res = await handleContact(request(VALID), ENV, send);
+      assert.equal(res.status, 502);
+      assert.equal(send.calls.length, 1, 'sent once, never retried');
+      assert.deepEqual(logs, [`[contact] gmail send uncertain (status ${status})`]);
+      assertNoPiiLogged();
+    });
+  }
+
+  it('returns 502 without retrying, logged as uncertain, when the connection drops after the send went out', async () => {
+    let sends = 0;
+    const res = await handleContact(request(VALID), ENV, async (url) => {
+      if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: true }) };
+      if (url === TOKEN_URL) return { ok: true, status: 200, json: async () => ({ access_token: 'access-token' }) };
+      sends += 1;
+      throw new Error(`connection reset for ${VISITOR_EMAIL}`);
+    });
+    assert.equal(res.status, 502);
+    assert.equal(sends, 1, 'sent once, never retried');
+    assert.deepEqual(logs, ['[contact] gmail send uncertain']);
     assertNoPiiLogged();
   });
 
@@ -215,6 +247,8 @@ describe('POST /api/contact', () => {
       throw new Error(`network down for ${VISITOR_EMAIL}`);
     });
     assert.equal(res.status, 502);
+    // The token request never got an answer, so the send request never went out: a definite failure.
+    assert.deepEqual(logs, ['[contact] gmail unreachable (status 502)']);
     assertNoPiiLogged();
   });
 });
@@ -369,7 +403,7 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
       mails.push(email);
       const isCopy = mails.length > 1;
       const status = isCopy && failCopy ? 500 : gmailStatus;
-      return { ok: status === 200, status };
+      return { ok: status === 200, status, json: async () => (status === 200 ? { id: `msg-${mails.length}` } : {}) };
     };
     fn.mails = mails;
     fn.sheet = sheet;
@@ -449,7 +483,8 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
   it('a failed copy does not fail the submission', async () => {
     const res = await handleContact(request({ ...VALID, sendCopy: true, turnstileToken: 't' }), COPY_ENV, google({ failCopy: true }));
     assert.deepEqual(await res.json(), { ok: true });
-    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] copy error (status 500)']);
+    // T-085: a 500 after the copy went out is uncertain (it may have been sent), and is not retried.
+    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] copy uncertain (status 500)']);
     assertNoPiiLogged();
   });
 });
