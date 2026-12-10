@@ -26,7 +26,7 @@ export type DonationScriptFetch = (
 
 export type DonationScriptOptions = {
   now?: () => number;
-  /** Abort a call after this long (default 25 s); an aborted call is uncertain. */
+  /** Abort a call after this long (default DEFAULT_TIMEOUT_MS, 25 s); an aborted call is uncertain. */
   timeoutMs?: number;
   requestId?: () => string;
 };
@@ -47,9 +47,24 @@ export function donationScriptConfigured(env: DonationScriptEnv): boolean {
   return Boolean(env.DONATION_LEDGER_URL && env.DONATION_LEDGER_SECRET && /^https:\/\/script\.google\.com\//.test(env.DONATION_LEDGER_URL));
 }
 
+// Decided technical defaults (owner direction 2026-12-07, #168; rationale in docs/DONATION-WORKFLOW.md).
+/**
+ * Call timeout. Longer than the script's 10 s lock wait plus one Sheet read and write, so a busy script answers
+ * "busy" (certain: nothing ran) before the adapter gives up; short enough that a request is not held open for
+ * long. A timeout is treated as uncertain, so the workflow looks up before repeating: no harm if it fires.
+ */
+export const DEFAULT_TIMEOUT_MS = 25_000;
+/**
+ * Request-id prefix. Different from work references (DW-) and from the Gift Aid script's ids (GA-, the only
+ * form GiftAid.gs accepts), so a request id can't be mistaken for a stored reference, and a donations request
+ * sent to the wrong script is refused even before its signature is checked. The id carries 64 random bits and
+ * is covered by the signature; replay protection comes from the 5-minute window and idempotent operations.
+ */
+export const REQUEST_ID_PREFIX = 'DR-';
+
 /** Request id for one signed call, e.g. DR-1a2b3c4d5e6f7a8b (Donations.gs accepts only this form). */
 export function newRequestId(): string {
-  return `DR-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  return `${REQUEST_ID_PREFIX}${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 }
 
 // The script's fixed errors, and what each means for the caller.
@@ -59,6 +74,9 @@ const SCRIPT_ERRORS: Record<string, { failure: FailureCategory; uncertain: boole
   'bad-signature': { failure: 'misconfigured', uncertain: false },
   stale: { failure: 'misconfigured', uncertain: false },
   'not-configured': { failure: 'misconfigured', uncertain: false },
+  // The stored row failed the script's checks before anything was written: nothing ran, and repeating won't help.
+  // The item stays in the recovery view for manual resolution (#165).
+  'corrupt-row': { failure: 'invalid-response', uncertain: false },
   error: { failure: 'unavailable', uncertain: true }, // the script failed part-way: it may have written
 };
 
@@ -74,7 +92,7 @@ export function donationScriptCaller(env: DonationScriptEnv, fetchImpl: Donation
   const url = env.DONATION_LEDGER_URL as string;
   const secret = env.DONATION_LEDGER_SECRET as string;
   const now = options.now ?? Date.now;
-  const timeoutMs = options.timeoutMs ?? 25_000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const makeId = options.requestId ?? newRequestId;
   return async (record) => {
     const ts = now();
@@ -168,7 +186,7 @@ export function isWorkItem(v: unknown): v is WorkItem {
   );
 }
 
-/** Matches MAX_DUE in Donations.gs. */
+/** Matches MAX_DUE in Donations.gs (tested): the adapter clamps larger asks, and a processor asks again for the rest. */
 export const MAX_DUE = 50;
 
 const invalid = () => new DonationScriptError('invalid-response', true);

@@ -34,22 +34,64 @@ Cloudflare code depends only on the `WorkLedger` interface:
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
 
-The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app on a charity-owned donations Sheet (`integrations/google-sheet/Donations.gs`). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app (`integrations/google-sheet/Donations.gs`) on a restricted workflow Sheet in the charity's existing Google Workspace (see "Where it runs" below). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+
+### Where it runs: access control and secret ownership (architecture choice for #160)
+Decided 2026-12-07 under the owner's direction on #168: use the minimum safe approach in the **existing** Workspace. Nothing here is provisioned yet.
+
+- **Ownership: nothing moves.** The donation Sheet (the private Gift Aid Sheet with its Donations tab) and `GiftAid.gs` are already owned by the MWT organisation account. The ledger uses the same organisation account and the same Workspace: no new account, no new Workspace and no ownership migration.
+- **Choice: a separate, restricted script project with its own Sheet** ("Donation workflow"), created by the organisation account, rather than a `Workflow` tab inside the Gift Aid Sheet. Why this is the minimum safe option:
+  - **Smaller blast radius.** The website can write to whatever its web app can reach. A separate project means a leaked `DONATION_LEDGER_SECRET` can at most change PII-free work items. It can't touch the declarations, the Donations tab or the HMRC claim tabs, and a leaked Gift Aid secret can't touch the ledger.
+  - **Separate secrets and endpoints.** Each script has its own `WEBHOOK_SECRET` and web app URL, rotated independently. Request ids differ too (`GA-` for Gift Aid, `DR-` here), so a request sent to the wrong script is refused.
+  - **Nothing changes in the Treasurer's records.** `GiftAid.gs` and the Sheet the Treasurer works in stay exactly as they are.
+  - **No extra cost or service:** one more Sheet and script in the Workspace the charity already has.
+- **Access-control assumptions** (checked when it is set up, not by code):
+  - The organisation account owns the Sheet and the script. General access is **Restricted**: no link sharing, no domain-wide sharing, and it is kept outside any shared folder.
+  - Editors are the organisation account and the Treasurer, as for the Gift Aid Sheet (`specs/05-gift-aid.md` §4). The Sheet holds no personal data, so it doesn't need wider restriction than that. It is the recovery view the owner and Treasurer read.
+  - The web app is deployed **Execute as: Me** (the organisation account) and **Who has access: Anyone**, as for the Gift Aid script (`docs/GIFT-AID-SETUP.md`). This is safe because every request must carry a valid signature: an unsigned or wrongly signed request changes nothing.
+  - The website has no other access to Google: no service account, no OAuth token and no Drive scope.
+- **Secret-ownership assumptions:**
+  - `WEBHOOK_SECRET` is made inside the script by `generateSecret`. It lives only in that script's Script properties and in Cloudflare as `DONATION_LEDGER_SECRET`, never in GitHub, chat, email or the Sheet.
+  - Owner: the Treasurer, with the IT Director. Rotation: yearly, and at once if exposed (`specs/09-editorial-and-delivery.md` secrets inventory).
+  - Only the script's editors can read Script properties and the execution log. That's why the editor list stays as short as above.
+- **Before production use** (gates, not blockers to mocked development): the Treasurer reviews the final column mapping for the permanent Donations-tab record (#162). Setting up the Sheet, script and secrets for trial or production waits for the owner's go-ahead (#132, #135).
 
 ### The Apps Script ledger (`Donations.gs`)
-- **A new, separate script project** on a new, private donations Sheet. It does not change `Code.gs` or `GiftAid.gs`.
+- **A separate script project** on its own restricted workflow Sheet (above). It does not change `Code.gs` or `GiftAid.gs`.
 - **Signed requests only.** The body is `{ v: 1, ts, id, record, sig }`, where `sig` is HMAC-SHA256 over `<ts>.<id>.<record JSON>`. The secret is the script property `WEBHOOK_SECRET`. The script refuses:
   - requests more than 5 minutes old or ahead;
   - request ids other than `DR-` plus 16 hex characters;
   - bodies over 100,000 characters;
   - unknown operations or extra fields.
-- **Fixed answers.** It answers `{ ok: true, result }` or `{ ok: false, error }`, where `error` is one of `not-configured`, `stale`, `bad-request`, `bad-signature`, `busy` or `error`. It never echoes request data: `ledger.create` and `ledger.update` answer without the item.
+- **Fixed answers.** It answers `{ ok: true, result }` or `{ ok: false, error }`, where `error` is one of `not-configured`, `stale`, `bad-request`, `bad-signature`, `busy`, `corrupt-row` or `error`. It never echoes request data or row contents: `ledger.create` and `ledger.update` answer without the item.
 - **One writer at a time.** Every operation runs under `LockService.getScriptLock()`. The script waits at most 10 seconds for the lock; if it is still held, the answer is `busy` and nothing has run.
 - **Strict work items.** The script refuses any work item with a field it doesn't know, at any level. This means no name, email, phone or address can reach the `Workflow` tab. References, states, numbers and sizes are checked:
   - an item's JSON is at most 40,000 characters;
   - an item holds at most 400 audit entries;
   - a lease lasts at most 1 hour;
   - `ledger.due` returns at most 50 items per call.
+- **Stored rows are checked again on every read.** A row isn't trusted because it was valid when written: people can edit the Sheet, and the schema can tighten. Before `get`, `create` (on an existing reference), `update`, `claim` or `release` returns or changes a row, the script checks:
+  - the stored item against the complete current schema: exact keys, states, the audit-event allowlist, at most 400 audit entries and the size limit;
+  - that the item's reference and version match the row's Work reference and Version cells;
+  - that the Lease cell is blank or exactly `{"worker":…,"until":…}`.
+
+  A row that fails gets the fixed answer `corrupt-row`. Nothing is written: every check runs before any write, so a corrupt row is never partly changed and never gets a lease. A repeated `create` counts as idempotent only when the stored row is valid. `due` skips such rows (see the table below).
+
+### Decided technical defaults
+These are engineering defaults, decided here with the reasons below (owner direction 2026-12-07 on #168: routine bounds are not owner approvals). Each one fails closed: a request outside a bound is refused with a fixed answer, and nothing is written. `tests/unit/donation-apps-script-ledger.test.mjs` pins every value. Change one only with its test and this table.
+
+| Default | Value | Why |
+|---|---|---|
+| Request freshness | 5 minutes, either way | The same window as the Gift Aid script; it allows for clock drift, and replays inside it can't change the outcome (see Known limits) |
+| Request body | at most 100,000 characters | One maximal item plus the envelope, with room to spare; anything larger is refused before parsing |
+| Request id | `DR-` plus 16 hex characters (64 random bits) | Can't be mistaken for a work reference (`DW-`), and the Gift Aid script accepts only `GA-`, so a request sent to the wrong script is refused. It is covered by the signature, so it can't be swapped |
+| Work item size | at most 40,000 characters of JSON | A Sheet cell holds at most 50,000 characters, so a stored item can never be cut short |
+| Audit entries | at most 400 per item | 400 of the longest entry still fit in 40,000 characters (tested). A normal donation uses about ten. An item that reaches the cap can't be updated (fixed refusal), so it stays in the recovery view for manual resolution (#165), never silently truncated |
+| Lease | at most 1 hour | A step takes seconds, and an Apps Script run stops after 6 minutes. The cap means a crashed or misbehaving worker can block an item for 1 hour at most |
+| `ledger.due` | at most 50 items per call | Keeps one processor run far inside the 6-minute script limit. The adapter clamps larger asks, and the processor asks again |
+| Lock wait | 10 seconds, then a fixed `busy` | `busy` means nothing ran (a certain failure), so it is safe to retry on the normal schedule |
+| Adapter timeout | 25 seconds | Longer than the lock wait plus a Sheet read and write, so a busy script answers `busy` first. A timeout is treated as uncertain, so the workflow looks up before repeating |
+| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped by `due`; every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner and Treasurer to resolve manually (#165). Counting such rows in alerts is part of #165 |
 
 **`Workflow` tab layout.** One row per work reference, updated in place. Rows are never deleted.
 
@@ -67,7 +109,8 @@ The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`
 - **Not configured:** `appsScriptLedger` returns `{ status: 'off' }`, so callers fail closed.
 - **Failures:** every failure throws a `DonationScriptError` with a fixed category, and with `uncertain` set when the call may have taken effect:
   - a timeout, network error, HTTP error, unreadable answer or script `error` is uncertain;
-  - `busy`, `bad-request`, a bad signature or a stale request is certain (nothing ran).
+  - `busy`, `bad-request`, a bad signature or a stale request is certain (nothing ran);
+  - `corrupt-row` is certain too (category `invalid-response`): the stored row failed the script's checks before anything was written, so repeating it won't help.
 - **Retrying is safe.** `create` is idempotent, and `recordEvent` re-reads before it repeats an update.
 - **No logging.** Errors never carry a request or response body.
 
@@ -87,7 +130,7 @@ The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`
 - **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, the alternatives (Cloudflare D1 or Queues) need the owner's approval before use (#160).
 
 ## Not yet built
-- Deploying the donations Sheet and `Donations.gs` (needs the isolated trial resources, #132, and the script-deploy controls, #135).
+- Creating the workflow Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
 - PayPal order creation and capture (#161).
 - Recording (#162).
 - Receipts (#163).

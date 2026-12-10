@@ -1,8 +1,10 @@
 /**
  * Mercy Welfare Trust: donation workflow ledger (T-086, #160; docs/DONATION-WORKFLOW.md).
  *
- * A NEW, separate Apps Script project attached to a charity-owned, private donations Sheet. It is not the
- * queries script (Code.gs) or the Gift Aid script (GiftAid.gs), and it changes neither.
+ * A separate Apps Script project bound to its own restricted "Donation workflow" Sheet in the charity's existing
+ * Google Workspace, owned by the same MWT organisation account that already owns the donation (Gift Aid) Sheet
+ * and GiftAid.gs: no new account and no ownership change. It is not the queries script (Code.gs) or the Gift Aid
+ * script (GiftAid.gs), and it changes neither. Access and secret ownership: docs/DONATION-WORKFLOW.md.
  *
  *  - doPost: receives one HMAC-signed request from the website (lib/donation/appsScriptLedger.ts), using the
  *    same scheme and 5-minute freshness window as GiftAid.gs. Every operation runs under the script lock and
@@ -24,13 +26,17 @@
  *   WEBHOOK_SECRET   the same long random value as DONATION_LEDGER_SECRET in Cloudflare (required)
  */
 
-var MAX_AGE_MS = 5 * 60 * 1000; // signed requests older than 5 minutes are refused (as GiftAid.gs)
-var MAX_BODY_CHARS = 100000; // a whole request
-var MAX_ITEM_CHARS = 40000; // one work item's JSON (a Sheet cell holds 50,000 characters)
-var MAX_AUDIT = 400; // audit entries in one work item
-var MAX_DUE = 50; // items returned by ledger.due
-var MAX_LEASE_MS = 60 * 60 * 1000; // longest lease a worker can take
-var LOCK_WAIT_MS = 10000; // bounded wait for the script lock; then a fixed "busy" answer
+// Decided technical defaults (owner direction 2026-12-07, #168: routine bounds are engineering decisions, not owner
+// approvals). Each is explained in docs/DONATION-WORKFLOW.md "Decided technical defaults" and pinned by
+// tests/unit/donation-apps-script-ledger.test.mjs. Every bound fails closed: a request outside it is refused
+// with a fixed answer and nothing is written.
+var MAX_AGE_MS = 5 * 60 * 1000; // signed requests older or newer than 5 minutes are refused (the same window as GiftAid.gs)
+var MAX_BODY_CHARS = 100000; // a whole request: one item (40,000) plus the envelope, with room to spare
+var MAX_ITEM_CHARS = 40000; // one work item's JSON; a Sheet cell holds at most 50,000 characters, so this always fits
+var MAX_AUDIT = 400; // audit entries in one item; 400 of the longest entry still fit in MAX_ITEM_CHARS (tested)
+var MAX_DUE = 50; // items returned by one ledger.due, so a processor run stays far inside the 6-minute script limit
+var MAX_LEASE_MS = 60 * 60 * 1000; // longest lease: a step takes seconds, and a crashed worker blocks an item for at most 1 hour
+var LOCK_WAIT_MS = 10000; // bounded wait for the script lock, shorter than the adapter's 25 s timeout, so "busy" arrives first
 
 var WORKFLOW_SHEET = 'Workflow';
 var WORKFLOW_HEADERS = ['Work reference', 'Version', 'Created', 'Updated', 'Payment', 'Recording', 'Receipt', 'Lease', 'Item (JSON)'];
@@ -217,6 +223,37 @@ function parseCell_(value) {
   }
 }
 
+/** True when a lease cell value is a lease this script wrote: exactly { worker, until }. */
+function validLease_(lease) {
+  return exactKeys_(lease, ['worker', 'until']) && validWorker_(lease.worker) && isWholeNumber_(lease.until, 0);
+}
+
+/**
+ * Thrown when a stored row fails the checks below. doPost turns it into the fixed answer "corrupt-row": no row
+ * contents, reference or reason is echoed or logged. Every handler reads and checks the row before any write, so
+ * a corrupt row is never partly changed and never gets a lease.
+ */
+function CorruptRow_() {}
+
+/**
+ * Reads and checks one stored row. Nothing in the Sheet is trusted because it was valid when written: people can
+ * edit the Sheet, and the schema can tighten. The row must hold a work item that passes validItem_ (the complete
+ * current schema: exact keys, states, audit-event allowlist, MAX_AUDIT and size), whose reference and version
+ * match the row's own Work reference and Version cells, and a Lease cell that is blank or a valid lease.
+ * Returns { item, lease } or throws CorruptRow_.
+ */
+function storedRow_(row) {
+  var item = parseCell_(row[WF.item]);
+  if (!item || !validItem_(item) || item.workRef !== row[WF.ref] || item.version !== row[WF.version]) throw new CorruptRow_();
+  var leaseCell = row[WF.lease];
+  var lease = null;
+  if (leaseCell !== '' && leaseCell !== null && leaseCell !== undefined) {
+    lease = parseCell_(leaseCell);
+    if (!validLease_(lease)) throw new CorruptRow_();
+  }
+  return { item: item, lease: lease };
+}
+
 /** The Sheet row for an item. Every text cell goes through cell_; the JSON cells start with "{" and are never formulas. */
 function workflowRow_(item, lease) {
   return [
@@ -265,11 +302,7 @@ function dueStage_(item, now) {
 function ledgerCreate_(r) {
   var rows = workflowRows_();
   var at = findRow_(rows, r.item.workRef);
-  if (at !== -1) {
-    var stored = parseCell_(rows[at][WF.item]);
-    if (!stored) throw new Error('corrupt row');
-    return { item: stored, created: false };
-  }
+  if (at !== -1) return { item: storedRow_(rows[at]).item, created: false }; // idempotent only on a valid stored row
   tab_(WORKFLOW_SHEET, WORKFLOW_HEADERS).appendRow(workflowRow_(r.item, null));
   return { created: true }; // the caller already has the item: request data is never echoed back
 }
@@ -278,19 +311,16 @@ function ledgerGet_(r) {
   var rows = workflowRows_();
   var at = findRow_(rows, r.workRef);
   if (at === -1) return { item: null };
-  var stored = parseCell_(rows[at][WF.item]);
-  if (!stored) throw new Error('corrupt row');
-  return { item: stored };
+  return { item: storedRow_(rows[at]).item };
 }
 
 function ledgerUpdate_(r) {
   var rows = workflowRows_();
   var at = findRow_(rows, r.workRef);
   if (at === -1) return { ok: false, reason: 'not-found' };
-  var current = parseCell_(rows[at][WF.item]);
-  if (!current) throw new Error('corrupt row');
-  if (current.version !== r.expectedVersion || r.item.workRef !== r.workRef) return { ok: false, reason: 'conflict' };
-  writeRow_(at, workflowRow_(r.item, parseCell_(rows[at][WF.lease])));
+  var stored = storedRow_(rows[at]); // checked before any write
+  if (stored.item.version !== r.expectedVersion || r.item.workRef !== r.workRef) return { ok: false, reason: 'conflict' };
+  writeRow_(at, workflowRow_(r.item, stored.lease));
   return { ok: true };
 }
 
@@ -298,7 +328,7 @@ function ledgerClaim_(r) {
   var rows = workflowRows_();
   var at = findRow_(rows, r.workRef);
   if (at === -1) return { ok: false, reason: 'not-found' };
-  var lease = parseCell_(rows[at][WF.lease]);
+  var lease = storedRow_(rows[at]).lease; // a corrupt row never gets or extends a lease
   if (lease && lease.worker !== r.worker && lease.until > r.now) return { ok: false, reason: 'held' };
   var until = r.now + r.leaseMs;
   tab_(WORKFLOW_SHEET, WORKFLOW_HEADERS)
@@ -311,7 +341,7 @@ function ledgerRelease_(r) {
   var rows = workflowRows_();
   var at = findRow_(rows, r.workRef);
   if (at === -1) return {};
-  var lease = parseCell_(rows[at][WF.lease]);
+  var lease = storedRow_(rows[at]).lease;
   if (lease && lease.worker === r.worker) tab_(WORKFLOW_SHEET, WORKFLOW_HEADERS).getRange(at + 1, WF.lease + 1).setValue('');
   return {};
 }
@@ -320,8 +350,15 @@ function ledgerDue_(r) {
   var rows = workflowRows_();
   var due = [];
   for (var i = 1; i < rows.length; i++) {
-    var item = parseCell_(rows[i][WF.item]);
-    if (!item || !validItem_(item)) continue; // a hand-edited, unreadable row stays in the Sheet for the owner to see
+    // Decided default: a hand-edited or unreadable row is skipped, never repaired, guessed at or deleted. It stays
+    // in the Sheet for the owner to see; every other operation on it answers the fixed "corrupt-row", so nothing acts on it.
+    var item;
+    try {
+      item = storedRow_(rows[i]).item;
+    } catch (err) {
+      if (err instanceof CorruptRow_) continue;
+      throw err;
+    }
     if (!workflowComplete_(item) && dueStage_(item, r.now) !== null) due.push(item);
   }
   due.sort(function (a, b) {
@@ -366,7 +403,8 @@ function doPost(e) {
       lock.releaseLock();
     }
   } catch (err) {
-    // Never echo the request back or say what failed: fixed answer only.
+    // Never echo the request back or say what failed: fixed answers only, and nothing is logged.
+    if (err instanceof CorruptRow_) return fail_('corrupt-row');
     return fail_('error');
   }
 }
