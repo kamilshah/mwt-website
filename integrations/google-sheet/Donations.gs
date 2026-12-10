@@ -20,17 +20,19 @@
  *  - Temporary donor payload (T-088, #162; lib/donation/recording.ts), in the restricted "Payloads" tab:
  *      payload.put     store a donor's details under an opaque payload reference, once
  *      payload.get     read them back (to record the donation and send the receipt)
- *      payload.remove  blank the personal cell and mark the row "Removed" (the row itself is kept)
+ *      payload.remove  blank the personal cell and mark the row "Removed" (the row itself is kept), only once the
+ *                      donation or its failed/abandoned outcome is recorded and the workflow allows it (#173)
  *  - The charity's permanent donation record (T-088), in the "Donations" tab, kept for six years (#160/#162
  *    owner decision, subject to the compliance review in #120); the script never deletes or blanks it:
  *      donation.record  one row per fund line for a server-verified capture (status Completed), or for a failed
  *                       or abandoned payment (status Failed/Abandoned: name, email and phone, never the address).
  *                       Idempotent by capture (or outcome) and line number: a retry, duplicate webhook or a
- *                       timeout-then-retry never appends a second row for the same line.
+ *                       timeout-then-retry never appends a second row for the same line. A repeat that differs
+ *                       in any immutable field (order, fund, amounts, Gift Aid) is refused as a conflict (#173).
  *      donation.lookup  what is already recorded for a work reference, so an uncertain write is looked up first
  *    The column layout is PROPOSED and must be reviewed with the Treasurer before production use
- *    (docs/DONATION-WORKFLOW.md). Gift Aid: only the association (Yes/No and the GA- reference) is recorded here;
- *    GiftAid.gs is unchanged (any additive change there needs Treasurer review under #127).
+ *    (docs/DONATION-WORKFLOW.md). Gift Aid: the association (Yes/No and the GA- reference) is recorded here, and
+ *    the recorder also feeds each completed donation to the Gift Aid Sheet's own Donations tab (GiftAid.gs, #173).
  *  - setup: creates the tabs and headers. No triggers yet (the retry processor is #165).
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET).
  *
@@ -76,10 +78,20 @@ var DONATION_HEADERS = [
 ];
 var DN = {
   ref: DONATION_HEADERS.indexOf('Donation reference'),
+  line: DONATION_HEADERS.indexOf('Line'),
   lines: DONATION_HEADERS.indexOf('Lines'),
   key: DONATION_HEADERS.indexOf('Record key'),
+  status: DONATION_HEADERS.indexOf('Payment status'),
+  captureId: DONATION_HEADERS.indexOf('PayPal transaction ID'),
+  orderId: DONATION_HEADERS.indexOf('PayPal order ID'),
+  fund: DONATION_HEADERS.indexOf('Fund'),
+  code: DONATION_HEADERS.indexOf('Fund code'),
   slug: DONATION_HEADERS.indexOf('Fund slug'),
   amount: DONATION_HEADERS.indexOf('Amount (£)'),
+  currency: DONATION_HEADERS.indexOf('Currency'),
+  contribution: DONATION_HEADERS.indexOf('Donor fee contribution (£)'),
+  total: DONATION_HEADERS.indexOf('Donation total (£)'),
+  giftAid: DONATION_HEADERS.indexOf('Gift Aid'),
   giftAidRef: DONATION_HEADERS.indexOf('Gift Aid declaration'),
 };
 var OUTCOME_STATUS = { completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned' };
@@ -474,6 +486,10 @@ function payloadPut_(r) {
     if (rows[at][PL.workRef] !== r.workRef) return { stored: false, reason: 'conflict' };
     return { stored: false, reason: rows[at][PL.status] === PAYLOAD_REMOVED ? 'removed' : 'exists' };
   }
+  // #173: a payload is held only for a stored work item that names it, so it is never left without a workflow
+  // that settles it and then removes it (no orphaned, indefinitely kept donor details).
+  var item = storedItem_(r.workRef);
+  if (!item || item.payloadRef !== r.payloadRef) return { stored: false, reason: 'no-work-item' };
   // The JSON cell starts with "{", so it is never read as a formula.
   sheet.appendRow([cell_(r.payloadRef), cell_(r.workRef), new Date(), PAYLOAD_HELD, '', JSON.stringify(r.payload)]);
   return { stored: true };
@@ -495,15 +511,59 @@ function payloadGet_(r) {
   return { found: held.found, removed: held.removed, payload: held.payload };
 }
 
-/** Blanks the personal cell and marks the row Removed. Never deletes the row, and never touches the Donations tab. */
+/** The stored work item for a work reference (Workflow tab), or null. */
+function storedItem_(workRef) {
+  var rows = workflowRows_();
+  var at = findRow_(rows, workRef);
+  if (at === -1) return null;
+  var item = parseCell_(rows[at][WF.item]);
+  return item && validItem_(item) ? item : null;
+}
+
+/** True when the owner settled the recording stage by hand: the stage is "manual" and the audit shows the owner did it. */
+function ownerResolvedRecording_(item) {
+  if (item.recording.state !== 'manual') return false;
+  for (var i = 0; i < item.audit.length; i++) {
+    if (item.audit[i].event === 'stage-resolved-manually' && item.audit[i].actor === 'owner') return true;
+  }
+  return false;
+}
+
+/**
+ * #173 finding 2: why the payload may not be removed yet, or null when it may. Checked here, at the storage
+ * boundary, as well as by the caller (lib/donation/workflow.ts payloadRemovable):
+ *  - the work item must be stored (Workflow tab) and name this payload;
+ *  - a captured payment: every expected line of its Completed record is in the Donations tab (or the owner settled
+ *    the recording by hand, audited), and the receipt is settled (done or resolved by the owner);
+ *  - a failed or cancelled payment: its Failed or Abandoned record is complete (or the owner settled it, audited);
+ *  - any other payment state: never (the workflow is still running).
+ */
+function removalBlocked_(payloadRef, workRef) {
+  var item = storedItem_(workRef);
+  if (!item || item.payloadRef !== payloadRef) return 'no-work-item';
+  var p = item.payment;
+  var outcome = p.state === 'captured' ? 'completed' : p.state === 'failed' ? 'failed' : p.state === 'cancelled' ? 'abandoned' : null;
+  if (!outcome || (outcome === 'completed' && !p.captureId)) return 'workflow-incomplete';
+  var recorded = recordState_(donationsTab_().getDataRange().getValues(), { workRef: workRef, outcome: outcome, captureId: p.captureId });
+  if (recorded.state !== 'complete' && !ownerResolvedRecording_(item)) return 'not-recorded';
+  if (outcome === 'completed' && !stageSettled_(item.receipt)) return 'workflow-incomplete';
+  return null;
+}
+
+/**
+ * Blanks the personal cell and marks the row Removed, only once the donation (or its failed/abandoned outcome) is
+ * safely recorded (removalBlocked_). Never deletes the row, and never touches the Donations tab. Idempotent: a
+ * payload already removed answers removed again.
+ */
 function payloadRemove_(r) {
   var sheet = payloadsTab_();
   var rows = sheet.getDataRange().getValues();
   var at = payloadRow_(rows, r.payloadRef);
-  if (at === -1) return { removed: false };
-  if (rows[at][PL.status] !== PAYLOAD_REMOVED) {
-    sheet.getRange(at + 1, PL.status + 1, 1, 3).setValues([[PAYLOAD_REMOVED, new Date(), '']]);
-  }
+  if (at === -1) return { removed: false, reason: 'not-found' };
+  if (rows[at][PL.status] === PAYLOAD_REMOVED) return { removed: true };
+  var blocked = removalBlocked_(r.payloadRef, rows[at][PL.workRef]);
+  if (blocked) return { removed: false, reason: blocked };
+  sheet.getRange(at + 1, PL.status + 1, 1, 3).setValues([[PAYLOAD_REMOVED, new Date(), '']]);
   return { removed: true };
 }
 
@@ -534,34 +594,74 @@ function pounds_(pence) {
   return Math.round(pence) / 100;
 }
 
-/** Rows already recorded for this work reference, and whether any belongs to a different capture or outcome. */
-function existingFor_(rows, r) {
+/**
+ * What is recorded for one work reference and outcome, checked for consistency (#173 finding 3). Each line must
+ * appear once, with a line number within the recorded line count, and every row must carry the same line count.
+ * Anything else (a duplicate record key, inconsistent line counts, extra lines, a row of another capture or outcome
+ * under this reference, or this capture under another reference) is a conflict, never reported as recorded.
+ * state: none | partial | complete | conflict.
+ */
+function recordState_(rows, r) {
   var prefix = keyPrefix_(r);
-  var mine = {};
+  var byLine = {};
   var count = 0;
+  var lines = 0;
   var conflict = false;
   for (var i = 1; i < rows.length; i++) {
     var key = unquote_(rows[i][DN.key]);
-    if (rows[i][DN.ref] === r.workRef) {
-      if (key.indexOf(prefix) !== 0) conflict = true; // a different capture, or a different outcome
-      else {
-        mine[key] = rows[i];
-        count++;
-      }
-    } else if (key.indexOf(prefix) === 0) {
-      conflict = true; // this capture is already recorded under another work reference
+    if (rows[i][DN.ref] !== r.workRef) {
+      if (key.indexOf(prefix) === 0) conflict = true; // this capture is already recorded under another work reference
+      continue;
     }
+    if (key.indexOf(prefix) !== 0) {
+      conflict = true; // a different capture, or a different outcome
+      continue;
+    }
+    var n = Number(key.slice(prefix.length));
+    var total = Number(rows[i][DN.lines]);
+    if (!isWholeNumber_(n, 1) || !isWholeNumber_(total, 1) || n > total || Number(rows[i][DN.line]) !== n) conflict = true;
+    else if (byLine[n]) conflict = true; // the same record key twice
+    else if (lines && total !== lines) conflict = true; // rows disagree about how many lines there are
+    lines = lines || total;
+    byLine[n] = rows[i];
+    count++;
   }
-  return { mine: mine, count: count, conflict: conflict };
+  var state = conflict ? 'conflict' : count === 0 ? 'none' : count === lines ? 'complete' : 'partial';
+  return { state: state, byLine: byLine, count: count, lines: conflict ? 0 : lines };
 }
 
 function donationLookup_(r) {
-  var found = existingFor_(donationsTab_().getDataRange().getValues(), r);
-  if (found.conflict) return { state: 'conflict', recorded: found.count, lines: 0 };
-  var lines = 0;
-  for (var k in found.mine) lines = Math.max(lines, Number(found.mine[k][DN.lines]) || 0);
-  var state = found.count === 0 ? 'none' : found.count >= lines ? 'complete' : 'partial';
-  return { state: state, recorded: found.count, lines: lines };
+  var found = recordState_(donationsTab_().getDataRange().getValues(), r);
+  return { state: found.state, recorded: found.count, lines: found.lines };
+}
+
+/** The cells of one line that never change once written: column index and expected value (#173 finding 3). */
+function immutableCells_(r, line, index) {
+  var completed = r.outcome === 'completed';
+  var first = index === 0;
+  return [
+    [DN.ref, r.workRef],
+    [DN.line, index + 1],
+    [DN.lines, r.lines.length],
+    [DN.status, OUTCOME_STATUS[r.outcome]],
+    [DN.captureId, completed ? idCell_(r.captureId) : ''],
+    [DN.orderId, r.orderId ? idCell_(r.orderId) : ''],
+    [DN.fund, cell_(line.name)],
+    [DN.code, line.code === null ? '' : cell_(line.code)],
+    [DN.slug, cell_(line.slug)],
+    [DN.amount, pounds_(line.amountPence)],
+    [DN.currency, 'GBP'],
+    [DN.contribution, first ? pounds_(r.contributionPence) : ''],
+    [DN.total, first ? pounds_(r.amountPence) : ''],
+    [DN.giftAid, r.giftAid.claimed ? 'Yes' : 'No'],
+    [DN.giftAidRef, r.giftAid.reference ? cell_(r.giftAid.reference) : ''],
+  ];
+}
+
+/** A stored cell equals the expected one. Numbers compare as numbers; text ignores the apostrophe Sheets hides. */
+function sameCell_(stored, expected) {
+  if (typeof expected === 'number') return stored !== '' && stored !== null && Number(stored) === expected;
+  return unquote_(stored) === unquote_(expected);
 }
 
 function donationRow_(r, line, index, donor) {
@@ -618,25 +718,26 @@ function donationRow_(r, line, index, donor) {
 function donationRecord_(r) {
   var sheet = donationsTab_();
   var rows = sheet.getDataRange().getValues();
-  var found = existingFor_(rows, r);
-  if (found.conflict || found.count > r.lines.length) return { ok: false, reason: 'conflict' };
+  var found = recordState_(rows, r);
+  if (found.state === 'conflict' || (found.count && found.lines !== r.lines.length)) return { ok: false, reason: 'conflict' };
   // A Gift Aid declaration is associated with one donation only.
   if (r.giftAid.reference) {
     for (var g = 1; g < rows.length; g++) {
-      if (rows[g][DN.giftAidRef] === r.giftAid.reference && rows[g][DN.ref] !== r.workRef) return { ok: false, reason: 'conflict' };
+      if (unquote_(rows[g][DN.giftAidRef]) === r.giftAid.reference && rows[g][DN.ref] !== r.workRef) return { ok: false, reason: 'conflict' };
     }
   }
-  var prefix = keyPrefix_(r);
   var missing = [];
   for (var i = 0; i < r.lines.length; i++) {
-    var existing = found.mine[prefix + (i + 1)];
-    if (!existing) missing.push(i);
-    else if (existing[DN.slug] !== r.lines[i].slug || existing[DN.amount] !== pounds_(r.lines[i].amountPence) || Number(existing[DN.lines]) !== r.lines.length) {
-      return { ok: false, reason: 'conflict' }; // the same line already recorded with different details
+    var existing = found.byLine[i + 1];
+    if (!existing) {
+      missing.push(i);
+      continue;
     }
+    // A repeat must match every immutable field; any difference is a conflict, never accepted or overwritten.
+    var cells = immutableCells_(r, r.lines[i], i);
+    for (var c = 0; c < cells.length; c++) if (!sameCell_(existing[cells[c][0]], cells[c][1])) return { ok: false, reason: 'conflict' };
   }
   if (!missing.length) return { ok: true, recorded: r.lines.length, appended: 0 };
-
   var held = heldPayload_(r.payloadRef);
   if (!held.payload) return { ok: false, reason: 'payload-missing' };
   if (held.workRef !== r.workRef) return { ok: false, reason: 'conflict' };

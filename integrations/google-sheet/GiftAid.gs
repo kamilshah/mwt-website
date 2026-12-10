@@ -20,6 +20,11 @@
  *    that are matched to a declaration and not yet claimed into a new tab, "HMRC claim <date>", laid out like
  *    HMRC's Charities Online Gift Aid schedule spreadsheet, and marks each donation "Claimed in <tab>". The
  *    Treasurer copies the rows into HMRC's spreadsheet and uploads it. Nothing is sent anywhere by the script.
+ *  - Online donations feed (T-088, #162, #173): the donations workflow (lib/donation/recording.ts) appends each
+ *    completed online donation to the "Donations" tab, one row per fund line, in the same columns as offline ones,
+ *    so matchDonations and exportGiftAidClaim treat it exactly like an offline row. Additive: a separate request id
+ *    form (GD-…) with the same signature, freshness and lock; declarations are unaffected. Idempotent by PayPal
+ *    capture id and line number (four columns added after "Claimed in"). Answers carry counts only.
  *  - setup: creates the tabs, headers and the timed triggers.
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare.
  *
@@ -96,6 +101,7 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var ts = Number(body.ts);
     if (body.v !== 1 || !ts || Math.abs(Date.now() - ts) > MAX_AGE_MS) return json_({ ok: false, error: 'stale' });
+    if (typeof body.id === 'string' && FEED_ID_RE.test(body.id)) return feedPost_(secret, ts, body); // T-088 online donations
     if (typeof body.id !== 'string' || !/^GA-[0-9a-f]{8}$/.test(body.id)) return json_({ ok: false, error: 'bad-request' });
     var r = body.record || {};
     if (!safeEqual_(body.sig, expectedSignature_(secret, ts, body.id, r))) return json_({ ok: false, error: 'bad-signature' });
@@ -359,6 +365,215 @@ function exportGiftAidClaimFromMenu() {
 /** Adds the "Gift Aid" menu when the Sheet is opened. */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Gift Aid').addItem('Prepare HMRC claim', 'exportGiftAidClaimFromMenu').addToUi();
+}
+
+// ---- Online donations feed (T-088, #162, #173) --------------------------------------------------------------
+// Additive: none of the code above changes. The website's recorder (lib/donation/recording.ts) sends a completed,
+// server-verified PayPal capture here after recording it in the donations Sheet. Each fund line becomes one row
+// of the Donations tab in the existing columns (Date, Amount, Fund, Channel, Donor email, Surname, Postcode,
+// Gift Aid), with "Matched declaration" left for matchDonations, so matching, "Last donation date", the review
+// and the HMRC export work exactly as for an offline row. Failed or abandoned payments are never sent here. The
+// PayPal fee and the donor's fee contribution are not Gift Aid rows: they stay in the donations Sheet.
+
+var FEED_ID_RE = /^GD-[0-9a-f]{16}$/;
+// Added after "Claimed in", never moved, so the existing column positions stay as they are.
+var FEED_HEADERS = ['Online record key', 'Online donation reference', 'Online lines', 'Online checkout declaration'];
+var FEED_COL = {
+  key: DONATION_HEADERS.length,
+  ref: DONATION_HEADERS.length + 1,
+  lines: DONATION_HEADERS.length + 2,
+  declaration: DONATION_HEADERS.length + 3,
+};
+var FEED_FUND = DONATION_HEADERS.indexOf('Fund');
+var FEED_CHANNEL_COL = DONATION_HEADERS.indexOf('Channel');
+var FEED_CHANNEL = 'PayPal (website)'; // specs/03 REQ-PAY-001
+var FEED_MAX_LINES = 20;
+var FEED_LOCK_MS = 10000;
+var FEED_OPS = {
+  'donation.append': ['op', 'workRef', 'captureId', 'paymentDate', 'lines', 'donor', 'giftAid'],
+  'donation.lookup': ['op', 'workRef', 'captureId'],
+};
+var FEED_LINE_KEYS = ['fund', 'amountPence'];
+var FEED_DONOR_KEYS = ['email', 'surname', 'postcode'];
+var FEED_GIFT_AID_KEYS = ['claimed', 'reference'];
+var FEED_WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
+var FEED_CAPTURE_RE = /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,32}$/; // the capture id rule in lib/donation/workflow.ts (#165)
+var FEED_CONTROL_RE = /[\u0000-\u001f\u007f]/;
+
+function feedFail_(error) {
+  return json_({ ok: false, error: error });
+}
+
+function feedObject_(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** True when the object has exactly these keys. */
+function feedKeys_(obj, keys) {
+  if (!feedObject_(obj)) return false;
+  var own = Object.keys(obj);
+  if (own.length !== keys.length) return false;
+  for (var i = 0; i < keys.length; i++) if (!Object.prototype.hasOwnProperty.call(obj, keys[i])) return false;
+  return true;
+}
+
+function feedWhole_(v, min) {
+  return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= min && v <= 9007199254740991;
+}
+
+function feedText_(v, min, max) {
+  return typeof v === 'string' && v.length >= min && v.length <= max && !FEED_CONTROL_RE.test(v);
+}
+
+/** Checks one feed request's fields exactly (no more, no fewer). */
+function feedValid_(r) {
+  if (!feedObject_(r) || typeof r.op !== 'string' || !Object.prototype.hasOwnProperty.call(FEED_OPS, r.op)) return false;
+  if (!feedKeys_(r, FEED_OPS[r.op])) return false;
+  if (typeof r.workRef !== 'string' || !FEED_WORK_REF_RE.test(r.workRef)) return false;
+  if (typeof r.captureId !== 'string' || !FEED_CAPTURE_RE.test(r.captureId)) return false;
+  if (r.op === 'donation.lookup') return true;
+  if (!feedWhole_(r.paymentDate, 0)) return false;
+  if (!Array.isArray(r.lines) || r.lines.length < 1 || r.lines.length > FEED_MAX_LINES) return false;
+  for (var i = 0; i < r.lines.length; i++) {
+    var l = r.lines[i];
+    if (!feedKeys_(l, FEED_LINE_KEYS) || !feedText_(l.fund, 1, 120) || !feedWhole_(l.amountPence, 1)) return false;
+  }
+  var d = r.donor;
+  if (!feedKeys_(d, FEED_DONOR_KEYS) || !feedText_(d.email, 3, 254) || !feedText_(d.surname, 1, 100) || !feedText_(d.postcode, 0, 20)) return false;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return false;
+  var g = r.giftAid;
+  if (!feedKeys_(g, FEED_GIFT_AID_KEYS) || typeof g.claimed !== 'boolean') return false;
+  if (g.claimed ? !(g.reference === null || (typeof g.reference === 'string' && /^GA-[0-9a-f]{8}$/.test(g.reference))) : g.reference !== null) return false;
+  return true;
+}
+
+/**
+ * The feed's rows for this capture, checked for consistency (#173): each line once, within the line count, all rows
+ * agreeing on the count, and the capture under one donation reference only. Anything else is a conflict and is
+ * never reported as recorded. state: none | partial | complete | conflict.
+ */
+function feedState_(rows, r) {
+  var prefix = r.captureId + '#';
+  var byLine = {};
+  var count = 0;
+  var lines = 0;
+  var conflict = false;
+  for (var i = 1; i < rows.length; i++) {
+    var key = String(rows[i][FEED_COL.key] || '');
+    var ref = String(rows[i][FEED_COL.ref] || '');
+    if (ref !== r.workRef) {
+      if (key.indexOf(prefix) === 0) conflict = true; // this capture is already fed under another donation reference
+      continue;
+    }
+    if (key.indexOf(prefix) !== 0) {
+      conflict = true; // another capture under this donation reference
+      continue;
+    }
+    var n = Number(key.slice(prefix.length));
+    var total = Number(rows[i][FEED_COL.lines]);
+    if (!feedWhole_(n, 1) || !feedWhole_(total, 1) || n > total) conflict = true;
+    else if (byLine[n]) conflict = true; // the same record key twice
+    else if (lines && total !== lines) conflict = true; // rows disagree about how many lines there are
+    lines = lines || total;
+    byLine[n] = rows[i];
+    count++;
+  }
+  var state = conflict ? 'conflict' : count === 0 ? 'none' : count === lines ? 'complete' : 'partial';
+  return { state: state, byLine: byLine, count: count, lines: conflict ? 0 : lines };
+}
+
+function feedLookup_(r) {
+  var found = feedState_(tab_(DONATIONS_SHEET, DONATION_HEADERS).getDataRange().getValues(), r);
+  return { state: found.state, recorded: found.count, lines: found.lines };
+}
+
+/** A fed line's cells that never change once written: column index and expected value. */
+function feedImmutable_(r, n) {
+  return [
+    [DONATION_COL.date, r.paymentDate],
+    [DONATION_COL.amount, r.lines[n].amountPence / 100],
+    [FEED_FUND, cell_(r.lines[n].fund)],
+    [FEED_CHANNEL_COL, FEED_CHANNEL],
+    [DONATION_COL.giftAid, r.giftAid.claimed ? 'Yes' : 'No'],
+    [FEED_COL.lines, r.lines.length],
+    [FEED_COL.declaration, r.giftAid.reference || ''],
+  ];
+}
+
+function feedSame_(stored, expected, col) {
+  if (col === DONATION_COL.date) return time_(stored) === expected;
+  if (typeof expected === 'number') return stored !== '' && stored !== null && Number(stored) === expected;
+  var text = String(stored === undefined || stored === null ? '' : stored);
+  var want = String(expected);
+  return (text.charAt(0) === "'" ? text.slice(1) : text) === (want.charAt(0) === "'" ? want.slice(1) : want);
+}
+
+/** Adds the existing and feed headers; false when a feed column already holds something else. */
+function feedLayout_(sheet) {
+  var first = sheet.getDataRange().getValues()[0] || [];
+  for (var c = 0; c < FEED_HEADERS.length; c++) {
+    var v = first[FEED_COL.key + c];
+    if (v !== undefined && v !== null && v !== '' && v !== FEED_HEADERS[c]) return false;
+  }
+  ensureHeaders_(sheet, DONATION_HEADERS.concat(FEED_HEADERS));
+  return true;
+}
+
+/**
+ * Appends the missing lines of one completed online donation. A repeat appends nothing; after a partial failure
+ * only the missing lines are added. The same line with different details, or a capture under another donation
+ * reference, is refused as a conflict and nothing is written.
+ */
+function feedAppend_(r) {
+  var sheet = tab_(DONATIONS_SHEET, DONATION_HEADERS);
+  if (!feedLayout_(sheet)) return { ok: false, reason: 'layout' };
+  var rows = sheet.getDataRange().getValues();
+  var found = feedState_(rows, r);
+  if (found.state === 'conflict' || (found.count && found.lines !== r.lines.length)) return { ok: false, reason: 'conflict' };
+  // A checkout declaration belongs to one online donation only.
+  if (r.giftAid.reference) {
+    for (var g = 1; g < rows.length; g++) {
+      if (String(rows[g][FEED_COL.declaration] || '') === r.giftAid.reference && String(rows[g][FEED_COL.ref] || '') !== r.workRef) {
+        return { ok: false, reason: 'conflict' };
+      }
+    }
+  }
+  var missing = [];
+  for (var i = 0; i < r.lines.length; i++) {
+    var existing = found.byLine[i + 1];
+    if (!existing) {
+      missing.push(i);
+      continue;
+    }
+    // A repeat must match every immutable field; a difference is a conflict, never accepted or overwritten.
+    var cells = feedImmutable_(r, i);
+    for (var c = 0; c < cells.length; c++) if (!feedSame_(existing[cells[c][0]], cells[c][1], cells[c][0])) return { ok: false, reason: 'conflict' };
+  }
+  for (var m = 0; m < missing.length; m++) {
+    var n = missing[m];
+    var note = 'Online donation, line ' + (n + 1) + ' of ' + r.lines.length;
+    sheet.appendRow([
+      new Date(r.paymentDate), r.lines[n].amountPence / 100, cell_(r.lines[n].fund), FEED_CHANNEL, cell_(r.donor.email),
+      cell_(r.donor.surname), cell_(r.donor.postcode), r.giftAid.claimed ? 'Yes' : 'No', '', note, '',
+      r.captureId + '#' + (n + 1), r.workRef, r.lines.length, r.giftAid.reference || '',
+    ]);
+  }
+  return { ok: true, recorded: r.lines.length, appended: missing.length };
+}
+
+/** One signed feed request: the declaration checks' signature and freshness, then a bounded lock. */
+function feedPost_(secret, ts, body) {
+  var r = body.record;
+  if (!feedObject_(r)) return feedFail_('bad-request');
+  if (!safeEqual_(body.sig, expectedSignature_(secret, ts, body.id, r))) return feedFail_('bad-signature');
+  if (!feedValid_(r)) return feedFail_('bad-request');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(FEED_LOCK_MS)) return feedFail_('busy');
+  try {
+    return json_({ ok: true, result: r.op === 'donation.append' ? feedAppend_(r) : feedLookup_(r) });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** Run once from the Apps Script editor after pasting (and again after updating): creates the tabs and triggers. */
