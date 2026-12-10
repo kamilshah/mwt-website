@@ -2,7 +2,7 @@
 
 How an online donation moves from checkout to a verified payment, a record in the charity's own Sheet and an emailed receipt, and how it recovers from failures without charging anyone twice. The payment, recording and receipt steps (#161 to #165) all build on this.
 
-**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested. The Apps Script ledger adapter and the processing steps are planned (#161 to #165). Nothing here takes a real payment, stores real donor data or sends email.
+**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested, and so is the receipt step (`lib/donation/receipt.ts`, #163, see Receipts). The Apps Script ledger adapter and the other processing steps are planned (#161, #162, #164, #165). Nothing here takes a real payment, stores real donor data or sends a real email.
 
 ## One work item per checkout
 A work item has an opaque reference (`DW-` plus 16 hex characters) and three independent stages:
@@ -49,11 +49,25 @@ The planned production adapter is a signed call to an Apps Script web app on a c
 - **Fit for this charity's volumes:** a one-minute processor that does nothing when no work is due uses a few seconds per run, well within 6 hours a day. Google also states that "All quotas are subject to elimination, reduction, or change at any time, without notice", so the processor must stay light, and the runbook (#165) must say what to do if a quota is hit.
 - **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, the alternatives (Cloudflare D1 or Queues) need the owner's approval before use (#160).
 
+## Receipts (#163, T-089)
+The receipt is an HTML email with a plain-text alternative, sent from the charity's own connected mailbox through the notification sender (`lib/notify/sender.ts`, #142). **No PDF:** nothing is generated, attached or linked as a PDF, and the email has no images, scripts or remote resources (owner decision, #126 and #163).
+
+- **Content:** one line per fund (the fund's name from `content/funds.json` and its amount), the donor's contribution to processing costs as its own line when they added one, the total, the date the payment was captured, the PayPal capture reference, the Gift Aid reference when there is one, and the work reference. The charity's name, website, registration, contact address and colours come from `content/charity.json`. Every donor-controlled and fund-derived value is escaped; the wording is fixed.
+- **The step:** `sendReceipt({ item, payload, sender, env })` reads the work item and the donor payload (passed in, never logged or stored) and returns an outcome; the caller records it with `receiptEvent` as a receipt-stage event (`stage-done` with the message id, `stage-failed` with a fixed category, or `stage-uncertain`). It never changes the work item and never touches the payment: a failed or uncertain receipt leaves the payment captured and the recording done.
+- **Idempotency:** the receipt's reference is the work reference plus `-receipt` (`receiptKey`), sent as the `X-Notification-Ref` header, so every attempt for one donation carries the same reference and the charity can find it in its Sent folder. A receipt already `done` is never sent again.
+- **Uncertain sends are not repeated automatically:** if a send timed out after the request reached Gmail, the receipt becomes `uncertain`, and the step does not send it again (the send-only Gmail access can't look in the Sent folder). The owner checks the Sent folder for the reference and resolves it manually (#165). This avoids a duplicate receipt; the owner may decide instead to allow a re-send after the retry delay.
+- **Safety checks before sending:** the payment must be captured; the recording must be settled (`done` or `manual`); the fund lines and contribution must add up to the verified amount; every fund must exist. Otherwise nothing is sent (`rejected`, or an error for a caller mistake).
+- **No receipt before the permanent record:** `sendReceipt` checks the recording itself, not only through the workflow (`dueStage`, `stage-started`). While the recording is `not-started`, `pending` (including a retry after failures), `in-progress` or `uncertain`, or the recording stage is missing or malformed, it returns `not-ready`: the sender is not called and `receiptEvent` gives no event, so the refusal is not counted as a failed receipt attempt (no retry backoff, no recovery entry) and the work item and payment are unchanged. A receipt is sent once the recording is `done` or the owner has resolved it (`manual`).
+- **Trial restriction (server-side):**
+  - `RECEIPT_MODE`: receipts go to any donor only when it is exactly `live`. Unset or any other value means restricted. Setting it to `live` needs the owner's approval.
+  - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
+- **Not built yet:** calling the step from the retry processor, reading the payload from the charity's Workspace, and the operator view and manual resolution (#165). Isolated trial testing needs the test mailbox and OAuth client (#132).
+
 ## Not yet built
 - The Apps Script ledger adapter and its contract run against a sandboxed script.
 - PayPal order creation and capture (#161).
 - Recording (#162).
-- Receipts (#163).
+- Running the receipt step from the retry processor with the payload from the charity's Workspace (#163, #165).
 - Checkout wiring (#164).
 - The retry processor, alerts and manual resolution (#165).
 
