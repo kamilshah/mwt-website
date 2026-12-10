@@ -20,7 +20,7 @@ import { TEST_SUBJECT_PREFIX } from '../contact/environment.ts';
 import { EMAIL_BRAND } from '../notify/brand.ts';
 import type { NotificationSender } from '../notify/sender.ts';
 import { LOCALE } from '../site.ts';
-import { type FailureCategory, type WorkItem, type WorkflowEvent, isWorkRef } from './workflow.ts';
+import { type FailureCategory, type StageState, type WorkItem, type WorkflowEvent, isWorkRef } from './workflow.ts';
 
 const B = EMAIL_BRAND;
 const C = EMAIL_BRAND.colours;
@@ -204,11 +204,39 @@ export function recipientAllowed(recipient: string, env: ReceiptEnv): boolean {
   return allowed.includes(recipient.trim().toLowerCase());
 }
 
-/** What the receipt step reports; the caller records it with receiptEvent. */
-export type ReceiptOutcome = { status: 'done'; ref: string } | { status: 'failed'; failure: FailureCategory } | { status: 'uncertain' };
+/**
+ * What the receipt step reports; the caller records it with receiptEvent.
+ * `not-ready` means the step refused to run because the donation's permanent record is not settled (recording
+ * `done` or `manual`): nothing was attempted, so there is no receipt event to record. It is deliberately not a
+ * `failed` outcome, which the workflow counts as a failed delivery attempt (attempts + 1, retry backoff, recovery
+ * view), and not `uncertain`, which would claim a receipt may have gone out.
+ */
+export type ReceiptOutcome =
+  | { status: 'done'; ref: string }
+  | { status: 'failed'; failure: FailureCategory }
+  | { status: 'uncertain' }
+  | { status: 'not-ready' };
 
-/** The workflow event for an outcome. Only receipt-stage events: the payment state is never part of it. */
-export function receiptEvent(outcome: ReceiptOutcome): WorkflowEvent {
+/** The settled recording states (lib/donation/workflow.ts): recorded, or resolved by the owner. */
+const RECORDING_SETTLED: readonly StageState[] = ['done', 'manual'];
+
+/**
+ * True only when the work item's recording stage is settled. Anything else, including a missing or malformed
+ * recording stage, is not settled.
+ */
+export function recordingSettled(item: WorkItem): boolean {
+  const recording: unknown = (item as { recording?: unknown } | null)?.recording;
+  if (!recording || typeof recording !== 'object') return false;
+  const state = (recording as { state?: unknown }).state;
+  return typeof state === 'string' && RECORDING_SETTLED.includes(state as StageState);
+}
+
+/**
+ * The workflow event for an outcome, or null for `not-ready` (nothing happened, so nothing is recorded). Only
+ * receipt-stage events: the payment state is never part of it.
+ */
+export function receiptEvent(outcome: ReceiptOutcome): WorkflowEvent | null {
+  if (outcome.status === 'not-ready') return null;
   if (outcome.status === 'done') return { type: 'stage-done', stage: 'receipt', ref: outcome.ref };
   if (outcome.status === 'failed') return { type: 'stage-failed', stage: 'receipt', failure: outcome.failure };
   return { type: 'stage-uncertain', stage: 'receipt' };
@@ -222,8 +250,12 @@ function capturedAt(item: WorkItem): Date {
 }
 
 /**
- * The workflow's receipt step. Call it for a work item whose payment is captured and whose receipt is due
- * (`pending`, or `in-progress` once the caller has recorded stage-started).
+ * The workflow's receipt step. Call it for a work item whose payment is captured, whose recording is settled and
+ * whose receipt is due (`pending`, or `in-progress` once the caller has recorded stage-started).
+ * - Recording not settled (`not-started`, `pending` including a retry after failures, `in-progress`, `uncertain`,
+ *   or a missing or malformed recording stage): `not-ready`, nothing sent, nothing to record. Checked here as well
+ *   as by the workflow (dueStage, stage-started), so no caller can send a receipt for a donation that has no
+ *   permanent record.
  * - Already sent (`done`): returns the stored reference without sending again.
  * - `uncertain` (an earlier send may have gone out): returns uncertain without sending, so no duplicate receipt
  *   is sent automatically; the owner looks it up in the Sent folder by its reference and resolves it (#165).
@@ -235,6 +267,7 @@ export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayloa
   const { item, payload, sender, env } = args;
   const key = receiptKey(item.workRef);
   if (item.payment.state !== 'captured' || !item.payment.captureId) throw new ReceiptStepError('payment is not captured');
+  if (!recordingSettled(item)) return { status: 'not-ready' };
   const stage = item.receipt;
   if (stage.state === 'done' && stage.ref) return { status: 'done', ref: stage.ref };
   if (stage.state === 'uncertain') return { status: 'uncertain' };

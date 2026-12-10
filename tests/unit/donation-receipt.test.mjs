@@ -17,6 +17,7 @@ import {
   receiptEvent,
   receiptKey,
   recipientAllowed,
+  recordingSettled,
   renderReceipt,
   sendReceipt,
 } from '../../lib/donation/receipt.ts';
@@ -313,12 +314,11 @@ describe('receipt step (T-089)', () => {
 
   it('refuses to run before the payment is captured or when the receipt is not due', async () => {
     const pending = newWorkItem({ workRef: REF, amountPence: TOTAL, payloadRef: null, now: 0 });
-    await assert.rejects(sendReceipt({ item: pending, payload: PAYLOAD, sender: mockSender(), env: LIVE_ENV }), ReceiptStepError);
-    let notDue = newWorkItem({ workRef: REF, amountPence: TOTAL, payloadRef: null, now: 0 });
-    notDue = applyEvent(notDue, { type: 'order-created', orderId: 'O' }, 1);
-    notDue = applyEvent(notDue, { type: 'capture-verified', captureId: CAPTURE, amountPence: TOTAL, currency: 'GBP' }, 2);
     const sender = mockSender();
-    await assert.rejects(sendReceipt({ item: notDue, payload: PAYLOAD, sender, env: LIVE_ENV }), ReceiptStepError, 'recording not settled');
+    await assert.rejects(sendReceipt({ item: pending, payload: PAYLOAD, sender, env: LIVE_ENV }), ReceiptStepError);
+    // Recording settled, but the receipt stage itself is not due (forged state): a caller error.
+    const notDue = { ...dueItem(), receipt: { ...dueItem().receipt, state: 'not-started' } };
+    await assert.rejects(sendReceipt({ item: notDue, payload: PAYLOAD, sender, env: LIVE_ENV }), ReceiptStepError);
     assert.equal(sender.messages.length, 0);
   });
 
@@ -373,5 +373,110 @@ describe('trial restriction (T-089)', () => {
     assert.ok(!recipientAllowed(at('tester', 'charity.example.org.evil'), TEST_ENV));
     assert.ok(!recipientAllowed('', { RECEIPT_TEST_RECIPIENTS: ' , ,' }));
     assert.ok(recipientAllowed(at('anyone'), LIVE_ENV), 'live mode needs the owner’s approval to be set');
+  });
+});
+
+describe('receipt only after the donation is recorded (T-089)', () => {
+  // Fixture references in the stricter formats used by the workflow on main and #169: stage refs are a work
+  // reference with a lowercase suffix or 16 hex characters; capture ids are 10 to 32 upper-case letters and digits.
+  const RECORD_REF = `${REF}-record`;
+  const MESSAGE_ID = '18c0ffee12345678';
+  const STRICT_CAPTURE = 'CAPTURE0123456789';
+  const t = CAPTURED_AT;
+
+  /** Payment captured; the recording stage is pending (first attempt due) and the receipt not started. */
+  function capturedItem() {
+    let item = newWorkItem({ workRef: REF, amountPence: TOTAL, payloadRef: 'P-1', now: t - 3000 });
+    item = applyEvent(item, { type: 'order-created', orderId: 'ORDER-1' }, t - 2000);
+    item = applyEvent(item, { type: 'capture-requested' }, t - 1000);
+    return applyEvent(item, { type: 'capture-verified', captureId: STRICT_CAPTURE, amountPence: TOTAL, currency: 'GBP' }, t);
+  }
+  const started = (item) => applyEvent(item, { type: 'stage-started', stage: 'recording' }, t + 1000);
+  /** Forces the receipt stage to look due, so the test shows sendReceipt itself checks the recording. */
+  const receiptLooksDue = (item) => ({ ...item, receipt: { ...item.receipt, state: 'pending', nextAttemptAt: t } });
+
+  const notSettled = {
+    'pending (first attempt)': () => capturedItem(),
+    'in-progress': () => started(capturedItem()),
+    'failed and waiting to retry (pending after failures)': () => applyEvent(started(capturedItem()), { type: 'stage-failed', stage: 'recording', failure: 'unavailable' }, t + 2000),
+    uncertain: () => applyEvent(started(capturedItem()), { type: 'stage-uncertain', stage: 'recording' }, t + 2000),
+    'not-started': () => ({ ...capturedItem(), recording: { ...capturedItem().recording, state: 'not-started' } }),
+    missing: () => {
+      const item = { ...capturedItem() };
+      delete item.recording;
+      return item;
+    },
+    null: () => ({ ...capturedItem(), recording: null }),
+    'state missing': () => ({ ...capturedItem(), recording: { attempts: 0, nextAttemptAt: null, lastFailure: null, ref: null } }),
+    'unknown state': () => ({ ...capturedItem(), recording: { ...capturedItem().recording, state: 'recorded' } }),
+    'non-string state': () => ({ ...capturedItem(), recording: { ...capturedItem().recording, state: ['done'] } }),
+    'state with different case': () => ({ ...capturedItem(), recording: { ...capturedItem().recording, state: 'DONE' } }),
+  };
+
+  for (const [name, build] of Object.entries(notSettled)) {
+    it(`refuses, without calling the sender, while the recording is ${name}`, async () => {
+      for (const item of [build(), receiptLooksDue(build())]) {
+        deepFreeze(item);
+        const before = structuredClone(item);
+        let calls = 0;
+        const spy = { send: async () => (calls++, { status: 'sent', id: MESSAGE_ID }) };
+        for (const env of [LIVE_ENV, TEST_ENV, {}]) {
+          const outcome = await sendReceipt({ item, payload: PAYLOAD, sender: spy, env });
+          assert.deepEqual(outcome, { status: 'not-ready' });
+          assert.equal(receiptEvent(outcome), null, 'nothing to record: no failed attempt, no uncertain receipt');
+        }
+        assert.equal(calls, 0, 'the sender is never invoked');
+        assert.deepEqual(item, before, 'the work item and its payment are unchanged');
+        assert.equal(item.payment.state, 'captured');
+      }
+    });
+  }
+
+  it('a refusal leaves the receipt stage as it was: no attempt counted, no retry scheduled', () => {
+    const item = applyEvent(started(capturedItem()), { type: 'stage-failed', stage: 'recording', failure: 'unavailable' }, t + 2000);
+    assert.equal(item.recording.state, 'pending');
+    assert.equal(item.recording.attempts, 1);
+    assert.equal(item.receipt.state, 'not-started');
+    assert.equal(item.receipt.attempts, 0);
+  });
+
+  it('sends once the recording is done', async () => {
+    const item = applyEvent(started(capturedItem()), { type: 'stage-done', stage: 'recording', ref: RECORD_REF }, t + 2000);
+    assert.equal(item.receipt.state, 'pending');
+    const sender = mockSender({ status: 'sent', id: MESSAGE_ID });
+    const outcome = await sendReceipt({ item, payload: PAYLOAD, sender, env: LIVE_ENV });
+    assert.deepEqual(outcome, { status: 'done', ref: MESSAGE_ID });
+    assert.equal(sender.messages.length, 1);
+    assert.ok(sender.messages[0].text.includes(`PayPal reference: ${STRICT_CAPTURE}`));
+    assert.deepEqual(receiptEvent(outcome), { type: 'stage-done', stage: 'receipt', ref: MESSAGE_ID });
+  });
+
+  it('sends once the owner has resolved the recording manually', async () => {
+    let item = applyEvent(started(capturedItem()), { type: 'stage-failed', stage: 'recording', failure: 'rejected' }, t + 2000);
+    item = applyEvent(item, { type: 'stage-resolved-manually', stage: 'recording' }, t + 3000, 'owner');
+    assert.equal(item.recording.state, 'manual');
+    assert.equal(item.receipt.state, 'pending');
+    const sender = mockSender({ status: 'sent', id: MESSAGE_ID });
+    assert.deepEqual(await sendReceipt({ item, payload: PAYLOAD, sender, env: TEST_ENV }), { status: 'done', ref: MESSAGE_ID });
+    assert.equal(sender.messages.length, 1);
+    assert.equal(sender.messages[0].subject, `[TEST] ${RECEIPT_SUBJECT}`, 'still restricted by default');
+  });
+
+  it('checks the recording before anything else that could send, including in restricted mode', async () => {
+    const item = receiptLooksDue(capturedItem());
+    const sender = mockSender();
+    const payload = { ...PAYLOAD, email: TESTER_EMAIL };
+    assert.deepEqual(await sendReceipt({ item, payload, sender, env: TEST_ENV }), { status: 'not-ready' });
+    assert.equal(sender.messages.length, 0);
+  });
+
+  it('recordingSettled accepts only done and manual', () => {
+    const base = capturedItem();
+    for (const state of ['done', 'manual']) assert.ok(recordingSettled({ ...base, recording: { ...base.recording, state } }), state);
+    for (const state of ['not-started', 'pending', 'in-progress', 'uncertain', '', 'Done', undefined, null, 1]) {
+      assert.ok(!recordingSettled({ ...base, recording: { ...base.recording, state } }), String(state));
+    }
+    assert.ok(!recordingSettled({ ...base, recording: undefined }));
+    assert.ok(!recordingSettled({ ...base, recording: 'done' }));
   });
 });
