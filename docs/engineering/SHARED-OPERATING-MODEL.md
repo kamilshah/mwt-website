@@ -25,7 +25,7 @@ This is the common way of working for both repositories. Each repository's `AGEN
 | **Checker** | Any reviewer independent of the Builder of the change: a separate Claude session, a ChatGPT session or a human | Reviews the exact commit being assessed against the requirements, specs and evidence, from the repository itself rather than the Builder's assertions or private working context; reports PASS, FAIL, BLOCKED or NOT TESTED, each with its evidence | Check a change it built; rely only on the Builder's summary; waive acceptance criteria; approve a merge |
 | **CI and automated reviewers** | Configured workflows | Run checks; give advisory findings | Replace the Checker or the Owner; merge |
 
-The Builder and the Checker of the same change are always different people or sessions. A Claude session is independent only if it has no access to the Builder's conversation or private notes. An overlay may name a default Checker. When the Builder is an AI, the Owner (or the human who assigned the work) is the accountable human sponsor. Where no Delegate is named, the Owner holds those duties, and a Builder session may draft the weekly brief and decision-log rows for the Owner to approve.
+The Builder and the Checker of the same change are always different people or sessions. A Claude session is independent only if it has no access to the Builder's conversation or private notes. A Claude subagent started for the purpose counts as a separate Claude session only if its brief gives the exact commit and the rules, and does not give the Builder's conclusions; it must be read-only, post nothing to GitHub, and its report is quoted as evidence and never treated as an approval. It is the same model as the Builder, so for a T1 change the Owner names the Checker and does not assume a subagent is enough. An overlay may name a default Checker. When the Builder is an AI, the Owner (or the human who assigned the work) is the accountable human sponsor. Where no Delegate is named, the Owner holds those duties, and a Builder session may draft the weekly brief and decision-log rows for the Owner to approve.
 
 ## 3. Decision log
 
@@ -50,6 +50,8 @@ The Owner may record **standing authorisations** in the decision log, so that ro
 - Documentation-only reconciliation PRs (out-of-date status, labels, paths) may be opened without a prior issue.
 - The Builder may make the paired `ready` ↔ `in-progress` label change on the issue it is working on (§10).
 
+A single-item **one-off exception** (for example, waiving an assignment step for one issue) is not a standing authorisation. The Builder records it on that issue as a relayed Owner decision, naming the source, the date and the exact scope, and it covers that issue only.
+
 A standing authorisation never covers any of the following:
 - a decision in a stop-and-ask area;
 - spend, provisioning, credentials or new services;
@@ -67,6 +69,9 @@ A standing authorisation never covers any of the following:
 - `in-progress` means a Builder has started and posted a short plan.
 - There are no separate `ready-for-test`, `testing` or `qa-passed` labels, and no per-change approval before review. The Checker's report on the PR is the review evidence; the Owner's merge is the approval.
 - Bugs, and issues an overlay requires to be verified, stay open after merge until their verification is recorded.
+
+- **Plans are checked before approval.** A plan that lists several issues goes through a Checker round before the Owner approves it. Each factual statement in the plan (merged, open, closed, tier, dependency) is checked against GitHub, and each Checker finding is verified before it is accepted.
+- **A `ready` issue is re-checked at pickup.** Before starting, the Builder confirms the issue is still open, its blockers are still as stated, and no merged PR already satisfies it. A stale `ready` label is reported to the Owner and not worked.
 
 No autonomous, scheduled or bulk issue pickup. Work starts only when the Owner invokes a Builder for authorised work.
 
@@ -98,12 +103,13 @@ Every PR states its tier. **If the tier is unclear, it is T1. A change in a stop
 - tier;
 - issue and decision-log rows relied on;
 - head commit;
-- commands run and their results;
+- commands run and their results, and the commit each was run on (if the text changed afterwards, say what changed and what was re-run);
 - what was not verified.
 
 **Checker report** (one page, on the PR):
 - the exact commit reviewed, and what was inspected (diff, specs, tests);
 - commands actually run;
+- for any PR described as merged, that its merge commit and head are ancestors of the base branch. A PR merged into another branch is not on `main`;
 - each acceptance criterion: PASS, FAIL, BLOCKED or NOT TESTED, with a reason;
 - findings with severity, location, impact and fix;
 - limits;
