@@ -73,7 +73,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 
 ### Owner and governance tracking
 
-- Master issue [#150](https://github.com/kamilshah/mwt-website/issues/150) indexes owner actions, decisions, approvals, external dependencies and blockers: one line per entry, linking to the record. Keep it open. No GitHub Project or separate action register.
+- Master issue [#150](https://github.com/kamilshah/mwt-website/issues/150) indexes owner actions, decisions, approvals, external dependencies and blockers: one line per entry, linking to the record. Keep it open. No GitHub Project or separate action register. Ali reconciles it weekly against open issues, PRs, decisions and blockers (`docs/engineering/MWT-WORKFLOW.md` §1).
 - Decisions are recorded in `specs/constitution.md` §5 (the decision log) through a PR, or as the shared model §3 allows. A tracker line, label or closed issue is not approval evidence.
 - Never put donor PII, credentials, secrets, confidential trustee deliberations or sensitive legal advice in GitHub issues.
 
@@ -140,11 +140,11 @@ This repository follows the [Shared Engineering Operating Model](docs/engineerin
   - **Owner** (the Repository Owner) decides and merges.
   - **Delegate** (Ali) coordinates (§8b).
   - **Builder** implements.
-  - **Checker** reviews the exact commit and reports PASS, FAIL, BLOCKED or NOT TESTED. The Checker is never the Builder of the same change.
+  - **Checker** is any reviewer independent of the Builder of the change: a separate Claude session, a ChatGPT session (the default) or a human. It reviews the exact commit from the repository itself, not the Builder's assertions, and reports PASS, FAIL, BLOCKED or NOT TESTED with evidence.
   - The CEO, Treasurer, trustees and scholars keep every approval the specs give them. No engineering or AI role substitutes for them.
 - **Starting work.**
   - Work starts only when the Owner invokes a Builder for an issue labelled `ready`, or for work covered by a standing authorisation in `specs/constitution.md` §5.
-  - The Builder posts a plan and makes the paired `ready` ↔ `in-progress` change.
+  - The Builder checks readiness and posts a plan before implementing, then adds `in-progress` with `ready` kept (`docs/engineering/MWT-WORKFLOW.md` §3).
   - No scheduled, autonomous or bulk pickup.
   - `ready` and `priority` are Owner-only, except the bug-triage rule in the overlay.
 - **Risk tiers.** Every PR states its tier.

@@ -22,10 +22,10 @@ This is the common way of working for both repositories. Each repository's `AGEN
 | **Owner** | The Repository Owner | Decides scope, priority, architecture, governance, spend and infrastructure; approves and merges PRs; approves releases | — |
 | **Delegate** | A named human the Owner has delegated EM/PO duties to, where a repository's overlay names one | Grooms the backlog, drafts stories and the weekly brief, coordinates contributors, records decisions the Owner has made | Make or imply an Owner decision; accept work; set priority; approve or merge; deploy |
 | **Builder** | A named Claude Code session or human contributor working on an authorised issue | Plans, implements, tests, updates docs, opens the PR, answers review findings | Self-assign outside a standing authorisation; review its own change; merge; deploy; change governance |
-| **Checker** | A separate reviewer: a fresh Claude session with no access to the Builder's conversation, ChatGPT, or a human | Reviews the exact commit against the requirements, specs and evidence; reports PASS, FAIL, BLOCKED or NOT TESTED | Check a change it built; waive acceptance criteria; approve a merge |
+| **Checker** | Any reviewer independent of the Builder of the change: a separate Claude session, a ChatGPT session or a human | Reviews the exact commit being assessed against the requirements, specs and evidence, from the repository itself rather than the Builder's assertions or private working context; reports PASS, FAIL, BLOCKED or NOT TESTED, each with its evidence | Check a change it built; rely only on the Builder's summary; waive acceptance criteria; approve a merge |
 | **CI and automated reviewers** | Configured workflows | Run checks; give advisory findings | Replace the Checker or the Owner; merge |
 
-The Builder and the Checker of the same change are always different people or sessions. When the Builder is an AI, the Owner (or the human who assigned the work) is the accountable human sponsor. Where no Delegate is named, the Owner holds those duties, and a Builder session may draft the weekly brief and decision-log rows for the Owner to approve.
+The Builder and the Checker of the same change are always different people or sessions. A Claude session is independent only if it has no access to the Builder's conversation or private notes. An overlay may name a default Checker. When the Builder is an AI, the Owner (or the human who assigned the work) is the accountable human sponsor. Where no Delegate is named, the Owner holds those duties, and a Builder session may draft the weekly brief and decision-log rows for the Owner to approve.
 
 ## 3. Decision log
 
@@ -122,6 +122,12 @@ None of these outcomes grants merge authority.
 
   The Owner answers in the brief's PR or in an attributable conversation, and answers become decision-log rows.
 - **Merge session (once a week).** A short list of PRs with their tier, Checker verdict and evidence block. The Owner merges or returns each one.
+- **Tracker reconciliation (with the brief).** Whoever prepares the brief checks the repository's tracker issue against:
+  - open issues and PRs;
+  - decision-log rows;
+  - named blockers.
+
+  They add a one-line entry for anything outstanding that is missing, and mark closed, merged or superseded items as such. Nothing outstanding is silently dropped. Each brief states the date of the last reconciliation. If no check was possible, it says so.
 - **Trackers.** One line per event: date, what happened, link. No long status essays.
 
 ## 10. Safe label changes
