@@ -67,9 +67,10 @@ A standing authorisation never covers any of the following:
 - `Proposed` means awaiting an Owner decision.
 - `ready` means accepted by the Owner, with acceptance criteria and no unresolved blocking decision.
 - `in-progress` means a Builder has started and posted a short plan.
-- There are no separate `ready-for-test`, `testing` or `qa-passed` labels, and no per-change approval before review. The Checker's report on the PR is the review evidence; the Owner's merge is the approval.
+- There are no separate `ready-for-test`, `testing` or `qa-passed` labels, and no per-change approval before review. The Checker's report on the PR is the review evidence; the Owner's merge is the approval. The signal that a PR is ready for a Checker is the Builder's comment described next, not a label.
 - Bugs, and issues an overlay requires to be verified, stay open after merge until their verification is recorded.
 
+- **Signalling the Checker.** When a PR is complete (out of draft, required checks green, evidence block filled in), the Builder posts a "Ready for Checker" comment that names the exact head commit (§8). A new push makes the comment stale. A T1 or T2 PR is waiting for a Checker when its latest such comment names the current head, the required checks are green and no Checker report for that commit exists. T3 PRs are not queued. The comment is a hint, not an approval: the Checker confirms those conditions itself, because anyone with write access can post a comment. No lifecycle label changes.
 - **Plans are checked before approval.** A plan that lists several issues goes through a Checker round before the Owner approves it. Each factual statement in the plan (merged, open, closed, tier, dependency) is checked against GitHub, and each Checker finding is verified before it is accepted.
 - **A `ready` issue is re-checked at pickup.** Before starting, the Builder confirms the issue is still open, its blockers are still as stated, and no merged PR already satisfies it. A stale `ready` label is reported to the Owner and not worked.
 
@@ -105,6 +106,11 @@ Every PR states its tier. **If the tier is unclear, it is T1. A change in a stop
 - head commit;
 - commands run and their results, and the commit each was run on (if the text changed afterwards, say what changed and what was re-run);
 - what was not verified.
+
+**Ready-for-Checker comment** (one per head commit):
+- the role and session on the first line;
+- the words "Ready for Checker", the exact head commit and the tier;
+- a pointer to the PR evidence block, and the commands run on that commit.
 
 **Checker report** (one page, on the PR):
 - the exact commit reviewed, and what was inspected (diff, specs, tests);
