@@ -71,7 +71,7 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
   - a lease lasts at most 1 hour;
   - `ledger.due` returns at most 50 items per call.
 - **Stored rows are checked again on every read.** A row isn't trusted because it was valid when written: people can edit the Sheet, and the schema can tighten. Before `get`, `create` (on an existing reference), `update`, `claim` or `release` returns or changes a row, the script checks:
-  - the stored item against the complete current schema: exact keys, states, the audit-event allowlist, at most 400 audit entries and the size limit;
+  - the stored item against the complete current schema: exact keys, states, the audit-event allowlist (including the retry processor and owner-recovery events from #169, and a fixed resolution code only on an owner's manual resolution), at most 400 audit entries and the size limit;
   - that the item's reference and version match the row's Work reference and Version cells;
   - that the Lease cell is blank or exactly `{"worker":…,"until":…}`.
 

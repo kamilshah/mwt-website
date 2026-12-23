@@ -367,6 +367,9 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
     'a version that differs from the Version cell': (row) => (row[ITEM] = storedJson((i) => (i.version = 7))),
     'a work reference that differs from its row': (row) => (row[ITEM] = storedJson((i) => (i.workRef = 'DW-00000000000000b9'))),
     'an audit event outside the allowlist': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'made-up', actor: 'system' }))),
+    'a free-text resolution reason': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-resolved-manually', actor: 'owner', reason: 'Donor said so' }))),
+    'a reason from the system actor': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-resolved-manually', actor: 'system', reason: 'other' }))),
+    'a reason on a non-resolution event': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-failed', actor: 'owner', reason: 'other' }))),
     'an audit array over the maximum': (row) =>
       (row[ITEM] = storedJson((i) => (i.audit = Array.from({ length: 401 }, () => ({ at: 1, event: 'capture-requested', actor: 'system' }))))),
     'an unreadable Lease cell': (row) => (row[LEASE] = '{"worker":"w1"'),
@@ -388,6 +391,25 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
     assert.doesNotMatch(err.message, /DW-|hand edited|donor/);
     return true;
   };
+
+  it('accepts the retry processor and owner-recovery audit entries from #169 (lookup failed, replay, resolution reason)', async () => {
+    const { ledger } = setup();
+    const { item } = await ledger.create(dueItem(REF, NOW));
+    const next = {
+      ...item,
+      version: item.version + 1,
+      audit: [
+        ...item.audit,
+        { at: NOW, event: 'stage-lookup-failed', actor: 'system' },
+        { at: NOW, event: 'stage-replay-requested', actor: 'owner' },
+        { at: NOW, event: 'stage-resolved-manually', actor: 'owner', reason: 'recorded-manually' },
+        { at: NOW, event: 'stage-resolved-manually', actor: 'owner' },
+      ],
+    };
+    assert.equal((await ledger.update(REF, item.version, next)).ok, true);
+    const stored = await ledger.get(REF);
+    assert.deepEqual(stored.audit.slice(-4).map((a) => a.reason ?? null), [null, null, 'recorded-manually', null]);
+  });
 
   for (const [name, corrupt] of Object.entries(corruptions)) {
     it(`${name}: get, create, update, claim and release all refuse, and the row and lease are unchanged`, async () => {
