@@ -1,6 +1,6 @@
 # MWT Website — workflow overlay
 
-**Status:** Proposed with version 2.0 of the [Shared Engineering Operating Model](SHARED-OPERATING-MODEL.md). It takes effect only when the Repository Owner merges both paired governance PRs. Until then, the previously approved §10 and §11 of `AGENTS.md` stay in force.
+**Status:** Approved with version 2.0 of the [Shared Engineering Operating Model](SHARED-OPERATING-MODEL.md), as recorded in `specs/constitution.md` §5 on 23 December 2026. In force once the Repository Owner has merged both paired PRs that record this. **One exception:** the pickup change in §3 (work starts before Ali's assignment record) was put to the Owner as a separate decision and still needs the Owner's confirmation. Until then, Ali's record comes before work starts.
 
 This overlay adds MWT's own rules to the shared model: stories, issue pickup, bugs and the Checker. `AGENTS.md` §3 (hard rules) and §7 (stop and ask) apply throughout. So do the CEO, Treasurer, trustee and scholar approvals in the specs. Ali's delegated duties are in `docs/engineering/MWT-WEBSITE-DELEGATION.md`.
 
