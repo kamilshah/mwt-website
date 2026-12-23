@@ -111,9 +111,9 @@ jobs:
 
           escalate() {
             BODY=$(
-              printf '%s\\n\\n' "Merge Gatekeeper blocked this PR; resolve the specific guardrail findings below:"
-              printf -- '- %s\\n' "${REASONS[@]}"
-              printf '\\n%s\\n' "The required Checker review and any Owner or external approval remain governed by the repository risk tier and specs. Push or rerun the relevant workflow after resolving."
+              printf '%s\n\n' "Merge Gatekeeper blocked this PR; resolve the specific guardrail findings below:"
+              printf -- '- %s\n' "${REASONS[@]}"
+              printf '\n%s\n' "The required Checker review and any Owner or external approval remain governed by the repository risk tier and specs. Push or rerun the relevant workflow after resolving."
             )
             post_once "<!-- gatekeeper:${HEAD_SHA}:escalated -->" "$BODY"
             exit 0
