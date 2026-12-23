@@ -12,10 +12,10 @@
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
 
 ## 1. Legal basis
-HMRC requirements for declarations: Gift Aid adds **25p for every £1** donated (for example £20 becomes £25), reclaimed from UK Income Tax and/or Capital Gains Tax the donor has paid. A declaration can cover donations made in the **4 years before** the declaration and all future donations until cancelled. _(Confirm wording against current HMRC guidance.)_
+HMRC requirements for declarations: Gift Aid adds **25p for every £1** donated (for example £20 becomes £25), reclaimed from UK Income Tax and/or Capital Gains Tax the donor has paid. A declaration can cover donations made in the **4 years before** the declaration and all future donations until cancelled. _(The declaration wording in §2 is confirmed, T-043.)_
 
 ## 2. Declaration wording
-Draft (Treasurer to check against HMRC's current model declaration before use):
+Confirmed by the Treasurer against HMRC's model declaration on 2026-12-02 (T-043):
 
 > I want to Gift Aid my donation and any donations I make in the future or have made in the past 4 years to Mercy Welfare Trust (UK Registered Charity No. 1147907). I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year it is my responsibility to pay any difference.
 >
@@ -71,7 +71,7 @@ Format: HMRC's Charities Online Gift Aid schedule spreadsheet (Treasurer, 2026-1
 Donors email info@mercywelfaretrust.com to cancel or to update their name or home address. Process owner: Treasurer. In the Sheet, set Status to "Cancelled" or correct the details, and note the date.
 
 ## 8. Privacy and consent
-Link to `/privacy-policy` (draft in `02-content-migration.md` §5a). Analytics must not receive any field above; addresses and postcodes are collected for HMRC only and are never displayed on the website, logged or included in builds; they appear only in the Sheet and the two confirmation emails (§4). `[TBD]` The privacy policy's "Where it is stored" section must name Google Workspace and mention the confirmation emails before the form is switched on in production (CEO approval).
+Link to `/privacy-policy` (draft in `02-content-migration.md` §5a). Analytics must not receive any field above; addresses and postcodes are collected for HMRC only and are never displayed on the website, logged or included in builds; they appear only in the Sheet and the two confirmation emails (§4). The privacy policy's "Where it is stored" wording was approved by the CEO on 2026-12-02 (constitution §5, T-044). The later donation-era changes are T-057 (#177).
 
 ## 9. Test cases
 `tests/unit/giftaid.test.mjs` (wording matches §2, validation, Sheet-first flow, both emails, escaping, no personal data in logs, Apps Script signing and the 4-year review) and `components/forms/GiftAidForm.test.tsx` (form behaviour). See `10-test-plan.md`.
