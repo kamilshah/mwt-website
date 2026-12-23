@@ -9,13 +9,12 @@
 //
 // When to alert (#121, #165): two separate things.
 // - DLQ entry: a work item enters the recovery (DLQ) view as soon as a stage has failed once and is unsettled
-//   (inRecovery in workflow.ts). The recorded requirement is to alert when a record enters the DLQ (#121; #165
-//   acceptance criteria), so the default threshold is 1 failed attempt. It is configurable (AlertPolicy.threshold);
-//   a different threshold is the owner's call, and the owner has said 3 would also be an acceptable tunable default.
-// - Coalescing: while an item stays unresolved, at most one repeat alert per work item and stage per interval. The
-//   6-hour interval is a PROPOSED default awaiting the owner's acceptance (#121 says not to invent it as settled).
-// Neither value is presented as an owner approval. Pure functions only; sending is the caller's job. Relative
-// imports only.
+//   (inRecovery in workflow.ts). It is visible there at once, whether or not an alert has gone out.
+// - Alerting: the first alert goes once a stage has failed `threshold` times and is still unsettled; while it stays
+//   unresolved, at most one repeat per work item and stage every `repeatEveryMs`.
+// Owner decision, 22 Dec 2026 (#169, #150): first alert after 3 failed attempts, then at most once a day. It
+// replaces the earlier "alert on DLQ entry" default from #121/#165. Both values stay configurable (AlertPolicy).
+// Pure functions only; sending is the caller's job. Relative imports only.
 
 import type { FailureCategory, Stage, WorkItem } from './workflow.ts';
 
@@ -27,11 +26,10 @@ export type AlertPolicy = {
 };
 
 /**
- * The default policy. threshold 1: alert when a stage enters the DLQ (its first failed attempt), per the recorded
- * requirement in #121 and #165. repeatEveryMs 6 h: PROPOSED coalescing default, awaiting the owner's acceptance.
- * Both are tunable by passing another policy; neither is an owner-approved policy value.
+ * The default policy (owner, 22 Dec 2026): alert after 3 failed attempts on a stage (still failing after the
+ * 15-minute retry), then at most one repeat per work item and stage per day while it stays unresolved.
  */
-export const DEFAULT_ALERT_POLICY: AlertPolicy = { threshold: 1, repeatEveryMs: 21_600_000 };
+export const DEFAULT_ALERT_POLICY: AlertPolicy = { threshold: 3, repeatEveryMs: 86_400_000 };
 
 /** One sent alert, kept so repeats can be suppressed and the owner can see what was sent. PII-free. */
 export type AlertRecord = { workRef: string; stage: Stage; sentAt: number };

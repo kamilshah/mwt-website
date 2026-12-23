@@ -77,8 +77,8 @@ The audit records the time, `owner`, the event and the code. It never records fr
 - **Content:** only `workRef`, `stage`, `failure`, `attempts`, `lastChangeAt`, `nextAttemptAt` and `alertedAt`. There are no names, emails, addresses, amounts or PayPal references.
 - **DLQ entry and alerts are separate things.**
   - **DLQ entry:** a work item enters the recovery (DLQ) view as soon as a stage has failed once and isn't settled. It stays there until the stage succeeds or the owner resolves it.
-  - **First alert:** sent when a stage enters the DLQ, that is, on its first failed attempt. This follows the recorded requirement to alert "when records enter the DLQ" (#121, #165). The threshold is configurable (`AlertPolicy.threshold`, default 1 in `DEFAULT_ALERT_POLICY`). The owner has said a threshold of 3 would also be an acceptable tunable default. Changing it is the owner's decision.
-  - **Coalescing:** while a stage stays unresolved, at most one repeat alert per work item and stage every 6 hours. **This 6-hour interval is a PROPOSED default awaiting the owner's acceptance.** It isn't a recorded decision. It's a parameter (`repeatEveryMs`).
+  - **First alert:** sent once a stage has failed **3 times** and is still unsettled, that is, still failing after the 15-minute retry (owner decision, 22 Dec 2026, #169 and #150). It replaces the earlier "alert on DLQ entry" default. The threshold is configurable (`AlertPolicy.threshold` in `DEFAULT_ALERT_POLICY`).
+  - **Repeats:** while a stage stays unresolved, at most one repeat alert per work item and stage **per day** (owner decision, 22 Dec 2026). It is configurable (`repeatEveryMs`).
   - No alert once the stage is done or resolved.
 - **History:** every alert sent is kept as `{ workRef, stage, sentAt }`. This suppresses repeats and gives the owner a visible alert history.
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.

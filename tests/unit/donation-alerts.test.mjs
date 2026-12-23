@@ -5,7 +5,7 @@ import { ALERT_KEYS, DEFAULT_ALERT_POLICY, alertRecipient, alertsToSend, formatA
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { processDue } from '../../lib/donation/processor.ts';
 import { resolveManually } from '../../lib/donation/recovery.ts';
-import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import { applyEvent, inRecovery, newWorkItem } from '../../lib/donation/workflow.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -30,9 +30,9 @@ async function failingItem() {
 }
 const tick = (ledger, now) => processDue({ ledger, now, leaseMs: MIN, limit: 10, steps: fail });
 
-describe('alert policy (#165): DLQ entry vs coalescing', () => {
-  it('default: alert on DLQ entry (1 failed attempt, #121/#165); the 6-hour repeat interval is a proposed default', () => {
-    assert.deepEqual(DEFAULT_ALERT_POLICY, { threshold: 1, repeatEveryMs: 6 * HOUR });
+describe('alert policy (#165): DLQ entry vs alerting', () => {
+  it('default (owner, 22 Dec 2026): first alert after 3 failed attempts, then at most once a day', () => {
+    assert.deepEqual(DEFAULT_ALERT_POLICY, { threshold: 3, repeatEveryMs: 24 * HOUR });
   });
 
   const history = () => {
@@ -47,19 +47,22 @@ describe('alert policy (#165): DLQ entry vs coalescing', () => {
     };
   };
 
-  it('first alert when the item enters the DLQ (its first failure); repeat suppressed within 6 h, repeated after 6 h', async () => {
+  it('in the DLQ from the first failure, but the first alert waits for the third; repeat suppressed within a day', async () => {
     const ledger = await failingItem();
     const h = history();
-    assert.equal((await h.check(ledger, T0)).length, 0, 'not in the DLQ before any failure');
     await tick(ledger, T0); // attempt 1: enters the DLQ
-    const first = await h.check(ledger, T0);
-    assert.equal(first.length, 1);
-    assert.equal(first[0].attempts, 1);
+    assert.ok(inRecovery(await ledger.get(REF)), 'visible in the recovery view at once');
+    assert.equal((await h.check(ledger, T0)).length, 0, 'no alert yet');
     await tick(ledger, T0 + MIN); // attempt 2
+    assert.equal((await h.check(ledger, T0 + MIN)).length, 0);
     await tick(ledger, T0 + 6 * MIN); // attempt 3
-    assert.equal((await h.check(ledger, T0 + 6 * MIN)).length, 0, 'coalesced: no repeat within 6 hours');
-    assert.equal((await h.check(ledger, T0 + 6 * HOUR - 1)).length, 0);
-    assert.equal((await h.check(ledger, T0 + 6 * HOUR)).length, 1, 'repeat after 6 hours while unresolved');
+    const first = await h.check(ledger, T0 + 6 * MIN);
+    assert.equal(first.length, 1);
+    assert.equal(first[0].attempts, 3);
+    await tick(ledger, T0 + 21 * MIN); // attempt 4
+    assert.equal((await h.check(ledger, T0 + 21 * MIN)).length, 0, 'coalesced');
+    assert.equal((await h.check(ledger, T0 + 6 * MIN + 24 * HOUR - 1)).length, 0, 'not before a day has passed');
+    assert.equal((await h.check(ledger, T0 + 6 * MIN + 24 * HOUR)).length, 1, 'repeat after a day while unresolved');
     assert.equal(h.get().length, 2);
     assert.deepEqual(Object.keys(h.get()[0]).sort(), ['sentAt', 'stage', 'workRef']);
   });
@@ -70,22 +73,18 @@ describe('alert policy (#165): DLQ entry vs coalescing', () => {
     item = applyEvent(item, { type: 'order-created', orderId: 'O-1' }, T0);
     item = applyEvent(item, { type: 'payment-failed' }, T0);
     await ledger.create(item);
-    await tick(ledger, T0);
-    const alerts = alertsToSend([await ledger.get(REF)], [], T0);
-    assert.deepEqual(alerts.map((a) => [a.stage, a.attempts]), [['recording', 1]]);
+    for (const t of [T0, T0 + MIN, T0 + 6 * MIN]) await tick(ledger, t);
+    const alerts = alertsToSend([await ledger.get(REF)], [], T0 + 6 * MIN);
+    assert.deepEqual(alerts.map((a) => [a.stage, a.attempts]), [['recording', 3]]);
   });
 
-  it('the threshold is configurable: with 3, the first alert waits for the third failure', async () => {
+  it('the policy is configurable: with threshold 1, the first alert goes on DLQ entry', async () => {
     const ledger = await failingItem();
     const h = history();
-    const three = { threshold: 3, repeatEveryMs: 6 * HOUR };
+    const one = { threshold: 1, repeatEveryMs: 6 * HOUR };
     await tick(ledger, T0);
-    assert.equal((await h.check(ledger, T0, three)).length, 0);
-    await tick(ledger, T0 + MIN);
-    assert.equal((await h.check(ledger, T0 + MIN, three)).length, 0);
-    await tick(ledger, T0 + 6 * MIN);
-    const [alert] = await h.check(ledger, T0 + 6 * MIN, three);
-    assert.equal(alert.attempts, 3);
+    const [alert] = await h.check(ledger, T0, one);
+    assert.equal(alert.attempts, 1);
   });
 
   it('no alert once the stage is resolved by the owner, however long it has been', async () => {
