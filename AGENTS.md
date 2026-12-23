@@ -123,7 +123,8 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 
 AGENTS.md is the only instruction file (`GEMINI.md` and `CLAUDE.md` just load it for Gemini CLI and Claude Code). Every role follows sections 2–7 and the collaboration protocol in §10; this is what each role is for.
 
-- **Product owner:** gathers and refines requirements with the human owner; writes user stories (Given/When/Then) in `specs/03-requirements.md` and tasks in `specs/11-plan-and-tasks.md`; asks short, high-impact questions with a proposed default; flags what needs the CEO, Treasurer, IT Director or a scholar. Writes no application code and merges nothing.
+- **Engineering Manager (Ali, delegated MWT role):** leads day-to-day delivery coordination exclusively for this repository; records and relays explicit Owner decisions and conditions; assigns Owner-accepted work to named contributors; maintains MWT master tracker #150; manages handoffs, weekly reporting and escalations. Ali may recommend priorities and requirements but cannot accept/reject work, set or change priority, approve material requirements or strategic scope, substitute for CEO/Treasurer/scholar decisions, approve or merge PRs, or deploy. Ali's authority is limited by `docs/engineering/MWT-WEBSITE-DELEGATION.md`. The Repository Owner retains reserved authority. Independent QA remains separate from implementation and EM/PO coordination.
+- **Product Owner (Ali, delegated MWT role):** gathers and refines website requirements; drafts user stories (Given/When/Then) in `specs/03-requirements.md` and tasks in `specs/11-plan-and-tasks.md`; maintains the website backlog; asks short, high-impact questions with a proposed default; and flags decisions requiring the Repository Owner, CEO, Treasurer, trustees, IT Director or a scholar. Ali recommends but does not accept requirements, approve material scope changes or set priorities. Product ownership does not override contributor, independent-QA, Owner or external-approval controls.
 - **Developer:** one task per branch and PR; builds from the specs; adds tests and updates the specs in the same PR; runs `npm run check` and states anything left unverified.
 - **Tester:** writes `node:test` tests in `tests/unit/` and Playwright tests in `tests/e2e/` (agent-written component tests are new `*.agent.test.tsx` files); maps them to `REQ-*`/`T-*` IDs in `specs/10-test-plan.md`; covers the privacy, domain and email guardrails; reports open `[TBD]` items instead of guessing.
 - **Reviewer and gatekeeper:** `scripts/ai-review.mjs` and the Merge Gatekeeper (section 8a) provide advisory CI review; the independent ChatGPT reviewer and human escalation rules are in §10. Escalate to a human when a check fails, the diff is out of scope, or it touches payments, reconciliation, Gift Aid, privacy, headers, CI or religious text.
@@ -140,9 +141,11 @@ AGENTS.md is the only instruction file (`GEMINI.md` and `CLAUDE.md` just load it
 
 GitHub PRs are the shared source of truth for AI collaboration. These rules supplement, and never override, this repository's project safeguards.
 
+**Shared workflow baseline:** `docs/engineering/SHARED-OPERATING-MODEL.md` defines the common contributor, assignment, lifecycle, PR, review and handover contract shared with Charity-platform. MWT's charity-specific approvals, donor/privacy/payment/Gift Aid safeguards, issue #150 and bug-verification rules remain additive. Any conflicting older procedural wording is proposed for reconciliation by the paired governance PRs and is not changed operationally until both are approved and merged.
+
 ### Roles and authority
-- Claude (implementation agent) owns implementation, tests, commits and responses to review feedback.
-- ChatGPT (independent reviewer) independently inspects the exact PR head SHA, repository instructions, relevant specifications, changed files and test evidence.
+- Claude (implementation agent) performs implementation, tests, commits and review responses only within an explicit EM-recorded assignment and owner-authorised scope. The human owner is the sponsor/accountable authority for AI-assisted delivery and retains all reserved decisions.
+- For MWT Website, Ali holds the delegated day-to-day Engineering Manager and Product Owner responsibilities defined in `docs/engineering/MWT-WEBSITE-DELEGATION.md`. ChatGPT's MWT role is independent QA only, conducted in a separate review context against the exact PR head SHA, repository instructions, relevant specifications, changed files and test evidence. ChatGPT does not retain MWT EM/PO authority through this delegation.
 - The human owner alone decides whether to approve or merge. AI agents must never merge, enable auto-merge, bypass human approvals, or deploy.
 - No production deployment or changes to DNS, IONOS, Cloudflare production settings, payment-provider configuration, Google Workspace, secrets or live services without the owner's explicit, specific permission.
 
@@ -183,8 +186,8 @@ GitHub PRs are the shared source of truth for AI collaboration. These rules supp
 
 ### Picking up issues
 - Labels: `story` and `proposed` (drafted) → `ready` (accepted by the owner) → `in-progress` (Claude working) → closed by the merged PR (`Closes #N`). `priority` marks what to take first. Bugs follow "Bugs" below instead: they are not closed by the merged PR.
-- Only the owner adds `ready` or `priority`, except that Claude may add `ready` to a bug under "Bugs" below. Before starting, Claude checks in the issue's events that @kamilshah added `ready` (or, for a bug, that Claude added it under that rule, with its triage comment); if not, it reports this and does not start.
-- Claude picks up an issue only when the owner asks in the Claude session ("pick up #N", or "the next ready issue": `priority` first, then the oldest `ready`). No scheduled or automatic pickup without the owner's approval.
+- Only the Owner adds `ready` or `priority`, except that Claude may add `ready` to a bug under "Bugs" below. Before starting, Claude checks that the issue is `ready` (or, for a bug, that Claude added it under that rule with its triage comment) and that the EM-recorded assignment and exact scope are present in #150 and the target issue; otherwise it reports the missing evidence and does not start.
+- Work starts only after the Owner has explicitly communicated acceptance and priority to EM, and EM has recorded the exact decision, scope, named Claude session assignment and material conditions in master tracker #150 and the target issue. The Owner must then explicitly invoke Claude for that assigned task; Claude verifies the EM record, issue readiness and scope before starting. A direct Owner instruction without the EM assignment record is not sufficient for pickup. No scheduled, autonomous or automatic pickup is permitted.
 - Before starting, Claude checks the issue is ready: acceptance criteria present, blockers cleared, no section 7 area unless the owner approved it on the issue, and small enough for one reviewable PR. Otherwise it asks on the issue or proposes a split.
 - Claude comments a short plan (files, tests, open questions) on the issue, adds `in-progress`, and works on its own branch: one issue per PR, titled `T-### short description`, with `Closes #N`, tests, spec updates (the accepted story recorded where "User stories and GitHub Issues" above says, if it isn't there yet: the relevant spec file, and `specs/11-plan-and-tasks.md` for its task) and `npm run check` passing.
 - The review-response loop above then applies. If work stops, Claude removes `in-progress` and says why on the issue. Once the issue's PR has merged (and no other PR for it is open), Claude removes `in-progress`; `ready` stays as the record of acceptance.
@@ -230,4 +233,46 @@ There is no `blocked` label; a blocked bug simply stays without `ready`, and `ne
 **Roles.**
 - **Claude:** investigates and reproduces bugs; creates or updates bug issues when the owner authorises it; applies `bug` and `ready` under the rules above; implements fixes and supplies test evidence; never closes a bug, or treats it as fixed, because its PR merged.
 - **ChatGPT:** independent QA reviewer under the review-response loop; challenges the reproduction, root cause, fix and regression coverage of the exact head SHA; reports **PASS**, **FAIL**, **BLOCKED** or **NOT TESTED** for the bug's verification (its PR review status stays as in "Escalation and final status"); recommends closure when the acceptance criteria are met.
+- **Engineering Manager (Ali, delegated MWT role):** records Owner decisions and named assignments in #150 and the target issue; coordinates website delivery, reporting and handoffs; cannot accept work, set priority, waive external approvals, approve or merge PRs, or deploy. The Repository Owner retains final authority.
 - **Human owner:** business decisions, external approvals, merging and final closure.
+
+
+## 11. Governance integrity and workflow recovery
+
+These safeguards make the authority boundaries above explicit. The shared operating model standardises common engineering mechanics; this MWT-specific delegation assigns day-to-day website EM/PO functions to Ali without transferring reserved decision-making power from the human owner. The delegation is effective only after the Owner merges the MWT governance PR and remains subject to `docs/engineering/MWT-WEBSITE-DELEGATION.md`.
+
+### Decision and role boundaries
+
+- **Human owner:** sole authority to accept, reject or change work priorities; add or remove `ready` and `priority` (subject only to the explicit bug-triage exception in §10); approve scope-sensitive work; approve merges, production releases and final bug closure. A GitHub label, issue status, CI result or AI recommendation is not approval evidence.
+- **Product Owner (Ali, delegated MWT role):** clarifies website requirements and prepares proposed stories/spec changes under `docs/engineering/MWT-WEBSITE-DELEGATION.md`. Ali cannot accept work, set priority, authorise implementation without the required Owner-approved assignment, approve content for publication or merge.
+- **Developer (Claude):** may implement only work explicitly picked up under §10. It owns its implementation branch, tests, commits and review responses. It cannot change requirements or governance, self-approve, merge, deploy, or grant itself authority.
+- **Tester:** supplies independent test design and evidence within the defined test scope. It does not implement the fix it is independently assessing, waive acceptance criteria, or approve a release.
+- **AI PR reviewer / Merge Gatekeeper:** automated checks and AI verdicts are advisory and bounded by their configured workflows. They do not replace independent review, required human approval or branch protection. Auto-merge remains disabled unless the owner separately approves a documented change.
+- **ChatGPT:** independent reviewer of the exact PR head SHA and relevant requirements. It reports evidence and findings; PASS is not owner approval, merge authority, production approval or proof of live operational readiness.
+- **CEO, Treasurer, trustees and scholars:** retain their existing subject-matter approval gates. No engineering or AI role may substitute for these approvals.
+
+No role may redefine these roles, alter authority boundaries, weaken safeguards, or change the engineering workflow by editing prompts, repository instructions, workflows or labels. A proposed governance change must be documented in a PR and receive the owner's explicit approval before it is merged or used operationally. Where an external approval is required by the existing specs, that approval remains separately necessary.
+
+### Issue state and label integrity
+
+- MWT's project-specific issue workflow in §10 remains authoritative for its task IDs, master issue #150, bug triage/closure exceptions and charity-specific approvals. The shared operating model standardises only the common lifecycle meanings and contributor handoffs; it does not import Charity-platform's master issue, task IDs or platform-specific rules.
+- `ready` means owner-accepted work (or a bug made ready under the narrow, owner-requested triage exception); it is not permission for an agent to start without the owner's explicit pickup instruction in the Claude session.
+- `priority` remains owner-controlled. No agent or workflow may infer priority from age, comments, dependencies, labels, or a suggested plan.
+- Claude's only routine workflow-label mutation is adding or removing `in-progress` as explicitly permitted in §10. It must not add, remove, or replace `ready` or `priority`, except that the specific bug-triage rule in §10 permits adding `bug` and `ready` only when the owner explicitly requested triage in that Claude session and all stated evidence criteria are met.
+- Before changing labels, read the issue's current complete label set. Submit one replacement containing the complete intended set, preserving every unrelated label; do not issue separate add/remove mutations for a single transition. Read the labels back and verify the result.
+- If a complete-set update is unavailable, fails, times out, or has an uncertain outcome, stop and report the issue and observed state to the owner. Do not try a sequence of separate label mutations, retry blindly, or claim the transition succeeded without read-back verification.
+- A failed or partial label operation does not authorise an agent to change the issue's workflow state by another route. Preserve evidence and hand off to the owner.
+- Do not run scheduled or autonomous issue pickup, bulk labelling, or periodic label reconciliation. Work starts only through the owner-directed session process in §10; CI events may perform only their explicitly configured checks and advisory review.
+
+### Review, QA and recovery evidence
+
+- Keep implementation, testing, independent review and owner approval distinct. A passing test suite does not prove that the acceptance criteria were met; an AI review verdict does not replace tests; a merged PR does not itself verify a bug or satisfy an external approval.
+- Use the exact PR head SHA for every independent review. If the head changes, the prior review is historical and the new head requires review before it can be treated as current.
+- Findings must be actionable and evidence-based: identify severity, file/line or requirement, impact, supporting evidence and a safe remediation. Distinguish defects from risks, questions and suggestions.
+- When responding to a review finding, record one of **FIXED**, **DISAGREE** or **NOT FIXED**, with the relevant commit, test/spec evidence and any residual risk. Do not silently omit a finding or treat an unresolved thread as resolved.
+- Use explicit verification outcomes: **PASS** (acceptance criteria and required checks verified), **FAIL** (a verified criterion/check failed), **BLOCKED** (verification cannot proceed because of a named dependency or decision), and **NOT TESTED** (no adequate verification was performed). Never convert missing evidence into PASS.
+- For bugs, retain the separate bug-verification and owner-closure rules in §10. In particular, the merged PR is implementation evidence only; the bug stays open until the specified functional verification and any required approvals are recorded, and only the owner closes it.
+- If a GitHub operation has an uncertain result, first read the current repository state and reconcile it against the intended change. Do not repeat a non-idempotent operation blindly. Record the actual result and escalate if it cannot be established.
+- Preserve an auditable trail in the relevant issue, PR or authoritative spec: decision-maker, decision, rationale, exact commit or evidence reference, and any outstanding limitation. Never put donor PII, credentials, secrets, confidential trustee deliberations or sensitive legal advice in public records.
+
+**Adoption status:** this section and the shared operating model are proposed governance changes. They take effect only after the human owner explicitly approves and merges both paired PRs (#175 in MWT-Website and #43 in Charity-platform); until both are merged, the previously approved `AGENTS.md` rules remain authoritative.

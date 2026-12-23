@@ -86,7 +86,7 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 ### CI minutes (T-059)
 Actions minutes are billed once the repository is private, so CI does only the work a change needs:
 - A PR that only changes docs (`specs/`, `docs/`, `.claude/` or Markdown at the root) runs `verify` only; `build`, `e2e`, the preview and the report skip. Anything else, including tests, scripts and workflows, runs the full pipeline.
-- `report` (Lighthouse, about 3 minutes) runs only when the built pages could change: `app/`, `components/`, `content/`, `lib/`, `public/`, the packages, `next.config`, `lighthouserc.cjs` or the build and report scripts.
+- `report` (Lighthouse, about 3 minutes: 5 pages × 3 runs, budgets checked on the median, `08` §7.1) runs only when the built pages could change: `app/`, `components/`, `content/`, `lib/`, `public/`, the packages, `next.config`, `lighthouserc.cjs` or the build and report scripts.
 - The Playwright browser is cached per Playwright version.
 - The *Unit Tests* and *AI Spell Check* workflows were removed: `verify` already runs every test and CSpell (the `main` ruleset requires no status checks today; requiring them was decided on 2026-12-06, §7).
 - The Merge Gatekeeper runs only after *Build on Pass* or *AI PR Reviewer*, not after every workflow.

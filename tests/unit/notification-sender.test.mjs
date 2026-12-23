@@ -8,7 +8,7 @@ import charity from '../../content/charity.json' with { type: 'json' };
 import { GMAIL_SEND_URL, GOOGLE_TOKEN_URL, REFERENCE_HEADER } from '../../lib/contact/gmail.ts';
 import { renderContactEmail, renderCopyEmail, COPY_SUBJECT } from '../../lib/contact/emailTemplate.ts';
 import { EMAIL_BRAND } from '../../lib/notify/brand.ts';
-import { createGmailSender, diagnosticStatus } from '../../lib/notify/sender.ts';
+import { createGmailSender, diagnosticStatus, retryable } from '../../lib/notify/sender.ts';
 
 const at = (local, domain = 'example.org') => [local, domain].join('@');
 const SENDER = at('sender', 'charity.example.org');
@@ -25,15 +25,18 @@ function decodeRaw(raw) {
 }
 
 /**
- * Mock Google: `token` and `send` are either a response ({ status, body }), an Error to throw, or 'hang' (never
- * answers). Records every request.
+ * Mock Google: `token` and `send` are either a response ({ status, body }, or { status, throws: true } for a body
+ * that is not JSON), an Error to throw, or 'hang' (never answers). Records every request.
  */
 function google({ token = { status: 200, body: { access_token: 'access-token' } }, send = { status: 200, body: { id: 'msg-123' } } } = {}) {
   const calls = [];
   const answer = (reply) => {
     if (reply === 'hang') return new Promise(() => {});
     if (reply instanceof Error) return Promise.reject(reply);
-    return Promise.resolve({ ok: reply.status >= 200 && reply.status < 300, status: reply.status, ...(reply.body === undefined ? {} : { json: async () => reply.body }) });
+    const json = reply.throws
+      ? { json: async () => { throw new SyntaxError('Unexpected token'); } }
+      : reply.body === undefined ? {} : { json: async () => reply.body };
+    return Promise.resolve({ ok: reply.status >= 200 && reply.status < 300, status: reply.status, ...json });
   };
   const fn = async (url, init) => {
     calls.push({ url, init });
@@ -102,10 +105,22 @@ describe('NotificationSender: Gmail adapter (T-085)', () => {
     assert.equal(tokenBody.get('refresh_token'), 'trial-token');
   });
 
-  it('accepts a send whose response has no readable id', async () => {
-    assert.deepEqual(await sender(google({ send: { status: 200 } })).send(MESSAGE), { status: 'sent', id: null });
-    assert.deepEqual(await sender(google({ send: { status: 200, body: { id: 'bad id <x>' } } })).send(MESSAGE), { status: 'sent', id: null });
-  });
+  // A 2xx is Gmail's success answer, but without the documented Message resource (its id) acceptance is not
+  // established: uncertain, never failed (which a caller could retry) and never silently sent.
+  for (const [label, send] of [
+    ['no body', { status: 200 }],
+    ['an id of the wrong shape', { status: 200, body: { id: 'bad id <x>' } }],
+    ['a body that is not JSON', { status: 200, body: undefined, throws: true }],
+  ]) {
+    it(`is uncertain when Gmail answers 2xx with ${label}`, async () => {
+      const g = google({ send });
+      const result = await sender(g).send(MESSAGE);
+      assert.deepEqual(result, { status: 'uncertain', diagnostic: { stage: 'send', httpStatus: 200 } });
+      assert.equal(g.sends().length, 1);
+      assert.equal(retryable(result), false);
+      assertNothingPersonal(result);
+    });
+  }
 
   it('carries a stable reference as a header, and refuses an unsafe one without sending', async () => {
     const g = google();
@@ -143,27 +158,54 @@ describe('NotificationSender: Gmail adapter (T-085)', () => {
     });
   }
 
+  // Definite refusals of the send: Google documents these 4xx answers as refusing the request.
   for (const [status, failure] of [
     [400, 'rejected'],
+    [404, 'rejected'],
     [413, 'rejected'],
     [401, 'misconfigured'],
     [403, 'misconfigured'],
-    [408, 'timeout'],
     [429, 'unavailable'],
-    [500, 'unavailable'],
-    [503, 'unavailable'],
   ]) {
-    it(`fails as "${failure}" when Gmail answers ${status}`, async () => {
-      const result = await sender(google({ send: { status, body: { error: { message: `about ${RECIPIENT}` } } } })).send(MESSAGE);
+    it(`fails as "${failure}" when Gmail refuses the send with ${status}`, async () => {
+      const g = google({ send: { status, body: { error: { message: `about ${RECIPIENT}` } } } });
+      const result = await sender(g).send(MESSAGE);
       assert.deepEqual(result, { status: 'failed', failure, diagnostic: { stage: 'send', httpStatus: status } });
+      assert.equal(diagnosticStatus(result), status);
+      assert.equal(g.sends().length, 1);
       assertNothingPersonal(result);
     });
   }
+
+  // After the send request went out, a 408 or 5xx does not show that Gmail did not accept the message (a 5xx is
+  // "an unexpected server error ... while processing the request"): uncertain, never failed.
+  for (const status of [408, 500, 502, 503, 504]) {
+    it(`is uncertain (not failed) when Gmail answers the send with ${status}`, async () => {
+      const g = google({ send: { status, body: { error: { message: `about ${RECIPIENT}` } } } });
+      const result = await sender(g).send(MESSAGE);
+      assert.deepEqual(result, { status: 'uncertain', diagnostic: { stage: 'send', httpStatus: status } });
+      assert.equal(diagnosticStatus(result), status, 'the status is still there for status-only logs');
+      assert.equal(retryable(result), false, 'an uncertain send is never retried automatically');
+      assert.equal(g.sends().length, 1);
+      assertNothingPersonal(result);
+    });
+  }
+
+  it('fails (not sent) on a 408 or 5xx from the token exchange, which never sends mail', async () => {
+    for (const [status, failure] of [[408, 'timeout'], [500, 'unavailable']]) {
+      const g = google({ token: { status } });
+      const result = await sender(g).send(MESSAGE);
+      assert.deepEqual(result, { status: 'failed', failure, diagnostic: { stage: 'token', httpStatus: status } });
+      assert.equal(g.sends().length, 0);
+      assert.equal(retryable(result), true);
+    }
+  });
 
   it('fails (not sent) when Google is unreachable before the message goes out', async () => {
     const result = await sender(google({ token: new Error(`network down for ${RECIPIENT}`) })).send(MESSAGE);
     assert.deepEqual(result, { status: 'failed', failure: 'unavailable', diagnostic: { stage: 'network', httpStatus: null } });
     assert.equal(diagnosticStatus(result), null);
+    assert.equal(retryable(result), true, 'nothing went out, so a later attempt cannot duplicate it');
     assertNothingPersonal(result);
   });
 
@@ -177,12 +219,15 @@ describe('NotificationSender: Gmail adapter (T-085)', () => {
     const result = await sender(g, { timeoutMs: 5 }).send(MESSAGE);
     assert.deepEqual(result, { status: 'uncertain', diagnostic: { stage: 'network', httpStatus: null } });
     assert.equal(g.sends().length, 1, 'the request did go out');
+    assert.equal(retryable(result), false);
     assertNothingPersonal(result);
   });
 
   it('is uncertain when the connection drops during the send request', async () => {
-    const result = await sender(google({ send: new Error('connection reset') })).send(MESSAGE);
+    const result = await sender(google({ send: new Error(`connection reset for ${RECIPIENT}`) })).send(MESSAGE);
     assert.deepEqual(result, { status: 'uncertain', diagnostic: { stage: 'network', httpStatus: null } });
+    assert.equal(retryable(result), false);
+    assertNothingPersonal(result);
   });
 
   it('refuses an invalid recipient without calling the send API', async () => {
@@ -191,6 +236,52 @@ describe('NotificationSender: Gmail adapter (T-085)', () => {
     assert.deepEqual(result, { status: 'failed', failure: 'rejected', diagnostic: { stage: 'message', httpStatus: null } });
     assert.equal(g.sends().length, 0);
     assertNothingPersonal(result);
+  });
+});
+
+// How a NotificationSender consumer (for example donation receipts) acts on each outcome: it repeats only a
+// retryable failure, and stops at an uncertain send for reconciliation, so a message is never sent twice.
+describe('NotificationSender consumer retry policy (T-085)', () => {
+  /** A caller with an automatic retry budget, as the donation workflow has (lib/donation/workflow.ts). */
+  async function sendWithRetries(s, attempts = 3) {
+    let result;
+    for (let i = 0; i < attempts; i += 1) {
+      result = await s.send(MESSAGE);
+      if (!retryable(result)) break;
+    }
+    return result;
+  }
+
+  for (const [label, replies, sends, status] of [
+    ['a 503 from the send (uncertain)', { send: { status: 503 } }, 1, 'uncertain'],
+    ['a 408 from the send (uncertain)', { send: { status: 408 } }, 1, 'uncertain'],
+    ['a dropped connection after the send went out (uncertain)', { send: new Error('reset') }, 1, 'uncertain'],
+    ['a 2xx without an id (uncertain)', { send: { status: 200 } }, 1, 'uncertain'],
+    ['a refused send (400)', { send: { status: 400 } }, 1, 'failed'],
+    ['a refused credential (401)', { send: { status: 401 } }, 1, 'failed'],
+    ['a sending limit (429)', { send: { status: 429 } }, 3, 'failed'],
+    ['a token outage (503), before anything was sent', { token: { status: 503 } }, 0, 'failed'],
+    ['Google unreachable before the send', { token: new Error('down') }, 0, 'failed'],
+  ]) {
+    it(`sends at most once more only when safe: ${label}`, async () => {
+      const g = google(replies);
+      const result = await sendWithRetries(sender(g));
+      assert.equal(result.status, status);
+      assert.equal(g.sends().length, sends);
+      if (status === 'uncertain') assert.equal(g.sends().length, 1, 'never repeated: the first may have been sent');
+    });
+  }
+
+  it('retries a token outage until it is sent, sending the message exactly once', async () => {
+    let tokenCalls = 0;
+    const g = google();
+    const flaky = async (url, init) => {
+      if (url === GOOGLE_TOKEN_URL && (tokenCalls += 1) === 1) return { ok: false, status: 503 };
+      return g(url, init);
+    };
+    const result = await sendWithRetries(sender(flaky));
+    assert.deepEqual(result, { status: 'sent', id: 'msg-123' });
+    assert.equal(g.sends().length, 1);
   });
 });
 

@@ -119,7 +119,10 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   // The charity's own mailbox for this environment sends (T-085): callers never choose the sender.
   const sender = createGmailSender({ from: env.CONTACT_FROM_EMAIL, env, fetch: fetchImpl });
 
-  // 1. Internal email to the charity inbox (decides success).
+  // 1. Internal email to the charity inbox (decides success). It is sent once and never retried here. An
+  // uncertain send (Gmail may have accepted it: a 408 or 5xx answer, or no answer after the request went out) is
+  // handled like a failure for the visitor, because delivery is not confirmed and the Sheet keeps the query, but
+  // it is logged as "uncertain" so the inbox owner checks the inbox before treating the query as lost.
   let emailed = false;
   let emailStatus: number | string = 'unreachable';
   const { html, text } = renderContactEmail(values);
@@ -127,10 +130,10 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   if (sent.status === 'sent') emailed = true;
   else {
     const status = diagnosticStatus(sent);
-    if (status !== null) {
-      logEvent(`gmail ${sent.diagnostic.stage} error`, status);
-      emailStatus = status;
-    } else logEvent('gmail unreachable', 502);
+    if (sent.status === 'uncertain') logEvent('gmail send uncertain', status ?? undefined);
+    else if (status !== null) logEvent(`gmail ${sent.diagnostic.stage} error`, status);
+    else logEvent('gmail unreachable', 502);
+    if (status !== null) emailStatus = status;
   }
 
   // 2. Queries Sheet (best effort, even if the email failed, so the query is not lost).
@@ -153,6 +156,7 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     const copy = renderCopyEmail(values, CONTACT_EMAIL);
     const copyResult = await sender.send({ to: visitor, replyTo: CONTACT_EMAIL, subject: subjectFor(request.url, COPY_SUBJECT), html: copy.html, text: copy.text });
     if (copyResult.status === 'sent') copySent = true;
+    else if (copyResult.status === 'uncertain') logEvent('copy uncertain', diagnosticStatus(copyResult) ?? undefined);
     else logEvent('copy error', diagnosticStatus(copyResult) ?? 502);
   }
 

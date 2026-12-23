@@ -2,6 +2,21 @@
 // NotificationSender and get back one of three outcomes: sent, failed (with a fixed category) or uncertain. They
 // never see Gmail API details, and they own their retry and idempotency policy (the donation workflow, T-086).
 //
+// Failed means the provider definitely did not accept the message; uncertain means it may have. The Gmail send
+// has two requests: the OAuth token exchange (oauth2.googleapis.com), which never sends mail, and messages.send.
+// So anything that stops before messages.send is dispatched is a definite failure: no configuration, a refused or
+// unreachable token request, or a message refused locally (invalid address or reference). After messages.send
+// is dispatched, only a 4xx refusal other than 408 is definite: Google documents them as refusing the request
+// (400 "The server couldn't fulfill the request due to a client error", 401 "The request contains invalid
+// credentials", 403 "the user doesn't have permission to perform the request", and a 429 sending-limit error
+// lasts "before the server accepts the request"; developers.google.com/workspace/gmail/api/guides/handle-errors).
+// The guide does not say in so many words that nothing was sent; these are treated as definite because each
+// describes the request being refused, not processed.
+// Everything else after dispatch is uncertain, never failed: 5xx ("an unexpected server error arises while
+// processing the request", which does not say the message was not sent), 408, a timeout or dropped connection,
+// and a 2xx without a readable message id. A caller must never repeat an uncertain send automatically: it
+// reconciles first (for example a person checks the mailbox's Sent folder for the message's reference).
+//
 // The one adapter wraps the existing Gmail integration (lib/contact/gmail.ts): the charity's own Google Workspace
 // mailbox, with a send-only OAuth token held as Cloudflare secrets of that environment. The sender address comes
 // from that environment's configuration, never from the caller or a central platform sender, so each charity and
@@ -28,17 +43,24 @@ export type SendFailure = 'timeout' | 'unavailable' | 'rejected' | 'invalid-resp
 
 /**
  * Where a send stopped, for status-code-only logging by callers. `config`: not set up, nothing sent.
- * `token` / `send`: Google answered with httpStatus. `network`: no answer (httpStatus null). `message`: the
- * message itself was refused before sending (for example an invalid address).
+ * `token` / `send`: Google answered with httpStatus (for an uncertain `send`, a 408, a 5xx or a 2xx without a
+ * readable id). `network`: no answer (httpStatus null). `message`: the message itself was refused before
+ * sending (for example an invalid address).
  */
 export type SendDiagnostic = { stage: 'config' | 'token' | 'send' | 'network' | 'message'; httpStatus: number | null };
 
 export type SendResult =
-  /** Accepted by the provider. `id` is the provider's message id when it returned one. */
+  /**
+   * Accepted by the provider. `id` is the provider's message id: the Gmail adapter reports sent only with one
+   * (a 2xx without it is uncertain); null is left for adapters whose provider returns no id.
+   */
   | { status: 'sent'; id: string | null }
-  /** Definitely not sent. */
+  /** Definitely not sent: the send request never went out, or Gmail refused it with a 4xx other than 408. */
   | { status: 'failed'; failure: SendFailure; diagnostic: SendDiagnostic }
-  /** The request may have reached the provider (for example a timeout after it was sent): it may have been sent. */
+  /**
+   * The send request went out and Gmail may have accepted it: a 408 or 5xx answer, a timeout or dropped
+   * connection, or a 2xx without a readable id. Never repeat it automatically; reconcile first.
+   */
   | { status: 'uncertain'; diagnostic: SendDiagnostic };
 
 export interface NotificationSender {
@@ -87,10 +109,14 @@ function tokenFailure(status: number): SendFailure {
   return 'misconfigured'; // 400 invalid_grant, 401 unauthorised client and the like: the setup needs fixing
 }
 
-function sendFailure(status: number): SendFailure {
-  if (status === 401 || status === 403) return 'misconfigured';
-  if (status === 408) return 'timeout';
-  if (status === 429 || status >= 500) return 'unavailable';
+/**
+ * A messages.send answer that definitely refused the message, or null when the message may have been accepted.
+ * Only 4xx refusals other than 408 are definite (see the top of this file); 408, 5xx and anything else are not.
+ */
+function sendRefusal(status: number): SendFailure | null {
+  if (status < 400 || status >= 500 || status === 408) return null;
+  if (status === 401 || status === 403) return 'misconfigured'; // invalid credentials, scope or domain policy
+  if (status === 429) return 'unavailable'; // sending limit: refused until the limit resets
   return 'rejected'; // 400 and other 4xx: Gmail refused this message
 }
 
@@ -98,7 +124,10 @@ function sendFailure(status: number): SendFailure {
 export function classifyGmailError(error: unknown, sendStarted: boolean): Exclude<SendResult, { status: 'sent' }> {
   if (error instanceof GmailError) {
     const diagnostic: SendDiagnostic = { stage: error.stage, httpStatus: error.status };
-    return { status: 'failed', failure: error.stage === 'token' ? tokenFailure(error.status) : sendFailure(error.status), diagnostic };
+    // The token exchange never sends mail, so any token failure is definite.
+    if (error.stage === 'token') return { status: 'failed', failure: tokenFailure(error.status), diagnostic };
+    const refusal = sendRefusal(error.status);
+    return refusal === null ? { status: 'uncertain', diagnostic } : { status: 'failed', failure: refusal, diagnostic };
   }
   if (error instanceof NetworkFailure) {
     const diagnostic: SendDiagnostic = { stage: 'network', httpStatus: null };
@@ -106,7 +135,19 @@ export function classifyGmailError(error: unknown, sendStarted: boolean): Exclud
     if (sendStarted) return { status: 'uncertain', diagnostic };
     return { status: 'failed', failure: error.timedOut ? 'timeout' : 'unavailable', diagnostic };
   }
+  // Anything else comes from building the message, before the send request (invalid address or reference).
+  // Should one ever arise after the send request went out, it is uncertain, not failed.
+  if (sendStarted) return { status: 'uncertain', diagnostic: { stage: 'network', httpStatus: null } };
   return { status: 'failed', failure: 'rejected', diagnostic: { stage: 'message', httpStatus: null } };
+}
+
+/**
+ * Whether a caller may repeat this send automatically: only a definite failure that a later attempt could fix
+ * (a timeout or an unavailable provider, all before Gmail accepted anything). Never for an uncertain send,
+ * which could duplicate the message, nor for a refused or misconfigured one, which would fail the same way.
+ */
+export function retryable(result: SendResult): boolean {
+  return result.status === 'failed' && (result.failure === 'timeout' || result.failure === 'unavailable');
 }
 
 /** The Gmail adapter: sends as the charity's configured mailbox. */
@@ -125,7 +166,9 @@ export function createGmailSender(options: GmailSenderOptions): NotificationSend
         }
       };
       try {
-        const { id } = await sendWithGmail({ ...message, from }, options.env, tracked);
+        const { id, status } = await sendWithGmail({ ...message, from }, options.env, tracked);
+        // A 2xx without a readable id is not the documented answer, so acceptance is not established.
+        if (id === null) return { status: 'uncertain', diagnostic: { stage: 'send', httpStatus: status } };
         return { status: 'sent', id };
       } catch (error) {
         return classifyGmailError(error, sendStarted);
