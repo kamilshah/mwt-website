@@ -212,10 +212,10 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 4. **Contact:** extract under Q-2 (email, optional Drive copy).
 5. **Gift Aid:** after Treasurer validation in MWT production (R2). Port the rules with the golden tests; the storage adapter points at each charity's Drive (Q-1, Q-3).
 6. **Donations:** after PayPal has run in MWT production for at least one claim cycle. Extract the provider and store adapters; PayPal per charity (Q-5).
-
-This matches the order in charity-platform's revised sequence (gap assessment §7.2: Notification, Contact, Donation, Gift Aid), which is itself marked proposed there.
 7. **Website templates and components:** with the platform's public-site service.
 8. **MWT onto the platform (T-060):** after each capability is extracted and the migration is tested and approved. This website stays live until then (B7).
+
+This order differs from charity-platform's revised sequence (gap assessment §7.2: Notification, Contact, Donation, Gift Aid), which puts donations before Gift Aid and is itself marked proposed there. Which comes first is to be settled at extraction.
 
 ## 8. Outstanding migration risks
 - **Rules in Apps Script:** two copies of the Gift Aid rules could drift. Mitigation: port with the same golden tests, and retire one copy at extraction.
