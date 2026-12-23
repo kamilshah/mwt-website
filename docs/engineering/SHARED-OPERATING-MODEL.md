@@ -115,7 +115,7 @@ Every PR states its tier. **If the tier is unclear, it is T1. A change in a stop
 **Checker report** (one page, on the PR):
 - the exact commit reviewed, and what was inspected (diff, specs, tests);
 - commands actually run;
-- for any PR described as merged, that its merge commit and head are ancestors of the base branch. A PR merged into another branch is not on `main`;
+- for any PR described as merged, that the commit the merge created is an ancestor of the base branch. After a merge commit, the PR's head is an ancestor too. After a squash or rebase merge it isn't, so, where a review was required, check that GitHub's record of the PR's final head is the exact commit that was reviewed. A PR merged into another branch is not on `main`;
 - each acceptance criterion: PASS, FAIL, BLOCKED or NOT TESTED, with a reason;
 - findings with severity, location, impact and fix;
 - limits;
