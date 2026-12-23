@@ -24,7 +24,7 @@ Branch naming, PR template, merge rules, who may merge.
 
 **Production releases: manual promotion of a tested build (decided 2026-12-05, constitution decision log).**
 1. A merge to `main` deploys to the trial site only (*Deploy Trial Site*, when `TEST_DEPLOY_ENABLED=true`). That run bundles the Pages Functions once (`dist/_worker.js/`, `dist/_routes.json`) and keeps the exact build it deployed as the artifact `site`, with the commit (`site-commit.txt`), the run (`site-run.txt`) and a SHA-256 checksum of every file, the bundle included (`site-manifest.sha256`, written by `scripts/site-artifact.mjs`). Nothing reaches production on a push.
-2. Test it on `https://mwt-website-test.pages.dev`.
+2. Test it on `https://mwt-website-test.pages.dev`. Start with the smoke test, `npm run smoke:trial` (T-071, `docs/TRIAL-SMOKE-TEST.md`).
 3. To release, run *Deploy Production* (Actions → Deploy Production → Run workflow) with that trial run's ID (shown in its summary). The workflow:
    - checks that the run is a successful *Deploy Trial Site* run in this repository, started by a push to `main` or by hand on `main`, and that its commit is on `main`;
    - waits for approval by a required reviewer of the `production` GitHub environment (the CEO, `[TBD: approvers]`);
