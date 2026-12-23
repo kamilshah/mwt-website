@@ -129,7 +129,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   - processing is temporary, with secure retries, and data is deleted after a successful transfer;
   - Drive must be connected and verified before online donations are switched on.
 - **Q-5 (approved) for MWT:** the charity owns its PayPal account and credentials, with sandbox and live kept separate, in secure secret storage (Cloudflare secrets for MWT), never in the repository.
-- **Live payments:** off unless `onlinePayment` is true **and** a separate live-mode setting is set, with explicit written authorisation (Q-5). Sandbox until then.
+- **Live payments:** off unless `onlinePayment` is true **and** the separate live switch is set (`PAYPAL_MODE` and the owner's `PAYPAL_LIVE_APPROVED`, `specs/04` §3), with the owner's explicit written authorisation (Q-5, #129). Sandbox until then.
 - **Migration:** the provider and store adapters are the extraction points; the platform supplies tenant configuration. The donor data stays in the charity's Drive (Q-1). **Q-6 (approved):** no bulk migration of historic PayPal transactions; each charity keeps access in its own PayPal account, and new donations use the standard record format.
 
 ### 3.6 Monitoring
