@@ -1,10 +1,10 @@
 // Failure events for monitoring (T-035). Pages Functions logs are not kept, so when a submission fails on the
-// server side the function also sends a small signed event to the queries Apps Script, which counts them and
+// server side the function also sends a small signed event to the failure-events Apps Script, which counts them and
 // emails the maintainers when failures repeat (integrations/google-sheet/Code.gs, checkOpsAlerts).
 // An event holds only three fixed-vocabulary fields: which form, what failed, and a status code. Never a name,
 // email, message, token or anything the visitor typed. Only server-side failures are reported (not rejected
 // visitors), and each kind of failure at most once a minute per function instance, so the events can't be used
-// to flood the Sheet. Off unless the queries Sheet is set up. Never throws. Relative imports only (specs/01).
+// to flood the Sheet. Off unless SHEETS_WEBHOOK_* is set. Enquiries never go there (#133). Never throws. Relative imports only (specs/01).
 import { type SheetEnv, type SheetFetch, postSignedRecord, sheetConfigured } from './sheet.ts';
 
 export const OPS_KINDS = ['contact', 'gift-aid'] as const;

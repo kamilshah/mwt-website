@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { installFakeTurnstile } from '../../tests/helpers/fake-turnstile';
 
-// T-011 / T-012: build-time switches for "Email me a copy" and the stored-queries notice.
+// T-012: build-time switch for "Email me a copy". REQ-DATA-001 (#133): enquiries are never stored.
 const VISITOR_EMAIL = ['visitor', 'example.org'].join('@');
 
 async function renderForm(env: Record<string, string>) {
@@ -41,14 +41,9 @@ describe('ContactForm "Email me a copy"', () => {
 });
 
 describe('ContactForm privacy notice', () => {
-  it('says nothing is stored by default', async () => {
-    await renderForm({});
-    expect(screen.getByText(/does not store or log what you type/)).toBeInTheDocument();
-  });
-
-  it('says queries are kept for 12 months when the Sheet is on', async () => {
+  it('says nothing is stored, even with the old stored-queries switch still set (#133)', async () => {
     await renderForm({ NEXT_PUBLIC_QUERIES_STORED: 'true' });
-    expect(screen.getByText(/kept in our secure records for 12 months/)).toBeInTheDocument();
-    expect(screen.queryByText(/does not store or log/)).toBeNull();
+    expect(screen.getByText(/does not store or log what you type/)).toBeInTheDocument();
+    expect(screen.queryByText(/12 months/)).toBeNull();
   });
 });
