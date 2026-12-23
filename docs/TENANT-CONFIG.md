@@ -15,7 +15,7 @@
 | Checkout settings: suggested amounts, minimum gift, fee, online payment switch | `content/checkout.json` | Tenant data, owned by the Treasurer | Unchanged: already data. Donation processing isn't touched |
 | Page copy: home, About, policies, Gift Aid page and others, plus their page descriptions | `app/**/page.tsx` | Tenant content | **Still in code.** It moves to the CMS (T-060 to T-067), not into configuration |
 | Contact form emails and function error messages | `lib/contact/emailTemplate.ts`, `functions/api/*.ts` | Tenant data | Still in code; a follow-up |
-| Gift Aid declaration wording and emails | `lib/giftaid/` | Tenant data with legal weight | **Not touched:** Gift Aid is frozen. Per-charity wording comes with the platform's Gift Aid work |
+| Gift Aid declaration wording and emails | `lib/giftaid/` | Tenant data with legal weight | **Not touched:** Gift Aid is completed here for MWT first (Q-3). Per-charity wording comes with the platform's Gift Aid work |
 | Brand colours and fonts | `:root` tokens in `app/globals.css` | Tenant branding | Still in CSS. The platform's validated per-charity theme is the intended replacement |
 | Navigation, fund pages, catalogue, basket, forms, image pipeline, SEO helpers, accessibility behaviour | `components/`, `lib/` | Reusable application behaviour | Unchanged |
 | Faith-specific features: Zakat eligibility, nisab, Fidyah and Kaffarah guides, the Zakat-only filter | `content/`, `components/donation/`, `app/` | Tenant features that a fund model would make optional | Still built in; see §5 |
@@ -84,7 +84,7 @@ Mostly from the platform's Website Module design (decisions W1 to W7):
 - **Separate stores:** per-charity content and published snapshots.
 - **Separate secrets:** per-charity email sender, spam-check keys and AI key.
 - **Templates:** contact emails and function messages built from configuration.
-- **Gift Aid wording:** per-charity declaration wording, once Gift Aid development resumes, with Treasurer review.
+- **Gift Aid wording:** per-charity declaration wording when Gift Aid is extracted into the platform, with Treasurer review.
 - **Optional features:** faith-specific features (Zakat eligibility, nisab, Fidyah and Kaffarah) as options of the fund model, not built-in behaviour.
 
 ## 6. Limitations and technical debt

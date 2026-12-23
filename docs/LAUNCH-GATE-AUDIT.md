@@ -72,9 +72,7 @@ Read-only checks of the live WordPress site (public sitemap and public REST API)
 
 **What has changed since 2 December:**
 - Analytics is now Cloudflare Web Analytics (T-025), after the privacy check (T-026). The PostHog tasks are on hold (T-060).
-- Online checkout (T-014) and the Gift Aid form switch-on (T-046) are paused by the Gift Aid freeze (T-060). Gate item 4 can't be ticked until the owner decides one of these:
-  - launch with bank transfer only and the Gift Aid form switched off (the old site's Contact Form 7 Gift Aid form is deliberately dropped, and donors use the paper or emailed form meanwhile); or
-  - wait for the freeze to end.
+- Online checkout (T-014) and the Gift Aid form switch-on (T-046): **decided 2026-12-06 (owner, #128).** The first launch needs both, working and tested end to end. The earlier freeze (T-060) has ended. Gate item 4 is ticked only when both are done.
 
 **Still open:**
 - **Decisions for the owner:**
