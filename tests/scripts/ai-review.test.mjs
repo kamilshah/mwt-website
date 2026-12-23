@@ -65,14 +65,14 @@ describe('findings and verdict', () => {
     assert.equal(decideVerdict({ review: r, verified: minorOnly, sensitive: [], truncated: false }).verdict, 'APPROVED');
   });
 
-  it('needs a human for sensitive areas, a cut diff, or an incomplete or failed checklist', () => {
+  it('blocks sensitive areas, a cut diff, or an incomplete or failed checklist', () => {
     const r = parseReview(reply());
-    assert.equal(decideVerdict({ review: r, verified: [], sensitive: ['server functions'], truncated: false }).verdict, 'NEEDS_HUMAN');
-    assert.equal(decideVerdict({ review: r, verified: [], sensitive: [], truncated: true }).verdict, 'NEEDS_HUMAN');
+    assert.equal(decideVerdict({ review: r, verified: [], sensitive: ['server functions'], truncated: false }).verdict, 'BLOCKED');
+    assert.equal(decideVerdict({ review: r, verified: [], sensitive: [], truncated: true }).verdict, 'BLOCKED');
     const partial = parseReview(reply([], allPass.slice(1)));
     assert.match(decideVerdict({ review: partial, verified: [], sensitive: [], truncated: false }).reasons.join(), /checklist incomplete: privacy/);
     const failed = parseReview(reply([], allPass.map((c) => (c.id === 'tests' ? { ...c, status: 'fail' } : c))));
-    assert.equal(decideVerdict({ review: failed, verified: [], sensitive: [], truncated: false }).verdict, 'NEEDS_HUMAN');
+    assert.equal(decideVerdict({ review: failed, verified: [], sensitive: [], truncated: false }).verdict, 'BLOCKED');
   });
 
   it('accepts a fenced JSON reply and rejects a reply without findings', () => {
