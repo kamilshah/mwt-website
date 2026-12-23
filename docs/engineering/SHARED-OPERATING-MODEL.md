@@ -3,7 +3,7 @@
 **Document ID:** SHARED-SDLC-001  
 **Version:** 2.0: lean, risk-tiered working model (replaces version 1.0)  
 **Applies to:** Charity-platform and MWT-Website  
-**Status:** Proposed in paired repository PRs. It takes effect only when the Repository Owner merges both. Until then, version 1.0 and each repository's previously approved rules stay in force.
+**Status:** Approved, and in force in both repositories once the Repository Owner has merged the paired PRs that add this line. The Owner confirmed on 23 December 2026 that both the Owner and MWT's CEO have approved version 2.0. Each repository's decision log holds its own record of that approval. Later changes follow §13.
 
 This is the common way of working for both repositories. Each repository's `AGENTS.md` adds its own overlay: hard rules, stop-and-ask areas, approvers, trackers, bug rules and release gates. Those overlays are additive and stricter where they say so. This document does not make the repositories one product, and it does not allow them to share data, credentials, environments or deployment authority.
 
