@@ -69,7 +69,7 @@ Draft wording: `02-content-migration.md` §5a (`/100-donation-policy`). Link it 
 
 ## 6. Reconciliation and reporting
 - CSV columns: date, channel, fund code, amount, Gift Aid flag, reference (no donor PII)
-- Online donations (planned): the private Donations tab also holds donor name, email, home address and country, email marketing consent, postal opt-out, fee covered and the PayPal capture ID (owner, 2026-12-02); reports and exports drawn from it stay counts and totals only (REQ-REPORT-001).
+- Online donations (planned): the private Donations tab also holds donor name, email, home address and country, email marketing consent, postal opt-out, fee covered and the PayPal capture ID (owner, 2026-12-02), and the phone number if given (owner, 2026-12-06). Retention: `05` §5; reports and exports drawn from it stay counts and totals only (REQ-REPORT-001).
 - Frequency and owner:
 
 ## 7. Open questions

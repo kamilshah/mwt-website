@@ -21,7 +21,7 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
-- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is held only in the charity's own Google Workspace, referenced from the work item by `payloadRef`, and removed once payment, recording and receipt are all settled (`payloadRemovable`). It is not kept in Cloudflare storage, logs, alerts, analytics, URLs or CI.
+- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is to be held **encrypted in Cloudflare D1** (owner, OD-3 on #150, 2026-12-23; this replaces the earlier plan to use the charity's Google Workspace), referenced from the work item by `payloadRef`. It holds as few fields as possible, has a fixed expiry, and is removed once payment, recording and receipt are all settled (`payloadRemovable`). It is never a permanent donor record, and is never written to logs, alerts, audit entries, analytics, URLs or CI. Not built yet: #189 and #194 cover the store, its deletion, and what remains in D1's backups, which must be evidenced before any real donor data is used.
 - **The charity's permanent record:** the donation and any Gift Aid declaration in the charity's Sheet. It is kept for six years, subject to the compliance review in #120. The workflow never deletes it. Removing the temporary payload doesn't touch it.
 - **Not changed here:** the existing four-year Gift Aid review in `GiftAid.gs`. Reconciling it with the six-year decision waits for #120.
 
@@ -34,7 +34,7 @@ Cloudflare code depends only on the `WorkLedger` interface:
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
 
-The planned production adapter is a signed call to an Apps Script web app on a charity-owned Sheet, using the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+The planned production adapter is a signed call to an Apps Script web app on a charity-owned Sheet, using the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen for the ledger because it needs no queue or paid service. The ledger holds no donor data. The charity's permanent record stays in its own Workspace, as decisions B1 to B5 require.
 
 **Feasibility check against Google's published limits,** read 2026-12-06 (no "last updated" date was shown):
 - **Locking:** `LockService.getScriptLock()`: "A code section guarded by a script lock cannot be executed simultaneously regardless of the identity of the user", and "The lock is automatically released when the script terminates". Every ledger operation runs under the script lock, which gives compare-and-set and leases a single writer. ([Lock service](https://developers.google.com/apps-script/reference/lock/lock-service), [Lock](https://developers.google.com/apps-script/reference/lock/lock).)
@@ -47,7 +47,7 @@ The planned production adapter is a signed call to an Apps Script web app on a c
   - there can be 30 simultaneous executions per user;
   - email is limited to 1,500 recipients a day.
 - **Fit for this charity's volumes:** a one-minute processor that does nothing when no work is due uses a few seconds per run, well within 6 hours a day. Google also states that "All quotas are subject to elimination, reduction, or change at any time, without notice", so the processor must stay light, and the runbook (#165) must say what to do if a quota is hit.
-- **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, the alternatives (Cloudflare D1 or Queues) need the owner's approval before use (#160).
+- **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, moving the **ledger** to Cloudflare D1 or Queues needs the owner's approval first (#160). OD-3 approved D1 for temporary donor details only.
 
 ## Not yet built
 - The Apps Script ledger adapter and its contract run against a sandboxed script.

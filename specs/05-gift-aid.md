@@ -59,6 +59,9 @@ Decided 2026-12-01 (owner):
 - **Spam:** Turnstile is required; the function refuses requests without it.
 
 ## 5. Retention and deletion
+**Decided, not yet in force (owner, 2026-12-06, #120):** Gift Aid declarations with their evidence, and donation records, are to be kept for **six years**. The Treasurer and trustees must first validate the period against HMRC and other legal requirements. Until that is recorded, the four-year rule below is what the script does and what the website says. Don't change `GiftAid.gs`, switch on deletion or alter public wording before then (T-056, T-057, #177).
+
+**As built today (four years):**
 Gift Aid records are kept for **4 years from the donor's last donation**, then deleted. Owner: Treasurer. "Last donation date" is kept automatically (T-049, decided 2026-12-02): offline donations are entered in the Sheet's "Donations" tab (online ones will come from checkout, T-014), and a daily Apps Script job (`matchDonations` in `integrations/google-sheet/GiftAid.gs`) matches each to one active declaration by exact rules (the same email, or the same surname and postcode), records the reference and moves the date forward. No AI is used and no data leaves the Sheet. Unmatched or ambiguous donations are highlighted and counted in a weekly email (counts only). Mechanism (decided 2026-12-01): on the 1st of each month `flagForReview` marks rows whose "Last donation date" (or, if blank, the declaration date) is over 4 years ago as "Review: over 4 years", highlights them, and emails the Treasurer a count only. The script never deletes; the Treasurer reviews and deletes each row. Donor names, emails and home addresses stored with online donations in the Donations tab (`03` REQ-PAY-001, planned) follow the same 4-year rule from the donor's last donation and the same review (owner, 2026-12-02). Copies in the two mailboxes follow the same period: `[TBD]` mailbox clean-up.
 
 ## 6. HMRC claim export
