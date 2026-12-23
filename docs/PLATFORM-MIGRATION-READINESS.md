@@ -102,7 +102,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   1. The rules are in Apps Script. The platform plans to port them as a library (its MVP-06) with these tests as the golden cases. Port the rules, not the data.
   2. **Q-1 and Q-7 (approved):** the records stay in the charity's Drive; MWT's historic Gift Aid records and evidence stay in its Google Workspace, with no bulk migration. ADR-019 is amended accordingly (charity-platform PR #20, merged).
   3. **Q-3 (approved):** complete and prove MWT's Gift Aid first, then extract it; work on real data stays subject to privacy, security and Treasurer approval.
-  4. The 4-year retention needs the Treasurer to check it against HMRC's record-keeping period [verify] (`specs/05` §5).
+  4. Retention: six years decided (owner, 2026-12-06, #120), four years built. The Treasurer and trustees must validate the period before it changes (`specs/05` §5).
 
 ### 3.5 Donations (planned for Stage 4: **not built**; contract proposed under Q-1, Q-5 and B3)
 - **Built today:**
@@ -126,7 +126,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 - **Q-1 (approved) for MWT:**
   - the charity gets donor information by HTML email only;
   - after a verified payment, the donor gets an HTML confirmation and an **HTML** receipt. Q-1 asked for HTML and PDF; for MWT the owner dropped the PDF on 2026-12-06 (#126);
-  - processing is temporary, with secure retries, and data is deleted after a successful transfer;
+  - processing is temporary, with secure retries, and data is deleted after a successful transfer. For MWT it is held encrypted in Cloudflare D1 (OD-3, #150, 2026-12-23);
   - Drive must be connected and verified before online donations are switched on.
 - **Q-5 (approved) for MWT:** the charity owns its PayPal account and credentials, with sandbox and live kept separate, in secure secret storage (Cloudflare secrets for MWT), never in the repository.
 - **Live payments:** off unless `onlinePayment` is true **and** the separate live switch is set (`PAYPAL_MODE` and the owner's `PAYPAL_LIVE_APPROVED`, `specs/04` §3), with the owner's explicit written authorisation (Q-5, #129). Sandbox until then.
@@ -200,7 +200,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 
 **Unresolved technical details for MWT** (open questions, not decisions):
 1. **Gift Aid script changes for donations (S-7): decided for MWT** (owner, 2026-12-06, #127). Additive changes to `GiftAid.gs` are allowed, such as recording PayPal donations (T-053). The existing columns, declarations, matching and claim rules, and their golden test cases, stay as they are. Each change is a reviewed PR with the Treasurer's review; deployment needs the Treasurer, then the owner (#135).
-2. **Retries after a taken payment (Q-1):** MWT's functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. Design needed in Stage 4.
+2. **Retries after a taken payment (Q-1):** MWT's functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. **Decided 2026-12-23 (OD-3, #150):** encrypted Cloudflare D1; design in #189 and #194.
 3. **Drive record format (S-3):** proposed in charity-platform as "shaped like MWT's Donations tab".
 4. **Interim credential entry (Q-5):** MWT has no protected settings page, so the owner enters PayPal keys in Cloudflare directly until the platform's settings exist. Needs the owner's confirmation.
 5. **Drive as an HMRC record:** ADR-019's open question for the Treasurer, with specialist confirmation.
