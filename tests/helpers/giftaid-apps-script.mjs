@@ -9,8 +9,14 @@ export const DECLARATION_HEADERS = ['Received', 'Reference', 'Title', 'First nam
 /** The Donations tab as first created, before the export adds "Claimed in". */
 export const DONATION_HEADERS = ['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes'];
 
-/** Loads GiftAid.gs with fake Google services. `rows` are Declarations rows, `donations` Donations rows. */
-export function loadGiftAidScript({ secret, rows = [], donations = null, now = Date.now(), recipients = 'treasurer' } = {}) {
+/** Web app URL the online donations feed tests post to (T-088); never contacted, the fake fetch below answers. */
+export const GIFTAID_URL = 'https://script.google.com/macros/s/test-giftaid-deployment/exec';
+
+/**
+ * Loads GiftAid.gs with fake Google services. `rows` are Declarations rows, `donations` Donations rows.
+ * `lock.available = false` makes tryLock fail (the online donations feed, T-088).
+ */
+export function loadGiftAidScript({ secret, rows = [], donations = null, now = Date.now(), recipients = 'treasurer', lock = { available: true } } = {}) {
   const sheetRows = [[...DECLARATION_HEADERS], ...rows];
   const sent = [];
   const highlighted = [];
@@ -18,7 +24,10 @@ export function loadGiftAidScript({ secret, rows = [], donations = null, now = D
   const makeSheet = (data, log) => ({
     data,
     colours: {},
-    appendRow: (row) => data.push(row),
+    appendRow(row) {
+      if (this.failAppendAfter !== undefined && this.failAppendAfter-- <= 0) throw new Error('simulated Sheet failure');
+      data.push([...row]); // a copy, as Sheets stores values (never the script's own array)
+    },
     getDataRange: () => ({ getValues: () => data.map((r) => [...r]) }),
     getRange(row, col) {
       return {
@@ -63,12 +72,23 @@ export function loadGiftAidScript({ secret, rows = [], donations = null, now = D
         getUrl: () => 'https://docs.google.com/spreadsheets/d/x',
       }),
     },
-    LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => lock.available, releaseLock: () => {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ setMimeType: () => ({ text }) }) },
     MailApp: { sendEmail: (m) => sent.push(m) },
   };
   vm.createContext(context);
   vm.runInContext(readFileSync('integrations/google-sheet/GiftAid.gs', 'utf8'), context);
   const post = (body) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { context, post, sheetRows, sent, highlighted, sheets };
+  /** A fake fetch for the online donations feed (T-088): hands the body to doPost. `transport.after` can throw. */
+  const transport = { calls: 0, bodies: [], texts: [], after: null };
+  const fetch = async (url, init) => {
+    transport.calls++;
+    if (url !== GIFTAID_URL || init.method !== 'POST') throw new Error('unexpected request');
+    transport.bodies.push(init.body);
+    const text = context.doPost({ postData: { contents: init.body } }).text;
+    transport.texts.push(text);
+    if (transport.after) transport.after(text);
+    return { ok: true, status: 200, text: async () => text };
+  };
+  return { context, post, sheetRows, sent, highlighted, sheets, fetch, transport };
 }
