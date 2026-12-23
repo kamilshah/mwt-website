@@ -197,6 +197,8 @@ describe('workflow hardening', () => {
     for (const f of ['scripts/ai-review.mjs', 'tests/scripts/ai-review.test.mjs', 'scripts/spec-lint.mjs', 'scripts/ai-spellcheck.mjs', 'tests/scripts/dependencies.test.mjs', 'AGENTS.md', 'GEMINI.md', 'scripts/lib/privacy-patterns.mjs', '.github/workflows/x.yml', 'package.json'])
       assert.ok(re.test(f), f);
     assert.ok(!re.test('app/page.tsx'));
+    assert.doesNotMatch(text, /needs-human|needs human label/i, 'gatekeeper must not create or depend on a human-review label');
+    assert.match(text, /Merge Gatekeeper blocked this PR/);
   });
 });
 
