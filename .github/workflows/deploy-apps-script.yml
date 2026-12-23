@@ -1,6 +1,10 @@
 # T-039: deploy one of the two Google Apps Script projects (queries Sheet or Gift Aid Sheet) with clasp.
-# Manual only: never on push. The job uses the "apps-script" GitHub environment, which holds the Google
-# credentials and script IDs; the owner adds required reviewers there, so every run needs a human approval.
+# Manual only: never on push, and only from main. Each script has its own approvals and its own copy of the settings
+# (#135; owner decisions of 6 and 9 December 2026):
+#   queries   -> environment "apps-script": one approval. It never waits for the Treasurer.
+#   gift-aid  -> environment "gift-aid-treasurer" (the Treasurer; holds no secrets), then "gift-aid-deploy" (the
+#                owner; holds the Gift Aid credential and IDs). Both apply to every mode, because the credential that
+#                can compare the script can also change it. The last job checks that both gates are real first.
 # Modes: check (compare only), deploy (push, version, redeploy the existing web app), rollback (earlier version).
 # Setup, rotation and rollback: docs/APPS-SCRIPT-DEPLOY.md.
 name: Deploy Apps Script
@@ -32,7 +36,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  apps-script:
+  queries:
+    if: github.event.inputs.script == 'queries' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: apps-script
@@ -63,19 +68,80 @@ jobs:
 
       - name: Run clasp
         env:
-          SCRIPT: ${{ github.event.inputs.script }}
+          SCRIPT: queries
           MODE: ${{ github.event.inputs.mode }}
           VERSION: ${{ github.event.inputs.version }}
-          QUERIES_SCRIPT_ID: ${{ vars.QUERIES_SCRIPT_ID }}
-          QUERIES_DEPLOYMENT_ID: ${{ vars.QUERIES_DEPLOYMENT_ID }}
-          GIFTAID_SCRIPT_ID: ${{ vars.GIFTAID_SCRIPT_ID }}
-          GIFTAID_DEPLOYMENT_ID: ${{ vars.GIFTAID_DEPLOYMENT_ID }}
+          SCRIPT_ID: ${{ vars.QUERIES_SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ vars.QUERIES_DEPLOYMENT_ID }}
         run: |
-          if [ "$SCRIPT" = "queries" ]; then
-            export SCRIPT_ID="$QUERIES_SCRIPT_ID" DEPLOYMENT_ID="$QUERIES_DEPLOYMENT_ID"
-          else
-            export SCRIPT_ID="$GIFTAID_SCRIPT_ID" DEPLOYMENT_ID="$GIFTAID_DEPLOYMENT_ID"
+          CLASP_AUTH="$RUNNER_TEMP/clasprc.json" node scripts/apps-script-deploy.mjs
+
+      - name: Remove Google credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/clasprc.json"
+
+  # Gate 1: the Treasurer. No secrets and no code: approving it only lets the owner's gate open.
+  gift-aid-treasurer:
+    if: github.event.inputs.script == 'gift-aid' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: gift-aid-treasurer
+    permissions: {}
+    steps:
+      - name: Record the Treasurer's approval
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: echo "Treasurer gate passed for a Gift Aid script run (mode $MODE). The owner's approval is next." >> "$GITHUB_STEP_SUMMARY"
+
+  # Gate 2: the owner, whose approval is final.
+  gift-aid:
+    needs: gift-aid-treasurer
+    if: github.event.inputs.script == 'gift-aid' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: gift-aid-deploy
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            integrations/google-sheet
+            scripts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # Before the credential is touched: both gates must be set up, and both approvals recorded for this run.
+      - name: Check both approval gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-deploy-gates.mjs gift-aid-treasurer gift-aid-deploy
+
+      - name: Write Google credentials (never printed)
+        env:
+          CLASP_CREDENTIALS: ${{ secrets.CLASP_CREDENTIALS }}
+        run: |
+          umask 077
+          if [ -z "$CLASP_CREDENTIALS" ]; then
+            echo "::error::CLASP_CREDENTIALS is not set in the gift-aid-deploy environment (docs/APPS-SCRIPT-DEPLOY.md)." >&2
+            exit 1
           fi
+          printf '%s' "$CLASP_CREDENTIALS" > "$RUNNER_TEMP/clasprc.json"
+
+      - name: Run clasp
+        env:
+          SCRIPT: gift-aid
+          MODE: ${{ github.event.inputs.mode }}
+          VERSION: ${{ github.event.inputs.version }}
+          SCRIPT_ID: ${{ vars.GIFTAID_SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ vars.GIFTAID_DEPLOYMENT_ID }}
+        run: |
           CLASP_AUTH="$RUNNER_TEMP/clasprc.json" node scripts/apps-script-deploy.mjs
 
       - name: Remove Google credentials
