@@ -17,7 +17,7 @@
   - `functions/api/gift-aid.ts` (`POST /api/gift-aid`, T-042): Turnstile required, validates, saves the declaration to the private Gift Aid Sheet, then emails the donor and the Gift Aid mailbox through the same Gmail API setup (`docs/GIFT-AID-SETUP.md`). Unavailable until every setting exists.
   - `functions/api/auth.ts` and `functions/api/callback.ts`: GitHub sign-in for the website editor at `/admin/` (Decap CMS).
   - Shared code used by functions lives in `lib/contact/`, `lib/giftaid/` and `lib/site.ts` and must use relative `.ts` imports (no `@/` alias) so Node can test it directly. `lib/site.ts` reads the charity's identity from `content/charity.json`, checked by `lib/tenant/config.ts` (T-070, `docs/TENANT-CONFIG.md`).
-- **Google Workspace:** an Apps Script attached to the queries Sheet (`integrations/google-sheet/Code.gs`) stores queries, sends the weekly counts-only report and deletes queries after 12 months. A second Apps Script on the private Gift Aid Sheet (`integrations/google-sheet/GiftAid.gs`) stores declarations and flags records over 4 years for the Treasurer to review. A third, on a private donations Sheet (`integrations/google-sheet/Donations.gs`, T-086, not deployed), holds the donation workflow's PII-free work items (`docs/DONATION-WORKFLOW.md`).
+- **Google Workspace:** an Apps Script attached to the queries Sheet (`integrations/google-sheet/Code.gs`) stores queries, sends the weekly counts-only report and deletes queries after 12 months. A second Apps Script on the private Gift Aid Sheet (`integrations/google-sheet/GiftAid.gs`) stores declarations and flags records over 4 years for the Treasurer to review. A third, a separate project on its own restricted workflow Sheet in the same Workspace and organisation account (`integrations/google-sheet/Donations.gs`, T-086, not deployed), holds the donation workflow's PII-free work items (`docs/DONATION-WORKFLOW.md`).
 - **Images:** local files only. `scripts/build-images.mjs` makes WebP variants (widths in `lib/images/sizes.json`) before each build; `lib/images/loader.ts` is the custom `next/image` loader. Fund photos live in `public/images/projects/`; editor uploads in `public/images/uploads/`.
 - **Charity Logo:** stored at `public/images/mwt-logo.png`, served at `/images/mwt-logo.png` (originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png`; never hotlink). Header and footer render it with `next/image` (alt `Mercy Welfare Trust logo`); Organization/NGO JSON-LD uses `https://mercywelfaretrust.com/images/mwt-logo.png`.
 - **Hosting:** PR previews on the Cloudflare Pages project `mwt-website-preview` (deleted when the PR closes); production on the `mwt-website` project via `deploy-production.yml`, off until `PRODUCTION_DEPLOY_ENABLED=true`. DNS switch at IONOS: `[TBD]` (launch gate, `11` §5).
@@ -128,7 +128,7 @@ functions/
 integrations/
 └── google-sheet/
     ├── Code.gs                       # Apps Script for the queries Sheet (T-011, T-013)
-    ├── Donations.gs                  # Apps Script for the donations Sheet: workflow ledger (T-086; not deployed)
+    ├── Donations.gs                  # Apps Script for the donation workflow Sheet: ledger (T-086; not deployed)
     └── GiftAid.gs                    # Apps Script for the Gift Aid Sheet (T-042)
 lib/
 ├── content/                          # catalog.ts, pages.ts, fundCopy.ts, guides.ts, validatePage.ts

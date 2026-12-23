@@ -3,7 +3,17 @@
 // pass the SAME WorkLedger contract as MemoryLedger. Synthetic data only; no network or Google calls.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AppsScriptLedger, DonationScriptError, appsScriptLedger, donationScriptCaller, isWorkItem } from '../../lib/donation/appsScriptLedger.ts';
+import {
+  AppsScriptLedger,
+  DEFAULT_TIMEOUT_MS,
+  DonationScriptError,
+  MAX_DUE,
+  REQUEST_ID_PREFIX,
+  appsScriptLedger,
+  donationScriptCaller,
+  isWorkItem,
+  newRequestId,
+} from '../../lib/donation/appsScriptLedger.ts';
 import { recordEvent } from '../../lib/donation/ledger.ts';
 import { newWorkItem } from '../../lib/donation/workflow.ts';
 import { LEDGER_ENV, LEDGER_SECRET, LEDGER_URL, loadDonationsScript, signedBody } from '../helpers/donations-apps-script.mjs';
@@ -269,5 +279,151 @@ describe('AppsScriptLedger transport failures are typed and never carry a body (
     assert.equal(isWorkItem({ ...item, extra: 1 }), false);
     assert.equal(isWorkItem({ ...item, version: 0 }), false);
     assert.equal(isWorkItem(null), false);
+  });
+});
+
+// Owner direction 2026-12-07 (#168): these bounds are decided technical defaults, documented with their rationale in
+// docs/DONATION-WORKFLOW.md "Decided technical defaults". The tests pin each value and the reason it is safe.
+describe('Donations.gs decided technical defaults (#160, #168)', () => {
+  it('pins the documented bounds, and the adapter clamps due to the same limit as the script', () => {
+    const { context } = loadDonationsScript();
+    assert.equal(context.MAX_AGE_MS, 5 * 60 * 1000);
+    assert.equal(context.MAX_BODY_CHARS, 100_000);
+    assert.equal(context.MAX_ITEM_CHARS, 40_000);
+    assert.ok(context.MAX_ITEM_CHARS < 50_000, 'an item always fits in one Sheet cell (50,000 characters)');
+    assert.ok(context.MAX_ITEM_CHARS < context.MAX_BODY_CHARS, 'a maximal item fits in a request');
+    assert.equal(context.MAX_AUDIT, 400);
+    assert.equal(context.MAX_DUE, 50);
+    assert.equal(MAX_DUE, context.MAX_DUE);
+    assert.equal(context.MAX_LEASE_MS, 60 * 60 * 1000);
+    assert.equal(context.LOCK_WAIT_MS, 10_000);
+  });
+
+  it('the call timeout outlasts the lock wait, so a busy script answers "busy" (certain) before the adapter gives up', () => {
+    const { context } = loadDonationsScript();
+    assert.equal(DEFAULT_TIMEOUT_MS, 25_000);
+    assert.ok(DEFAULT_TIMEOUT_MS >= context.LOCK_WAIT_MS + 10_000, 'at least 10 s left for the Sheet read and write');
+  });
+
+  it('request ids are DR- plus 64 random bits, and never look like a work reference or a Gift Aid id', () => {
+    assert.equal(REQUEST_ID_PREFIX, 'DR-');
+    const ids = new Set(Array.from({ length: 1000 }, () => newRequestId()));
+    assert.equal(ids.size, 1000, 'unique');
+    for (const id of ids) {
+      assert.match(id, /^DR-[0-9a-f]{16}$/);
+      assert.doesNotMatch(id, /^(DW|GA)-/);
+    }
+    assert.equal(loadDonationsScript().context.REQUEST_ID_RE.test('GA-1a2b3c4d'), false, 'Donations.gs refuses Gift Aid ids');
+  });
+
+  it('an item holding the maximum 400 audit entries of the longest event still fits in MAX_ITEM_CHARS', async () => {
+    const { script, ledger } = setup();
+    const { context } = script;
+    const longest = [...context.EVENTS].sort((a, b) => b.length - a.length)[0];
+    const ref64 = `R${'x'.repeat(63)}`;
+    const item = newWorkItem({ workRef: REF, amountPence: Number.MAX_SAFE_INTEGER, payloadRef: ref64, now: Date.UTC(2099, 11, 31) });
+    item.payment = { state: 'capture-unknown', orderId: ref64, captureId: ref64 };
+    for (const stage of ['recording', 'receipt']) {
+      item[stage] = { state: 'uncertain', attempts: 9999, nextAttemptAt: item.createdAt, lastFailure: 'invalid-response', ref: ref64 };
+    }
+    item.audit = Array.from({ length: context.MAX_AUDIT }, () => ({ at: item.createdAt, event: longest, actor: 'system' }));
+    assert.ok(JSON.stringify(item).length <= context.MAX_ITEM_CHARS);
+    assert.equal((await ledger.create(item)).created, true);
+  });
+
+  it('a lease of exactly 1 hour is accepted; longer is refused (fails closed)', async () => {
+    const { ledger } = setup();
+    await ledger.create(newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: NOW }));
+    assert.deepEqual(await ledger.claim(REF, 'w1', 60 * 60 * 1000, NOW), { ok: true, leaseUntil: NOW + 60 * 60 * 1000 });
+    await assert.rejects(ledger.claim(REF, 'w1', 60 * 60 * 1000 + 1, NOW), (err) => err.failure === 'rejected' && !err.uncertain);
+  });
+});
+
+// Independent QA finding on #168: stored rows are not trusted because they were valid when written. Every operation
+// checks the stored item against the complete current schema (and the row's Lease cell) before returning or
+// changing it, and answers the fixed "corrupt-row" otherwise, with nothing written. Synthetic data only.
+describe('Donations.gs refuses corrupted stored rows before any write (#160, #168)', () => {
+  const BROKEN = 'DW-00000000000000b2';
+  const ITEM = 8;
+  const LEASE = 7;
+  const dueItem = (workRef, now) => {
+    const item = newWorkItem({ workRef, amountPence: 100, payloadRef: null, now });
+    item.payment.state = 'capture-unknown'; // due for reconciliation
+    return item;
+  };
+  const storedJson = (mutate) => {
+    const item = dueItem(BROKEN, NOW - 10);
+    mutate(item);
+    return JSON.stringify(item);
+  };
+  // Each case corrupts the BROKEN row in a different way, as a hand edit or an older schema could.
+  const corruptions = {
+    'unreadable JSON': (row) => (row[ITEM] = '{"hand edited'),
+    'a missing required field': (row) => (row[ITEM] = storedJson((i) => delete i.payloadRemoved)),
+    'an extra (personal) field': (row) => (row[ITEM] = storedJson((i) => (i.email = ['donor', 'example.org'].join('@')))),
+    'an invalid payment state': (row) => (row[ITEM] = storedJson((i) => (i.payment.state = 'paid'))),
+    'an invalid stage state': (row) => (row[ITEM] = storedJson((i) => (i.recording.state = 'lost'))),
+    'an invalid version': (row) => (row[ITEM] = storedJson((i) => (i.version = 0))),
+    'a version that differs from the Version cell': (row) => (row[ITEM] = storedJson((i) => (i.version = 7))),
+    'a work reference that differs from its row': (row) => (row[ITEM] = storedJson((i) => (i.workRef = 'DW-00000000000000b9'))),
+    'an audit event outside the allowlist': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'made-up', actor: 'system' }))),
+    'an audit array over the maximum': (row) =>
+      (row[ITEM] = storedJson((i) => (i.audit = Array.from({ length: 401 }, () => ({ at: 1, event: 'capture-requested', actor: 'system' }))))),
+    'an unreadable Lease cell': (row) => (row[LEASE] = '{"worker":"w1"'),
+    'a Lease cell with an extra field': (row) => (row[LEASE] = JSON.stringify({ worker: 'w1', until: NOW, note: 'x' })),
+  };
+
+  async function corrupted(corrupt) {
+    const { script, ledger } = setup();
+    await ledger.create(dueItem(BROKEN, NOW - 10));
+    await ledger.create(dueItem(REF, NOW));
+    corrupt(script.sheets.Workflow.data[1]);
+    const before = script.sheets.Workflow.data.map((r) => [...r]);
+    return { script, ledger, before };
+  }
+  const refused = (err) => {
+    assert.ok(err instanceof DonationScriptError);
+    assert.equal(err.failure, 'invalid-response');
+    assert.equal(err.uncertain, false, 'checked before any write: nothing ran');
+    assert.doesNotMatch(err.message, /DW-|hand edited|donor/);
+    return true;
+  };
+
+  for (const [name, corrupt] of Object.entries(corruptions)) {
+    it(`${name}: get, create, update, claim and release all refuse, and the row and lease are unchanged`, async () => {
+      const { script, ledger, before } = await corrupted(corrupt);
+      await assert.rejects(ledger.get(BROKEN), refused);
+      await assert.rejects(ledger.create(dueItem(BROKEN, NOW - 10)), refused, 'a repeated create is not idempotent success');
+      const next = { ...dueItem(BROKEN, NOW - 10), version: 2 };
+      await assert.rejects(ledger.update(BROKEN, 1, next), refused);
+      await assert.rejects(ledger.claim(BROKEN, 'w2', 1000, NOW), refused, 'no lease on a corrupt row');
+      await assert.rejects(ledger.release(BROKEN, 'w1'), refused);
+      assert.deepEqual(script.sheets.Workflow.data, before, 'no partial write: row and lease cells unchanged');
+      // due stays consistent with the docs: the corrupt row is skipped and left in place; the valid one is listed.
+      assert.deepEqual((await ledger.due(NOW + 1, 50)).map((i) => i.workRef), [REF]);
+      assert.deepEqual(script.sheets.Workflow.data, before);
+    });
+  }
+
+  it('answers the fixed "corrupt-row" and echoes no row contents', async () => {
+    const { script } = await corrupted(corruptions['an extra (personal) field']);
+    const answer = script.post(signedBody({ op: 'ledger.get', workRef: BROKEN }, { ts: NOW }));
+    assert.deepEqual(answer, { ok: false, error: 'corrupt-row' });
+  });
+
+  it('the adapter maps "corrupt-row" to a fixed, certain failure with no body', async () => {
+    const fetch = async () => ({ ok: true, status: 200, text: async () => '{"ok":false,"error":"corrupt-row"}' });
+    const ledger = new AppsScriptLedger(donationScriptCaller(LEDGER_ENV, fetch, { now: () => NOW }));
+    await assert.rejects(ledger.get(REF), refused);
+  });
+
+  it('valid rows still work, including a held lease, after the checks', async () => {
+    const { ledger } = setup();
+    await ledger.create(dueItem(REF, NOW));
+    assert.equal((await ledger.claim(REF, 'w1', 1000, NOW)).ok, true);
+    assert.deepEqual(await ledger.claim(REF, 'w2', 1000, NOW), { ok: false, reason: 'held' });
+    const res = await recordEvent(ledger, REF, { type: 'capture-verified', captureId: 'CAP-1', amountPence: 100, currency: 'GBP' }, NOW + 1);
+    assert.equal(res.ok, true);
+    assert.equal((await ledger.get(REF)).version, 2);
   });
 });
