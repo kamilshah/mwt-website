@@ -84,7 +84,7 @@ Legacy WordPress URLs are redirected by `public/_redirects` (Cloudflare), listed
   - Every Google Ad Grants ad destination must resolve under `https://mercywelfaretrust.com` to a fast, mobile-friendly, indexable page (`200` status, no `noindex`, no login wall, no broken links) directly matching the ad's message and keyword intent.
   - Provide substantial, original mission and programme copy on dedicated pages (`/zakat`, `/sadaqah`, `/fidiyah`, `/lillah`, `/ahlul-bayth-fund`, `/counselling-and-psychotherapy`, `/our-projects`, `/donate`) rather than thin placeholder or duplicate pages.
   - Clearly state how funds support charitable activities and include a clear link to `/100-donation-policy` and `/privacy-policy`.
-- **Conversion Tracking & Analytics (deferred: GA4 and Google Ads wait until Ads is planned; product analytics plan in `08` §6):**
+- **Conversion Tracking & Analytics (planned: GA4 with consent, `08` §6 and #182; Google Ads is deferred):**
   - Support consent-aware Google Analytics 4 (GA4) and Google Ads conversion tracking via server/client configuration so meaningful actions can be measured and imported into Google Ads:
     - Completed donation / checkout confirmation (e.g., `https://mercywelfaretrust.com/donate/thank-you` or verified donation confirmation event).
     - Completed Gift Aid declaration submission.

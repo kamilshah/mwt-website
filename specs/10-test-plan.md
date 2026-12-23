@@ -90,9 +90,9 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | T-PRIV-002 | Numbered street address | Build fails |
 | T-PRIV-003 | Non-approved email address | Build fails |
 | T-PRIV-004 | PII in analytics payload | Blocked |
-| T-PRIV-005 | Unknown event name or parameter sent to `/api/event` | Dropped; nothing forwarded |
+| T-PRIV-005 | Any analytics script, cookie or request before the visitor accepts, or after they decline (planned, #182) | None |
 | T-PRIV-006 | Analytics on a preview, test or local host | No events sent |
-| T-PRIV-007 | Visitor IP or cookies in forwarded analytics | Never present |
+| T-PRIV-007 | Personal or donor details in an analytics parameter (planned, #182) | Never present |
 | T-PRIV-008 | A form value in a page address or request URL (T-083) | Never present: forms post or have no named fields |
 
 ## 4. Redirect tests

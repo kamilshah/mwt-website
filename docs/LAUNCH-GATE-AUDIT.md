@@ -21,7 +21,7 @@ What the WordPress site has, and where each thing stands on the new site. This c
 | Contact Form 7: contact form (asked for phone, postal address and a quiz answer) | `/contact-us/` form: no phone or postal address; spam check by Turnstile; queries kept in a private Sheet | Replaced; Turnstile to switch on (T-045) |
 | Contact Form 7: Gift Aid form (emailed to the charity) | Online declaration form, saved to a private Gift Aid Sheet | Built, switched off until set up (T-046) |
 | WooCommerce, product add-ons, checkout fees, WC Donation Platform, PayPal Payments | Online checkout | **Pending (T-014).** Bank transfer meanwhile. PayPal account still current |
-| Jetpack (stats) | Privacy-friendly analytics | **Pending:** Cloudflare Web Analytics (T-025) after the privacy check (T-026); the PostHog plan is on hold (decision of 2026-12-05) |
+| Jetpack (stats) | Privacy-friendly analytics | **Pending:** GA4 with consent (#182) after the privacy check (T-026) (decision of 2026-12-06, #138) |
 
 No newsletter sign-up, booking form or other data-collecting plugin was found on the old pages.
 
@@ -71,7 +71,7 @@ Read-only checks of the live WordPress site (public sitemap and public REST API)
 | WordPress system addresses (`/feed/`, `/category/…`, `/author/…`, `?s=` search, `/wp-json/`) | Feeds and categories redirect within WordPress; the rest are WordPress internals | None: the new site has no feeds, search or API, so they return 404 after cutover. No redirect needed unless Search Console shows traffic |
 
 **What has changed since 2 December:**
-- Analytics is now Cloudflare Web Analytics (T-025), after the privacy check (T-026). The PostHog tasks are on hold (T-060).
+- Analytics is now GA4 Standard with consent (owner, 2026-12-06, #138), after the privacy check (T-026). It is not built yet (#182).
 - Online checkout (T-014) and the Gift Aid form switch-on (T-046): **decided 2026-12-06 (owner, #128).** The first launch needs both, working and tested end to end. The earlier freeze (T-060) has ended. Gate item 4 is ticked only when both are done.
 
 **Still open:**
