@@ -51,7 +51,7 @@ Definition of done: CI green, privacy scan clean, preview reviewed
 | T-051 | Basket and checkout page: add funds from `/donate/` and fund pages, change or remove lines, amount buttons (hidden until figures approved) and "Other", name and email, marketing opt-in, Gift Aid fields, fee box with total by the button; no personal data in browser storage | 03 REQ-PAY-001, 04 §3 | T-037 | IT Director | Done (2026-12-02; `/donate/basket/`, because the old shop's `/basket` and `/checkout` keep redirecting; payment step shows bank transfer until T-052) |
 | T-052 | PayPal server functions (Cloudflare): create order with amounts recalculated from `content/funds.json`, capture and verify; PayPal script and security policy on `/donate/basket/` only; sandbox first. **Acceptance:** live mode needs both switches in 04 §3 (#129); a test proves no PayPal call is made when either is off, and that a credential for the other mode is refused without falling back | 03 REQ-PAY-001, 09 §7 | T-051, T-058 sandbox keys | IT Director | Todo |
 | T-053 | Record each verified capture in the Donations tab (signed request to Apps Script, one row per fund line, never twice for one capture) and save any Gift Aid declaration with its PayPal reference | 03 REQ-PAY-001, 05 §3–§5 | T-052, T-046 | IT Director, Treasurer | Todo |
-| T-054 | Receipt email from Apps Script (info@ mailbox): funds, amounts, total, date, PayPal and Gift Aid references | 03 REQ-PAY-001 | T-053 | IT Director | Todo |
+| T-054 | HTML receipt email (no PDF) from the charity's own connected account through `NotificationSender` (T-085, #126): funds, amounts, total, date, PayPal and Gift Aid references | 03 REQ-PAY-001 | T-053 | IT Director | Todo |
 | T-055 | Thank-you, cancel and error states; e2e tests with PayPal mocked (no real payments in CI) | 03 REQ-PAY-001, 10 | T-052 | IT Director | Todo |
 | T-086 | Donation workflow state model and ledger contract (#160; `docs/DONATION-WORKFLOW.md`): one PII-free work item per checkout with independent payment, recording and receipt states; idempotent events; uncertain captures reconciled before any retry; PayPal idempotency keys from the work reference; the agreed retry schedule (1 min, 5 min, 15 min, 1 h, then 6 h, never discarded); temporary payload removable only when every stage is settled. `lib/donation/workflow.ts`, `lib/donation/ledger.ts` (WorkLedger contract, compare-and-set, leases, in-memory reference); the Apps Script ledger adapter is planned | 03 REQ-PAY-001, 04 §3 | T-051 | IT Director | In progress |
 | T-056 | Retention: extend the monthly 4-year review to donor names, emails and home addresses in the Donations tab | 05 §5 | T-053 | IT Director, Treasurer | Todo |
@@ -116,7 +116,7 @@ This doesn't delay MWT's launch: no launch-gate item (§5.1) depends on T-063 to
 **Donations (T-052 to T-058) follow the owner's decisions Q-1 and Q-5** (`docs/PLATFORM-MIGRATION-READINESS.md` §3.5 and §6):
 - records in the charity's Drive;
 - an optional telephone number, with consent recorded separately;
-- after verified payment, an HTML confirmation plus a receipt in both HTML and PDF;
+- after verified payment, an HTML confirmation and an HTML receipt, with no PDF (owner, 2026-12-06, #126; amends Q-1 for MWT);
 - temporary processing with retries;
 - Drive verified before online donations go on;
 - sandbox and live keys kept apart, and live only with explicit approval.

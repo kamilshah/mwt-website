@@ -125,7 +125,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   - **Never stored:** card data. PayPal holds it.
 - **Q-1 (approved) for MWT:**
   - the charity gets donor information by HTML email only;
-  - after a verified payment, the donor gets an HTML confirmation plus a receipt in **both HTML and PDF**;
+  - after a verified payment, the donor gets an HTML confirmation and an **HTML** receipt. Q-1 asked for HTML and PDF; for MWT the owner dropped the PDF on 2026-12-06 (#126);
   - processing is temporary, with secure retries, and data is deleted after a successful transfer;
   - Drive must be connected and verified before online donations are switched on.
 - **Q-5 (approved) for MWT:** the charity owns its PayPal account and credentials, with sandbox and live kept separate, in secure secret storage (Cloudflare secrets for MWT), never in the repository.
@@ -185,7 +185,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 
 | Decision | Summary | What it means for MWT |
 |---|---|---|
-| Q-1 | Donor records: the charity's own Google Drive is the permanent store; no central donor database. HTML email to the charity; after verified payment, an HTML confirmation plus a receipt in both HTML and PDF to the donor; telephone optional; consent recorded separately; temporary processing with secure retries and deletion after transfer; Drive connected and verified before online donations | Donations (T-052 to T-058) follow it (§3.5). MWT's Sheets are already in its Drive |
+| Q-1 | Donor records: the charity's own Google Drive is the permanent store; no central donor database. HTML email to the charity; after verified payment, an HTML confirmation plus a receipt in both HTML and PDF to the donor; telephone optional; consent recorded separately; temporary processing with secure retries and deletion after transfer; Drive connected and verified before online donations | Donations (T-052 to T-058) follow it (§3.5), except that MWT's receipts are HTML only (#126). MWT's Sheets are already in its Drive |
 | Q-2 | Enquiries: email to the charity's mailbox, optional copy in the charity's own Drive, no central enquiry database | MWT's Sheet copy complies (off by default, §3.2) |
 | Q-3 | Gift Aid: complete and prove MWT's implementation first, then extract it; historic records stay in MWT's Google Workspace; real-data work needs privacy, security and Treasurer approval | T-046 and T-047 continue in MWT under Treasurer approval (§3.4) |
 | Q-4 | Email: reuse MWT's Google sign-in code, with a separate platform sending identity inside MWT's Google account at first; charities connect their own accounts later | MWT keeps sending as itself; the notification interface is extracted (§3.3) |
