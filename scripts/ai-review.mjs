@@ -3,8 +3,8 @@
 // The model returns structured findings that must quote the diff; this script, not the model, decides
 // the verdict:
 //   CHANGES_REQUESTED  a verified blocker or major finding
-//   NEEDS_HUMAN        sensitive paths changed, the diff was too large to review in full, or the
-//                      checklist was incomplete
+//   BLOCKED            sensitive paths changed, the diff was too large to review in full, or the
+//                      checklist was incomplete; apply the risk-tier Checker requirement
 //   APPROVED           every checklist item checked and no verified blocker/major finding
 //   NONE               the review could not run
 // Findings whose evidence is not in the diff are dropped as unverified (hallucination guard).
@@ -191,17 +191,17 @@ export function decideVerdict({ review, verified, sensitive, truncated }) {
   if (failed.length) reasons.push(`checklist item(s) failed without a verified finding: ${failed.join(', ')}`);
   if (sensitive.length) reasons.push(`sensitive area changed: ${sensitive.join(', ')}`);
   if (truncated) reasons.push('the diff was too large to review in full');
-  return reasons.length ? { verdict: 'NEEDS_HUMAN', reasons } : { verdict: 'APPROVED', reasons: ['all checks passed'] };
+  return reasons.length ? { verdict: 'BLOCKED', reasons } : { verdict: 'APPROVED', reasons: ['all checks passed'] };
 }
 
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, 400);
 
 export function renderComment({ headSha, review, verified, unverified, decision, provider, files }) {
-  const icon = { APPROVED: '✅', CHANGES_REQUESTED: '❌', NEEDS_HUMAN: '🟡', NONE: '⚪' }[decision.verdict];
+  const icon = { APPROVED: '✅', CHANGES_REQUESTED: '❌', BLOCKED: '🟡', NONE: '⚪' }[decision.verdict];
   const out = [`<!-- agent-review sha:${headSha} verdict:${decision.verdict} -->`, `### AI review ${icon} ${decision.verdict.replace('_', ' ')}`, ''];
   out.push(`_Reviewer: ${provider}. ${files.length} file(s). Verdict decided by \`scripts/ai-review.mjs\`: ${decision.reasons.join('; ')}._`, '');
   if (!review) {
-    out.push('The AI review could not run; see the workflow log. A human should review this PR.');
+    out.push('The AI review could not run; see the workflow log. Treat the automated review as NOT TESTED and apply the independent Checker requirement for this PR's risk tier.');
     return `${out.join('\n')}\n`;
   }
   out.push(cell(review.summary) || '_The model gave no summary._', '');
