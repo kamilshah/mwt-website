@@ -24,9 +24,9 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 ## 2. Acceptance tests (mapped to requirements)
 | Test ID | Requirement | Steps | Expected result | Type | Status |
 |---|---|---|---|---|---|
-| T-DON-001 | REQ-DON-001 | | | E2E | |
-| T-GA-001 | REQ-GA-001 | | | E2E | |
-| T-CEO-001 | REQ-CEO-001 | | | Manual | |
+| T-DON-001 | REQ-PAY-001 (there is no REQ-DON-001) | Basket and checkout as built; the full payment journey is deferred until T-087 to T-091 are joined up (#198) | Each REQ-PAY-001 criterion that is built holds; nothing is charged while online payment is off | E2E | Built part automated (`tests/e2e/checkout.spec.mjs`); payment journey deferred |
+| T-GA-001 | REQ-GA-001 | Open `/gift-aid-form/`; use the estimator | 25p for every £1, the 4-year rules and the estimator match the requirement | E2E | Automated (`tests/e2e/pages.spec.mjs`) |
+| T-CEO-001 | Launch gate, `11` §5.1 (there is no REQ-CEO-001) | Complete the UAT checklist in §6 on the trial site | The CEO signs off the whole site | Manual | Deferred until UAT |
 
 ### Implemented automated tests
 | Requirement | Unit (`npm test`) | E2E (`npm run test:e2e`) |
@@ -101,5 +101,42 @@ Each row of 08 redirect map returns 308 to the expected URL.
 ## 5. Accessibility and performance gates
 - axe-core in the E2E tests (`tests/e2e/a11y.spec.mjs`, 12 key pages plus the open Projects menu, the checkout form (with a basket, the Gift Aid declaration open, and its error state) and the contact form's error state, desktop and mobile): no serious or critical WCAG 2.x A/AA issues (T-021, implemented).
 - Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: job `report` in *Build on Pass*; unit tests `tests/scripts/quality-report.test.mjs`, which also check that `lighthouserc.cjs` keeps the budgets and asserts them on the median of an odd number of runs (at least 3), and run Lighthouse CI's own assertion code to show one slow LCP run passes while a slow median fails).
-## 6. UAT checklist (CEO, Treasurer)
+## 6. UAT checklist
+**Status: draft (#139). The CEO and Treasurer have not reviewed it yet.** Completing it is evidence, not launch approval: only the owner declares the trial complete, and the launch gate (`11` §5.1) still applies.
+
+**Before starting:** run it on the trial site only, with made-up details, test mailboxes, test Sheets and PayPal's sandbox (#132). Never use a real donor's details, a real payment or an HMRC submission. Record the site's commit and date, and run `npm run smoke:trial` first once T-071 is merged. Mark each row PASS, FAIL, BLOCKED or NOT TESTED, on a phone and a computer.
+
+| # | Area | Check | Requirement | Who |
+|---|---|---|---|---|
+| U-01 | Pages | Every page in the menus and footer opens, reads correctly and has working links | REQ-HOME-001, REQ-CORE-INFO-001 | CEO |
+| U-02 | Content | Names, dates, facts, tagline, charity number and contact details are right | REQ-CORE-INFO-001 | CEO |
+| U-03 | Religious content | Published guides match the approved text, and anything awaiting a scholar is not shown | constitution R5 | CEO |
+| U-04 | Photos and video | Only consented images appear, on the right fund, with sensible captions | REQ-IMAGES-001, constitution R6 | CEO |
+| U-05 | Funds | All funds are listed. Names, summaries, amounts, daily rates and Zakat labels are right, and unconfirmed ones say so | REQ-FUNDS-001 | Treasurer |
+| U-06 | Calculators | Zakat, Fidyah and Gift Aid examples give the answers you expect | REQ-FUNDS-001, REQ-GA-001 | Treasurer |
+| U-07 | Basket | Add, change and remove funds; the total is right; the basket survives moving between pages | REQ-PAY-001 | Treasurer |
+| U-08 | Donation journey | In the sandbox: pay, cancel, fail, refresh and press twice. The donor sees the truth each time and is never charged twice. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-09 | Contribution | The 2% box is clear, itemised and easy to untick, and isn't called PayPal's fee. **Not testable until it is built** | REQ-PAY-001 | CEO, Treasurer |
+| U-10 | Records | Each test donation appears once in the test Sheet, with the right fund, amounts and Gift Aid status. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-11 | Receipt | The receipt arrives, is correct and reads well. A failed receipt doesn't change the donation. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-12 | Gift Aid form | A made-up declaration is saved, confirmed by email and matched, and can be cancelled | REQ-GA-FORM-001 | Treasurer |
+| U-13 | Contact form | A message arrives in the test mailbox; errors and the spam check are clear | REQ-CONTACT-001 | CEO |
+| U-14 | Privacy | The privacy policy matches what the site does. No personal details appear in page addresses | REQ-POLICY-001 | CEO |
+| U-15 | Consent | Analytics stay off until accepted and stop when withdrawn. **Not testable until it is built (#182)** | `08` §6.1 | CEO |
+| U-16 | Accessibility | Use the main journeys by keyboard only, at 200% zoom and with a screen reader | constitution §4 (WCAG 2.2 AA) | IT Director |
+| U-17 | Old addresses | Important old web addresses reach the right page | REQ-SEO-001 | IT Director |
+
+After UAT, delete all made-up donor and Gift Aid records from every place they were stored, and keep only results without personal details (owner, 2026-12-06, #150).
+
 ## 7. Defect triage
+**Status: draft (#139). The CEO and Treasurer have not reviewed it yet.** Report each defect as a bug issue, following `docs/engineering/MWT-WORKFLOW.md` §5, with no personal details or secrets. Report anything involving exposed data or a leaked secret privately at once (`SECURITY.md`, `09` §6.1).
+
+| Level | Meaning | Examples | Effect on launch (proposed) |
+|---|---|---|---|
+| S1 Critical | Money, personal data, security or legal harm, or the site is down | A wrong or repeated charge; a lost donation; donor details shown | Stops UAT and launch until fixed and retested |
+| S2 High | A main journey fails, or wrong information about money, Gift Aid or religion | A form can't be sent; a wrong Zakat label | Must be fixed and retested before launch |
+| S3 Medium | A problem with a reasonable way round it | A layout fault on one screen size | Fixed before launch, or the owner records why it can wait |
+| S4 Low | Cosmetic | A small spacing error | Can wait |
+
+**Who decides:** whoever finds it suggests a level. Ali, as Delegate, checks it is reproducible and complete. The **owner** confirms the level and priority. The **Treasurer** is consulted on anything about funds, donations or Gift Aid, and the **CEO** on content, privacy or religious text. If the level is unclear, use the higher one. A defect closes only after the fix is retested and recorded, and only the owner closes it.
+
