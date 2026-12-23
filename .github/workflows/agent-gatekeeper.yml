@@ -5,7 +5,7 @@
 #
 # Decisions are deterministic shell checks (no LLM): CI status, sensitive paths, UK postcodes /
 # street addresses, unexpected email addresses, and religious-copy terms in added lines.
-#   - Any trigger  -> label `needs-human`, post a comment, do not merge.
+#   - Any trigger  -> post the specific blocking reasons, do not merge.
 #   - All clear    -> merge (squash) ONLY if repo variable GATEKEEPER_MERGE_ENABLED = "true"
 #                     AND an AI review approved this exact head commit;
 #                     otherwise comment that the PR is ready for a human to merge.
@@ -18,8 +18,8 @@
 # Security: no PR code is checked out or executed here. This workflow runs in the default-branch
 # context with write permissions, so it only reads the PR through the GitHub API.
 #
-# To re-evaluate after an escalation: fix the issue (or push a new commit), then remove the
-# `needs-human` label and re-run the workflow, or push again.
+# To re-evaluate after a block: fix the named issue (or push a new commit), then rerun the
+# relevant workflow or push again so the gatekeeper can evaluate the new head.
 
 name: Merge Gatekeeper
 
@@ -98,11 +98,6 @@ jobs:
             echo "Latest AI review requests changes; waiting for the fix agent or a human."
             exit 0
           fi
-          if jq -e '.labels[] | select(.name == "needs-human")' <<<"$PR_JSON" >/dev/null; then
-            echo "PR already carries needs-human; waiting for a human."
-            exit 0
-          fi
-
           # ---------- helpers ----------
           REASONS=()
           add_reason() { REASONS+=("$1"); }
@@ -115,13 +110,10 @@ jobs:
           }
 
           escalate() {
-            gh label create needs-human --color B60205 \
-              --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
-            gh pr edit "$PR" --add-label needs-human >/dev/null
             BODY=$(
-              printf '%s\n\n' "Merge Gatekeeper did not merge this PR and needs a human reviewer:"
-              printf -- '- %s\n' "${REASONS[@]}"
-              printf '\n%s\n' "Remove the \`needs-human\` label after resolving to let the gatekeeper re-evaluate."
+              printf '%s\\n\\n' "Merge Gatekeeper blocked this PR; resolve the specific guardrail findings below:"
+              printf -- '- %s\\n' "${REASONS[@]}"
+              printf '\\n%s\\n' "The required Checker review and any Owner or external approval remain governed by the repository risk tier and specs. Push or rerun the relevant workflow after resolving."
             )
             post_once "<!-- gatekeeper:${HEAD_SHA}:escalated -->" "$BODY"
             exit 0
