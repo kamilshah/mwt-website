@@ -182,7 +182,14 @@ export function isWorkItem(v: unknown): v is WorkItem {
     isRefOrNull(v.payloadRef) &&
     typeof v.payloadRemoved === 'boolean' &&
     Array.isArray(v.audit) &&
-    v.audit.every((a) => isObject(a) && hasKeys(a, ['at', 'event', 'actor']) && isCount(a.at) && typeof a.event === 'string' && (a.actor === 'system' || a.actor === 'owner'))
+    v.audit.every(
+      (a) =>
+        isObject(a) &&
+        (hasKeys(a, ['at', 'event', 'actor']) || (hasKeys(a, ['at', 'event', 'actor', 'reason']) && typeof a.reason === 'string')) &&
+        isCount(a.at) &&
+        typeof a.event === 'string' &&
+        (a.actor === 'system' || a.actor === 'owner'),
+    )
   );
 }
 

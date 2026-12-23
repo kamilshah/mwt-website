@@ -53,11 +53,16 @@ var FAILURES = ['timeout', 'unavailable', 'rejected', 'invalid-response', 'misco
 var EVENTS = [
   'order-created', 'capture-requested', 'capture-unknown', 'capture-verified', 'payment-failed', 'payment-cancelled',
   'stage-started', 'stage-uncertain', 'stage-done', 'stage-failed', 'stage-resolved-manually', 'payload-removed',
+  // T-091 (#165, PR #169): retry processor and owner recovery events.
+  'stage-lookup-failed', 'stage-replay-requested',
 ];
+// T-091 (#169): fixed resolution codes an owner's manual resolution may carry (never free text).
+var RESOLUTION_REASONS = ['recorded-manually', 'duplicate-of-existing-record', 'receipt-sent-manually', 'receipt-not-required', 'other'];
 var ITEM_KEYS = ['workRef', 'schema', 'version', 'createdAt', 'updatedAt', 'amountPence', 'currency', 'payment', 'recording', 'receipt', 'payloadRef', 'payloadRemoved', 'audit'];
 var PAYMENT_KEYS = ['state', 'orderId', 'captureId'];
 var STAGE_KEYS = ['state', 'attempts', 'nextAttemptAt', 'lastFailure', 'ref'];
 var AUDIT_KEYS = ['at', 'event', 'actor'];
+var AUDIT_KEYS_WITH_REASON = ['at', 'event', 'actor', 'reason'];
 
 // Each operation's request fields, exactly (no more, no fewer).
 var OPS = {
@@ -167,7 +172,10 @@ function validItem_(item) {
   if (!Array.isArray(item.audit) || item.audit.length > MAX_AUDIT) return false;
   for (var i = 0; i < item.audit.length; i++) {
     var a = item.audit[i];
-    if (!exactKeys_(a, AUDIT_KEYS) || !isWholeNumber_(a.at, 0) || !oneOf_(a.event, EVENTS) || (a.actor !== 'system' && a.actor !== 'owner')) return false;
+    var withReason = exactKeys_(a, AUDIT_KEYS_WITH_REASON);
+    if (!(exactKeys_(a, AUDIT_KEYS) || withReason) || !isWholeNumber_(a.at, 0) || !oneOf_(a.event, EVENTS) || (a.actor !== 'system' && a.actor !== 'owner')) return false;
+    // A reason only on an owner's manual resolution, and only a fixed code.
+    if (withReason && (a.event !== 'stage-resolved-manually' || a.actor !== 'owner' || !oneOf_(a.reason, RESOLUTION_REASONS))) return false;
   }
   return JSON.stringify(item).length <= MAX_ITEM_CHARS;
 }
