@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { type FormEvent, useCallback, useState } from 'react';
 import TurnstileWidget, { TURNSTILE_SITE_KEY } from '@/components/forms/TurnstileWidget';
 import {
@@ -18,8 +17,6 @@ export const CONTACT_ENDPOINT = '/api/contact';
 
 /** T-012: "Email me a copy" is offered only when switched on at build time and the spam check is on. */
 const COPY_ENABLED = process.env.NEXT_PUBLIC_CONTACT_COPY_ENABLED === 'true' && Boolean(TURNSTILE_SITE_KEY);
-/** T-011: set when queries are also kept in the queries Sheet, so the notice tells visitors. */
-const QUERIES_STORED = process.env.NEXT_PUBLIC_QUERIES_STORED === 'true';
 
 type Status = 'idle' | 'sending' | 'sent' | 'failed' | 'verify-again';
 type Post = (url: string, init: RequestInit) => Promise<Response>;
@@ -173,18 +170,8 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
       ) : null}
 
       <p id="contact-privacy">
-        {QUERIES_STORED ? (
-          <>
-            Your message is sent securely to {CONTACT_EMAIL} and kept in our secure records for 12 months so we can follow it
-            up. See our <Link href="/privacy-policy/">Privacy Policy</Link>.
-          </>
-        ) : (
-          <>
-            Your message is sent securely to {CONTACT_EMAIL} so we can reply by email. This website does not store or log what
-            you type.
-          </>
-        )}{' '}
-        Please do not include phone numbers, addresses, or bank or card details.
+        Your message is sent securely to {CONTACT_EMAIL} so we can reply by email. This website does not store or log what you
+        type. Please do not include phone numbers, addresses, or bank or card details.
       </p>
       <button type="submit" className="button" disabled={status === 'sending'}>
         {status === 'sending' ? 'Sending…' : 'Send message'}

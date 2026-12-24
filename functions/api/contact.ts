@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: POST /api/contact (REQ-CORE-INFO-001).
 // Validates server-side and sends an internal email to CONTACT_TO_EMAIL through the Gmail API
 // (Google Workspace), as the mailbox CONTACT_FROM_EMAIL, with a send-only OAuth token.
-// When SHEETS_WEBHOOK_URL is set, the query is also added to the queries Sheet (T-011, best effort).
+// The inbox is the only record of an enquiry: it is never written to a Sheet or anywhere else (#133).
 // When the visitor ticks "Email me a copy" and copies are enabled, they get a copy (T-012).
 // Logs contain status codes only, never anything the visitor typed.
 
@@ -9,7 +9,7 @@ import { COPY_SUBJECT, emailSubject, renderContactEmail, renderCopyEmail } from 
 import { subjectFor } from '../../lib/contact/environment.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
 import { reportFailure } from '../../lib/contact/opsEvent.ts';
-import { type SheetEnv, saveToSheet } from '../../lib/contact/sheet.ts';
+import type { SheetEnv } from '../../lib/contact/sheet.ts';
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
@@ -132,20 +132,12 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     } else logEvent('gmail unreachable', 502);
   }
 
-  // 2. Queries Sheet (best effort, even if the email failed, so the query is not lost).
-  const sheet = await saveToSheet(
-    { title: values.title, name: values.name.trim(), email: visitor, subject: values.subject, message: values.message.trim(), copyRequested, emailed },
-    env,
-    fetchImpl,
-  );
-  if (sheet.status !== 'off' && !sheet.saved) logEvent('sheet error', typeof sheet.status === 'number' ? sheet.status : 502);
-
   if (!emailed) {
     await reportFailure('contact', 'email-failed', emailStatus, env, fetchImpl);
     return json(502, { ok: false, error: 'We could not send your message right now.' });
   }
 
-  // 3. Copy to the visitor: only when asked, enabled, and the spam check is on (it passed above).
+  // 2. Copy to the visitor: only when asked, enabled, and the spam check is on (it passed above).
   let copySent = false;
   if (copyRequested && env.CONTACT_COPY_ENABLED === 'true' && env.TURNSTILE_SECRET_KEY) {
     // The visitor only ever sees the public address (AGENTS.md rule 2), whatever CONTACT_TO_EMAIL is.

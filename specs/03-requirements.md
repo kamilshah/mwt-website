@@ -111,13 +111,14 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
     - AI can only make drafts, never touches protected content (such as religious guidance), and its figures, quotes and named people are flagged unless they match approved facts.
     - **Resources:** the R2 bucket, D1 database, Cloudflare Access and the AI key need the owner's setup.
 
-### REQ-DATA-001 – Contact queries log in Google Drive (implemented 2026-12-01, switched off until set up)
-- **Story:** As a member of the team, I want every contact query saved to a spreadsheet in our Google Drive, so that queries are tracked and followed up even when the inbox is busy.
-- **Acceptance criteria (draft):**
-  - Each valid submission to `POST /api/contact` is still emailed to info@mercywelfaretrust.com **and** added as one row to a "Website queries" Google Sheet in a restricted Drive folder (date, title, name, email, subject, message, status).
-  - Implementation: an Apps Script attached to the Sheet (`integrations/google-sheet/Code.gs`) receives one HMAC-signed query per submission and appends it; the website itself has no Google Drive access. The URL and secret are Cloudflare settings, never in the repository or CI output. Spreadsheet formula injection is neutralised.
-  - If saving to Drive fails, the email is still sent, and the failure is logged as a status code only.
-  - Nothing typed appears in logs. Queries are kept for **12 months** (decided 2026-12-01) and deleted nightly after that by the script.
+### REQ-DATA-001 – Contact enquiries are kept in the mailbox only (owner, 2026-12-06, #133)
+- **Story:** As a visitor, I want my enquiry to go only to the charity's mailbox, so that my details aren't copied anywhere else.
+- **Acceptance criteria:**
+  - Each valid submission to `POST /api/contact` is emailed to the charity's mailbox, which is the only record of it. It is never written to a Google Sheet, a database, a log or any other store, whatever settings are present.
+  - If the email can't be sent, the visitor is told, and nothing they typed is kept.
+  - Failure events (T-035, `08` §7.0) are separate: they carry the form, the failure and a status code only, and switching them on stores no enquiry.
+  - The receiving Apps Script (`integrations/google-sheet/Code.gs`) refuses a signed request that holds anything but a failure event.
+- **Replaces** the queries log built on 2026-12-01 (T-011), which was off by default and has been removed.
 
 ### REQ-CONTACT-002 – Copy of the message to the sender (implemented 2026-12-01, switched off until set up)
 - **Story:** As a visitor, I want a copy of the message I sent, so that I have a record of what I asked.
@@ -126,14 +127,14 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - The copy repeats only what they typed (escaped), states that it came from the Mercy Welfare Trust website, and gives info@mercywelfaretrust.com for replies.
   - Abuse protection: copies are sent only after the spam check (Turnstile) passes, and rate limiting is in place.
 
-### REQ-REPORT-001 – Weekly report to the accounts team (implemented 2026-12-01 in the Sheet's script)
+### REQ-REPORT-001 – Weekly report to the accounts team (Gift Aid counts, in the Gift Aid Sheet’s script)
 - **Story:** As the accounts team, I want a weekly email summarising what came in through the website, so that we can process Gift Aid and contact donors without checking the spreadsheet every day.
 - **Acceptance criteria (draft):**
   - Sent once a week (Monday 08:00 UK time by default, changeable in the script) only when there is something new; no email in an empty week.
-  - Contains counts and totals only (new queries, new Gift Aid declarations and, once checkout exists, donations by fund) and a link to the spreadsheet. No names, emails or addresses in the email.
+  - Contains counts and totals only (new Gift Aid declarations and, once checkout exists, donations by fund) and a link to the spreadsheet. No names, emails or addresses in the email.
   - Runs inside Google (script attached to the spreadsheet), so the data never passes through GitHub or CI.
   - Recipients: the `REPORT_RECIPIENTS` script property inside the spreadsheet, never in the repository.
-  - Failed queries (T-035, implemented 2026-12-02): the function records in the Sheet's last column ("Emailed") whether the notification to the inbox went out; the report adds a line counting last week's queries that were saved but not emailed, so they are followed up from the Sheet.
+  - The count of contact queries (T-013) was removed with the queries log (#133).
 
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
 - **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).

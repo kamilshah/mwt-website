@@ -350,7 +350,7 @@ describe('email template', () => {
   });
 });
 
-describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
+describe('enquiries stay in the mailbox (REQ-DATA-001, #133) and copy to the sender (T-012)', () => {
   const SHEET_ENV = { ...ENV, SHEETS_WEBHOOK_URL: 'https://script.google.com/macros/s/abc/exec', SHEETS_WEBHOOK_SECRET: 'sheet-secret' };
   const COPY_ENV = { ...SHEET_ENV, CONTACT_COPY_ENABLED: 'true', TURNSTILE_SECRET_KEY: 'ts-secret' };
 
@@ -376,40 +376,29 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     return fn;
   }
 
-  it('adds the query to the Sheet after emailing it, without logging anything typed', async () => {
+  it('emails the enquiry and sends nothing to the Sheet, even with failure alerts switched on', async () => {
     const g = google();
-    const res = await handleContact(request(VALID), SHEET_ENV, g);
+    const res = await handleContact(request({ ...VALID, sendCopy: true }), SHEET_ENV, g);
     assert.deepEqual(await res.json(), { ok: true });
     assert.equal(g.mails.length, 1);
-    assert.equal(g.sheet.length, 1);
-    assert.deepEqual(g.sheet[0].record, { title: 'Dr', name: 'A Visitor', email: VISITOR_EMAIL, subject: 'Gift Aid', message: VALID.message, copyRequested: false, emailed: true });
-    assert.match(g.sheet[0].id, /^Q-[0-9a-f]{8}$/);
-    assert.match(g.sheet[0].sig, /^[0-9a-f]{64}$/);
-    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), []);
+    assert.deepEqual(g.sheet, []);
     assertNoPiiLogged();
   });
 
-  it('still succeeds when the Sheet fails, logging the status only', async () => {
-    const res = await handleContact(request(VALID), SHEET_ENV, google({ sheetOk: false }));
-    assert.equal(res.status, 200);
-    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] sheet error (status 500)']);
-    assertNoPiiLogged();
-  });
-
-  it('keeps the query in the Sheet even when the email fails', async () => {
+  it('keeps nothing when the email fails: only a failure event with fixed fields is sent', async () => {
     const g = google({ gmailStatus: 500 });
     const res = await handleContact(request(VALID), SHEET_ENV, g);
     assert.equal(res.status, 502);
-    assert.equal(g.sheet[0].record.emailed, false, 'the Sheet records that the email failed (T-035)');
-    // Monitoring (T-035): a failure event follows, with only fixed fields and nothing the visitor typed.
-    assert.equal(g.sheet.length, 2);
-    assert.match(g.sheet[1].id, /^E-[0-9a-f]{8}$/);
-    assert.deepEqual(g.sheet[1].record, { kind: 'contact', outcome: 'email-failed', status: '500' });
-    assert.ok(!JSON.stringify(g.sheet[1]).includes(VISITOR_EMAIL) && !JSON.stringify(g.sheet[1]).includes('A Visitor'));
+    assert.equal(g.sheet.length, 1);
+    assert.match(g.sheet[0].id, /^E-[0-9a-f]{8}$/);
+    assert.deepEqual(g.sheet[0].record, { kind: 'contact', outcome: 'email-failed', status: '500' });
+    const sent = JSON.stringify(g.sheet);
+    for (const typed of [VISITOR_EMAIL, 'A Visitor', VALID.message]) assert.ok(!sent.includes(typed), typed);
+    assertNoPiiLogged();
   });
 
-  it('does not call the Sheet when it is not set up', async () => {
-    const g = google();
+  it('sends no failure event when alerts are not set up', async () => {
+    const g = google({ gmailStatus: 500 });
     await handleContact(request(VALID), ENV, g);
     assert.equal(g.sheet.length, 0);
   });
@@ -425,7 +414,7 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     assert.equal(copy.headers.Subject, 'Your message to Mercy Welfare Trust');
     assert.ok(copy.html.includes('&lt;b&gt;Gift Aid&lt;/b&gt;'), 'visitor text is escaped');
     assert.ok(!copy.mime.includes(INBOX), 'the internal inbox is never shown to the visitor');
-    assert.equal(g.sheet[0].record.copyRequested, true);
+    assert.deepEqual(g.sheet, []);
     assertNoPiiLogged();
   });
 

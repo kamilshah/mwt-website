@@ -19,7 +19,7 @@ import { CONTACT_EMAIL } from '../../lib/site.ts';
 
 export type GiftAidEnv = GmailEnv &
   GiftAidSheetEnv &
-  /** The queries Sheet's webhook, used only for failure events (T-035); never for declarations. */
+  /** The failure-events webhook (T-035); never used for declarations. */
   SheetEnv & {
     /** The Workspace mailbox that sends (the info@ mailbox the Gmail refresh token belongs to). */
     CONTACT_FROM_EMAIL?: string;

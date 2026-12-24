@@ -96,14 +96,13 @@ GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship
 Search Console, broken links, Core Web Vitals.
 
 ### 7.0 Production monitoring and alerts (T-035; built 2026-12-05, not yet set up)
-**Why it looks like this:** Cloudflare doesn't keep Pages Functions logs: they can only be watched live. Its Health Checks and their alerts need the Pro plan or above (<https://developers.cloudflare.com/pages/functions/debugging-and-logging/>, <https://developers.cloudflare.com/health-checks/>, read 2026-12-05). The site is on the Free plan, so monitoring combines a free external uptime check, failure events counted by the existing queries Apps Script, and Cloudflare's free deployment notifications. There is no new platform or database.
+**Why it looks like this:** Cloudflare doesn't keep Pages Functions logs: they can only be watched live. Its Health Checks and their alerts need the Pro plan or above (<https://developers.cloudflare.com/pages/functions/debugging-and-logging/>, <https://developers.cloudflare.com/health-checks/>, read 2026-12-05). The site is on the Free plan, so monitoring combines a free external uptime check, failure events counted by a small Apps Script, and Cloudflare's free deployment notifications. There is no new platform or database.
 
 | What | How | Alert when | Who gets it |
 |---|---|---|---|
 | **Site up** | External uptime monitor fetches `https://mercywelfaretrust.com/` every 5 minutes | Not HTTP 200 twice in a row | Maintainers (owner decision) |
 | **Functions up and forms set up** | The monitor fetches `/api/health` (`functions/api/health.ts`) and looks for `"contactForm":"ready"`, plus `"giftAidForm":"ready"` once the Gift Aid form is on | Not 200, or the keyword is missing: a setting was removed, or the functions aren't running | Maintainers |
-| **Repeated submission failures** | On a server-side failure (email not sent, Sheet not saved, spam check unreachable or misconfigured), the contact and Gift Aid functions send a signed **failure event** to the queries Apps Script (`lib/contact/opsEvent.ts`). It goes to an "Ops events" tab. `checkOpsAlerts` runs every hour (`integrations/google-sheet/Code.gs`) | **3 or more failures of one form in an hour**, or **any** "verification-misconfigured" (a wrong key breaks every submission). At most one alert per form every 6 hours | `ALERT_RECIPIENTS` (Script property), else `REPORT_RECIPIENTS` |
-| **Queries saved but not emailed** | The "Emailed" column and the weekly report (T-013) | Weekly count | `REPORT_RECIPIENTS` |
+| **Repeated submission failures** | On a server-side failure (email not sent, Sheet not saved, spam check unreachable or misconfigured), the contact and Gift Aid functions send a signed **failure event** to that Apps Script (`lib/contact/opsEvent.ts`), which stores no enquiries (#133). It goes to an "Ops events" tab. `checkOpsAlerts` runs every hour (`integrations/google-sheet/Code.gs`) | **3 or more failures of one form in an hour**, or **any** "verification-misconfigured" (a wrong key breaks every submission). At most one alert per form every 6 hours | `ALERT_RECIPIENTS` (Script property); no alert is sent without it |
 | **Deployments** | Cloudflare Notifications → Pages → "Deployment failed" (all plans) | A deployment fails | Maintainers |
 | **Spam pressure** | Turnstile analytics in the Cloudflare dashboard (solve and fail rates) | Checked weekly by hand. Rejected visitors deliberately send **no** event, so they can't flood the Sheet | IT Director |
 
@@ -131,7 +130,7 @@ So visitors, or attackers, can't make the functions write to the Sheet or use up
 
 **What happens on an alert:** see the runbook in `specs/09` §6.
 
-**Failed contact queries (T-035):** a query saved to the queries Sheet whose notification email failed is marked "Emailed: No", and the weekly report counts them (`integrations/google-sheet/Code.gs`, REQ-REPORT-001). Alerts for `/api/*` errors and an uptime monitor: `[TBD]` (needs a choice of service).
+**Failed contact queries (T-035, #133):** an enquiry whose email fails is not saved. The visitor is told it wasn't sent, and a failure event with no personal data is counted towards the alert above. Where alerts go and the uptime monitor: `[TBD]` (owner, `specs/11` §5.4).
 
 ### 7.1 Per-PR quality report (tasks T-020, T-021, implemented)
 Job `report` in workflow *Build on Pass* (`.github/workflows/build-on-pass.yml`; it reuses the build and compares page weight with `main`'s cached weights; config `lighthouserc.cjs`, scripts `scripts/page-weight.mjs` and `scripts/quality-report.mjs`) posts one bot comment per PR, updated on every push, comparing the build with the base branch. Accessibility checks are `tests/e2e/a11y.spec.mjs`:

@@ -13,11 +13,11 @@
 - **Rendering model (as built):** a **static export** (`output: 'export'`, `trailingSlash: true`); every page is pre-rendered HTML at build time and served by Cloudflare Pages. There is no request-time rendering or on-demand revalidation: content changes publish by merging a pull request, which rebuilds the site.
 - **Client components** are limited to the fund catalogue (search, filter, sort), the calculators, the contact form (with Turnstile) and the header navigation (`components/layout/SiteNav.tsx`).
 - **Server-side code** runs as **Cloudflare Pages Functions** in `functions/` (Next.js route handlers and Server Actions cannot run in a static export):
-  - `functions/api/contact.ts` (`POST /api/contact`): validates, sends the internal email through the Gmail API of the charity's Google Workspace (send-only OAuth token; `docs/GMAIL-SETUP.md`), optionally saves the query to the queries Sheet and sends the visitor a copy (`docs/QUERIES-SHEET-SETUP.md`). All optional parts are off until their settings exist.
+  - `functions/api/contact.ts` (`POST /api/contact`): validates, sends the internal email through the Gmail API of the charity's Google Workspace (send-only OAuth token; `docs/GMAIL-SETUP.md`), and optionally sends the visitor a copy; the enquiry is stored nowhere else (#133) (`docs/QUERIES-SHEET-SETUP.md`). All optional parts are off until their settings exist.
   - `functions/api/gift-aid.ts` (`POST /api/gift-aid`, T-042): Turnstile required, validates, saves the declaration to the private Gift Aid Sheet, then emails the donor and the Gift Aid mailbox through the same Gmail API setup (`docs/GIFT-AID-SETUP.md`). Unavailable until every setting exists.
   - `functions/api/auth.ts` and `functions/api/callback.ts`: GitHub sign-in for the website editor at `/admin/` (Decap CMS).
   - Shared code used by functions lives in `lib/contact/`, `lib/giftaid/` and `lib/site.ts` and must use relative `.ts` imports (no `@/` alias) so Node can test it directly. `lib/site.ts` reads the charity's identity from `content/charity.json`, checked by `lib/tenant/config.ts` (T-070, `docs/TENANT-CONFIG.md`).
-- **Google Workspace:** an Apps Script attached to the queries Sheet (`integrations/google-sheet/Code.gs`) stores queries, sends the weekly counts-only report and deletes queries after 12 months. A second Apps Script on the private Gift Aid Sheet (`integrations/google-sheet/GiftAid.gs`) stores declarations and flags records over 4 years for the Treasurer to review.
+- **Google Workspace:** an Apps Script on a failure-events Sheet (`integrations/google-sheet/Code.gs`) counts form failures and sends alerts; it stores no enquiries (#133). A second Apps Script on the private Gift Aid Sheet (`integrations/google-sheet/GiftAid.gs`) stores declarations and flags records over 4 years for the Treasurer to review.
 - **Images:** local files only. `scripts/build-images.mjs` makes WebP variants (widths in `lib/images/sizes.json`) before each build; `lib/images/loader.ts` is the custom `next/image` loader. Fund photos live in `public/images/projects/`; editor uploads in `public/images/uploads/`.
 - **Charity Logo:** stored at `public/images/mwt-logo.png`, served at `/images/mwt-logo.png` (originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png`; never hotlink). Header and footer render it with `next/image` (alt `Mercy Welfare Trust logo`); Organization/NGO JSON-LD uses `https://mercywelfaretrust.com/images/mwt-logo.png`.
 - **Hosting:** PR previews on the Cloudflare Pages project `mwt-website-preview` (deleted when the PR closes); production on the `mwt-website` project via `deploy-production.yml`, off until `PRODUCTION_DEPLOY_ENABLED=true`. DNS switch at IONOS: `[TBD]` (launch gate, `11` §5).
@@ -127,7 +127,7 @@ functions/
 └── api/                              # Cloudflare Pages Functions: contact.ts, gift-aid.ts, auth.ts, callback.ts
 integrations/
 └── google-sheet/
-    ├── Code.gs                       # Apps Script for the queries Sheet (T-011, T-013)
+    ├── Code.gs                       # Apps Script for failure events and alerts (T-035)
     └── GiftAid.gs                    # Apps Script for the Gift Aid Sheet (T-042)
 lib/
 ├── content/                          # catalog.ts, pages.ts, fundCopy.ts, guides.ts, validatePage.ts
