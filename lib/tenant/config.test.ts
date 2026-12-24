@@ -86,6 +86,13 @@ describe('checkCharityConfig', () => {
     expect(paths({ ...second, funds: { donationCategorySlugs: ['Zakat Fund'] } })).toEqual(['funds.donationCategorySlugs[0]']);
     expect(paths({ ...second, funds: { donationCategorySlugs: ['a', 'a'] } })).toEqual(['funds.donationCategorySlugs']);
   });
+
+  it('accepts an email theme of hex colours and refuses missing, unknown or non-hex values (T-085)', () => {
+    const theme = { primary: '#123456', accent: '#234567', text: '#111111', mutedText: '#444444', surface: '#ffffff', surfaceTint: '#eeeeee', onPrimary: '#ffffff' };
+    expect(checkCharityConfig({ ...second, emailTheme: theme }).ok).toBe(true);
+    expect(paths({ ...second, emailTheme: { ...theme, primary: 'green', accent: '#FFF' } })).toEqual(['emailTheme.primary', 'emailTheme.accent']);
+    expect(paths({ ...second, emailTheme: { ...theme, onPrimary: undefined, font: 'serif' } })).toEqual(['emailTheme.font', 'emailTheme.onPrimary']);
+  });
 });
 
 describe('checkFundReferences', () => {

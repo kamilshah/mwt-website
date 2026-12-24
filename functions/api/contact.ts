@@ -1,17 +1,19 @@
 // Cloudflare Pages Function: POST /api/contact (REQ-CORE-INFO-001).
-// Validates server-side and sends an internal email to CONTACT_TO_EMAIL through the Gmail API
-// (Google Workspace), as the mailbox CONTACT_FROM_EMAIL, with a send-only OAuth token.
+// Validates server-side and sends an internal email to CONTACT_TO_EMAIL through the notification interface
+// (lib/notify/sender.ts, T-085): the Gmail API (Google Workspace), as the mailbox CONTACT_FROM_EMAIL, with a
+// send-only OAuth token.
 // When SHEETS_WEBHOOK_URL is set, the query is also added to the queries Sheet (T-011, best effort).
 // When the visitor ticks "Email me a copy" and copies are enabled, they get a copy (T-012).
 // Logs contain status codes only, never anything the visitor typed.
 
 import { COPY_SUBJECT, emailSubject, renderContactEmail, renderCopyEmail } from '../../lib/contact/emailTemplate.ts';
 import { subjectFor } from '../../lib/contact/environment.ts';
-import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
+import { type GmailEnv, gmailConfigured } from '../../lib/contact/gmail.ts';
 import { reportFailure } from '../../lib/contact/opsEvent.ts';
 import { type SheetEnv, saveToSheet } from '../../lib/contact/sheet.ts';
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
+import { createGmailSender, diagnosticStatus } from '../../lib/notify/sender.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
 
 export type ContactEnv = GmailEnv & SheetEnv & {
@@ -114,22 +116,24 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   const copyRequested = wantsCopy(input);
   const visitor = values.email.trim();
 
-  // 1. Internal email to the charity inbox (decides success).
+  // The charity's own mailbox for this environment sends (T-085): callers never choose the sender.
+  const sender = createGmailSender({ from: env.CONTACT_FROM_EMAIL, env, fetch: fetchImpl });
+
+  // 1. Internal email to the charity inbox (decides success). It is sent once and never retried here. An
+  // uncertain send (Gmail may have accepted it: a 408 or 5xx answer, or no answer after the request went out) is
+  // handled like a failure for the visitor, because delivery is not confirmed and the Sheet keeps the query, but
+  // it is logged as "uncertain" so the inbox owner checks the inbox before treating the query as lost.
   let emailed = false;
   let emailStatus: number | string = 'unreachable';
   const { html, text } = renderContactEmail(values);
-  try {
-    await sendWithGmail(
-      { from: env.CONTACT_FROM_EMAIL, to: env.CONTACT_TO_EMAIL, replyTo: visitor, subject: subjectFor(request.url, emailSubject(values)), html, text },
-      env,
-      fetchImpl,
-    );
-    emailed = true;
-  } catch (error) {
-    if (error instanceof GmailError) {
-      logEvent(`gmail ${error.stage} error`, error.status);
-      emailStatus = error.status;
-    } else logEvent('gmail unreachable', 502);
+  const sent = await sender.send({ to: env.CONTACT_TO_EMAIL, replyTo: visitor, subject: subjectFor(request.url, emailSubject(values)), html, text });
+  if (sent.status === 'sent') emailed = true;
+  else {
+    const status = diagnosticStatus(sent);
+    if (sent.status === 'uncertain') logEvent('gmail send uncertain', status ?? undefined);
+    else if (status !== null) logEvent(`gmail ${sent.diagnostic.stage} error`, status);
+    else logEvent('gmail unreachable', 502);
+    if (status !== null) emailStatus = status;
   }
 
   // 2. Queries Sheet (best effort, even if the email failed, so the query is not lost).
@@ -150,16 +154,10 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   if (copyRequested && env.CONTACT_COPY_ENABLED === 'true' && env.TURNSTILE_SECRET_KEY) {
     // The visitor only ever sees the public address (AGENTS.md rule 2), whatever CONTACT_TO_EMAIL is.
     const copy = renderCopyEmail(values, CONTACT_EMAIL);
-    try {
-      await sendWithGmail(
-        { from: env.CONTACT_FROM_EMAIL, to: visitor, replyTo: CONTACT_EMAIL, subject: subjectFor(request.url, COPY_SUBJECT), html: copy.html, text: copy.text },
-        env,
-        fetchImpl,
-      );
-      copySent = true;
-    } catch (error) {
-      logEvent('copy error', error instanceof GmailError ? error.status : 502);
-    }
+    const copyResult = await sender.send({ to: visitor, replyTo: CONTACT_EMAIL, subject: subjectFor(request.url, COPY_SUBJECT), html: copy.html, text: copy.text });
+    if (copyResult.status === 'sent') copySent = true;
+    else if (copyResult.status === 'uncertain') logEvent('copy uncertain', diagnosticStatus(copyResult) ?? undefined);
+    else logEvent('copy error', diagnosticStatus(copyResult) ?? 502);
   }
 
   return json(200, copySent ? { ok: true, copySent: true } : { ok: true });
