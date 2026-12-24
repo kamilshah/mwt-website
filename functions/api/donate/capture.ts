@@ -1,0 +1,91 @@
+// Cloudflare Pages Function: POST /api/donate/capture (T-087, #161, REQ-PAY-001).
+// Body: { workRef, orderId } only. Captures the donor-approved PayPal order and verifies it server-side
+// (lib/donation/payment.ts). Idempotent: an already captured item returns the same success with no PayPal call; an
+// uncertain one is reconciled with PayPal before any capture; a timeout returns 202 "pending". Never trusts an
+// amount or success flag from the browser (none is accepted). Logs carry fixed labels and status codes only.
+
+import { type LedgerFor, UNAVAILABLE, json, logEvent, noLedger, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
+import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
+import { isWorkRef } from '../../../lib/donation/workflow.ts';
+import { type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
+
+export type CaptureDeps = {
+  fetch: PayPalFetch;
+  ledgerFor: LedgerFor<PayPalEnv>;
+  now: () => number;
+  random: () => string;
+};
+
+const ORDER_ID_RE = /^[A-Z0-9-]{1,64}$/i;
+const PENDING = 'We are confirming your payment with PayPal. Please do not pay again; check back shortly.';
+
+const RESPONSES: Record<SettleOutcome, [number, Record<string, unknown>]> = {
+  captured: [200, { ok: true, status: 'captured' }],
+  pending: [202, { ok: false, code: 'pending', error: PENDING }],
+  busy: [202, { ok: false, code: 'pending', error: PENDING }],
+  failed: [402, { ok: false, code: 'declined', error: 'PayPal did not accept the payment. Nothing has been taken. Please try again.' }],
+  'not-approved': [409, { ok: false, code: 'not-approved', error: 'The payment has not been approved in PayPal yet.' }],
+  'not-verified': [502, { ok: false, code: 'not-verified', error: PENDING }],
+  closed: [409, { ok: false, code: 'closed', error: 'This payment can no longer be completed. Please start again from your basket.' }],
+  'not-found': [404, { ok: false, code: 'not-found', error: 'We could not find this payment. Please start again from your basket.' }],
+  unavailable: [503, { ok: false, code: 'unavailable', error: UNAVAILABLE }],
+};
+
+export const defaultCaptureDeps = (): CaptureDeps => ({
+  fetch: fetch as unknown as PayPalFetch,
+  ledgerFor: noLedger,
+  now: () => Date.now(),
+  random: () => crypto.randomUUID(),
+});
+
+export async function handleCapture(request: Request, env: PayPalEnv, overrides: Partial<CaptureDeps> = {}): Promise<Response> {
+  const deps = { ...defaultCaptureDeps(), ...overrides };
+  const log = (event: string, status?: number) => logEvent('capture', event, status);
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
+  if (!sameOrigin(request)) {
+    log('rejected: cross-origin', 403);
+    return json(403, { ok: false, error: 'Donations can only be made from the Mercy Welfare Trust website.' });
+  }
+
+  let input: unknown;
+  try {
+    input = (await readJsonBody(request)).value;
+  } catch {
+    log('rejected: unreadable body', 400);
+    return json(400, { ok: false, code: 'bad-request', error: 'We could not read the request. Please try again.' });
+  }
+  const body = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : null;
+  const keysOk = body !== null && Object.keys(body).every((k) => k === 'workRef' || k === 'orderId');
+  if (!body || !keysOk || !isWorkRef(body.workRef) || typeof body.orderId !== 'string' || !ORDER_ID_RE.test(body.orderId)) {
+    log('rejected: bad request', 400);
+    return json(400, { ok: false, code: 'bad-request', error: 'We could not read the request. Please try again.' });
+  }
+
+  const ledger = deps.ledgerFor(env);
+  const client = createPayPalClient(env, deps.fetch);
+  if (!ledger || !client.ok) {
+    log(`not configured: ${!ledger ? 'ledger' : 'paypal'}`, 503);
+    return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
+  }
+
+  let outcome: SettleOutcome;
+  try {
+    outcome = await settlePayment({
+      ledger,
+      paypal: client.value,
+      workRef: body.workRef,
+      orderId: body.orderId,
+      now: deps.now,
+      worker: `capture-${deps.random()}`,
+      allowCapture: true,
+    });
+  } catch {
+    log('ledger error', 503);
+    return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
+  }
+  const [status, reply] = RESPONSES[outcome];
+  log(`outcome ${outcome}`, status);
+  return json(status, outcome === 'captured' ? { ...reply, workRef: body.workRef } : reply);
+}
+
+export const onRequestPost = ({ request, env }: { request: Request; env: PayPalEnv }) => handleCapture(request, env);

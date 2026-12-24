@@ -7,4 +7,5 @@ export const CHECKOUT_SETTINGS: CheckoutSettings = {
   minimumGiftGbp: raw.minimumGiftGbp as number | null,
   processingFee: raw.processingFee as CheckoutSettings['processingFee'],
   onlinePayment: raw.onlinePayment === true,
+  donorContributionPercent: typeof raw.donorContributionPercent === 'number' ? raw.donorContributionPercent : null,
 };

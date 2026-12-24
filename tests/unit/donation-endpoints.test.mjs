@@ -1,0 +1,532 @@
+// T-087 (#161, REQ-PAY-001): the donation Pages Functions with a mocked PayPal, an in-memory ledger and a fake
+// clock. Proves: server-side totals, durable state before PayPal, fail-closed configuration, verified capture,
+// idempotent capture and webhook, no second charge after an uncertain outcome, and logs without secrets.
+// Synthetic data only; no network.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { handleCapture } from '../../functions/api/donate/capture.ts';
+import { handleOrder } from '../../functions/api/donate/order.ts';
+import { handleWebhook } from '../../functions/api/donate/webhook.ts';
+import { TURNSTILE_ACTIONS } from '../../lib/contact/turnstile.ts';
+import { MemoryLedger } from '../../lib/donation/ledger.ts';
+import { paypalRequestId } from '../../lib/donation/workflow.ts';
+import { BASKET, CATALOGUE, READY_SETTINGS } from '../helpers/donation-fixtures.mjs';
+import { ACCESS_TOKEN, CLIENT_SECRET, ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
+
+const ORIGIN = 'https://mercywelfaretrust.com';
+const TURNSTILE_TOKEN = ['turnstile', 'SYNTHETIC', 'token'].join('-');
+const FORBIDDEN_IN_LOGS = [ACCESS_TOKEN, CLIENT_SECRET, TURNSTILE_TOKEN, 'SECRET-DETAIL-BODY', 'fund-a', 'Fund A', '2500', '35.70', 'WH-SYNTHETIC', 'sig-'];
+
+function post(path, body, { origin = ORIGIN, type = 'application/json', headers = {} } = {}) {
+  const h = { 'content-type': type, ...headers };
+  if (origin) h.origin = origin;
+  return new Request(`${ORIGIN}${path}`, { method: 'POST', headers: h, body: typeof body === 'string' ? body : JSON.stringify(body) });
+}
+
+/** One test world: fake PayPal, memory ledger, fake clock, deterministic references. */
+function world(paypalOptions = {}) {
+  const pp = fakePayPal(paypalOptions);
+  const ledger = new MemoryLedger();
+  const sequence = [];
+  const tracked = {
+    create: async (item) => {
+      sequence.push(`ledger:create:${item.payment.state}`);
+      return ledger.create(item);
+    },
+    get: (r) => ledger.get(r),
+    update: (r, v, n) => ledger.update(r, v, n),
+    claim: (...a) => ledger.claim(...a),
+    release: (...a) => ledger.release(...a),
+    due: (...a) => ledger.due(...a),
+  };
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith('/v2/checkout/orders')) sequence.push('paypal:create');
+    return pp.fetch(url, init);
+  };
+  let clock = Date.UTC(2026, 11, 6, 12);
+  let n = 0;
+  const deps = {
+    fetch: fetchImpl,
+    ledgerFor: () => tracked,
+    now: () => (clock += 1000),
+    random: () => `${(++n).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`,
+  };
+  const orderDeps = { ...deps, settings: READY_SETTINGS, catalogue: CATALOGUE };
+  const logs = [];
+  const run = async (fn) => {
+    const { result, lines } = await captureLogs(fn);
+    logs.push(...lines);
+    return result;
+  };
+  return {
+    pp,
+    ledger,
+    sequence,
+    logs,
+    deps,
+    order: (body = { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN }, env = ENV, opts) =>
+      run(() => handleOrder(post('/api/donate/order', body, opts), env, orderDeps)),
+    capture: (body, env = ENV, opts) => run(() => handleCapture(post('/api/donate/capture', body, opts), env, deps)),
+    webhook: (event, headers, env = ENV) =>
+      run(() => handleWebhook(post('/api/donate/webhook', typeof event === 'string' ? event : JSON.stringify(event), { origin: null, headers }), env, deps)),
+    /** Creates and approves an order; returns { workRef, orderId }. */
+    async approvedOrder() {
+      const res = await this.order();
+      assert.equal(res.status, 200);
+      const { workRef, orderId } = await res.json();
+      pp.approve(orderId);
+      return { workRef, orderId };
+    },
+  };
+}
+
+function assertCleanLogs(logs) {
+  assert.ok(logs.length > 0, 'something was logged');
+  for (const line of logs) {
+    assert.match(line, /^\[donate\/(order|capture|webhook)\] /);
+    for (const secret of FORBIDDEN_IN_LOGS) assert.ok(!line.includes(secret), `log line leaks ${secret}: ${line}`);
+  }
+}
+
+describe('POST /api/donate/order', () => {
+  it('prices on the server, stores the work item BEFORE calling PayPal, and returns itemised totals', async () => {
+    const w = world();
+    const res = await w.order();
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.match(body.workRef, /^DW-[0-9a-f]{16}$/);
+    assert.deepEqual(body.totals, {
+      currency: 'GBP',
+      lines: [
+        { slug: 'fund-a', name: 'Fund A', amountPence: 2500 },
+        { slug: 'fund-b', name: 'Fund B', amountPence: 1000 },
+      ],
+      donationPence: 3500,
+      contributionPence: 70,
+      contributionPercent: 2,
+      totalPence: 3570,
+    });
+    assert.deepEqual(w.sequence, ['ledger:create:pending', 'paypal:create']);
+    const item = await w.ledger.get(body.workRef);
+    assert.deepEqual([item.payment.state, item.payment.orderId, item.amountPence, item.currency], ['order-created', body.orderId, 3570, 'GBP']);
+    const [create] = w.pp.createCalls();
+    assert.equal(create.headers['PayPal-Request-Id'], paypalRequestId(body.workRef, 'create'));
+    assert.equal(JSON.parse(create.body).purchase_units[0].amount.value, '35.70');
+    // Turnstile was checked server-side with the donation action.
+    const ts = w.pp.calls.find((c) => c.url.startsWith('https://challenges.cloudflare.com/'));
+    assert.ok(ts && new URLSearchParams(ts.body).get('response') === TURNSTILE_TOKEN);
+    assertCleanLogs(w.logs);
+  });
+
+  it('honours an unticked contribution', async () => {
+    const w = world();
+    const res = await w.order({ lines: BASKET, contribution: false, turnstileToken: TURNSTILE_TOKEN });
+    const body = await res.json();
+    assert.equal(body.totals.contributionPence, 0);
+    assert.equal(body.totals.totalPence, 3500);
+  });
+
+  it('accepts no prices, totals or personal data from the browser', async () => {
+    const w = world();
+    const email = ['donor', 'example.org'].join('@');
+    for (const extra of [{ totalPence: 1 }, { email }, { name: 'A Donor' }, { amount: '0.01' }]) {
+      const res = await w.order({ lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN, ...extra });
+      assert.equal(res.status, 400, JSON.stringify(Object.keys(extra)));
+    }
+    const tampered = await w.order({ lines: [{ slug: 'fund-a', amountPence: 2500, unitPrice: 1 }], contribution: true, turnstileToken: TURNSTILE_TOKEN });
+    assert.equal(tampered.status, 422);
+    assert.equal(w.pp.calls.length, 0, 'nothing reached Turnstile or PayPal');
+    assert.ok(w.logs.every((l) => !l.includes(email)));
+  });
+
+  it('rejects unknown and duplicate funds, bad amounts and other currencies with 422 before any call', async () => {
+    const w = world();
+    const cases = [
+      [{ lines: [{ slug: 'nope', amountPence: 100 }], contribution: true }, 'unknown-fund'],
+      [{ lines: [BASKET[0], BASKET[0]], contribution: true }, 'duplicate-fund'],
+      [{ lines: [{ slug: 'fund-a', amountPence: 0 }], contribution: true }, 'bad-amount'],
+      [{ lines: [{ slug: 'fund-a', amountPence: 10.5 }], contribution: true }, 'bad-amount'],
+      [{ lines: BASKET, contribution: true, currency: 'EUR' }, 'unsupported-currency'],
+    ];
+    for (const [input, code] of cases) {
+      const res = await w.order({ ...input, turnstileToken: TURNSTILE_TOKEN });
+      assert.equal(res.status, 422);
+      assert.equal((await res.json()).code, code);
+    }
+    assert.equal(w.pp.calls.length, 0);
+  });
+
+  it('refuses cross-origin requests, non-JSON and bodies over 10,000 UTF-8 bytes', async () => {
+    const w = world();
+    assert.equal((await w.order(undefined, ENV, { origin: 'https://example.com' })).status, 403);
+    assert.equal((await w.order(undefined, ENV, { origin: null })).status, 403);
+    assert.equal((await w.order('lines=x', ENV, { type: 'application/x-www-form-urlencoded' })).status, 400);
+    assert.equal((await w.order('{not json', ENV)).status, 400);
+    // 3,400 three-byte characters: under 10,000 UTF-16 units but over 10,000 bytes.
+    const big = { lines: BASKET, contribution: true, turnstileToken: '€'.repeat(3400) };
+    assert.equal((await w.order(big)).status, 400);
+    assert.equal(w.pp.calls.length, 0);
+  });
+
+  it('fails closed with 503 and no network call when not configured', async () => {
+    const w = world();
+    const refuse = async () => {
+      throw new Error('no call expected');
+    };
+    const body = { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN };
+    // The real content (online payment off, fund codes null) is covered by the next test.
+    const cases = [
+      [ENV, { ledgerFor: () => null }], // the ledger adapter is planned: default
+      [{ ...ENV, PAYPAL_MODE: 'live' }, {}], // live mode without the owner's approval
+      [{ ...ENV, PAYPAL_LIVE_APPROVED: 'true' }, {}],
+      [{ ...ENV, PAYPAL_CLIENT_SECRET: '' }, {}],
+      [{ ...ENV, TURNSTILE_SECRET_KEY: '' }, {}],
+      [ENV, { settings: { ...READY_SETTINGS, onlinePayment: false } }],
+      [ENV, { settings: { ...READY_SETTINGS, minimumGiftGbp: null } }],
+      [ENV, { settings: { ...READY_SETTINGS, donorContributionPercent: null } }],
+      [ENV, { catalogue: { funds: [{ ...CATALOGUE.funds[0], code: null }, CATALOGUE.funds[1]] } }],
+    ];
+    for (const [env, over] of cases) {
+      const deps = { ...w.deps, settings: READY_SETTINGS, catalogue: CATALOGUE, fetch: refuse, ...over };
+      const { result: res, lines } = await captureLogs(() => handleOrder(post('/api/donate/order', body), env, deps));
+      assert.equal(res.status, 503, JSON.stringify(over));
+      assert.equal((await res.json()).code, 'unavailable');
+      for (const l of lines) assert.ok(!l.includes(CLIENT_SECRET));
+    }
+    assert.equal((await w.ledger.due(Date.now() * 2, 10)).length, 0);
+  });
+
+  it('the real repository today refuses, naming missing settings only', async () => {
+    const w = world();
+    const { result: res, lines } = await captureLogs(() =>
+      handleOrder(post('/api/donate/order', { lines: [{ slug: 'general-donation', amountPence: 2500 }], contribution: true, turnstileToken: TURNSTILE_TOKEN }), ENV, {
+        ...w.deps,
+        fetch: async () => {
+          throw new Error('no call expected');
+        },
+      }),
+    );
+    assert.equal(res.status, 503);
+    assert.deepEqual(lines, ['[donate/order] not ready: onlinePayment,minimumGiftGbp,fundCode:general-donation (status 503)']);
+  });
+
+  it('a failed Turnstile check creates nothing', async () => {
+    const w = world({ turnstile: false });
+    const res = await w.order();
+    assert.equal(res.status, 403);
+    assert.equal(w.pp.createCalls().length, 0);
+    assert.deepEqual(w.sequence, []);
+  });
+
+  it('a rejected PayPal order marks the item failed; a timeout leaves it pending with no order id', async () => {
+    for (const [create, state] of [
+      ['reject', 'failed'],
+      ['timeout', 'pending'],
+      ['malformed', 'pending'],
+    ]) {
+      const w = world({ create });
+      const res = await w.order();
+      assert.equal(res.status, 502, create);
+      // The first reference the fake random source yields (crypto.randomUUID shape, dashes removed, 16 hex).
+      const item = await w.ledger.get('DW-0000000100004000');
+      assert.equal(item.payment.state, state, create);
+      assert.equal(item.payment.orderId, null);
+      assertCleanLogs(w.logs);
+    }
+  });
+
+  it('adds the donate Turnstile action alongside the forms’ actions', () => {
+    assert.deepEqual(TURNSTILE_ACTIONS, { contact: 'contact', giftAid: 'gift-aid', donate: 'donate' });
+    assert.equal(new Set(Object.values(TURNSTILE_ACTIONS)).size, Object.keys(TURNSTILE_ACTIONS).length);
+  });
+});
+
+describe('default wiring (no ledger adapter yet)', () => {
+  it('every endpoint answers 503 before any network call, as deployed today', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new Error('no network call may be made');
+    };
+    try {
+      const { result } = await captureLogs(async () => [
+        await handleOrder(post('/api/donate/order', { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN }), ENV),
+        await handleCapture(post('/api/donate/capture', { workRef: 'DW-0123456789abcdef', orderId: 'ORDER1' }), ENV),
+        await handleWebhook(
+          post('/api/donate/webhook', { event_type: 'PAYMENT.CAPTURE.COMPLETED' }, {
+            origin: null,
+            headers: {
+              'paypal-auth-algo': 'a',
+              'paypal-cert-url': 'b',
+              'paypal-transmission-id': 'c',
+              'paypal-transmission-sig': 'd',
+              'paypal-transmission-time': 'e',
+            },
+          }),
+          ENV,
+        ),
+      ]);
+      assert.deepEqual(result.map((r) => r.status), [503, 503, 503]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+describe('POST /api/donate/capture', () => {
+  it('captures, verifies server-side and records the capture', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const res = await w.capture({ workRef, orderId });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, status: 'captured', workRef });
+    const item = await w.ledger.get(workRef);
+    assert.equal(item.payment.state, 'captured');
+    assert.equal(item.payment.captureId, `CAP${orderId.slice(2)}`);
+    assert.equal(item.recording.state, 'pending');
+    const [call] = w.pp.captureCalls();
+    assert.equal(call.headers['PayPal-Request-Id'], paypalRequestId(workRef, 'capture'));
+    assert.equal(call.headers.Prefer, 'return=representation');
+    assertCleanLogs(w.logs);
+  });
+
+  it('a repeated request returns the same success and never calls PayPal again', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const first = await (await w.capture({ workRef, orderId })).json();
+    const callsBefore = w.pp.calls.length;
+    const version = (await w.ledger.get(workRef)).version;
+    for (let i = 0; i < 3; i++) {
+      const again = await w.capture({ workRef, orderId });
+      assert.equal(again.status, 200);
+      assert.deepEqual(await again.json(), first);
+    }
+    assert.equal(w.pp.calls.length, callsBefore, 'no PayPal call at all');
+    assert.equal(w.pp.captureCalls().length, 1);
+    assert.equal((await w.ledger.get(workRef)).version, version);
+  });
+
+  it('concurrent requests make exactly one capture call', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const results = await Promise.all([w.capture({ workRef, orderId }), w.capture({ workRef, orderId }), w.capture({ workRef, orderId })]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 202, 202]);
+    assert.equal(w.pp.captureCalls().length, 1);
+    assert.equal((await (await w.capture({ workRef, orderId })).json()).status, 'captured');
+    assert.equal(w.pp.captureCalls().length, 1);
+  });
+
+  it('timeout after PayPal captured: capture-unknown, then reconciliation finds COMPLETED; one capture call ever', async () => {
+    const w = world({ capture: 'timeout-after-capture' });
+    const { workRef, orderId } = await w.approvedOrder();
+    const first = await w.capture({ workRef, orderId });
+    assert.equal(first.status, 202);
+    assert.equal((await first.json()).code, 'pending');
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
+
+    w.pp.state.capture = 'complete'; // PayPal is healthy again
+    const getsBefore = w.pp.calls.filter((c) => c.method === 'GET').length;
+    const second = await w.capture({ workRef, orderId });
+    assert.equal(second.status, 200);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'captured');
+    assert.equal(w.pp.calls.filter((c) => c.method === 'GET').length, getsBefore + 1, 'reconciled with GET order');
+    assert.equal(w.pp.captureCalls().length, 1, 'exactly one capture call ever made');
+    await w.capture({ workRef, orderId });
+    assert.equal(w.pp.captureCalls().length, 1);
+  });
+
+  it('timeout before PayPal captured: reconciliation sees the order approved, then captures with the same PayPal-Request-Id', async () => {
+    const w = world({ capture: 'timeout-before-capture' });
+    const { workRef, orderId } = await w.approvedOrder();
+    assert.equal((await w.capture({ workRef, orderId })).status, 202);
+    w.pp.state.capture = 'complete';
+    assert.equal((await w.capture({ workRef, orderId })).status, 200);
+    const ids = w.pp.captureCalls().map((c) => c.headers['PayPal-Request-Id']);
+    assert.deepEqual(ids, [paypalRequestId(workRef, 'capture'), paypalRequestId(workRef, 'capture')]);
+    assert.equal(w.pp.orders.get(orderId).capture.status, 'COMPLETED');
+  });
+
+  it('a declined payment is failed and never captured again', async () => {
+    const w = world({ capture: 'decline' });
+    const { workRef, orderId } = await w.approvedOrder();
+    const res = await w.capture({ workRef, orderId });
+    assert.equal(res.status, 402);
+    assert.equal((await res.json()).code, 'declined');
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'failed');
+    w.pp.state.capture = 'complete';
+    assert.equal((await w.capture({ workRef, orderId })).status, 409);
+    assert.equal(w.pp.captureCalls().length, 1);
+    assertCleanLogs(w.logs);
+  });
+
+  it('a capture PayPal still holds as PENDING is not paid', async () => {
+    const w = world({ capture: 'pending' });
+    const { workRef, orderId } = await w.approvedOrder();
+    assert.equal((await w.capture({ workRef, orderId })).status, 202);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
+    // A retry reconciles (GET) and does not capture again.
+    assert.equal((await w.capture({ workRef, orderId })).status, 202);
+    assert.equal(w.pp.captureCalls().length, 1);
+  });
+
+  it('a malformed capture response is unknown, then reconciled', async () => {
+    const w = world({ capture: 'malformed' });
+    const { workRef, orderId } = await w.approvedOrder();
+    assert.equal((await w.capture({ workRef, orderId })).status, 202);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
+    assert.equal((await w.capture({ workRef, orderId })).status, 200);
+    assert.equal(w.pp.captureCalls().length, 1);
+  });
+
+  it('amount, currency, custom_id or order id mismatch: not paid', async () => {
+    const tampers = {
+      amount: (o) => ((o.purchase_units[0].payments.captures[0].amount.value = '0.01'), o),
+      currency: (o) => ((o.purchase_units[0].payments.captures[0].amount.currency_code = 'USD'), o),
+      customId: (o) => ((o.purchase_units[0].payments.captures[0].custom_id = 'DW-ffffffffffffffff'), o),
+      orderId: (o) => ({ ...o, id: 'ORDER-OTHER' }),
+    };
+    for (const [name, tamper] of Object.entries(tampers)) {
+      const w = world({ capture: tamper });
+      const { workRef, orderId } = await w.approvedOrder();
+      const res = await w.capture({ workRef, orderId });
+      assert.equal(res.status, 502, name);
+      assert.equal((await res.json()).code, 'not-verified', name);
+      const item = await w.ledger.get(workRef);
+      assert.equal(item.payment.state, 'capture-unknown', name);
+      assert.equal(item.payment.captureId, null, name);
+    }
+  });
+
+  it('capture before donor approval is not charged and is captured once approved', async () => {
+    const w = world();
+    const res = await w.order();
+    const { workRef, orderId } = await res.json();
+    const early = await w.capture({ workRef, orderId });
+    assert.equal(early.status, 409);
+    assert.equal((await early.json()).code, 'not-approved');
+    w.pp.approve(orderId);
+    assert.equal((await w.capture({ workRef, orderId })).status, 200);
+    assert.equal(w.pp.orders.get(orderId).capture.status, 'COMPLETED');
+  });
+
+  it('never accepts a browser amount or success flag, a wrong order id or a bad reference', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    for (const body of [
+      { workRef, orderId, amountPence: 1 },
+      { workRef, orderId, status: 'COMPLETED' },
+      { workRef, orderId, paid: true },
+      { workRef: 'DW-x', orderId },
+      { workRef, orderId: '../x' },
+      { workRef },
+    ]) {
+      assert.equal((await w.capture(body)).status, 400, JSON.stringify(Object.keys(body)));
+    }
+    assert.equal((await w.capture({ workRef, orderId: 'ORDER-OTHER' })).status, 404);
+    assert.equal((await w.capture({ workRef: 'DW-ffffffffffffffff', orderId })).status, 404);
+    assert.equal((await w.capture({ workRef, orderId }, ENV, { origin: 'https://example.com' })).status, 403);
+    assert.equal(w.pp.captureCalls().length, 0);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'order-created');
+  });
+
+  it('fails closed with 503 when the ledger or PayPal is not configured', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const calls = w.pp.calls.length;
+    for (const [env, over] of [
+      [ENV, { ledgerFor: () => null }],
+      [{ ...ENV, PAYPAL_MODE: 'live' }, {}],
+    ]) {
+      const res = await captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, orderId }), env, { ...w.deps, ...over }));
+      assert.equal(res.result.status, 503);
+    }
+    assert.equal(w.pp.calls.length, calls);
+  });
+});
+
+describe('POST /api/donate/webhook', () => {
+  const SIGNED = {
+    'paypal-auth-algo': 'SHA256withRSA',
+    'paypal-cert-url': 'https://api.sandbox.paypal.com/v1/notifications/certs/CERT-SYNTHETIC',
+    'paypal-transmission-id': 'tx-SYNTHETIC',
+    'paypal-transmission-sig': 'sig-SYNTHETIC',
+    'paypal-transmission-time': '2026-12-06T12:00:00Z',
+  };
+  const completedEvent = (workRef, orderId) => ({
+    id: 'WH-EVENT-SYNTHETIC',
+    event_type: 'PAYMENT.CAPTURE.COMPLETED',
+    resource: {
+      id: 'CAP-SYNTHETIC',
+      status: 'COMPLETED',
+      amount: { currency_code: 'GBP', value: '35.70' },
+      custom_id: workRef,
+      supplementary_data: { related_ids: { order_id: orderId } },
+    },
+  });
+
+  /** An item whose capture timed out after PayPal captured it: the webhook should settle it. */
+  async function uncertain() {
+    const w = world({ capture: 'timeout-after-capture' });
+    const ids = await w.approvedOrder();
+    assert.equal((await w.capture(ids)).status, 202);
+    return { w, ...ids };
+  }
+
+  it('rejects a bad signature with 400 and changes nothing', async () => {
+    const { w, workRef, orderId } = await uncertain();
+    w.pp.state.verify = 'FAILURE';
+    const before = await w.ledger.get(workRef);
+    const calls = w.pp.calls.length;
+    const res = await w.webhook(completedEvent(workRef, orderId), SIGNED);
+    assert.equal(res.status, 400);
+    assert.deepEqual(await w.ledger.get(workRef), before);
+    const after = w.pp.calls.slice(calls);
+    assert.ok(after.every((c) => !c.url.includes('/v2/checkout/orders')), 'no order lookup or capture');
+    assertCleanLogs(w.logs);
+  });
+
+  it('rejects missing signature headers or a non-JSON body without calling PayPal', async () => {
+    const { w, workRef, orderId } = await uncertain();
+    const calls = w.pp.calls.length;
+    const { 'paypal-transmission-sig': _, ...unsigned } = SIGNED;
+    assert.equal((await w.webhook(completedEvent(workRef, orderId), unsigned)).status, 400);
+    assert.equal((await w.webhook('not json', SIGNED)).status, 400);
+    assert.equal(w.pp.calls.length, calls);
+  });
+
+  it('PAYMENT.CAPTURE.COMPLETED reconciles the item from custom_id; a replay is a no-op; it never captures', async () => {
+    const { w, workRef, orderId } = await uncertain();
+    const res = await w.webhook(completedEvent(workRef, orderId), SIGNED);
+    assert.equal(res.status, 200);
+    const item = await w.ledger.get(workRef);
+    assert.equal(item.payment.state, 'captured');
+    const lookups = w.pp.calls.filter((c) => c.method === 'GET').length;
+    for (let i = 0; i < 3; i++) assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED)).status, 200);
+    assert.deepEqual(await w.ledger.get(workRef), item, 'replay changed nothing');
+    assert.equal(w.pp.calls.filter((c) => c.method === 'GET').length, lookups, 'replay made no PayPal lookups');
+    assert.equal(w.pp.captureCalls().length, 1);
+    // And the browser's retry now sees the same success.
+    assert.equal((await w.capture({ workRef, orderId })).status, 200);
+    assert.equal(w.pp.captureCalls().length, 1);
+    assertCleanLogs(w.logs);
+  });
+
+  it('ignores unknown event types and unknown references with 200', async () => {
+    const { w, workRef, orderId } = await uncertain();
+    const before = await w.ledger.get(workRef);
+    assert.equal((await w.webhook({ ...completedEvent(workRef, orderId), event_type: 'CHECKOUT.ORDER.APPROVED' }, SIGNED)).status, 200);
+    assert.equal((await w.webhook(completedEvent('DW-ffffffffffffffff', orderId), SIGNED)).status, 200);
+    assert.equal((await w.webhook(completedEvent('not-a-ref', orderId), SIGNED)).status, 200);
+    assert.equal((await w.webhook(completedEvent(workRef, 'ORDER-OTHER'), SIGNED)).status, 200);
+    assert.deepEqual(await w.ledger.get(workRef), before);
+  });
+
+  it('answers 503 (so PayPal retries) when it cannot verify or is not configured', async () => {
+    const { w, workRef, orderId } = await uncertain();
+    assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED, { ...ENV, PAYPAL_WEBHOOK_ID: '' })).status, 503);
+    assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED, { ...ENV, PAYPAL_MODE: 'live' })).status, 503);
+    w.pp.state.verify = 'MAYBE';
+    assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED)).status, 503);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
+  });
+});
