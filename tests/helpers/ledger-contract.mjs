@@ -1,5 +1,6 @@
 // T-086 (#160): the behaviour every WorkLedger adapter must have (lib/donation/ledger.ts). The in-memory ledger
-// runs it in tests/unit/donation-ledger.test.mjs; a future Apps Script adapter must pass the same suite.
+// runs it in tests/unit/donation-ledger.test.mjs; the Apps Script adapter runs the same suite against the sandboxed
+// Donations.gs in tests/unit/donation-apps-script-ledger.test.mjs.
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { newWorkItem } from '../../lib/donation/workflow.ts';

@@ -10,7 +10,12 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 const BROWSER_ROOTS = ['app', 'components', 'lib'];
-const SERVER_ONLY = [/(^|\/)functions\//, /lib\/contact\/(gmail|sheet|turnstile)(\.ts)?$/, /lib\/giftaid\/sheet(\.ts)?$/];
+const SERVER_ONLY = [
+  /(^|\/)functions\//,
+  /lib\/contact\/(gmail|sheet|turnstile)(\.ts)?$/,
+  /lib\/giftaid\/sheet(\.ts)?$/,
+  /lib\/donation\/appsScriptLedger(\.ts)?$/, // T-086: signed calls to the donations Sheet
+];
 const PUBLIC_BY_DESIGN = new Set(['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
 
 function files(dir) {
@@ -22,10 +27,10 @@ function files(dir) {
   });
 }
 
-// Server-side helpers that the functions use live under lib/contact and lib/giftaid; they may read env (they get it
-// as a parameter, not from process.env) and may import each other. Everything else under the roots can end up in
-// browser bundles.
-const isServerHelper = (p) => /^lib\/(contact|giftaid)\//.test(p);
+// Server-side helpers that the functions use live under lib/contact and lib/giftaid, plus the donation workflow's
+// signed Sheet clients; they may read env (they get it as a parameter, not from process.env) and may import each
+// other. Everything else under the roots can end up in browser bundles.
+const isServerHelper = (p) => /^lib\/(contact|giftaid)\//.test(p) || /^lib\/donation\/appsScriptLedger\.ts$/.test(p);
 const browserFiles = BROWSER_ROOTS.flatMap(files).filter((p) => !isServerHelper(p));
 
 describe('secrets never reach the browser (T-034)', () => {
