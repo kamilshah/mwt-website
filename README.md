@@ -36,7 +36,7 @@ Staff and volunteers edit pages in the website editor at `/admin/` (no coding). 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | Build on Pass | PRs, `main` | Lint, types, tests, spell check, privacy scan, **one** build, then E2E tests, the quality report (Lighthouse, page weight vs `main`) and the preview package (the site plus its pre-built Pages Functions bundle, with no secrets), all from that build; *Deploy Preview* deploys it. Docs-only PRs stop after the checks; Lighthouse runs only when pages could change; the AI spell check report runs only when spelling fails (T-059) |
-| AI PR Reviewer | PRs | Address scan plus evidence-based AI review (`scripts/ai-review.mjs`; Gemini by default, `AI_PROVIDER=claude` for Claude). Verdict: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN (adds the `needs-human` label) or NONE; advisory only |
+| AI PR Reviewer | PRs | Address scan plus evidence-based AI review (`scripts/ai-review.mjs`; Gemini by default, `AI_PROVIDER=claude` for Claude). Verdict: APPROVED, CHANGES_REQUESTED, BLOCKED (a clean result could not be established; the reason is in the comment) or NONE; advisory only |
 | AI PR Description | PRs | Adds an AI summary block to the PR body, keeping what you wrote |
 | Dev & Tester | Manual only (paused) | Writes feature code, then tests (Gemini by default); fixes failing tests in `fix-tests` mode; tests run in a job with no secrets before anything is pushed |
 | Agent Review Fix / `/ai-fix` | Reviewer verdict, PR comments | Gemini proposes fixes |

@@ -200,6 +200,23 @@ describe('workflow hardening', () => {
     assert.doesNotMatch(text, /needs-human|needs human label/i, 'gatekeeper must not create or depend on a human-review label');
     assert.match(text, /Merge Gatekeeper blocked this PR/);
   });
+
+  it('no workflow creates, applies or waits for the retired needs-human label or NEEDS_HUMAN verdict', () => {
+    for (const { name, text } of workflows) assert.doesNotMatch(text, /needs-human|NEEDS_HUMAN/i, name);
+  });
+
+  it('workflows only compare against verdicts that ai-review.mjs can return', () => {
+    const script = readFileSync(new URL('../../scripts/ai-review.mjs', import.meta.url), 'utf8');
+    const icons = script.match(/const icon = \{([^}]+)\}\[decision\.verdict\]/);
+    assert.ok(icons, 'verdict icon table found');
+    const verdicts = [...icons[1].matchAll(/([A-Z_]+):/g)].map((m) => m[1]);
+    assert.ok(verdicts.includes('BLOCKED'));
+    const used = workflows.flatMap(({ name, text }) =>
+      [...text.matchAll(/(?:verdict\.txt\)"\s*!?=\s*"|verdict:)([A-Z_]{3,})/g)].map((m) => [name, m[1]]),
+    );
+    assert.ok(used.length > 0, 'at least one workflow reads a verdict');
+    for (const [name, verdict] of used) assert.ok(verdicts.includes(verdict), `${name}: ${verdict}`);
+  });
 });
 
 // T-059: GitHub Actions minutes are billed once the repository is private.
