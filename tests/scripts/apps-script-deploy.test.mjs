@@ -19,7 +19,7 @@ describe('Deploy Apps Script workflow (T-039)', () => {
     assert.doesNotMatch(on, /^\s+(push|pull_request|pull_request_target|schedule|workflow_run|release):/m);
   });
 
-  it('needs the approved "apps-script" environment and has a read-only token', () => {
+  it('runs queries deployments in the approved "apps-script" environment, with a read-only token (Gift Aid: check-deploy-gates.test.mjs)', () => {
     assert.match(workflow, /^\s+environment: apps-script$/m);
     assert.match(workflow, /^permissions:\n\s+contents: read$/m);
   });
@@ -27,13 +27,19 @@ describe('Deploy Apps Script workflow (T-039)', () => {
   it('uses the Google credentials only to write a private file, and always removes it', () => {
     const uses = [...workflow.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]);
     assert.deepEqual([...new Set(uses)], ['CLASP_CREDENTIALS']);
-    const step = workflow.split('- name: Write Google credentials')[1].split('- name:')[0];
-    assert.match(step, /umask 077/);
-    assert.match(step, /printf '%s' "\$CLASP_CREDENTIALS" > "\$RUNNER_TEMP\/clasprc\.json"/);
+    const steps = workflow.split('- name: Write Google credentials').slice(1).map((s) => s.split('- name:')[0]);
+    assert.equal(steps.length, 2, 'one per script');
+    for (const step of steps) {
+      assert.match(step, /umask 077/);
+      assert.match(step, /printf '%s' "\$CLASP_CREDENTIALS" > "\$RUNNER_TEMP\/clasprc\.json"/);
+    }
     assert.doesNotMatch(workflow, /set -x|echo "\$CLASP_CREDENTIALS|cat .*clasprc/);
-    const cleanup = workflow.split('- name: Remove Google credentials')[1];
-    assert.match(cleanup, /if: always\(\)/);
-    assert.match(cleanup, /rm -f "\$RUNNER_TEMP\/clasprc\.json"/);
+    const cleanups = workflow.split('- name: Remove Google credentials').slice(1);
+    assert.equal(cleanups.length, 2, 'one per script');
+    for (const cleanup of cleanups) {
+      assert.match(cleanup, /if: always\(\)/);
+      assert.match(cleanup, /rm -f "\$RUNNER_TEMP\/clasprc\.json"/);
+    }
   });
 
   it('pins clasp to an exact version', () => {
