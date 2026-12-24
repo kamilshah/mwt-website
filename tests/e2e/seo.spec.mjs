@@ -61,6 +61,16 @@ test.describe('SEO (REQ-SEO-001)', () => {
     }
   });
 
+  test('an unknown address gets a 404 page that is kept out of search and claims no other address (#203)', async ({ page }) => {
+    const response = await page.goto('/this-page-does-not-exist/');
+    expect(response.status()).toBe(404);
+    await expect(page).toHaveTitle('Page not found | Mercy Welfare Trust');
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /^noindex/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+  });
+
   test('fund pages carry a breadcrumb', async ({ page }) => {
     await page.goto('/product/fidya/');
     const blocks = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((b) => JSON.parse(b));
