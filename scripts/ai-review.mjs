@@ -201,7 +201,7 @@ export function renderComment({ headSha, review, verified, unverified, decision,
   const out = [`<!-- agent-review sha:${headSha} verdict:${decision.verdict} -->`, `### AI review ${icon} ${decision.verdict.replace('_', ' ')}`, ''];
   out.push(`_Reviewer: ${provider}. ${files.length} file(s). Verdict decided by \`scripts/ai-review.mjs\`: ${decision.reasons.join('; ')}._`, '');
   if (!review) {
-    out.push('The AI review could not run; see the workflow log. Treat the automated review as NOT TESTED and apply the independent Checker requirement for this PR's risk tier.');
+    out.push('The AI review could not run; see the workflow log. Treat the automated review as NOT TESTED and apply the independent Checker requirement for this PR’s risk tier.');
     return `${out.join('\n')}\n`;
   }
   out.push(cell(review.summary) || '_The model gave no summary._', '');
