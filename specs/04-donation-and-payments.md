@@ -51,6 +51,10 @@ Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the res
 3. Checkout (`/donate/basket/`): optional title, name, email and home address with country (all required, owner 2026-12-02), unticked email marketing opt-in, unticked "no post" opt-out (updates and appeals by post otherwise), optional Gift Aid declaration (`05` §2–§3), processing-fee box ticked by default with the fee and total shown by the button (fee rate `[TBD – Treasurer]`), PayPal and card buttons.
 4. Server: amounts recalculated from `content/funds.json`, PayPal order created, captured and verified; one row per fund line written to the Donations tab; receipt emailed from Apps Script.
 5. Confirmation: `/donate/thank-you` (funds and amounts only).
+- **Live payments need two independent switches (owner, 2026-12-06, #129).** Sandbox is the default. The live PayPal API is used only when all of these hold; any other combination is a configuration error and no PayPal call is made:
+  - online payment is on: `onlinePayment` is `true` in `content/checkout.json`, changed only through a pull request the Treasurer reviews;
+  - live mode is on: the Cloudflare **Production** settings `PAYPAL_MODE` is `live` **and** `PAYPAL_LIVE_APPROVED` is `true`. Only the owner sets the second, by hand, after the sandbox trial has passed and the owner has recorded the approval. No developer, AI agent, CI job, deployment or the Treasurer sets it (`09` §7).
+  - Sandbox and live credentials are separate and never mixed: a credential PayPal refuses for the chosen mode stops the payment, and nothing falls back to the other mode.
 - Cancel: the basket is kept and the donor returns to checkout. Errors: a plain message with info@mercywelfaretrust.com; nothing is recorded as paid.
 - Recurring: no online subscriptions; monthly giving is by standing order (`/bank-transfer/`).
 - Refunds and disputes: `[TBD – Treasurer]`.
