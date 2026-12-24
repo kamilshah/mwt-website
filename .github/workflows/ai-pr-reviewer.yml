@@ -111,7 +111,7 @@ jobs:
       - name: Review PR diff and post comment
         # T-031: scripts/ai-review.mjs asks the model (Gemini by default, or Claude when the repo
         # variable AI_PROVIDER=claude) for structured findings that must quote the diff, then
-        # decides the verdict itself: APPROVED, CHANGES_REQUESTED, NEEDS_HUMAN or NONE. Advisory:
+        # decides the verdict itself: APPROVED, CHANGES_REQUESTED, BLOCKED or NONE. Advisory:
         # the verdict never fails this job; only the address scan does. A human still merges.
         env:
           AI_PROVIDER: ${{ vars.AI_PROVIDER || vars.AI_REVIEW_PROVIDER || 'gemini' }}
@@ -137,12 +137,6 @@ jobs:
           # Run from the base checkout: its AGENTS.md and specs are the rules the change is checked against.
           (cd .review-base && ADDRESS_FINDINGS="$(cat ../addr_findings.txt)" node scripts/ai-review.mjs ../pr.diff ../review.md ../verdict.txt)
           gh pr comment "$PR_NUMBER" --body-file review.md
-
-          # NEEDS_HUMAN: label the PR so the Merge Gatekeeper never auto-merges it.
-          if [ "$(cat verdict.txt)" = "NEEDS_HUMAN" ]; then
-            gh label create needs-human --color FBCA04 --description "A person must review this PR" >/dev/null 2>&1 || true
-            gh pr edit "$PR_NUMBER" --add-label needs-human >/dev/null || true
-          fi
 
           if [ "$HAS_ADDRESS_RISK" = "true" ]; then
             echo "Failing workflow due to UK address or postcode pattern in added site lines."

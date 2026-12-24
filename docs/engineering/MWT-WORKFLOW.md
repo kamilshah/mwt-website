@@ -98,7 +98,7 @@ Missing information is named as missing, never invented.
 | Blocked by a decision, an external action or a requirement | `bug`, no `ready`; the blocker is named in the issue and in #150 |
 | Feature request | not `bug` |
 
-There is no `blocked` label. `needs-human` stays reserved for agent and gatekeeper escalation. Claude may add `bug` and `ready` only when the Owner asked it, in the Claude session, to triage that issue, and the issue meets the first row. It then comments the triage evidence. `priority` stays Owner-only.
+There is no `blocked` or `needs-human` workflow label. A blocked review or guardrail records the specific missing evidence, decision or correction in the PR; the risk-tiered Checker requirements in `AGENTS.md` §10 determine whether an independent review is required. No blanket human technical review is imposed. Claude may add `bug` and `ready` only when the Owner asked it, in the Claude session, to triage that issue, and the issue meets the first row. It then comments the triage evidence. `priority` stays Owner-only.
 
 **Fixing.**
 1. Reproduce the bug, or show it with a failing test, and find the root cause.
