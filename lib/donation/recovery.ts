@@ -1,0 +1,116 @@
+// T-091 (#165): owner-controlled recovery for donation work items that keep failing.
+//
+// - resolveManually settles one unsettled stage by hand (a captured payment's recording or receipt, or an unsuccessful
+//   payment's failed/abandoned record), with a reason from a fixed list of
+//   codes (no free text, so no personal data can enter the audit). It closes the delivery work item's stage only:
+//   it never deletes the item, never changes the payment, and never touches the charity's permanent Sheet record.
+// - replayStage makes a failed, unsettled stage due now instead of at its scheduled retry. Only that stage; never
+//   the payment, and never a stage that is already done.
+// - recoveryView lists the items in the recovery (DLQ) view as PII-free rows.
+//
+// Both actions take the item's lease, so they cannot run while the processor is working on the same item. Who the
+// owner is (authentication of the recovery view) is decided by the caller; these functions refuse any other actor.
+// Relative imports only.
+
+import { type WorkLedger, recordEvent } from './ledger.ts';
+import {
+  paymentUnsuccessful,
+  type FailureCategory,
+  type ResolutionReason,
+  type Stage,
+  type StageState,
+  type WorkItem,
+  TransitionError,
+  inRecovery,
+  isResolutionReason,
+  reasonFits,
+} from './workflow.ts';
+
+export { RESOLUTION_REASONS, type ResolutionReason } from './workflow.ts';
+
+export type RecoveryResult =
+  | { ok: true; item: WorkItem }
+  | { ok: false; reason: 'not-owner' | 'invalid-stage' | 'invalid-reason' | 'not-found' | 'busy' | 'not-allowed' | 'conflict' };
+
+type ActionInput = { ledger: WorkLedger; workRef: string; stage: unknown; actor: unknown; now: number; leaseMs?: number };
+
+const OWNER_WORKER = 'owner-recovery';
+const DEFAULT_LEASE_MS = 60_000;
+const isStage = (v: unknown): v is Stage => v === 'recording' || v === 'receipt';
+
+async function underLease(input: ActionInput, act: (stage: Stage) => Promise<RecoveryResult>): Promise<RecoveryResult> {
+  if (input.actor !== 'owner') return { ok: false, reason: 'not-owner' };
+  if (!isStage(input.stage)) return { ok: false, reason: 'invalid-stage' };
+  const stage = input.stage;
+  const claim = await input.ledger.claim(input.workRef, OWNER_WORKER, input.leaseMs ?? DEFAULT_LEASE_MS, input.now);
+  if (!claim.ok) return { ok: false, reason: claim.reason === 'held' ? 'busy' : 'not-found' };
+  try {
+    return await act(stage);
+  } catch (error) {
+    if (error instanceof TransitionError) return { ok: false, reason: 'not-allowed' };
+    throw error;
+  } finally {
+    await input.ledger.release(input.workRef, OWNER_WORKER);
+  }
+}
+
+/**
+ * Settles `stage` by hand. Owner only; needs a captured payment (or, for the recording, a failed or cancelled one), an
+ * unsettled stage that has started, and a reason
+ * code that fits the stage (for example `receipt-sent-manually` only for the receipt).
+ */
+export async function resolveManually(input: ActionInput & { reason: unknown }): Promise<RecoveryResult> {
+  if (input.actor !== 'owner') return { ok: false, reason: 'not-owner' };
+  if (!isResolutionReason(input.reason)) return { ok: false, reason: 'invalid-reason' };
+  if (isStage(input.stage) && !reasonFits(input.reason, input.stage)) return { ok: false, reason: 'invalid-reason' };
+  const reason: ResolutionReason = input.reason;
+  return underLease(input, async (stage) => {
+    const current = await input.ledger.get(input.workRef);
+    if (!current) return { ok: false, reason: 'not-found' };
+    const s = current[stage].state;
+    if (!(current.payment.state === 'captured' || (stage === 'recording' && paymentUnsuccessful(current))) || s === 'done' || s === 'manual' || s === 'not-started') return { ok: false, reason: 'not-allowed' };
+    const r = await recordEvent(input.ledger, input.workRef, { type: 'stage-resolved-manually', stage, reason }, input.now, 'owner');
+    return r.ok ? { ok: true, item: r.item } : { ok: false, reason: r.reason };
+  });
+}
+
+/** Makes a failed, unsettled stage due now. Owner only. The payment and any settled stage are never touched. */
+export async function replayStage(input: ActionInput): Promise<RecoveryResult> {
+  return underLease(input, async (stage) => {
+    const r = await recordEvent(input.ledger, input.workRef, { type: 'stage-replay-requested', stage }, input.now, 'owner');
+    return r.ok ? { ok: true, item: r.item } : { ok: false, reason: r.reason };
+  });
+}
+
+export type RecoveryRow = {
+  workRef: string;
+  stage: Stage;
+  state: StageState;
+  failure: FailureCategory | null;
+  attempts: number;
+  /** ISO timestamps. */
+  nextAttemptAt: string | null;
+  updatedAt: string;
+};
+
+/** PII-free rows for the recovery (DLQ) view: every failed, unsettled stage, oldest item first. */
+export function recoveryView(items: readonly WorkItem[]): RecoveryRow[] {
+  const rows: RecoveryRow[] = [];
+  for (const item of [...items].sort((a, b) => a.createdAt - b.createdAt || a.workRef.localeCompare(b.workRef))) {
+    if (!inRecovery(item)) continue;
+    for (const stage of ['recording', 'receipt'] as const) {
+      const s = item[stage];
+      if (s.attempts === 0 || s.state === 'done' || s.state === 'manual') continue;
+      rows.push({
+        workRef: item.workRef,
+        stage,
+        state: s.state,
+        failure: s.lastFailure,
+        attempts: s.attempts,
+        nextAttemptAt: s.nextAttemptAt === null ? null : new Date(s.nextAttemptAt).toISOString(),
+        updatedAt: new Date(item.updatedAt).toISOString(),
+      });
+    }
+  }
+  return rows;
+}

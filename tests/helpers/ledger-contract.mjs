@@ -56,7 +56,7 @@ export function ledgerContract(makeLedger) {
       if (patch) await ledger.update(ref(n), item.version, { ...item, ...patch(item), version: item.version + 1 });
     };
     const captured = (nextAttemptAt) => (item) => ({
-      payment: { ...item.payment, state: 'captured', captureId: 'C' },
+      payment: { ...item.payment, state: 'captured', captureId: 'SYNTH0CAPTURE01' },
       recording: { ...item.recording, state: 'pending', nextAttemptAt },
     });
     await make(10, 30, captured(100)); // due at 100
