@@ -332,7 +332,7 @@ These are review gates before production use, not blockers to building and testi
 - **Operations:** `donation.append` (exact fields: work reference, capture ID, payment date, fund lines as fund name and amount, the donor's email, surname and postcode, and the Gift Aid flag and checkout reference) and `donation.lookup` (work reference and capture ID). Anything else, or any extra field, is `bad-request`.
 - **Fixed answers, counts only:** `{ ok: true, result }` or `{ ok: false, error }` (`not-configured`, `stale`, `bad-request`, `bad-signature`, `busy`, `error`). A refused request writes nothing.
 - **One writer at a time:** the script lock, waiting at most 10 seconds (`busy` otherwise).
-- **Idempotent by capture ID and line:** a repeat appends nothing, a partial failure is completed by the repeat, and a repeat that differs in date, amount, fund, channel, Gift Aid flag, checkout reference or line count is a `conflict` that writes nothing. Lookups never report a duplicate key or extra line as complete.
+- **Idempotent by capture ID and line:** a repeat appends nothing, a partial failure is completed by the repeat, and a repeat that differs in date, amount, fund, channel, donor email, surname, postcode, Gift Aid flag, checkout reference or line count is a `conflict` that writes nothing. Lookups never report a duplicate key or extra line as complete.
 - **Only completed, verified captures** are sent. Failed and abandoned payments are never sent.
 
 **Field mapping (PROPOSED: the Treasurer reviews it before production use).** One row per fund line, in the tab's existing columns:
