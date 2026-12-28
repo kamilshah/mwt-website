@@ -4,10 +4,12 @@
 // 2. The request must be signed with that secret and under 5 minutes old. It names no donation, so a repeated request
 //    can only do work that is already due.
 // 3. Every setting must be present, or nothing runs.
-// 4. One piece of work is done (lib/donation/run.ts). It never creates or captures an order, so it runs whether or not
-//    online payment is on: earlier payments are still checked, recorded and receipted (specs/04 §3).
+// 4. One piece of work is done (lib/donation/run.ts). It never captures a payment. While online payment is on, it may send
+//    a create request that timed out again, with the same PayPal-Request-Id, so PayPal returns the first order (T-098).
+//    While it is off that is never sent, and earlier payments are still checked, recorded and receipted (specs/04 §3).
 // Logs carry fixed labels, status codes and opaque work references only.
 
+import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { type GmailEnv, type GmailFetch, gmailConfigured } from '../../../lib/contact/gmail.ts';
 import { signRecord } from '../../../lib/contact/sheet.ts';
 import { type DonationScriptFetch, appsScriptLedger } from '../../../lib/donation/appsScriptLedger.ts';
@@ -15,6 +17,7 @@ import { type CheckoutDetails, parseCheckoutDetails, storedDetailsSource } from 
 import { type StoreEnv, donationDetailsStore } from '../../../lib/donation/d1Store.ts';
 import { json, logEvent, readJsonBody } from '../../../lib/donation/http.ts';
 import type { WorkLedger } from '../../../lib/donation/ledger.ts';
+import { resendOrderStep } from '../../../lib/donation/orderRecovery.ts';
 import type { ProcessorSteps } from '../../../lib/donation/processor.ts';
 import { type ReceiptEnv, sendReceipt } from '../../../lib/donation/receipt.ts';
 import { type DonationRecorder, type RecorderEnv, donationRecorder } from '../../../lib/donation/recording.ts';
@@ -37,7 +40,7 @@ export type RunEnv = PayPalEnv &
     DONATION_RUN_SECRET?: string;
   };
 
-export type RunDeps = { fetch: typeof fetch; now: () => number; random: () => number };
+export type RunDeps = { fetch: typeof fetch; now: () => number; random: () => number; onlinePayment: boolean };
 
 export const MAX_RUN_BYTES = 1_000;
 /** The same window as the scripts' own requests. */
@@ -91,8 +94,9 @@ function connect(env: RunEnv, deps: RunDeps): Parts | string {
   return { ledger: ledger.ledger, recorder, paypal: paypal.value, store: store.store, sender };
 }
 
-function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv, log: (label: string) => void): ProcessorSteps {
+function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv, onlinePayment: boolean, log: (label: string) => void): ProcessorSteps {
   return {
+    resendOrder: resendOrderStep({ paypal, store, onlinePayment }),
     /** Asks PayPal what happened to the order. Read only. */
     async reconcileCapture(item) {
       const { orderId } = item.payment;
@@ -139,7 +143,7 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
 }
 
 export async function handleRun(request: Request, env: RunEnv, overrides: Partial<RunDeps> = {}): Promise<Response> {
-  const deps: RunDeps = { fetch: (...args) => fetch(...args), now: Date.now, random: Math.random, ...overrides };
+  const deps: RunDeps = { fetch: (...args) => fetch(...args), now: Date.now, random: Math.random, onlinePayment: checkoutJson.onlinePayment === true, ...overrides };
   const log = (event: string, status?: number) => logEvent('run', event, status);
   if (request.method !== 'POST') return json(405, { ok: false });
 
@@ -163,7 +167,7 @@ export async function handleRun(request: Request, env: RunEnv, overrides: Partia
     const { ledger, store } = parts;
     const result = await runOnce({
       ledger,
-      steps: connectedSteps(parts, env, log),
+      steps: connectedSteps(parts, env, deps.onlinePayment, log),
       removeDetails: async ({ workRef, payloadRef }) =>
         payloadRef !== null && (await removeSettledDetails({ store, ledger, ref: { workRef, payloadRef }, now })).status === 'removed',
       now,

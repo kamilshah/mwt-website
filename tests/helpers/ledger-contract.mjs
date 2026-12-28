@@ -3,7 +3,7 @@
 // Donations.gs in tests/unit/donation-apps-script-ledger.test.mjs.
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
+import { ORDER_CHECKS_MS, ORDER_SEND_LIMIT_MS, applyEvent, dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
 
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
 
@@ -37,17 +37,34 @@ export function ledgerContract(makeLedger) {
   });
 
   it('claim gives one worker an exclusive lease; an expired lease can be taken over (a crashed worker)', async () => {
-    const ledger = await makeLedger();
+    const clock = { now: 10 };
+    const ledger = await makeLedger(clock);
+    const claim = (at, worker, workRef = ref(4)) => ((clock.now = at), ledger.claim(workRef, worker, 1000));
     await ledger.create(newWorkItem({ workRef: ref(4), amountPence: 100, payloadRef: null, now: 1 }));
-    assert.deepEqual(await ledger.claim(ref(4), 'w1', 1000, 10), { ok: true, leaseUntil: 1010 });
-    assert.deepEqual(await ledger.claim(ref(4), 'w2', 1000, 500), { ok: false, reason: 'held' });
-    assert.deepEqual(await ledger.claim(ref(4), 'w1', 1000, 600), { ok: true, leaseUntil: 1600 }, 'the holder can extend');
-    assert.deepEqual(await ledger.claim(ref(4), 'w2', 1000, 1600), { ok: true, leaseUntil: 2600 }, 'expired: taken over');
+    assert.deepEqual(await claim(10, 'w1'), { ok: true, leaseUntil: 1010 });
+    assert.deepEqual(await claim(500, 'w2'), { ok: false, reason: 'held' });
+    assert.deepEqual(await claim(600, 'w1'), { ok: true, leaseUntil: 1600 }, 'the holder can extend');
+    assert.deepEqual(await claim(1599, 'w2'), { ok: false, reason: 'held' }, 'one millisecond before it ends');
+    assert.deepEqual(await claim(1600, 'w2'), { ok: true, leaseUntil: 2600 }, 'expired: taken over');
     await ledger.release(ref(4), 'w1'); // a former holder cannot release someone else's lease
-    assert.deepEqual(await ledger.claim(ref(4), 'w3', 1000, 1700), { ok: false, reason: 'held' });
+    assert.deepEqual(await claim(1700, 'w3'), { ok: false, reason: 'held' });
     await ledger.release(ref(4), 'w2');
-    assert.equal((await ledger.claim(ref(4), 'w3', 1000, 1700)).ok, true);
-    assert.deepEqual(await ledger.claim(ref(98), 'w1', 1000, 1), { ok: false, reason: 'not-found' });
+    assert.equal((await claim(1700, 'w3')).ok, true);
+    assert.deepEqual(await claim(1700, 'w1', ref(98)), { ok: false, reason: 'not-found' });
+  });
+
+  it('only the ledger\'s clock times a lease: a caller\'s time is ignored, fast or slow (T-103)', async () => {
+    const HOUR = 60 * 60 * 1000;
+    const start = 10 * HOUR;
+    const clock = { now: start };
+    const ledger = await makeLedger(clock);
+    await ledger.create(newWorkItem({ workRef: ref(5), amountPence: 100, payloadRef: null, now: start }));
+    // A caller still passing its own time, as the old contract took it, changes nothing.
+    assert.deepEqual(await ledger.claim(ref(5), 'w1', 1000, start - HOUR), { ok: true, leaseUntil: start + 1000 }, 'an hour slow: not shortened');
+    assert.deepEqual(await ledger.claim(ref(5), 'w2', 1000, start + HOUR), { ok: false, reason: 'held' }, 'an hour fast: not stolen');
+    assert.deepEqual(await ledger.claim(ref(5), 'w1', 1000, start + HOUR), { ok: true, leaseUntil: start + 1000 }, 'an hour fast: not extended');
+    clock.now = start + 1000;
+    assert.equal((await ledger.claim(ref(5), 'w2', 1000, start - HOUR)).ok, true, 'an hour slow: an ended lease is not kept alive');
   });
 
   it('due lists only unfinished items with work due, oldest first, up to the limit', async () => {
@@ -116,5 +133,27 @@ export function ledgerContract(makeLedger) {
     assert.deepEqual(await at(HOUR), [ref(40), ref(41), ref(45)]);
     assert.deepEqual(await at(2 * HOUR + 60_000), [ref(40), ref(41), ref(45)]);
     assert.deepEqual(await at(2 * HOUR + 600_000), [ref(45)], 'between the hourly tries');
+  });
+
+  it('an order whose creation is unknown is due at each check and once sending must stop, and an unresolved one never (T-098)', async () => {
+    const ledger = await makeLedger();
+    const store = async (item) => {
+      const { item: first } = await ledger.create(newWorkItem({ workRef: item.workRef, amountPence: 100, payloadRef: null, now: 0 }));
+      assert.equal((await ledger.update(item.workRef, first.version, { ...item, version: first.version + 1 })).ok, true);
+    };
+    const unknown = (n, at) => applyEvent(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef: null, now: 0 }), { type: 'order-unknown' }, at);
+    const items = [unknown(30, 1)];
+    ORDER_CHECKS_MS.forEach((ms) => items.push(applyEvent(items[0], { type: 'order-check-failed' }, ms)));
+    items.slice(1).forEach((item, i) => (item.workRef = ref(31 + i)));
+    const last = { ...applyEvent(items[0], { type: 'order-unresolved' }, ORDER_CHECKS_MS[4]), workRef: ref(39) };
+    for (const item of [...items, last]) await store(item);
+    for (const t of [...ORDER_CHECKS_MS, ORDER_SEND_LIMIT_MS].flatMap((ms) => [ms - 1, ms])) {
+      const due = (await ledger.due(t, 50)).map((i) => i.workRef).sort();
+      assert.deepEqual(due, items.filter((i) => dueStage(i, t) !== null).map((i) => i.workRef).sort(), `at ${t}`);
+      assert.ok(!due.includes(ref(39)));
+    }
+    assert.equal(dueStage(items[0], ORDER_CHECKS_MS[0] - 1), null);
+    assert.equal(dueStage(items[0], ORDER_CHECKS_MS[0]), 'reconcile-order');
+    assert.equal(dueStage(items[1], ORDER_CHECKS_MS[1] - 1), null);
   });
 }

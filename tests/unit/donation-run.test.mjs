@@ -9,7 +9,8 @@ import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
 import { checkoutDetails, parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
 import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { recordEvent } from '../../lib/donation/ledger.ts';
-import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import { ORDER_CHECKS_MS, applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import { createPayPalClient } from '../../lib/paypal/client.ts';
 import funds from '../../content/funds.json' with { type: 'json' };
 import { localD1 } from '../helpers/d1-sqlite.mjs';
 import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
@@ -66,23 +67,32 @@ function world() {
   const { store } = donationDetailsStore(env, { parse: parseCheckoutDetails, gate: async () => null });
   const w = { clock, script, ga, pp, mail, env, ledger, store, count, logs: [], pick: 0 };
   /** A checkout with its details saved; `events` take the payment further. */
-  w.donation = async (n, events = [], orderId = `ORDER${n}`) => {
+  w.donation = async (n, events = [], orderId = `ORDER${n}`, first = { type: 'order-created', orderId }) => {
     const payloadRef = `DP-${n.toString(16).padStart(16, '0')}`;
     const order = { currency: 'GBP', lines: [{ slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500 }], contributionPence: 50, donationPence: 2500, contributionPercent: 2, totalPence: 2550 };
     const details = checkoutDetails({ submissionId: '', donor: { ...DONOR, emailUpdates: true, noPost: false }, giftAid: true }, order, 'v1');
     assert.equal((await store.save({ workRef: ref(n), payloadRef }, details, clock.now)).status, 'saved');
-    const item = [{ type: 'order-created', orderId }, ...events].reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
+    const item = [first, ...events].reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
     await ledger.create(item);
     return item;
   };
   w.paid = (n) => w.donation(n, [{ type: 'capture-verified', captureId: `SYNTH0CAPTURE${n}0`, amountPence: 2550, currency: 'GBP' }]);
+  /** A checkout whose create request reached PayPal but whose answer never came back (T-098). */
+  w.timedOut = async (n) => {
+    const { value } = createPayPalClient(PAYPAL_ENV, pp.fetch);
+    pp.state.create = 'timeout-after-create';
+    await value.createOrder(ref(n), { currency: 'GBP', lines: [{ slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500 }], contributionPence: 50, totalPence: 2550 });
+    pp.state.create = 'ok';
+    pp.calls.length = 0;
+    await w.donation(n, [], undefined, { type: 'order-unknown' });
+  };
   w.body = async (over = {}, secret = RUN_SECRET) => {
     const { ts = clock.now, id = 'RN-00000000000000a1', record = { op: 'donation.run' } } = over;
     return { v: 1, ts, id, record, sig: await signRecord(secret, ts, id, record), ...over };
   };
-  w.call = async (body, { envOver = {}, fetchOver = fetch, method = 'POST' } = {}) => {
+  w.call = async (body, { envOver = {}, fetchOver = fetch, method = 'POST', deps = {} } = {}) => {
     const init = { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) };
-    const { result, lines } = await captureLogs(() => handleRun(new Request(RUN_URL, init), { ...env, ...envOver }, { fetch: fetchOver, now: () => clock.now, random: () => w.pick }));
+    const { result, lines } = await captureLogs(() => handleRun(new Request(RUN_URL, init), { ...env, ...envOver }, { fetch: fetchOver, now: () => clock.now, random: () => w.pick, ...deps }));
     w.logs.push(...lines);
     return { status: result.status, ...(await result.json()) };
   };
@@ -201,6 +211,52 @@ describe('the scheduled run: a paid donation (T-096, #188)', () => {
     assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
     assert.equal(w.rows(), 1);
     assert.equal(w.mail.sent.length, 1);
+  });
+});
+
+describe('the scheduled run: an order whose creation timed out (T-096, T-098)', () => {
+  const on = { deps: { onlinePayment: true } };
+
+  it('while online payment is on, asks once a minute has passed and finds the first order, never a second one', async () => {
+    const w = world();
+    await w.timedOut(1);
+    w.clock.now += MIN - 1000;
+    assert.deepEqual(await w.run(on), { status: 200, ok: true, more: false });
+    assert.equal(w.pp.calls.length, 0);
+    w.clock.now += 1000;
+    assert.deepEqual(await w.run(on), { status: 200, ok: true, more: false });
+    const { payment } = await w.item(1);
+    assert.equal(payment.state, 'order-created');
+    assert.deepEqual([...w.pp.orders.keys()], [payment.orderId]);
+    assert.deepEqual(w.pp.createCalls().map((c) => c.headers['PayPal-Request-Id']), [`${ref(1)}-create`]);
+    assert.equal(w.pp.captureCalls().length, 0);
+    assert.equal(w.rows(), 0);
+  });
+
+  it('refused by PayPal: the unsuccessful record is written, no receipt, and the details go', async () => {
+    const w = world();
+    await w.timedOut(1);
+    w.pp.state.create = 'reject';
+    w.clock.now += MIN;
+    assert.equal((await w.run(on)).more, true, 'the record is due at once');
+    for (let i = 0; i < 5; i++) await w.run(on);
+    const item = await w.item(1);
+    assert.deepEqual([item.payment.state, item.recording.state, item.payloadRemoved], ['failed', 'done', true]);
+    assert.equal(w.rows(), 1);
+    assert.equal(w.mail.sent.length, 0);
+    assert.equal(w.pp.createCalls().length, 1);
+  });
+
+  it('by default online payment is off: nothing is ever sent, and after the last check it is left for the owner', async () => {
+    const w = world();
+    await w.timedOut(1);
+    for (const ms of [...ORDER_CHECKS_MS, 24 * HOUR]) {
+      w.clock.now = T0 + ms;
+      assert.equal((await w.run()).status, 200);
+    }
+    assert.equal(w.pp.calls.length, 0);
+    assert.equal((await w.item(1)).payment.state, 'order-unresolved');
+    assert.equal(await w.held(1), 'found', 'its details are kept');
   });
 });
 
@@ -412,20 +468,21 @@ describe('Donations.gs: the one-minute trigger (T-096, #188)', () => {
   });
 
   it('shows a new secret once and never logs it; replacing one needs a yes', () => {
-    const { script } = world(); // the sandbox has no Logger or console, so writing to a log would throw
-    script.context.generateRunSecret();
-    const first = script.props.RUN_SECRET;
+    const load = (answer) => loadDonationsScript({ answer });
+    const refused = load('NO');
+    refused.context.generateRunSecret();
+    const first = refused.props.RUN_SECRET;
     assert.match(first, /^[0-9a-f]{64}$/);
-    assert.equal(script.dialogs.length, 1);
-    assert.equal(script.dialogs[0].text, first);
-    for (const reply of ['no', undefined]) {
-      script.dialogs.reply = reply;
-      script.context.generateRunSecret();
-      assert.equal(script.props.RUN_SECRET, first);
-      assert.ok(!script.dialogs.at(-1).text.includes(first));
-    }
-    script.dialogs.reply = 'yes';
-    script.context.generateRunSecret();
-    assert.notEqual(script.props.RUN_SECRET, first);
+    assert.deepEqual(refused.dialogs.map((d) => d.text), [first]);
+    refused.context.generateRunSecret();
+    assert.equal(refused.props.RUN_SECRET, first);
+    assert.equal(refused.dialogs.length, 2);
+    assert.ok(!refused.dialogs[1].text.includes(first));
+    const agreed = load('YES');
+    agreed.props.RUN_SECRET = first;
+    agreed.context.generateRunSecret();
+    assert.match(agreed.props.RUN_SECRET, /^[0-9a-f]{64}$/);
+    assert.notEqual(agreed.props.RUN_SECRET, first);
+    assert.deepEqual([...refused.logged, ...agreed.logged], []);
   });
 });

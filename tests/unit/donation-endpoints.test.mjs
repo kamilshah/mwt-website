@@ -246,16 +246,25 @@ describe('POST /api/donate/order', () => {
     assert.deepEqual(w.sequence, []);
   });
 
-  it('a rejected PayPal order marks the item failed; a timeout leaves it pending with no order id', async () => {
-    for (const [create, state] of [
-      ['reject', 'failed'],
-      ['timeout', 'pending'],
-      ['malformed', 'pending'],
+  it('a rejected PayPal order marks the item failed; an unclear answer marks it unknown and never says to pay again (T-098)', async () => {
+    for (const [create, status, state] of [
+      ['reject', 502, 'failed'],
+      ['timeout', 202, 'order-unknown'],
+      ['timeout-after-create', 202, 'order-unknown'],
+      ['unavailable', 202, 'order-unknown'],
+      ['malformed', 202, 'order-unknown'],
     ]) {
       const w = world({ create });
       const body = orderBody();
       const res = await w.order(body);
-      assert.equal(res.status, 502, create);
+      assert.equal(res.status, status, create);
+      const answer = await res.json();
+      assert.equal(answer.ok, false);
+      assert.equal('orderId' in answer, false);
+      if (status === 202) {
+        assert.equal(answer.code, 'order-unknown');
+        assert.match(answer.error, /Nothing has been charged.*do not start a new donation/);
+      }
       const { workRef } = await submissionRefs(body.submissionId, pricedFixture());
       const item = await w.ledger.get(workRef);
       assert.equal(item.payment.state, state, create);
@@ -319,7 +328,7 @@ describe('POST /api/donate/order: the same submission twice', () => {
       return res;
     };
     const send = async () => (await captureLogs(() => handleOrder(post('/api/donate/order', body), ENV, { ...w.deps, fetch, settings: READY_SETTINGS, catalogue: CATALOGUE }))).result;
-    assert.equal((await send()).status, 502);
+    assert.equal((await send()).status, 202);
     const [status, answer] = await read(await send());
     assert.equal(status, 200);
     assert.deepEqual([...w.pp.orders.keys()], [answer.orderId]);

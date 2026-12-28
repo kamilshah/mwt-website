@@ -3,7 +3,7 @@
 // `fetch` is a fake web-app transport for lib/donation/appsScriptLedger.ts: it hands the request body to doPost
 // and returns the script's answer, so the Cloudflare-side adapter is tested against the real script. The script
 // itself is never changed or copied. No network, no Google calls.
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -48,17 +48,19 @@ function makeSheet(data) {
 
 /**
  * Loads Donations.gs. `clock.now` is read on every call, so tests can move time on. `lock.available = false`
- * makes tryLock fail (another execution holds the script lock).
+ * makes tryLock fail (another execution holds the script lock). `answer` is the button pressed in a Yes/No dialog, and
+ * `ui: false` means no Sheet is open to show one. `props`, `dialogs` and `logged` record what generateSecret did.
  */
-export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Date.UTC(2026, 11, 6, 12) }, lock = { available: true } } = {}) {
+export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Date.UTC(2026, 11, 6, 12) }, lock = { available: true }, answer = 'NO', ui = true } = {}) {
   const props = secret ? { WEBHOOK_SECRET: secret } : {};
+  const dialogs = [];
+  const logged = [];
+  const log = (...a) => logged.push(a.join(' '));
   const sheets = {};
   const lockLog = [];
   // The one-minute trigger (T-096): `outgoing.answer` decides what the website's reply is.
   const outgoing = { calls: [], answer: () => ({ code: 200, text: '{}' }) };
   const triggers = [];
-  const dialogs = [];
-  let ids = 0;
   const context = {
     Date: class extends Date {
       constructor(...a) {
@@ -76,8 +78,10 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     Array,
     isFinite,
     isNaN,
+    Logger: { log },
+    console: { log, info: log, warn: log, error: log },
     Utilities: {
-      getUuid: () => `${(++ids).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`,
+      getUuid: () => randomUUID(),
       computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => (props[k] = v) }) },
@@ -94,14 +98,17 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
       newTrigger: (name) => ({ timeBased: () => ({ everyMinutes: (minutes) => ({ create: () => triggers.push({ minutes, getHandlerFunction: () => name }) }) }) }),
     },
     SpreadsheetApp: {
-      getUi: () => ({
-        Button: { YES: 'yes', NO: 'no' },
-        ButtonSet: { OK: 'ok', YES_NO: 'yes-no' },
-        alert: (title, text, buttons) => {
-          dialogs.push({ title, text, buttons });
-          return dialogs.reply;
-        },
-      }),
+      getUi: () => {
+        if (!ui) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.');
+        return {
+          Button: { YES: 'YES', NO: 'NO', OK: 'OK', CLOSE: 'CLOSE' },
+          ButtonSet: { YES_NO: 'YES_NO', OK: 'OK' },
+          alert: (title, text, buttons) => {
+            dialogs.push({ title, text, buttons });
+            return buttons === 'YES_NO' ? answer : 'OK';
+          },
+        };
+      },
       getActiveSpreadsheet: () => ({
         getSheetByName: (name) => sheets[name] ?? null,
         insertSheet: (name) => (sheets[name] = makeSheet([])),
@@ -142,7 +149,7 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     return { ok: true, status: 200, text: async () => text };
   };
 
-  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props, outgoing, triggers, dialogs };
+  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props, outgoing, triggers, dialogs, logged };
 }
 
 /** A signed request body, signed like lib/contact/sheet.ts signRecord. */

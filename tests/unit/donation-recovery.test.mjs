@@ -18,8 +18,8 @@ function captured() {
 }
 
 /** A ledger whose item has a recorded donation and a receipt that has failed `n` times. */
-async function receiptFailing(n = 2) {
-  const ledger = new MemoryLedger();
+async function receiptFailing(n = 2, clock = { now: T0 }) {
+  const ledger = new MemoryLedger(() => clock.now);
   let item = captured();
   item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, T0);
   item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: '000000000000ec01' }, T0);
@@ -117,9 +117,11 @@ describe('resolveManually (#165)', () => {
   });
 
   it('cannot run while a worker holds the item', async () => {
-    const ledger = await receiptFailing();
-    await ledger.claim(REF, 'processor', MIN, T0);
-    assert.deepEqual(await resolveManually({ ledger, workRef: REF, stage: 'receipt', reason: 'other', actor: 'owner', now: T0 + 1 }), { ok: false, reason: 'busy' });
+    const clock = { now: T0 };
+    const ledger = await receiptFailing(2, clock);
+    await ledger.claim(REF, 'processor', MIN);
+    assert.deepEqual(await resolveManually({ ledger, workRef: REF, stage: 'receipt', reason: 'other', actor: 'owner', now: T0 + MIN }), { ok: false, reason: 'busy' }, 'the caller\'s own time does not end the lease');
+    clock.now = T0 + MIN;
     assert.equal((await resolveManually({ ledger, workRef: REF, stage: 'receipt', reason: 'other', actor: 'owner', now: T0 + MIN })).ok, true, 'after the lease');
   });
 

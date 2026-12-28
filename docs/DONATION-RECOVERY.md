@@ -8,7 +8,7 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 - **Planned:** sending the alerts on a schedule, creating the alert tables and mailbox settings, and the owner's screen for the recovery view (#193).
 
 ## The rules that never change
-- **Never charge again.** A payment captured once stays captured. Nothing in recovery creates an order or requests a capture. Capture reconciliation only asks PayPal what already happened.
+- **Never charge again.** A payment captured once stays captured. Nothing in recovery requests a capture. Capture reconciliation only asks PayPal what already happened. The one request that is sent again is creating an order whose first answer was lost (T-098), with the same request ID. An order takes no money until the donor approves it.
 - **Never delete the charity's permanent Sheet record.** The six-year record of a donation and any Gift Aid declaration is kept whatever happens to the delivery work (#120). Manual resolution closes a delivery stage; it doesn't remove the record.
 - **Never discard a work item.** A failing stage is retried until it succeeds or the owner resolves it. There is no automatic expiry.
 - **No personal data in alerts, logs or reasons.** Alerts and the recovery view show opaque references (`DW-` plus 16 hex characters), the stage, a fixed failure category, the attempt count and timestamps only. Resolution reasons are fixed codes, never free text.
@@ -16,7 +16,7 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 ## How the processor works
 Each run lists the work that is due, oldest first, up to a limit. For each item it:
 1. takes the item's lease under this run's own random id, and skips the item if another run holds it;
-2. re-reads the item and does only the one step that's due: reconcile an unknown capture, record the donation, or send the receipt;
+2. re-reads the item and does only the one step that's due: ask again about an unknown order, reconcile an unknown capture, record the donation, or send the receipt;
 3. records what happened (`stage-started`, then done, failed or uncertain);
 4. releases the lease, even if the step threw an error.
 
@@ -37,16 +37,16 @@ Details:
 Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.
 
 ## Triage: reading the recovery view
-The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled. Each row has these fields:
+The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled, and every payment whose PayPal order could not be confirmed (T-098). Each row has these fields:
 
 | Field | Meaning |
 |---|---|
 | `workRef` | Opaque reference. Use it to find the donation in PayPal (from the order's request ID) and in the Sheet. |
-| `stage` | `recording` (the charity's Sheet record) or `receipt` (the donor's email). |
-| `state` | `pending` (retry scheduled), `uncertain` (to be looked up), or `in-progress` (a run is working on it, or one died and its lease will expire). |
+| `stage` | `recording` (the charity's Sheet record) or `receipt` (the donor's email), or `order` (the PayPal order could not be confirmed). |
+| `state` | `pending` (retry scheduled), `uncertain` (to be looked up), or `in-progress` (a run is working on it, or one died and its lease will expire). For `order`: `order-unresolved`. |
 | `failure` | `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. |
-| `attempts` | Failed attempts so far. |
-| `nextAttemptAt` | When it will be tried again. |
+| `attempts` | Failed attempts so far. For `order`: the checks that couldn't tell. |
+| `nextAttemptAt` | When it will be tried again. Blank for `order`: it isn't tried again. |
 
 What each failure usually means:
 - **`timeout` or `unavailable`:** usually temporary (a Google or network problem). Let the retries run.
@@ -75,6 +75,9 @@ It isn't allowed for a stage that has never been attempted, for example the reco
 
 The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
 
+## Closing an unresolved order
+`closeUnresolvedOrder` ends a payment in `order-unresolved`, for the owner only (T-098, `docs/DONATION-WORKFLOW.md`). Nobody was charged: the donor never got an order to approve. The payment becomes `cancelled`, so its abandoned record is written next and the donor's details can then be removed. The audit records the time and `owner`. No alert is sent for an unresolved order; it stays in the recovery view until it is closed.
+
 ## Alerts
 - **Who gets them (owner, 22 Dec 2026, #150; T-100, #192).** Each alert has one category, from the `ALERT_ROUTES` table in `lib/donation/alertRouting.ts`. Each category has its own setting: a comma-separated list of mailboxes. No address is written in the repository.
 
@@ -101,7 +104,7 @@ The audit records the time, `owner`, the event and the code. It never records fr
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 
 ## The scheduler (T-096, #188)
-**Off by default.** Once the owner starts it, a one-minute trigger in `Donations.gs` does the waiting work: checks of unconfirmed captures, recording, receipts and removing donor details that are no longer needed. The donor's details are in Cloudflare (OD-3), which the script can't read, so the script asks the website to do each piece.
+**Off by default.** Once the owner starts it, a one-minute trigger in `Donations.gs` does the waiting work: checks of orders that timed out and of unconfirmed captures, recording, receipts and removing donor details that are no longer needed. The donor's details are in Cloudflare (OD-3), which the script can't read, so the script asks the website to do each piece.
 
 1. **The trigger** (`processDonations`) looks at its own ledger. With nothing waiting it stops there.
 2. **The call:** `POST /api/donate/run` (`functions/api/donate/run.ts`), signed with a secret used for nothing else. The website refuses a request that isn't signed or is more than 5 minutes old. The request names no donation, so repeating it can only do work that is already due.
@@ -111,11 +114,12 @@ The audit records the time, `owner`, the event and the code. It never records fr
 **Why one item a call:** Cloudflare's free plan allows [50 outgoing requests a call, and counts each redirect](https://developers.cloudflare.com/workers/platform/limits/). Every Apps Script answer comes through a redirect. The largest step uses about half of the 50 (tested to stay under 30). The free plan also allows 10 ms of processor time a call; that is measured in the trial (#201).
 
 **The steps:**
+- **Order check:** sends a timed-out create request again with the same id, at the times in ["An order whose creation timed out"](DONATION-WORKFLOW.md#an-order-whose-creation-timed-out-t-098-190). PayPal then returns the first order instead of making a second. While `onlinePayment` is off nothing is sent, and the order is left for the owner after the last check.
 - **Capture check:** reads the order from PayPal 5 minutes after the last change. It never captures. If PayPal's answer doesn't match the donation, or PayPal can't say yet, nothing changes: it asks again each minute for the first hour and then once an hour, and logs a fixed label with the work reference.
 - **Recording and receipt:** fund lines, contribution and Gift Aid choice come from the details saved at checkout, never from today's prices. An uncertain receipt is never sent again, because the website can't search the Sent folder; it waits for the owner.
 - **Removing details:** once payment, recording and receipt are settled, through the store's guard, which looks the permanent record up first. A refused removal is tried again for an hour and then once an hour.
 
-It runs even while `onlinePayment` is off, so that earlier payments are finished (`specs/04` §3). It never creates or captures an order.
+It runs even while `onlinePayment` is off, so that earlier payments are finished (`specs/04` §3). It never captures a payment, and the order check above is the only create request it can send.
 
 **Setting it up** (owner only; the trial site first, #132 and #201):
 1. In the Apps Script editor, run `generateRunSecret`. Copy the secret shown into Cloudflare as `DONATION_RUN_SECRET`. It must differ from `DONATION_LEDGER_SECRET`, or the website refuses to run.

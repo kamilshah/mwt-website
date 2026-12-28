@@ -142,7 +142,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 const isCount = (v: unknown, min = 0) => typeof v === 'number' && Number.isSafeInteger(v) && v >= min;
 const isRefOrNull = (v: unknown) => v === null || (typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v));
 const hasKeys = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
-const PAYMENT_STATES = ['pending', 'order-created', 'capture-pending', 'capture-unknown', 'captured', 'failed', 'cancelled'];
+const PAYMENT_STATES = ['pending', 'order-unknown', 'order-unresolved', 'order-created', 'capture-pending', 'capture-unknown', 'captured', 'failed', 'cancelled'];
 const STAGE_STATES = ['not-started', 'pending', 'in-progress', 'uncertain', 'done', 'manual'];
 const FAILURES = ['timeout', 'unavailable', 'rejected', 'invalid-response', 'misconfigured'];
 
@@ -229,8 +229,8 @@ export class AppsScriptLedger implements WorkLedger {
     throw invalid();
   }
 
-  async claim(workRef: string, worker: string, leaseMs: number, now: number): Promise<ClaimResult> {
-    const r = await this.call({ op: 'ledger.claim', workRef, worker, leaseMs, now });
+  async claim(workRef: string, worker: string, leaseMs: number): Promise<ClaimResult> {
+    const r = await this.call({ op: 'ledger.claim', workRef, worker, leaseMs });
     if (isObject(r) && r.ok === true && isCount(r.leaseUntil)) return { ok: true, leaseUntil: r.leaseUntil as number };
     if (isObject(r) && r.ok === false && (r.reason === 'held' || r.reason === 'not-found')) return { ok: false, reason: r.reason };
     throw invalid();

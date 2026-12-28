@@ -9,12 +9,12 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 
 | Stage | States | Rule |
 |---|---|---|
-| Payment | `pending` → `order-created` → `capture-pending` → `captured`; or `capture-unknown`, `failed`, `cancelled` | `captured` means PayPal's capture was verified **server-side** (status, amount, currency, order). The browser's word is never enough. Once captured, a payment stays captured: nothing later can undo it or charge again. |
+| Payment | `pending` → `order-created` → `capture-pending` → `captured`; or `order-unknown`, `order-unresolved`, `capture-unknown`, `failed`, `cancelled` | `captured` means PayPal's capture was verified **server-side** (status, amount, currency, order). The browser's word is never enough. Once captured, a payment stays captured: nothing later can undo it or charge again. |
 | Recording | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts once the payment is captured, and writes the charity's permanent record in its Sheet (#162). If the payment fails or is cancelled and there are donor details, it starts too and writes the failed/abandoned record instead (name, email and optional phone only, never the address; #120, #162). |
 | Receipt | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts only after the recording is settled. HTML email from the charity's own account (#163). |
 
 - **Idempotent:** applying an event that is already reflected returns the item unchanged (same version). A repeated request, a refreshed browser or a replayed webhook does nothing.
-- **Uncertain outcomes are reconciled, never repeated blindly:** a capture that timed out becomes `capture-unknown`, and the next step is to ask PayPal what happened (`dueStage` returns `reconcile-capture`). A Sheet write or email that timed out becomes `uncertain`, and the next step is a lookup before any second attempt.
+- **Uncertain outcomes are reconciled, never repeated blindly:** a capture that timed out becomes `capture-unknown`, and the next step is to ask PayPal what happened (`dueStage` returns `reconcile-capture`). An order whose creation timed out becomes `order-unknown` (see ["An order whose creation timed out"](#an-order-whose-creation-timed-out-t-098-190)). A Sheet write or email that timed out becomes `uncertain`, and the next step is a lookup before any second attempt.
 - **PayPal idempotency keys** come from the work reference (`DW-…-create`, `DW-…-capture`), so a repeated call to PayPal is the same call.
 - **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts start after 3 failed attempts at a step and repeat at most once a day (owner, 2026-12-22). The processor, alerts, replay and manual resolution are in `docs/DONATION-RECOVERY.md` (#165). The full contract is in `specs/03` REQ-PAY-001, "Delivery and recovery".
 - **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
@@ -30,7 +30,7 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 Cloudflare code depends only on the `WorkLedger` interface:
 - `create` is idempotent;
 - `update` is compare-and-set on the version;
-- `claim` gives one worker an expiring lease;
+- `claim` gives one worker an expiring lease, timed only by the ledger's own clock (T-103);
 - `due` lists the work that's due;
 - `settled` lists finished work whose temporary donor details are still to be removed (T-096).
 
@@ -53,7 +53,7 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
   - The web app is deployed **Execute as: Me** (the organisation account) and **Who has access: Anyone**, as for the Gift Aid script (`docs/GIFT-AID-SETUP.md`). This is safe because every request must carry a valid signature: an unsigned or wrongly signed request changes nothing.
   - The website has no other access to Google: no service account, no OAuth token and no Drive scope.
 - **Secret-ownership assumptions:**
-  - `WEBHOOK_SECRET` is made inside the script by `generateSecret`. It lives only in that script's Script properties and in Cloudflare as `DONATION_LEDGER_SECRET`, never in GitHub, chat, email or the Sheet.
+  - `WEBHOOK_SECRET` is made inside the script by `generateSecret`. It lives only in that script's Script properties and in Cloudflare as `DONATION_LEDGER_SECRET`, never in GitHub, chat, email, the execution log or the Sheet (see "Creating and changing the ledger secret" below).
   - Owner: the Treasurer, with the IT Director. Rotation: yearly, and at once if exposed (`specs/09-editorial-and-delivery.md` secrets inventory).
   - Only the script's editors can read Script properties and the execution log. That's why the editor list stays as short as above.
 - **Before production use** (gates, not blockers to mocked development): the Treasurer reviews the final column mapping for the permanent Donations-tab record (#162). Setting up the Sheet, script and secrets for trial or production waits for the owner's go-ahead (#132, #135).
@@ -78,6 +78,20 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
   - that the Lease cell is blank or exactly `{"worker":…,"until":…}`.
 
   A row that fails gets the fixed answer `corrupt-row`. Nothing is written: every check runs before any write, so a corrupt row is never partly changed and never gets a lease. A repeated `create` counts as idempotent only when the stored row is valid. `due` skips such rows (see the table below).
+
+- **One clock for leases (T-103, #195).** The script decides whether a lease has ended, and when a new one ends, by its own time, read under the script lock. A `ledger.claim` request carries no time, and one that does is refused. So a website clock that is fast can't take over a step another worker holds, and a slow one can't keep a dead worker's lease alive.
+- **`ledger.due` uses the caller's time, and that is safe.** The retry times it compares were written by the website's clock, so both sides use the same clock. It only lists work. A wrong clock may list an item early or late, but the lease still decides who may act on it.
+
+### Creating and changing the ledger secret
+Only the script's editors can do this. Setting it up for trial or production still waits for the owner's go-ahead (#132, #135).
+
+1. Open the "Donation workflow" Sheet, then its script (**Extensions → Apps Script**). Keep the Sheet open in its own tab.
+2. In the editor choose **`generateSecret`** and click **Run**. Then go to the Sheet's tab, where the dialogs appear.
+3. If a secret already exists, it asks whether to replace it. Only **Yes** replaces it. **No**, or closing the dialog, changes nothing and shows nothing. After a replacement, the script refuses the website's requests until Cloudflare has the new secret.
+4. Copy the secret from the dialog straight into Cloudflare as `DONATION_LEDGER_SECRET`. Don't paste it anywhere else. The dialog shows it once, and it is never written to the execution log.
+5. **If you closed the dialog too soon,** copy the value from **Project Settings → Script properties** (`WEBHOOK_SECRET`), or run `generateSecret` again and choose **Yes**.
+
+**If the secret may have been exposed** (for example pasted into a chat, an email or a screenshot), run `generateSecret` again, choose **Yes**, and update Cloudflare at once. The old secret stops working as soon as it is replaced. Then tell the owner, and check the `Workflow` and `Donations` tabs for anything you don't recognise. An earlier version of this function wrote the secret to the execution log. It was never deployed; if it was ever run, replace the secret in the same way.
 
 ### Decided technical defaults
 These are engineering defaults, decided here with the reasons below (owner direction 2026-12-07 on #168: routine bounds are not owner approvals). Each one fails closed: a request outside a bound is refused with a fixed answer, and nothing is written. `tests/unit/donation-apps-script-ledger.test.mjs` pins every value. Change one only with its test and this table.
@@ -192,13 +206,15 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 ### Endpoints (`functions/api/donate/`)
 | Endpoint | What it does |
 |---|---|
-| `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, the details store, PayPal or Turnstile isn't configured. It prices the basket, checks the donor's details, then checks Turnstile server-side (action `donate`). It **stores the work item and the donor's details before calling PayPal** (T-097, #189), creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. **Idempotent:** see ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). A rejected order is marked `failed`; a timeout leaves the item `pending` with no order id, so nothing can be charged against it. |
+| `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, the details store, PayPal or Turnstile isn't configured. It prices the basket, checks the donor's details, then checks Turnstile server-side (action `donate`). It **stores the work item and the donor's details before calling PayPal** (T-097, #189), creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. **Idempotent:** see ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). A rejected order is marked `failed`. If PayPal gives no answer or an unreadable one, the item becomes `order-unknown` and the answer is 202 `order-unknown`: nothing has been charged, and the donor is asked to check again and not to start a new donation (T-098). |
 | `POST /api/donate/capture` (`functions/api/donate/capture.ts`) | Body `{ workRef, orderId }` only. **While `onlinePayment` is off it never calls PayPal,** also for an order made before the switch: it reports a payment already captured, from the ledger alone, and otherwise answers 503. **Idempotent:** an item that is already captured returns the same success with no PayPal call. One worker at a time holds the ledger lease; a concurrent request gets 202 "pending". `capture-pending` and `capture-unknown` items are reconciled with GET order **before** any capture; they are captured again only if PayPal shows the order approved and never captured, with the same `PayPal-Request-Id`. Otherwise it records `capture-requested`, captures, verifies and records `capture-verified` or `payment-failed`. A timeout records `capture-unknown` and returns 202 "pending". Responses: 200 captured, 202 pending, 402 declined, 409 not approved or closed, 404 unknown, 502 not verified, 503 unavailable. |
 | `POST /api/donate/webhook` (`functions/api/donate/webhook.ts`) | Verifies the signature with PayPal first. An unverified event gets 400 and is not processed. If PayPal can't be asked, or the item is busy, the answer is 503 so PayPal sends the event again. `PAYMENT.CAPTURE.COMPLETED` reconciles the item named by `custom_id` with GET order and the same checks; it never captures, and a replay is a no-op. It checks earlier payments even while `onlinePayment` is off (owner, 2026-12-28, #161; `specs/04` §3). Other event types get 200 and are ignored. |
+| `GET /api/donate/config` (`functions/api/donate/config.ts`) | Gives the basket page PayPal's public client ID, so it can load the buttons (T-105, #197). 503 unless `onlinePayment` is true and PayPal's settings are valid. Never returns the secret, the webhook ID or the mode. |
 
 - **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
 - **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
-- **Not built here:** the browser PayPal script, the security policy, checkout wiring and the connection to the ledger adapter (#164). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
+- **PayPal's script in the browser** (`lib/donation/paypalScript.ts`, `components/donation/usePayPalScript.ts`; T-105): loaded on the basket page only, and only while online payment is on (`specs/09` §7). If it can't be loaded within 15 seconds, the donor is told and offered bank transfer.
+- **Not built here:** the payment buttons (#196), checkout wiring and the connection to the ledger adapter (#164). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
 
 ## The encrypted temporary store (T-102, #194)
 Donor details wait here between checkout and the permanent record. The contract is `lib/donation/temporaryStore.ts` and the Cloudflare D1 adapter is `lib/donation/d1Store.ts`. Neither contains anything specific to this charity, so both can move to another project or be replaced by another store. No database or key exists yet: the owner creates them before the trial.
@@ -254,6 +270,20 @@ A missing, extra or wrongly typed field is refused (400). The values are then ch
 
 **Reading them back.** `storedDetailsSource(store)` is the recorder's details source. The payment date is the time the payment's outcome was verified, from the work item's own audit. If the store can't answer, it throws, so the step is tried again later.
 
+## An order whose creation timed out (T-098, #190)
+PayPal may have made the order even though its answer was lost. Making another would leave two. No money is at risk: the donor never received an order to approve, and an item with no order id can't be captured.
+
+- **`order-unknown`:** creating the order timed out, PayPal was unavailable, or its answer couldn't be read.
+- **Asking again:** the processor sends the same request with the same `PayPal-Request-Id`, so PayPal answers with the first order, or makes it if it never did. `lib/donation/orderRecovery.ts` rebuilds the request from the order saved at checkout, never from today's prices, and sends nothing if the total differs from the work item's.
+- **When:** 1, 6, 21 and 81 minutes after checkout started (the owner's retry delays, one after another), and a last time after 5 hours. If the scheduler was down, a missed check runs once at the next run.
+- **When it must stop:** PayPal's [specification for creating an order](https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/checkout_orders_v2.json) says "The server stores keys for 6 hours". Its [general page](https://developer.paypal.com/api/make-api-requests/) says up to 45 days. The shorter one is used, with a margin: after 5 hours 30 minutes neither the processor nor the website sends the request (`ORDER_SEND_LIMIT_MS`).
+- **Answers:** an order found becomes `order-created`; a refusal becomes `failed`. Anything else waits for the next check, and after the last one the item becomes `order-unresolved`.
+- **`order-unresolved`:** listed in the recovery view until the owner closes it (`docs/DONATION-RECOVERY.md`). It can't become an order or a payment, so a late answer changes nothing.
+- **While `onlinePayment` is off,** nothing is sent. The item waits, and becomes `order-unresolved` at its last check.
+- **The donor's next try:** sending the same form again returns the order once it is known. After the limit, or once the item is unresolved, the answer is 409 `expired`: nothing was charged, and they can start again.
+
+The scheduled run (T-096, #188) makes the checks. Not built: the owner's menu for closing one (#193), and expiring checkouts that nobody finished (#191).
+
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).
 
@@ -271,7 +301,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).
 - Under the script lock, `donation.record` checks the lines already recorded and appends only the missing ones. A retry, a duplicate webhook or a retry after a timeout appends nothing. After a partial Sheet failure, only the missing lines are added.
-- **A repeat must match every immutable field** of the lines already recorded (#173): work reference, line number and count, status, capture ID, order ID, fund name, code and slug, amount, currency, the line-1 contribution and total, and the Gift Aid flag and reference. The payment date and the donor's details are not compared.
+- **A repeat must match every immutable field** of the lines already recorded (#173): work reference, line number and count, status, capture ID, order ID, fund name, code and slug, amount, currency, the line-1 contribution and total, and the Gift Aid flag and reference. The payment date and the donor's details are not compared: the Treasurer may correct them by hand in the Sheet, and a correction must not make a later repeat of the same donation fail. Nothing is lost by this, because a repeat never changes a row already there. The Gift Aid Sheet feed is stricter: it does compare the donor's email, surname and postcode, because matching depends on them (see below).
 - The script refuses with the fixed code `conflict` (mapped to `rejected`), and writes nothing, when:
   - a recorded line differs in any of those fields;
   - the number of lines differs;
@@ -364,7 +394,7 @@ The four new columns are added after "Claimed in" on the first online row; exist
 
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
-- The PayPal browser script and checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
+- The payment buttons (#196) and checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
 - Saving the Gift Aid declaration made at checkout (#225). Recording only stores its reference.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
 - Checkout wiring (#164).

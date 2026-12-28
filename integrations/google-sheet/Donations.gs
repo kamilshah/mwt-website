@@ -13,7 +13,7 @@
  *      ledger.create   store a work item; idempotent on its work reference
  *      ledger.get      read one work item
  *      ledger.update   compare-and-set on the item's version
- *      ledger.claim    exclusive, expiring lease for one worker
+ *      ledger.claim    exclusive, expiring lease for one worker, timed by this script's own clock only (T-103)
  *      ledger.release  end a lease (only its holder can)
  *      ledger.due      unfinished items with work due, oldest first
  *      ledger.settled  finished items whose temporary details the website still has to remove (T-096)
@@ -42,7 +42,8 @@
  *    one item per signed call. The request holds no donation data, and nothing is logged. Off until startProcessing is
  *    run and both RUN_ properties are set; stopProcessing ends it.
  *  - generateRunSecret: creates RUN_SECRET for Cloudflare (DONATION_RUN_SECRET) and shows it once, never in a log.
- *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET).
+ *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET). Shows it once to the signed-in
+ *    editor, never in the execution log, and asks before replacing one that exists (T-103).
  *
  * Script properties (Project Settings -> Script properties):
  *   WEBHOOK_SECRET   the same long random value as DONATION_LEDGER_SECRET in Cloudflare (required)
@@ -122,7 +123,7 @@ var REQUEST_ID_RE = /^DR-[0-9a-f]{16}$/;
 var OPAQUE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/; // PayPal order/capture ids, payload and stage references
 var WORKER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-var PAYMENT_STATES = ['pending', 'order-created', 'capture-pending', 'capture-unknown', 'captured', 'failed', 'cancelled'];
+var PAYMENT_STATES = ['pending', 'order-unknown', 'order-unresolved', 'order-created', 'capture-pending', 'capture-unknown', 'captured', 'failed', 'cancelled'];
 var STAGE_STATES = ['not-started', 'pending', 'in-progress', 'uncertain', 'done', 'manual'];
 var FAILURES = ['timeout', 'unavailable', 'rejected', 'invalid-response', 'misconfigured'];
 var EVENTS = [
@@ -130,6 +131,8 @@ var EVENTS = [
   'stage-started', 'stage-uncertain', 'stage-done', 'stage-failed', 'stage-resolved-manually', 'payload-removed',
   // T-091 (#165, PR #169): retry processor and owner recovery events.
   'stage-lookup-failed', 'stage-replay-requested',
+  // T-098 (#190): an order whose creation timed out.
+  'order-unknown', 'order-check-failed', 'order-unresolved',
 ];
 // T-091 (#169): fixed resolution codes an owner's manual resolution may carry (never free text).
 var RESOLUTION_REASONS = ['recorded-manually', 'duplicate-of-existing-record', 'receipt-sent-manually', 'receipt-not-required', 'other'];
@@ -144,7 +147,7 @@ var OPS = {
   'ledger.create': ['op', 'item'],
   'ledger.get': ['op', 'workRef'],
   'ledger.update': ['op', 'workRef', 'expectedVersion', 'item'],
-  'ledger.claim': ['op', 'workRef', 'worker', 'leaseMs', 'now'],
+  'ledger.claim': ['op', 'workRef', 'worker', 'leaseMs'],
   'ledger.release': ['op', 'workRef', 'worker'],
   'ledger.due': ['op', 'now', 'limit'],
   'ledger.settled': ['op', 'now', 'limit'],
@@ -337,7 +340,7 @@ function validRequest_(r) {
     case 'ledger.update':
       return validWorkRef_(r.workRef) && isWholeNumber_(r.expectedVersion, 1) && validItem_(r.item);
     case 'ledger.claim':
-      return validWorkRef_(r.workRef) && validWorker_(r.worker) && isWholeNumber_(r.leaseMs, 1) && r.leaseMs <= MAX_LEASE_MS && isWholeNumber_(r.now, 0);
+      return validWorkRef_(r.workRef) && validWorker_(r.worker) && isWholeNumber_(r.leaseMs, 1) && r.leaseMs <= MAX_LEASE_MS;
     case 'ledger.release':
       return validWorkRef_(r.workRef) && validWorker_(r.worker);
     case 'ledger.due':
@@ -442,8 +445,20 @@ function workflowComplete_(item) {
   return item.payment.state === 'captured' && stageSettled_(item.recording) && stageSettled_(item.receipt);
 }
 
+// T-098: the same times as ORDER_CHECKS_MS and ORDER_SEND_LIMIT_MS in lib/donation/workflow.ts (tested).
+var ORDER_CHECKS_MS = [60000, 360000, 1260000, 4860000, 18000000];
+var ORDER_SEND_LIMIT_MS = 19800000;
+
+function orderCheckDue_(item, now) {
+  if (now - item.createdAt >= ORDER_SEND_LIMIT_MS) return true;
+  return ORDER_CHECKS_MS.some(function (ms) {
+    return item.createdAt + ms <= now && item.createdAt + ms > item.updatedAt;
+  });
+}
+
 function dueStage_(item, now) {
   var p = item.payment.state;
+  if (p === 'order-unknown') return orderCheckDue_(item, now) ? 'reconcile-order' : null;
   if (p === 'capture-unknown' || p === 'capture-pending') return 'reconcile-capture';
   var unsuccessful = paymentUnsuccessful_(item);
   if (p !== 'captured' && !unsuccessful) return null;
@@ -490,13 +505,16 @@ function ledgerUpdate_(r) {
   return { ok: true };
 }
 
+// One clock decides leases (T-103, #195): this script's, read under the script lock. The request carries no time of its
+// own, so a caller whose clock is wrong can neither take over a live lease nor change when one ends.
 function ledgerClaim_(r) {
+  var now = Date.now();
   var rows = workflowRows_();
   var at = findRow_(rows, r.workRef);
   if (at === -1) return { ok: false, reason: 'not-found' };
   var lease = storedRow_(rows[at]).lease; // a corrupt row never gets or extends a lease
-  if (lease && lease.worker !== r.worker && lease.until > r.now) return { ok: false, reason: 'held' };
-  var until = r.now + r.leaseMs;
+  if (lease && lease.worker !== r.worker && lease.until > now) return { ok: false, reason: 'held' };
+  var until = now + r.leaseMs;
   tab_(WORKFLOW_SHEET, WORKFLOW_HEADERS)
     .getRange(at + 1, WF.lease + 1)
     .setValue(JSON.stringify({ worker: r.worker, until: until }));
@@ -512,6 +530,9 @@ function ledgerRelease_(r) {
   return {};
 }
 
+// `now` is the caller's time, on purpose (T-103): the retry times it is compared with were written by the website's
+// clock. This only lists work. A caller with a wrong clock may list an item early or late, but can't act on one that
+// another worker holds: ledgerClaim_ decides that by this script's clock.
 function ledgerDue_(r) {
   return listed_(r, function (item) {
     return !workflowComplete_(item) && dueStage_(item, r.now) !== null;
@@ -908,16 +929,23 @@ function setup() {
 }
 
 /**
- * Run once from the Apps Script editor: creates a long random WEBHOOK_SECRET (if none exists) and shows it
- * in the execution log, so you can copy it into Cloudflare as DONATION_LEDGER_SECRET. Only editors of this
- * script can see the log. Run it again after deleting the property to rotate the secret.
+ * Run from the Apps Script editor with the Sheet open in another tab: creates a long random WEBHOOK_SECRET and shows it
+ * once, in a dialog on the Sheet, to copy into Cloudflare as DONATION_LEDGER_SECRET. It is never written to the
+ * execution log or a cell. If a secret exists it asks first; anything but Yes (also closing the dialog) changes and
+ * shows nothing. Where to find the secret again, and what to do if it is exposed: docs/DONATION-WORKFLOW.md.
  */
 function generateSecret() {
+  var ui = SpreadsheetApp.getUi(); // first, so that with no dialog to show, nothing changes
   var props = PropertiesService.getScriptProperties();
-  var secret = props.getProperty('WEBHOOK_SECRET');
-  if (!secret) {
-    secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-    props.setProperty('WEBHOOK_SECRET', secret);
+  if (props.getProperty('WEBHOOK_SECRET')) {
+    var answer = ui.alert(
+      'Replace the donation secret?',
+      'A secret already exists. If you replace it, donations can\u2019t be recorded until Cloudflare has the new one.',
+      ui.ButtonSet.YES_NO
+    );
+    if (answer !== ui.Button.YES) return;
   }
-  Logger.log('Copy this into Cloudflare as DONATION_LEDGER_SECRET: ' + secret);
+  var secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  props.setProperty('WEBHOOK_SECRET', secret);
+  ui.alert('Copy this into Cloudflare as DONATION_LEDGER_SECRET. It is shown only once.', secret, ui.ButtonSet.OK);
 }
