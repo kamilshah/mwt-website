@@ -77,6 +77,10 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
   }
 
   const errorId = `${id}-error`;
+  // T-094: what is in the basket before a press. It takes the confirmation's place, so the two never show together.
+  const noteId = `${id}-note`;
+  const showNote = inBasket && !last && !error.message;
+  const describedBy = error.message ? errorId : showNote ? noteId : undefined;
   const checkoutLink = <Link href="/donate/basket/">View basket and check out</Link>;
   return (
     <section className="card add-to-basket" aria-labelledby={`${id}-heading`}>
@@ -96,7 +100,7 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
               value={days}
               onChange={(e) => setDays(e.target.value)}
               aria-invalid={!!error.message}
-              aria-describedby={error.message ? errorId : undefined}
+              aria-describedby={describedBy}
             />
             <p className="result" role="status" aria-live="polite">
               {dayTotal === null ? 'Enter a whole number of days from 1 to 366.' : `Total: ${formatPence(dayTotal)}`}
@@ -130,7 +134,7 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 aria-invalid={!!error.message}
-                aria-describedby={error.message ? errorId : undefined}
+                aria-describedby={describedBy}
               />
             </div>
           </>
@@ -153,9 +157,12 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
           </p>
         ) : null}
       </div>
-      {inBasket && !last && !error.message ? (
+      {showNote ? (
         <p>
-          {name}: {formatPence(inBasket.amountPence)} is in your basket. {checkoutLink}
+          <span id={noteId}>
+            You have {formatPence(inBasket.amountPence)} for {name} in your basket. A new amount will replace it.
+          </span>{' '}
+          {checkoutLink}
         </p>
       ) : null}
       <p className="note">
