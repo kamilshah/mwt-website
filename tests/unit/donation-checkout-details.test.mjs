@@ -107,7 +107,7 @@ describe('checkout: saving the donor’s details (T-097, #189)', () => {
   it('refuses each invalid field with a fixed message, before Turnstile, the ledger, the store or PayPal', async () => {
     const w = world();
     const bad = {
-      title: 'Captain Zyx',
+      title: 'Token Zyx',
       firstName: '<Zyx>',
       surname: '',
       email: 'zyx-at-example',
@@ -227,7 +227,7 @@ describe('checkout: the same submission twice (T-097, #189)', () => {
     const body = checkoutBody();
     assert.equal((await w.order(body)).status, 200);
     const before = w.db.rows();
-    for (const over of [{ donor: { ...DONOR, town: 'Other Town' } }, { noPost: true }, { giftAid: false }]) {
+    for (const over of [{ donor: { ...DONOR, town: 'Token-Foxtrot' } }, { noPost: true }, { giftAid: false }]) {
       const res = await w.order({ ...body, ...over });
       assert.deepEqual([res.status, res.body.code], [409, 'changed'], Object.keys(over)[0]);
     }
