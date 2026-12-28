@@ -10,7 +10,15 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 const BROWSER_ROOTS = ['app', 'components', 'lib'];
-const SERVER_ONLY = [/(^|\/)functions\//, /lib\/contact\/(gmail|sheet|turnstile)(\.ts)?$/, /lib\/giftaid\/sheet(\.ts)?$/, /lib\/notify\/sender(\.ts)?$/, /lib\/donation\/(receipt|alertRouting|d1AlertHistory)(\.ts)?$/];
+const SERVER_ONLY = [
+  /(^|\/)functions\//,
+  /lib\/contact\/(gmail|sheet|turnstile)(\.ts)?$/,
+  /lib\/giftaid\/sheet(\.ts)?$/,
+  /lib\/notify\/sender(\.ts)?$/,
+  /lib\/donation\/receipt(\.ts)?$/,
+  /lib\/donation\/appsScriptLedger(\.ts)?$/, // T-086: signed calls to the donations Sheet
+  /lib\/donation\/(alertRouting|d1AlertHistory)(\.ts)?$/, // T-100: sending donation alerts
+];
 const PUBLIC_BY_DESIGN = new Set(['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
 
 function files(dir) {
@@ -23,10 +31,10 @@ function files(dir) {
 }
 
 // Server-side helpers that the functions use live under lib/contact, lib/giftaid and lib/notify (the notification
-// sender, T-085), plus the donation receipt step (lib/donation/receipt.ts, T-089) and alert sending (T-100); they may read env (they get it as
-// a parameter, not from process.env) and may import each other. Everything else under the roots can end up in
-// browser bundles.
-const isServerHelper = (p) => /^lib\/(contact|giftaid|notify)\//.test(p) || /^lib\/donation\/(receipt|alertRouting|d1AlertHistory)\.ts$/.test(p);
+// sender, T-085), plus the donation receipt step (lib/donation/receipt.ts, T-089) and the donation workflow's signed
+// Sheet client (lib/donation/appsScriptLedger.ts, T-086) and alert sending (T-100); they may read env (they get it as a parameter, not from
+// process.env) and may import each other. Everything else under the roots can end up in browser bundles.
+const isServerHelper = (p) => /^lib\/(contact|giftaid|notify)\//.test(p) || /^lib\/donation\/(receipt|appsScriptLedger|alertRouting|d1AlertHistory)\.ts$/.test(p);
 const browserFiles = BROWSER_ROOTS.flatMap(files).filter((p) => !isServerHelper(p));
 
 describe('secrets never reach the browser (T-034)', () => {

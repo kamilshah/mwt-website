@@ -1,5 +1,5 @@
 // T-086 (#160): the storage contract for donation work items. Cloudflare code depends on this interface only, so
-// the store can be the charity's Google Workspace (an Apps Script adapter, planned) in trial and production, an
+// the store can be the charity's Google Workspace (the Apps Script adapter in appsScriptLedger.ts) in trial and production, an
 // in-memory ledger in tests, and something else after platform extraction, without changing the workflow rules.
 //
 // Guarantees every adapter must give (checked by ledgerContract in tests/unit/donation-ledger.test.mjs):
@@ -25,6 +25,8 @@ export interface WorkLedger {
   release(workRef: string, worker: string): Promise<void>;
   /** Unfinished items with work due at `now`, oldest first, at most `limit`. */
   due(now: number, limit: number): Promise<WorkItem[]>;
+  /** Stored items the last `due` skipped because they can't be read (T-100). Absent when a ledger can't have any. */
+  readonly unreadable?: number;
 }
 
 /** Reference implementation: the semantics every adapter must match. Used in tests and local development only. */

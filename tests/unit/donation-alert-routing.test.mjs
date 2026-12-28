@@ -6,6 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import { ALERT_ROUTES, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
 import { d1AlertHistory } from '../../lib/donation/d1AlertHistory.ts';
+import { MemoryLedger } from '../../lib/donation/ledger.ts';
+import { processDue } from '../../lib/donation/processor.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
 
 const MIN = 60_000;
@@ -126,6 +128,12 @@ describe('who gets which alert (T-100, #192)', () => {
     await w.run({ problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 2 }] });
     assert.deepEqual(w.to(), [INFO]);
     assert.ok(w.mail[0].text.includes('ledger | corrupt-rows | rows 2'));
+  });
+
+  it('the processor passes on the ledger’s count', async () => {
+    const run = (ledger) => processDue({ ledger, now: T0, leaseMs: MIN, limit: 10, steps: {} });
+    assert.equal((await run(new MemoryLedger())).unreadable, 0);
+    assert.equal((await run(Object.assign(new MemoryLedger(), { unreadable: 2 }))).unreadable, 2);
   });
 
   it('a missing or malformed list is logged with a fixed label, and the other category still sends', async () => {
