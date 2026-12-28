@@ -39,7 +39,7 @@ describe('AddToBasket', () => {
     fireEvent.change(screen.getByLabelText('Amount (£)'), { target: { value: '40' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to basket' }));
     expect(stored()).toEqual([{ slug: 'zakat', amountPence: 4000 }]);
-    expect(screen.getByRole('status')).toHaveTextContent('Zakat: £40.00 is in your basket.');
+    expect(screen.getByRole('status')).toHaveTextContent('Zakat: £40.00 added to your basket.');
     fireEvent.change(screen.getByLabelText('Amount (£)'), { target: { value: '55.50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update basket' }));
     expect(stored()).toEqual([{ slug: 'zakat', amountPence: 5550 }]);

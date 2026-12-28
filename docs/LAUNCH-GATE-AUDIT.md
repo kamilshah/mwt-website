@@ -18,7 +18,7 @@ What the WordPress site has, and where each thing stands on the new site. This c
 | WordPress | New site | Status |
 |---|---|---|
 | Kubio theme and page builder | The new site itself | Replaced |
-| Contact Form 7: contact form (asked for phone, postal address and a quiz answer) | `/contact-us/` form: no phone or postal address; spam check by Turnstile; queries kept in a private Sheet | Replaced; Turnstile to switch on (T-045) |
+| Contact Form 7: contact form (asked for phone, postal address and a quiz answer) | `/contact-us/` form: no phone or postal address; spam check by Turnstile; enquiries go to the charity's mailbox only (#133) | Replaced; Turnstile to switch on (T-045) |
 | Contact Form 7: Gift Aid form (emailed to the charity) | Online declaration form, saved to a private Gift Aid Sheet | Built, switched off until set up (T-046) |
 | WooCommerce, product add-ons, checkout fees, WC Donation Platform, PayPal Payments | Online checkout | **Pending (T-014).** Bank transfer meanwhile. PayPal account still current |
 | Jetpack (stats) | Privacy-friendly analytics | **Pending:** Cloudflare Web Analytics (T-025) after the privacy check (T-026); the PostHog plan is on hold (decision of 2026-12-05) |
