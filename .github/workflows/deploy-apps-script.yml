@@ -1,10 +1,10 @@
 # T-039: deploy one of the two Google Apps Script projects (queries Sheet or Gift Aid Sheet) with clasp.
 # Manual only: never on push, and only from main. Each script has its own approvals and its own copy of the settings
-# (#135; owner decisions of 6 and 9 December 2026):
-#   queries   -> environment "apps-script": one approval. It never waits for the Treasurer.
-#   gift-aid  -> environment "gift-aid-treasurer" (the Treasurer; holds no secrets), then "gift-aid-deploy" (the
-#                owner; holds the Gift Aid credential and IDs). Both apply to every mode, because the credential that
-#                can compare the script can also change it. The last job checks that both gates are real first.
+# (#135; owner decisions of 6, 9 and 28 December 2026):
+#   queries   -> environment "apps-script": one approval.
+#   gift-aid  -> environment "gift-aid-deploy": the owner's approval, who is also the Treasurer. It holds the Gift Aid
+#                credential and IDs, and applies to every mode, because the credential that can compare the script can
+#                also change it. The job checks that the gate is real first.
 # Modes: check (compare only), deploy (push, version, redeploy the existing web app), rollback (earlier version).
 # Setup, rotation and rollback: docs/APPS-SCRIPT-DEPLOY.md.
 name: Deploy Apps Script
@@ -80,22 +80,8 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/clasprc.json"
 
-  # Gate 1: the Treasurer. No secrets and no code: approving it only lets the owner's gate open.
-  gift-aid-treasurer:
-    if: github.event.inputs.script == 'gift-aid' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: gift-aid-treasurer
-    permissions: {}
-    steps:
-      - name: Record the Treasurer's approval
-        env:
-          MODE: ${{ github.event.inputs.mode }}
-        run: echo "Treasurer gate passed for a Gift Aid script run (mode $MODE). The owner's approval is next." >> "$GITHUB_STEP_SUMMARY"
-
-  # Gate 2: the owner, whose approval is final.
+  # The owner's approval opens this job. The Gift Aid credential exists nowhere else.
   gift-aid:
-    needs: gift-aid-treasurer
     if: github.event.inputs.script == 'gift-aid' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -117,12 +103,11 @@ jobs:
         with:
           node-version: "22"
 
-      # Before the credential is touched: each gate must be set up for the right person, who approved this run.
-      # The owner's ID comes from GitHub, not from a setting; the Treasurer's is an environment variable.
-      - name: Check both approval gates
+      # Before the credential is touched: the gate must be set up for the owner, who approved this run.
+      # The owner's account ID comes from GitHub, not from a setting.
+      - name: Check the approval gate
         env:
           GH_TOKEN: ${{ github.token }}
-          TREASURER_ID: ${{ vars.GIFTAID_TREASURER_GITHUB_ID }}
           OWNER_ID: ${{ github.repository_owner_id }}
         run: node scripts/check-deploy-gates.mjs
 
