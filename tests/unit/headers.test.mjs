@@ -27,6 +27,23 @@ describe('public/_headers', () => {
     assert.ok(!csp.includes("'unsafe-eval'"));
   });
 
+  it('allows PayPal on the basket page only, with and without the trailing slash (T-105, #197)', () => {
+    const PAYPAL = ['https://*.paypal.com', 'https://*.paypalobjects.com'];
+    const parse = (csp) => new Map(csp.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]));
+    const site = parse(header('/*', 'Content-Security-Policy'));
+    for (const path of ['/donate/basket', '/donate/basket/']) {
+      // Nothing but the policy changes, and the site-wide one is dropped first (Cloudflare would otherwise join them).
+      assert.deepEqual(rule(path).headers.map(([k]) => k), ['! Content-Security-Policy', 'Content-Security-Policy'], path);
+      const basket = parse(header(path, 'Content-Security-Policy'));
+      assert.deepEqual([...basket.keys()], [...site.keys()], path);
+      for (const [directive, sources] of site) {
+        const added = ['script-src', 'style-src', 'img-src', 'connect-src', 'frame-src'].includes(directive) ? PAYPAL : [];
+        assert.deepEqual(basket.get(directive), [...sources, ...added], `${path} ${directive}`);
+      }
+    }
+    for (const r of rules.filter((x) => !x.pattern.startsWith('/donate/basket'))) assert.ok(!JSON.stringify(r).includes('paypal'), r.pattern);
+  });
+
   it('gives the CMS editor its own policy and keeps it out of search engines', () => {
     const admin = rule('/admin/*');
     assert.ok(admin.headers.some(([k]) => k === '! Content-Security-Policy'), 'site-wide CSP is detached');
