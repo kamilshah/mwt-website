@@ -156,4 +156,4 @@ Planned modules, not built: campaign Markdown (`06` §2), Google Drive media syn
 - **Form, Reconciliation, Analytics & Payment Boundaries:**
   - Never log raw donor, reconciliation, or inquiry personal data (names, emails, phone numbers, Gift Aid addresses) to build logs, client bundles, analytics parameters, or PR/CI reports. Functions log status codes only.
   - PayPal checkout, external fundraising reconciliation and HMRC Gift Aid handling are deferred; when built they stay isolated with consent and privacy notices matching `/privacy-policy` and `/gift-aid-form`.
-- **HTTP Security Headers:** `public/_headers`: CSP (site and Cloudflare Turnstile only; separate policy for `/admin/`), `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, HSTS, and `noindex` on `*.pages.dev` hosts.
+- **HTTP Security Headers:** `public/_headers`: CSP (site and Cloudflare Turnstile only; separate policies for `/admin/` and, to allow PayPal, `/donate/basket/`: `09` §7), `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, HSTS, and `noindex` on `*.pages.dev` hosts.

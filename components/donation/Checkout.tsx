@@ -22,6 +22,7 @@ import { GIFT_AID_TITLES } from '@/lib/giftaid/validate';
 import { type DonorErrors, type DonorField, type DonorValues, EMPTY_DONOR, normaliseDonor, UK, validateDonor } from '@/lib/donation/donor';
 import { CONTACT_EMAIL, SITE_NAME } from '@/lib/site';
 import { useBasket } from './useBasket';
+import { usePayPalScript } from './usePayPalScript';
 
 type FundRef = { slug: string; name: string; path: string };
 type Field = { key: keyof DonorValues; label: string; autoComplete: string; type?: string };
@@ -57,6 +58,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
+  const paypal = usePayPalScript(settings.onlinePayment);
 
   const fundsBySlug = new Map(funds.map((f) => [f.slug, f]));
   const minPence = settings.minimumGiftGbp ? toPence(settings.minimumGiftGbp) : 1;
@@ -288,10 +290,19 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
           Total to pay: <strong>{formatPence(total)}</strong>
           {fee && coverFee ? ` (donations ${formatPence(donation)} + processing fee ${formatPence(fee)})` : ''}
         </p>
-        <button type="submit" className="button button--large">
-          Continue to payment
-        </button>
+        {paypal === 'failed' ? null : (
+          <button type="submit" className="button button--large">
+            Continue to payment
+          </button>
+        )}
         <div role="status" aria-live="polite">
+          {paypal === 'failed' ? (
+            <p className="note">
+              We can’t reach PayPal at the moment, so you can’t pay online. Nothing has been charged. You can try again later, or
+              give now by <Link href="/bank-transfer/">bank transfer or standing order</Link>, using each fund’s name as the
+              reference. For help, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+            </p>
+          ) : null}
           {checked && !settings.onlinePayment ? (
             <p className="note">
               Thank you. Online payment is not switched on yet, so nothing has been sent or charged. You can give now by{' '}
