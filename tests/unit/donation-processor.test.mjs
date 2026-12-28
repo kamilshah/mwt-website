@@ -175,27 +175,42 @@ describe('processDue: partial success and uncertain outcomes (#165)', () => {
 
 describe('processDue: restarts and overlapping workers (#165)', () => {
   it('a worker that dies mid-step: once its lease expires another worker looks it up and finishes it without repeating', async () => {
-    const ledger = new MemoryLedger();
+    const clock = { now: T0 };
+    const ledger = new MemoryLedger(() => clock.now);
     await capturedItem(ledger);
     // Worker A claims and starts the recording, then dies (no result recorded, lease never released).
-    assert.equal((await ledger.claim(ref(1), 'A', LEASE, T0)).ok, true);
+    assert.equal((await ledger.claim(ref(1), 'A', LEASE)).ok, true);
     await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
     const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: '000000000000ec0a' } });
+    clock.now = T0 + LEASE - 1;
     assert.deepEqual((await run(ledger, T0 + LEASE - 1, steps)).counts, { 'skipped-held': 1 }, 'lease still held');
+    clock.now = T0 + LEASE;
     assert.deepEqual((await run(ledger, T0 + LEASE, steps)).counts, { 'found-done': 1 });
     assert.equal(calls.record, 0, 'A had written it: B does not write it again');
     assert.equal((await ledger.get(ref(1))).recording.ref, '000000000000ec0a');
   });
 
   it('a dead worker that had not written anything: the next worker looks it up, then runs the step once', async () => {
-    const ledger = new MemoryLedger();
+    const clock = { now: T0 };
+    const ledger = new MemoryLedger(() => clock.now);
     await capturedItem(ledger);
-    await ledger.claim(ref(1), 'A', LEASE, T0);
+    await ledger.claim(ref(1), 'A', LEASE);
     await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
     const { steps, calls } = fakeSteps();
+    clock.now = T0 + LEASE;
     assert.deepEqual((await run(ledger, T0 + LEASE, steps)).counts, { done: 1 });
     assert.equal(calls.lookupRecord, 1);
     assert.equal(calls.record, 1);
+  });
+
+  it('a run whose own clock is an hour fast cannot take over a step another worker still holds (T-103)', async () => {
+    const ledger = new MemoryLedger(() => T0);
+    await capturedItem(ledger);
+    assert.equal((await ledger.claim(ref(1), 'A', LEASE)).ok, true);
+    await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
+    const { steps, calls } = fakeSteps();
+    assert.deepEqual((await run(ledger, T0 + 60 * MIN, steps)).counts, { 'skipped-held': 1 });
+    assert.equal(calls.lookupRecord + calls.record, 0);
   });
 
   it('two overlapping workers: exactly one runs each step', async () => {
@@ -239,9 +254,9 @@ describe('processDue: restarts and overlapping workers (#165)', () => {
     const ledger = new MemoryLedger();
     await capturedItem(ledger);
     // The WorkLedger contract (claim): the holder can extend. Two runs sharing one id would both hold the item.
-    assert.equal((await ledger.claim(ref(1), 'W-shared', LEASE, T0)).ok, true);
-    assert.equal((await ledger.claim(ref(1), 'W-shared', LEASE, T0)).ok, true, 'renewal by the same id');
-    assert.deepEqual(await ledger.claim(ref(1), 'W-other', LEASE, T0), { ok: false, reason: 'held' });
+    assert.equal((await ledger.claim(ref(1), 'W-shared', LEASE)).ok, true);
+    assert.equal((await ledger.claim(ref(1), 'W-shared', LEASE)).ok, true, 'renewal by the same id');
+    assert.deepEqual(await ledger.claim(ref(1), 'W-other', LEASE), { ok: false, reason: 'held' });
     await ledger.release(ref(1), 'W-shared');
     // processDue never shares: forcing a shared id is possible only through the test hook, and default runs differ.
     const { steps, calls } = fakeSteps({ record: async () => ({ status: 'done', ref: '000000000000ec01' }) });
@@ -256,7 +271,7 @@ describe('processDue: restarts and overlapping workers (#165)', () => {
     await capturedItem(ledger);
     const { steps } = fakeSteps({ record: new Error('x') });
     await run(ledger, T0, steps);
-    assert.equal((await ledger.claim(ref(1), 'B', LEASE, T0)).ok, true);
+    assert.equal((await ledger.claim(ref(1), 'B', LEASE)).ok, true);
   });
 });
 
@@ -373,12 +388,15 @@ describe('processDue: failed or cancelled payments write the unsuccessful record
   });
 
   it('restart: an uncertain or abandoned unsuccessful write is looked up first and never written twice', async () => {
-    const ledger = new MemoryLedger();
+    const clock = { now: T0 };
+    const ledger = new MemoryLedger(() => clock.now);
     await unsuccessful(ledger, 1, 'payment-cancelled');
-    await ledger.claim(ref(1), 'W-dead', LEASE, T0);
+    await ledger.claim(ref(1), 'W-dead', LEASE);
     await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0); // the worker dies here
     const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: ref(1) } });
+    clock.now = T0 + LEASE - 1;
     assert.deepEqual((await run(ledger, T0 + LEASE - 1, steps)).counts, { 'skipped-held': 1 });
+    clock.now = T0 + LEASE;
     assert.deepEqual((await run(ledger, T0 + LEASE, steps)).counts, { 'found-done': 1 });
     assert.equal(calls.recordUnsuccessful, 0, 'found already written: not written again');
     assert.ok(payloadRemovable(await ledger.get(ref(1))));

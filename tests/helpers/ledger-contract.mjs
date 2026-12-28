@@ -37,17 +37,34 @@ export function ledgerContract(makeLedger) {
   });
 
   it('claim gives one worker an exclusive lease; an expired lease can be taken over (a crashed worker)', async () => {
-    const ledger = await makeLedger();
+    const clock = { now: 10 };
+    const ledger = await makeLedger(clock);
+    const claim = (at, worker, workRef = ref(4)) => ((clock.now = at), ledger.claim(workRef, worker, 1000));
     await ledger.create(newWorkItem({ workRef: ref(4), amountPence: 100, payloadRef: null, now: 1 }));
-    assert.deepEqual(await ledger.claim(ref(4), 'w1', 1000, 10), { ok: true, leaseUntil: 1010 });
-    assert.deepEqual(await ledger.claim(ref(4), 'w2', 1000, 500), { ok: false, reason: 'held' });
-    assert.deepEqual(await ledger.claim(ref(4), 'w1', 1000, 600), { ok: true, leaseUntil: 1600 }, 'the holder can extend');
-    assert.deepEqual(await ledger.claim(ref(4), 'w2', 1000, 1600), { ok: true, leaseUntil: 2600 }, 'expired: taken over');
+    assert.deepEqual(await claim(10, 'w1'), { ok: true, leaseUntil: 1010 });
+    assert.deepEqual(await claim(500, 'w2'), { ok: false, reason: 'held' });
+    assert.deepEqual(await claim(600, 'w1'), { ok: true, leaseUntil: 1600 }, 'the holder can extend');
+    assert.deepEqual(await claim(1599, 'w2'), { ok: false, reason: 'held' }, 'one millisecond before it ends');
+    assert.deepEqual(await claim(1600, 'w2'), { ok: true, leaseUntil: 2600 }, 'expired: taken over');
     await ledger.release(ref(4), 'w1'); // a former holder cannot release someone else's lease
-    assert.deepEqual(await ledger.claim(ref(4), 'w3', 1000, 1700), { ok: false, reason: 'held' });
+    assert.deepEqual(await claim(1700, 'w3'), { ok: false, reason: 'held' });
     await ledger.release(ref(4), 'w2');
-    assert.equal((await ledger.claim(ref(4), 'w3', 1000, 1700)).ok, true);
-    assert.deepEqual(await ledger.claim(ref(98), 'w1', 1000, 1), { ok: false, reason: 'not-found' });
+    assert.equal((await claim(1700, 'w3')).ok, true);
+    assert.deepEqual(await claim(1700, 'w1', ref(98)), { ok: false, reason: 'not-found' });
+  });
+
+  it('only the ledger\'s clock times a lease: a caller\'s time is ignored, fast or slow (T-103)', async () => {
+    const HOUR = 60 * 60 * 1000;
+    const start = 10 * HOUR;
+    const clock = { now: start };
+    const ledger = await makeLedger(clock);
+    await ledger.create(newWorkItem({ workRef: ref(5), amountPence: 100, payloadRef: null, now: start }));
+    // A caller still passing its own time, as the old contract took it, changes nothing.
+    assert.deepEqual(await ledger.claim(ref(5), 'w1', 1000, start - HOUR), { ok: true, leaseUntil: start + 1000 }, 'an hour slow: not shortened');
+    assert.deepEqual(await ledger.claim(ref(5), 'w2', 1000, start + HOUR), { ok: false, reason: 'held' }, 'an hour fast: not stolen');
+    assert.deepEqual(await ledger.claim(ref(5), 'w1', 1000, start + HOUR), { ok: true, leaseUntil: start + 1000 }, 'an hour fast: not extended');
+    clock.now = start + 1000;
+    assert.equal((await ledger.claim(ref(5), 'w2', 1000, start - HOUR)).ok, true, 'an hour slow: an ended lease is not kept alive');
   });
 
   it('due lists only unfinished items with work due, oldest first, up to the limit', async () => {

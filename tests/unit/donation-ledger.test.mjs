@@ -7,7 +7,7 @@ import { ledgerContract } from '../helpers/ledger-contract.mjs';
 
 const REF = 'DW-00000000000000aa';
 
-describe('MemoryLedger meets the WorkLedger contract (#160)', () => ledgerContract(() => new MemoryLedger()));
+describe('MemoryLedger meets the WorkLedger contract (#160)', () => ledgerContract((clock = { now: 1 }) => new MemoryLedger(() => clock.now)));
 
 describe('recordEvent (#160)', () => {
   const setup = async () => {

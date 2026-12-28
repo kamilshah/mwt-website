@@ -51,7 +51,7 @@ async function underLease(input: ActionInput, act: (stage: Stage) => Promise<Rec
   if (!isStage(input.stage)) return { ok: false, reason: 'invalid-stage' };
   const stage = input.stage;
   const holder = newLeaseHolder();
-  const claim = await input.ledger.claim(input.workRef, holder, input.leaseMs ?? DEFAULT_LEASE_MS, input.now);
+  const claim = await input.ledger.claim(input.workRef, holder, input.leaseMs ?? DEFAULT_LEASE_MS);
   if (!claim.ok) return { ok: false, reason: claim.reason === 'held' ? 'busy' : 'not-found' };
   try {
     return await act(stage);

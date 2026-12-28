@@ -41,13 +41,13 @@ export type SettleInput = {
 };
 
 export async function settlePayment(input: SettleInput): Promise<SettleOutcome> {
-  const { ledger, workRef, now, worker } = input;
+  const { ledger, workRef, worker } = input;
   const first = await ledger.get(workRef);
   if (!first || !first.payment.orderId || (input.orderId !== undefined && input.orderId !== first.payment.orderId)) return 'not-found';
   if (first.payment.state === 'captured') return 'captured';
   if (first.payment.state === 'failed' || first.payment.state === 'cancelled') return 'closed';
 
-  const lease = await ledger.claim(workRef, worker, CAPTURE_LEASE_MS, now());
+  const lease = await ledger.claim(workRef, worker, CAPTURE_LEASE_MS);
   if (!lease.ok) return lease.reason === 'held' ? 'busy' : 'not-found';
   try {
     const item = await ledger.get(workRef);

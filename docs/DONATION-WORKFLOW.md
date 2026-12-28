@@ -30,7 +30,7 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 Cloudflare code depends only on the `WorkLedger` interface:
 - `create` is idempotent;
 - `update` is compare-and-set on the version;
-- `claim` gives one worker an expiring lease;
+- `claim` gives one worker an expiring lease, timed only by the ledger's own clock (T-103);
 - `due` lists the work that's due.
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
@@ -52,7 +52,7 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
   - The web app is deployed **Execute as: Me** (the organisation account) and **Who has access: Anyone**, as for the Gift Aid script (`docs/GIFT-AID-SETUP.md`). This is safe because every request must carry a valid signature: an unsigned or wrongly signed request changes nothing.
   - The website has no other access to Google: no service account, no OAuth token and no Drive scope.
 - **Secret-ownership assumptions:**
-  - `WEBHOOK_SECRET` is made inside the script by `generateSecret`. It lives only in that script's Script properties and in Cloudflare as `DONATION_LEDGER_SECRET`, never in GitHub, chat, email or the Sheet.
+  - `WEBHOOK_SECRET` is made inside the script by `generateSecret`. It lives only in that script's Script properties and in Cloudflare as `DONATION_LEDGER_SECRET`, never in GitHub, chat, email, the execution log or the Sheet (see "Creating and changing the ledger secret" below).
   - Owner: the Treasurer, with the IT Director. Rotation: yearly, and at once if exposed (`specs/09-editorial-and-delivery.md` secrets inventory).
   - Only the script's editors can read Script properties and the execution log. That's why the editor list stays as short as above.
 - **Before production use** (gates, not blockers to mocked development): the Treasurer reviews the final column mapping for the permanent Donations-tab record (#162). Setting up the Sheet, script and secrets for trial or production waits for the owner's go-ahead (#132, #135).
@@ -77,6 +77,20 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
   - that the Lease cell is blank or exactly `{"worker":…,"until":…}`.
 
   A row that fails gets the fixed answer `corrupt-row`. Nothing is written: every check runs before any write, so a corrupt row is never partly changed and never gets a lease. A repeated `create` counts as idempotent only when the stored row is valid. `due` skips such rows (see the table below).
+
+- **One clock for leases (T-103, #195).** The script decides whether a lease has ended, and when a new one ends, by its own time, read under the script lock. A `ledger.claim` request carries no time, and one that does is refused. So a website clock that is fast can't take over a step another worker holds, and a slow one can't keep a dead worker's lease alive.
+- **`ledger.due` uses the caller's time, and that is safe.** The retry times it compares were written by the website's clock, so both sides use the same clock. It only lists work. A wrong clock may list an item early or late, but the lease still decides who may act on it.
+
+### Creating and changing the ledger secret
+Only the script's editors can do this. Setting it up for trial or production still waits for the owner's go-ahead (#132, #135).
+
+1. Open the "Donation workflow" Sheet, then its script (**Extensions → Apps Script**). Keep the Sheet open in its own tab.
+2. In the editor choose **`generateSecret`** and click **Run**. Then go to the Sheet's tab, where the dialogs appear.
+3. If a secret already exists, it asks whether to replace it. Only **Yes** replaces it. **No**, or closing the dialog, changes nothing and shows nothing. After a replacement, the script refuses the website's requests until Cloudflare has the new secret.
+4. Copy the secret from the dialog straight into Cloudflare as `DONATION_LEDGER_SECRET`. Don't paste it anywhere else. The dialog shows it once, and it is never written to the execution log.
+5. **If you closed the dialog too soon,** copy the value from **Project Settings → Script properties** (`WEBHOOK_SECRET`), or run `generateSecret` again and choose **Yes**.
+
+**If the secret may have been exposed** (for example pasted into a chat, an email or a screenshot), run `generateSecret` again, choose **Yes**, and update Cloudflare at once. The old secret stops working as soon as it is replaced. Then tell the owner, and check the `Workflow` and `Donations` tabs for anything you don't recognise. An earlier version of this function wrote the secret to the execution log. It was never deployed; if it was ever run, replace the secret in the same way.
 
 ### Decided technical defaults
 These are engineering defaults, decided here with the reasons below (owner direction 2026-12-07 on #168: routine bounds are not owner approvals). Each one fails closed: a request outside a bound is refused with a fixed answer, and nothing is written. `tests/unit/donation-apps-script-ledger.test.mjs` pins every value. Change one only with its test and this table.
@@ -220,7 +234,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).
 - Under the script lock, `donation.record` checks the lines already recorded and appends only the missing ones. A retry, a duplicate webhook or a retry after a timeout appends nothing. After a partial Sheet failure, only the missing lines are added.
-- **A repeat must match every immutable field** of the lines already recorded (#173): work reference, line number and count, status, capture ID, order ID, fund name, code and slug, amount, currency, the line-1 contribution and total, and the Gift Aid flag and reference. The payment date and the donor's details are not compared.
+- **A repeat must match every immutable field** of the lines already recorded (#173): work reference, line number and count, status, capture ID, order ID, fund name, code and slug, amount, currency, the line-1 contribution and total, and the Gift Aid flag and reference. The payment date and the donor's details are not compared: the Treasurer may correct them by hand in the Sheet, and a correction must not make a later repeat of the same donation fail. Nothing is lost by this, because a repeat never changes a row already there. The Gift Aid Sheet feed is stricter: it does compare the donor's email, surname and postcode, because matching depends on them (see below).
 - The script refuses with the fixed code `conflict` (mapped to `rejected`), and writes nothing, when:
   - a recorded line differs in any of those fields;
   - the number of lines differs;

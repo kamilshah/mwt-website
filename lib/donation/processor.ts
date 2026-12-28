@@ -147,7 +147,7 @@ export async function processDue(options: ProcessOptions): Promise<ProcessSummar
 
   for (const listed of await ledger.due(now, limit)) {
     const workRef = listed.workRef;
-    const claim = await ledger.claim(workRef, worker, leaseMs, now);
+    const claim = await ledger.claim(workRef, worker, leaseMs);
     if (!claim.ok) {
       note(workRef, null, claim.reason === 'held' ? 'skipped-held' : 'not-due');
       continue;
