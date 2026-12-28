@@ -1,7 +1,8 @@
 // T-088 (#162, T-053): records a donation in the charity's own donations Sheet (integrations/google-sheet/Donations.gs)
 // and feeds each completed donation to the existing Gift Aid Sheet's Donations tab (integrations/google-sheet/
-// GiftAid.gs, #173), through signed calls, and manages the temporary donor payload. The Sheets are the permanent
-// record; this module never stores personal data anywhere else and never logs.
+// GiftAid.gs, #173), through signed calls. The Sheets are the permanent record. The donor's details come from the
+// injected `details` source (the encrypted temporary store, OD-3, #194) and go only into the signed requests: this
+// module never stores personal data anywhere else and never logs.
 //
 // - record(item) accepts only a work item whose payment the server has verified as captured (never a client's
 //   claim). It writes one row per fund line in the donations Sheet, then one row per fund line in the Gift Aid
@@ -13,7 +14,7 @@
 //   write that timed out is looked up before any retry.
 // record, recordUnsuccessful and lookupRecord take the work item only and answer in the processor's step types
 // (lib/donation/processor.ts, #165): done with the work reference, failed with a category, uncertain, or not-done.
-// They are bound, so they can be passed to the processor as its steps. The fund lines and Gift Aid association
+// They are bound, so they can be passed to the processor as its steps. The donor, fund lines and Gift Aid association
 // come from the injected `details` source (or an explicit second argument).
 // Relative imports only, so Node can run it in tests and Cloudflare can run it in a function.
 
@@ -31,22 +32,11 @@ import type { FailureCategory, WorkItem } from './workflow.ts';
 /** One fund line of the basket, as the server priced it (fund identity from content/funds.json). */
 export type DonationLine = { slug: string; name: string; code: string | null; amountPence: number };
 
-/** What the server knows about the payment, besides the work item. */
-export type DonationDetails = {
-  /** When PayPal completed the capture (or when the payment failed or was abandoned), ms since epoch. */
-  paymentDate: number;
-  lines: DonationLine[];
-  /** The donor's optional processing-fee contribution, in pence (part of the amount charged; never the PayPal fee). */
-  contributionPence: number;
-  /** Gift Aid association only: the declaration itself lives in the Gift Aid Sheet. */
-  giftAid: { claimed: boolean; reference: string | null };
-};
-
-/** Where the recorder finds a work item's fund lines and Gift Aid association (null: not known). */
-export type DetailsSource = (item: WorkItem) => Promise<DonationDetails | null>;
-
-/** The temporary donor payload held in the charity's Workspace until the workflow is settled. */
-export type DonorPayload = {
+/**
+ * The donor's details for the permanent record. For a failed or abandoned payment only the name, email and phone
+ * are sent to the Sheet, whatever the source holds.
+ */
+export type DonorDetails = {
   title: string;
   firstName: string;
   surname: string;
@@ -65,17 +55,25 @@ export type DonorPayload = {
   noPost: boolean;
 };
 
+/** What the server knows about the payment, besides the work item. */
+export type DonationDetails = {
+  donor: DonorDetails;
+  /** When PayPal completed the capture (or when the payment failed or was abandoned), ms since epoch. */
+  paymentDate: number;
+  lines: DonationLine[];
+  /** The donor's optional processing-fee contribution, in pence (part of the amount charged; never the PayPal fee). */
+  contributionPence: number;
+  /** Gift Aid association only: the declaration itself lives in the Gift Aid Sheet. */
+  giftAid: { claimed: boolean; reference: string | null };
+};
+
+/** Where the recorder finds a work item's donor, fund lines and Gift Aid association (null: not known). */
+export type DetailsSource = (item: WorkItem) => Promise<DonationDetails | null>;
+
 /** A step's outcome, as lib/donation/processor.ts (#165) expects: `ref` is the work reference (DW- + 16 hex). */
 export type StepOutcome = { status: 'done'; ref: string } | { status: 'failed'; failure: FailureCategory } | { status: 'uncertain' };
 /** What a lookup found, as the processor expects. A partial record is not-done: repeating it adds only missing lines. */
 export type LookupOutcome = { status: 'done'; ref: string } | { status: 'not-done' } | { status: 'failed'; failure: FailureCategory };
-
-export type PayloadRemoval = { removed: true } | { removed: false; reason: 'not-found' | 'not-recorded' | 'workflow-incomplete' | 'no-work-item' };
-
-/** A new opaque payload reference, e.g. DP-1a2b3c4d5e6f7a8b. */
-export function newPayloadRef(): string {
-  return `DP-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-}
 
 /** Request id for one signed call to the Gift Aid Sheet's donations feed, e.g. GD-1a2b3c4d5e6f7a8b (GiftAid.gs). */
 export function newGiftAidFeedRequestId(): string {
@@ -105,6 +103,25 @@ type Outcome = 'completed' | 'failed' | 'abandoned';
 const outcomeOf = (item: WorkItem): Outcome | null =>
   item.payment.state === 'captured' ? 'completed' : item.payment.state === 'failed' ? 'failed' : item.payment.state === 'cancelled' ? 'abandoned' : null;
 
+/**
+ * The donor's details one outcome may send, named one by one so nothing else in the source ever leaves it. Failed or
+ * abandoned: name, email and phone only, never the address or contact preferences (owner decision, 2026-12-06).
+ */
+function donorFor(outcome: Outcome, d: DonorDetails): Partial<DonorDetails> {
+  const contact = { title: d.title, firstName: d.firstName, surname: d.surname, email: d.email, phone: d.phone };
+  if (outcome !== 'completed') return contact;
+  return {
+    ...contact,
+    houseNameOrNumber: d.houseNameOrNumber,
+    street: d.street,
+    town: d.town,
+    postcode: d.postcode,
+    country: d.country,
+    emailUpdates: d.emailUpdates,
+    noPost: d.noPost,
+  };
+}
+
 export class DonationRecorder {
   private readonly call: DonationScriptCall;
   private readonly giftAid: DonationScriptCall;
@@ -120,64 +137,12 @@ export class DonationRecorder {
     this.lookupRecord = this.lookupRecord.bind(this);
   }
 
-  /** Stores the temporary payload once. 'exists' (already held) is success too; anything else is a refusal. */
-  async putPayload(item: WorkItem, payload: DonorPayload): Promise<{ ok: true } | { ok: false; reason: 'removed' | 'conflict' | 'no-work-item' | 'invalid' }> {
-    if (!item.payloadRef) return { ok: false, reason: 'invalid' };
-    const r = await this.call({
-      op: 'payload.put',
-      payloadRef: item.payloadRef,
-      workRef: item.workRef,
-      payload: {
-        title: payload.title,
-        firstName: payload.firstName,
-        surname: payload.surname,
-        email: payload.email,
-        phone: payload.phone,
-        houseNameOrNumber: payload.houseNameOrNumber,
-        street: payload.street,
-        town: payload.town,
-        postcode: payload.postcode,
-        country: payload.country,
-        emailUpdates: payload.emailUpdates,
-        noPost: payload.noPost,
-      },
-    });
-    if (isObject(r) && (r.stored === true || r.reason === 'exists')) return { ok: true };
-    if (isObject(r) && (r.reason === 'removed' || r.reason === 'conflict' || r.reason === 'no-work-item')) return { ok: false, reason: r.reason };
-    throw new DonationScriptError('invalid-response', true);
-  }
-
-  /** The held payload (for the receipt), or null when missing or already removed. */
-  async getPayload(item: WorkItem): Promise<DonorPayload | null> {
-    if (!item.payloadRef) return null;
-    const r = await this.call({ op: 'payload.get', payloadRef: item.payloadRef });
-    if (isObject(r) && r.payload === null) return null;
-    if (isObject(r) && isObject(r.payload)) return r.payload as DonorPayload;
-    throw new DonationScriptError('invalid-response', true);
-  }
-
-  /**
-   * Blanks the payload's personal cell; the row and the permanent Donations rows are kept. The script refuses
-   * (#173) until the donation, or its failed/abandoned outcome, is recorded (or the owner settled it, audited) and,
-   * for a capture, the receipt is settled. Callers must also check payloadRemovable (workflow.ts) first.
-   */
-  async removePayload(item: WorkItem): Promise<PayloadRemoval> {
-    if (!item.payloadRef) return { removed: false, reason: 'not-found' };
-    const r = await this.call({ op: 'payload.remove', payloadRef: item.payloadRef });
-    if (isObject(r) && r.removed === true) return { removed: true };
-    const reasons = ['not-found', 'not-recorded', 'workflow-incomplete', 'no-work-item'] as const;
-    if (isObject(r) && r.removed === false && reasons.includes(r.reason as (typeof reasons)[number])) {
-      return { removed: false, reason: r.reason as (typeof reasons)[number] };
-    }
-    throw new DonationScriptError('invalid-response', true);
-  }
-
   /**
    * Records a verified capture: one row per fund line in the donations Sheet, then the same lines in the Gift Aid
    * Sheet's Donations tab. Refuses (without a call) anything not captured. Done only when both are written.
    */
   async record(item: WorkItem, given?: DonationDetails): Promise<StepOutcome> {
-    if (item.payment.state !== 'captured' || !item.payment.captureId || !item.payloadRef) return failed('rejected');
+    if (item.payment.state !== 'captured' || !item.payment.captureId) return failed('rejected');
     const details = await this.resolve(item, given);
     if ('status' in details) return details;
     const written = await this.write(item, details, 'completed', item.payment.captureId);
@@ -188,7 +153,7 @@ export class DonationRecorder {
   /** Records a failed or abandoned payment (no address is stored). Refuses a payment that is not failed or cancelled. */
   async recordUnsuccessful(item: WorkItem, given?: DonationDetails): Promise<StepOutcome> {
     const outcome = outcomeOf(item);
-    if (outcome === null || outcome === 'completed' || !item.payloadRef) return failed('rejected');
+    if (outcome === null || outcome === 'completed') return failed('rejected');
     const details = await this.resolve(item, given);
     if ('status' in details) return details;
     return this.write(item, details, outcome, null);
@@ -232,7 +197,6 @@ export class DonationRecorder {
       const r = await this.call({
         op: 'donation.record',
         workRef: item.workRef,
-        payloadRef: item.payloadRef,
         outcome,
         captureId,
         orderId: item.payment.orderId,
@@ -241,9 +205,10 @@ export class DonationRecorder {
         contributionPence: details.contributionPence,
         lines: details.lines.map((l) => ({ slug: l.slug, name: l.name, code: l.code, amountPence: l.amountPence })),
         giftAid: { claimed: details.giftAid.claimed, reference: details.giftAid.reference },
+        donor: donorFor(outcome, details.donor),
       });
       if (isObject(r) && r.ok === true) return { status: 'done', ref: item.workRef };
-      if (isObject(r) && r.ok === false && (r.reason === 'conflict' || r.reason === 'payload-missing')) return failed('rejected');
+      if (isObject(r) && r.ok === false && r.reason === 'conflict') return failed('rejected');
       return { status: 'uncertain' }; // an unexpected answer after a possible write: look up first
     } catch (err) {
       return fromError(err);
@@ -256,19 +221,13 @@ export class DonationRecorder {
    */
   private async feedGiftAid(item: WorkItem, details: DonationDetails, captureId: string): Promise<StepOutcome> {
     try {
-      const donor = await this.getPayload(item);
-      if (!donor) {
-        // The payload is gone, so the feed can only already be complete (a repeat after removal).
-        const g = lookupState(await this.giftAid({ op: 'donation.lookup', workRef: item.workRef, captureId }));
-        return g === 'complete' ? { status: 'done', ref: item.workRef } : failed('rejected');
-      }
       const r = await this.giftAid({
         op: 'donation.append',
         workRef: item.workRef,
         captureId,
         paymentDate: details.paymentDate,
         lines: details.lines.map((l) => ({ fund: l.name, amountPence: l.amountPence })),
-        donor: { email: donor.email, surname: donor.surname, postcode: donor.postcode },
+        donor: { email: details.donor.email, surname: details.donor.surname, postcode: details.donor.postcode },
         giftAid: { claimed: details.giftAid.claimed, reference: details.giftAid.reference },
       });
       if (isObject(r) && r.ok === true) return { status: 'done', ref: item.workRef };
@@ -291,7 +250,7 @@ function lookupState(r: unknown): 'complete' | 'not-done' | 'conflict' | 'invali
 
 export type RecorderEnv = DonationScriptEnv & GiftAidSheetEnv;
 export type RecorderOptions = DonationScriptOptions & {
-  /** The fund lines and Gift Aid association for a work item (used when a step is called with the item only). */
+  /** The donor, fund lines and Gift Aid association for a work item (used when a step is called with the item only). */
   details?: DetailsSource;
   /** Tests only: the Gift Aid feed's request id. */
   giftAidRequestId?: () => string;

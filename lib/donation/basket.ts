@@ -11,6 +11,12 @@ export type CheckoutSettings = {
   /** The charity's PayPal rate: a percentage plus a fixed fee per payment. */
   processingFee: { percent: number; fixedGbp: number } | null;
   onlinePayment: boolean;
+  /**
+   * The optional donor contribution as a flat percentage of the donation (owner decision 2026-12-06, #131 and
+   * #161; Treasurer to review). The server works it out (lib/donation/pricing.ts); it is not PayPal's fee.
+   * Optional here because the browser checkout does not use it yet (#164).
+   */
+  donorContributionPercent?: number | null;
 };
 
 export const BASKET_KEY = 'mwt-basket-v1';

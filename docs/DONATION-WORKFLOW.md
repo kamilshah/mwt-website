@@ -2,7 +2,7 @@
 
 How an online donation moves from checkout to a verified payment, a record in the charity's own Sheet and an emailed receipt, and how it recovers from failures without charging anyone twice. The payment, recording and receipt steps (#161 to #165) all build on this.
 
-**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested. The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. Recording in the donations Sheet and the feed into the Gift Aid Sheet's `Donations` tab (`lib/donation/recording.ts`, #162, #173) are built and tested in the same sandboxes, with a **proposed** column layout and field mapping that the Treasurer reviews before production use. The other processing steps are planned (#161, #163 to #165). Nothing here takes a real payment, stores real donor data or sends email.
+**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested, and so is the receipt step (`lib/donation/receipt.ts`, #163, see Receipts). The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. The server side of PayPal order creation, capture and webhook handling (#161, T-087) is built and tested against a mocked PayPal, but stays switched off (see "PayPal order, capture and webhook" below). Recording in the donations Sheet and the feed into the Gift Aid Sheet's `Donations` tab (`lib/donation/recording.ts`, #162, #173) are built and tested in the same sandboxes, with a **proposed** column layout and field mapping that the Treasurer reviews before production use. The retry processor is built but not connected (#165), and the checkout wiring is planned (#164). Nothing here takes a real payment, stores real donor data or sends a real email.
 
 ## One work item per checkout
 A work item has an opaque reference (`DW-` plus 16 hex characters) and three independent stages:
@@ -10,18 +10,19 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 | Stage | States | Rule |
 |---|---|---|
 | Payment | `pending` → `order-created` → `capture-pending` → `captured`; or `capture-unknown`, `failed`, `cancelled` | `captured` means PayPal's capture was verified **server-side** (status, amount, currency, order). The browser's word is never enough. Once captured, a payment stays captured: nothing later can undo it or charge again. |
-| Recording | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts only after the payment is captured. Writes the charity's permanent record in its Sheet (#162). |
+| Recording | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts once the payment is captured, and writes the charity's permanent record in its Sheet (#162). If the payment fails or is cancelled and there are donor details, it starts too and writes the failed/abandoned record instead (name, email and optional phone only, never the address; #120, #162). |
 | Receipt | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts only after the recording is settled. HTML email from the charity's own account (#163). |
 
 - **Idempotent:** applying an event that is already reflected returns the item unchanged (same version). A repeated request, a refreshed browser or a replayed webhook does nothing.
 - **Uncertain outcomes are reconciled, never repeated blindly:** a capture that timed out becomes `capture-unknown`, and the next step is to ask PayPal what happened (`dueStage` returns `reconcile-capture`). A Sheet write or email that timed out becomes `uncertain`, and the next step is a lookup before any second attempt.
 - **PayPal idempotency keys** come from the work reference (`DW-…-create`, `DW-…-capture`), so a repeated call to PayPal is the same call.
-- **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts and the manual-resolution workflow are #165.
-- **Audit:** every change adds an entry (time, event, `system` or `owner`).
+- **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts start after 3 failed attempts at a step and repeat at most once a day (owner, 2026-12-22). The processor, alerts, replay and manual resolution are in `docs/DONATION-RECOVERY.md` (#165). The full contract is in `specs/03` REQ-PAY-001, "Delivery and recovery".
+- **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
+- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code).
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
-- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is held only in the charity's own Google Workspace, referenced from the work item by `payloadRef`, and removed once payment, recording and receipt are all settled (`payloadRemovable`). It is not kept in Cloudflare storage, logs, alerts, analytics, URLs or CI.
+- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is to be held **encrypted in Cloudflare D1** (owner, OD-3 on #150, 2026-12-23; this replaces the earlier plan to use the charity's Google Workspace), referenced from the work item by `payloadRef`. It holds as few fields as possible, has a fixed expiry, and is removed only once nothing still needs it (`payloadRemovable`): for a captured payment, once recording and receipt are both settled; for a failed or cancelled payment, once its failed/abandoned record is confirmed or the owner has resolved it (audited). Until then the item stays active and isn't complete. It is never a permanent donor record, and is never written to logs, alerts, audit entries, analytics, URLs or CI. Not built yet: #189 and #194 cover the store, its deletion, and what remains in D1's backups, which must be evidenced before any real donor data is used.
 - **The charity's permanent record:** the donation and any Gift Aid declaration in the charity's Sheet. It is kept for six years, subject to the compliance review in #120. The workflow never deletes it. Removing the temporary payload doesn't touch it.
 - **Not changed here:** the existing four-year Gift Aid review in `GiftAid.gs`. Online donation rows fed to the Gift Aid Sheet follow it exactly as offline rows do. Reconciling it with the six-year decision waits for #120.
 
@@ -34,7 +35,7 @@ Cloudflare code depends only on the `WorkLedger` interface:
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
 
-The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app (`integrations/google-sheet/Donations.gs`) on a restricted workflow Sheet in the charity's existing Google Workspace (see "Where it runs" below). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app (`integrations/google-sheet/Donations.gs`) on a restricted workflow Sheet in the charity's existing Google Workspace (see "Where it runs" below). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen for the ledger because it needs no queue or paid service. The ledger holds no donor data. The charity's permanent record stays in its own Workspace, as decisions B1 to B5 require.
 
 ### Where it runs: access control and secret ownership (architecture choice for #160)
 Decided 2026-12-07 under the owner's direction on #168: use the minimum safe approach in the **existing** Workspace. Nothing here is provisioned yet.
@@ -91,7 +92,7 @@ These are engineering defaults, decided here with the reasons below (owner direc
 | `ledger.due` | at most 50 items per call | Keeps one processor run far inside the 6-minute script limit. The adapter clamps larger asks, and the processor asks again |
 | Lock wait | 10 seconds, then a fixed `busy` | `busy` means nothing ran (a certain failure), so it is safe to retry on the normal schedule |
 | Adapter timeout | 25 seconds | Longer than the lock wait plus a Sheet read and write, so a busy script answers `busy` first. A timeout is treated as uncertain, so the workflow looks up before repeating |
-| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped by `due`; every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner and Treasurer to resolve manually (#165). Counting such rows in alerts is part of #165 |
+| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped by `due`; every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner to resolve manually (#165; only the owner can settle a step, #193). Counting such rows in alerts is part of #165 |
 
 **`Workflow` tab layout.** One row per work reference, updated in place. Rows are never deleted.
 
@@ -127,22 +128,89 @@ These are engineering defaults, decided here with the reasons below (owner direc
   - there can be 30 simultaneous executions per user;
   - email is limited to 1,500 recipients a day.
 - **Fit for this charity's volumes:** a one-minute processor that does nothing when no work is due uses a few seconds per run, well within 6 hours a day. Google also states that "All quotas are subject to elimination, reduction, or change at any time, without notice", so the processor must stay light, and the runbook (#165) must say what to do if a quota is hit.
-- **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, the alternatives (Cloudflare D1 or Queues) need the owner's approval before use (#160).
+- **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, moving the **ledger** to Cloudflare D1 or Queues needs the owner's approval first (#160). OD-3 approved D1 for temporary donor details only.
+
+## Receipts (#163, T-089)
+The receipt is an HTML email with a plain-text alternative, sent from the charity's own connected mailbox through the notification sender (`lib/notify/sender.ts`, #142). **No PDF:** nothing is generated, attached or linked as a PDF, and the email has no images, scripts or remote resources (owner decision, #126 and #163).
+
+- **Content:** one line per fund (the fund's name from `content/funds.json` and its amount), the donor's contribution to processing costs as its own line when they added one, the total, the date the payment was captured, the PayPal capture reference, the Gift Aid reference when there is one, and the work reference. The charity's name, website, registration, contact address and colours come from `content/charity.json`. Every donor-controlled and fund-derived value is escaped; the wording is fixed.
+- **The step:** `sendReceipt({ item, payload, sender, env })` reads the work item and the donor payload (passed in, never logged or stored) and returns an outcome; the caller records it with `receiptEvent` as a receipt-stage event (`stage-done` with the message id, `stage-failed` with a fixed category, or `stage-uncertain`). It never changes the work item and never touches the payment: a failed or uncertain receipt leaves the payment captured and the recording done.
+- **Idempotency:** the receipt's reference is the work reference plus `-receipt` (`receiptKey`), sent as the `X-Notification-Ref` header, so every attempt for one donation carries the same reference and the charity can find it in its Sent folder. A receipt already `done` is never sent again.
+- **Uncertain sends are not repeated automatically:** if a send timed out after the request reached Gmail, the receipt becomes `uncertain`, and the step does not send it again (the send-only Gmail access can't look in the Sent folder). The owner checks the Sent folder for the reference and resolves it manually (#165). This avoids a duplicate receipt; the owner may decide instead to allow a re-send after the retry delay.
+- **Safety checks before sending:** the payment must be captured; the recording must be settled (`done` or `manual`); the fund lines and contribution must add up to the verified amount; every fund must exist. Otherwise nothing is sent (`rejected`, or an error for a caller mistake).
+- **No receipt before the permanent record:** `sendReceipt` checks the recording itself, not only through the workflow (`dueStage`, `stage-started`). While the recording is `not-started`, `pending` (including a retry after failures), `in-progress` or `uncertain`, or the recording stage is missing or malformed, it returns `not-ready`: the sender is not called and `receiptEvent` gives no event, so the refusal is not counted as a failed receipt attempt (no retry backoff, no recovery entry) and the work item and payment are unchanged. A receipt is sent once the recording is `done` or the owner has resolved it (`manual`).
+- **Trial restriction (server-side):**
+  - `RECEIPT_MODE`: receipts go to any donor only when it is exactly `live`. Unset or any other value means restricted. Setting it to `live` needs the owner's approval.
+  - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
+- **Not built yet:** calling the step from the retry processor, reading the payload from the temporary encrypted store (OD-3, #194), and the operator view and manual resolution (#165). Isolated trial testing needs the test mailbox and OAuth client (#132).
+
+## PayPal order, capture and webhook (T-087, #161)
+Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
+
+### Pricing (`lib/donation/pricing.ts`)
+- **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`. It sends no prices, totals, names or donor details; any other field is refused (400).
+- **Checks:** unknown or repeated funds, amounts that are not whole pence from 1p to the basket limit, more lines than the basket allows, and other currencies are refused (422).
+- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket.
+- **Prices:** fund names and codes come from `content/funds.json`, and the minimum gift and contribution from `content/checkout.json`. Amounts are integer pence throughout.
+- **Donor contribution:** `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review) of the donation. It is itemised as its own line and removed when the donor unticks it.
+  - It is a gift to the charity. It is never described as, or calculated as, PayPal's fee.
+  - **Rounding:** to the nearest penny, halves up, in whole hundredths of a percent, so there's no floating-point error. For example, 2% of £10.25 is 20.5p, which becomes 21p.
+- **Fails closed:** when a setting is missing, the result is `not-ready` with the setting names only (for example `onlinePayment`, `minimumGiftGbp`, `fundCode:<slug>`), and no order is created. The existing `processingFee` setting is left for the browser checkout (#164).
+
+### PayPal client and the live switch (`lib/paypal/client.ts`)
+- **Environment:**
+  - The sandbox (`https://api-m.sandbox.paypal.com`) is the default.
+  - The live API (`https://api-m.paypal.com`) is used only when `PAYPAL_MODE` is `live` **and** `PAYPAL_LIVE_APPROVED` is `true`. The second setting is the owner's switch (#129); no developer, agent or CI job sets it.
+  - Any other combination is a configuration error, and no PayPal call is made at all. For example, `live` without approval, or approval without `live`.
+- **Cloudflare settings (names only; values live in Cloudflare, never in the repository):** `PAYPAL_MODE`, `PAYPAL_LIVE_APPROVED`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` and `TURNSTILE_SECRET_KEY`.
+- **Calls:**
+  - OAuth client credentials.
+  - Create order: intent CAPTURE, GBP, one purchase unit with an item per fund (the fund code as SKU) plus the contribution line, `custom_id` set to the work reference, and `PayPal-Request-Id` set to `DW-…-create`.
+  - Get order.
+  - Capture: `PayPal-Request-Id` set to `DW-…-capture`, with `Prefer: return=representation`.
+  - Webhook signature verification: the event is sent back to PayPal byte for byte.
+- **Failures:** each one is one of `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. PayPal's error bodies, tokens and credentials are never logged or returned.
+
+### Verification (`lib/paypal/verify.ts`)
+A payment is **paid** only when all of these hold:
+- the order id is the stored one;
+- the order is `COMPLETED`, with one purchase unit and one capture;
+- the capture is `COMPLETED`;
+- its amount equals the server-calculated total in GBP, compared in pence;
+- its `custom_id` is the work reference;
+- its capture ID has the form the workflow stores (10 to 32 capital letters and digits, with at least one letter). A completed capture with any other ID is left for a person to check, never recorded as paid.
+
+Anything else is not paid:
+- a `PENDING` capture is still awaited;
+- a declined or failed capture is failed;
+- a mismatch is left for a person to look at.
+
+The actual PayPal charge (`paypal_fee`) is read separately from the donor's contribution, so recording (#162) can reconcile it. The 1.4% + £0.20 domestic pricing must be checked against the charity's account before live use and is never charged to donors.
+
+### Endpoints (`functions/api/donate/`)
+| Endpoint | What it does |
+|---|---|
+| `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, PayPal or Turnstile isn't configured. It prices the basket, then checks Turnstile server-side (action `donate`). It **stores the work item before calling PayPal**, creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. A rejected order is marked `failed`; a timeout leaves the item `pending` with no order id, so nothing can be charged against it. |
+| `POST /api/donate/capture` (`functions/api/donate/capture.ts`) | Body `{ workRef, orderId }` only. **Idempotent:** an item that is already captured returns the same success with no PayPal call. One worker at a time holds the ledger lease; a concurrent request gets 202 "pending". `capture-pending` and `capture-unknown` items are reconciled with GET order **before** any capture; they are captured again only if PayPal shows the order approved and never captured, with the same `PayPal-Request-Id`. Otherwise it records `capture-requested`, captures, verifies and records `capture-verified` or `payment-failed`. A timeout records `capture-unknown` and returns 202 "pending". Responses: 200 captured, 202 pending, 402 declined, 409 not approved or closed, 404 unknown, 502 not verified, 503 unavailable. |
+| `POST /api/donate/webhook` (`functions/api/donate/webhook.ts`) | Verifies the signature with PayPal first. An unverified event gets 400 and is not processed. If PayPal can't be asked, or the item is busy, the answer is 503 so PayPal sends the event again. `PAYMENT.CAPTURE.COMPLETED` reconciles the item named by `custom_id` with GET order and the same checks; it never captures, and a replay is a no-op. Other event types get 200 and are ignored. |
+
+- **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
+- **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
+- **Not built here:** the browser PayPal script, the security policy, checkout wiring and the connection to the ledger adapter (#164). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
 
 ## Recording the donation (T-088, #162)
-The recording step writes the charity's permanent record. It also manages the temporary donor payload. Both live in the same donations Sheet and script as the ledger.
+The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).
 
 **Recorder (`lib/donation/recording.ts`).** `donationRecorder(env, fetch, { details })` uses two signed web apps: the donations Sheet (the same web app and secret as the ledger) and the Gift Aid Sheet (`GIFTAID_SHEETS_WEBHOOK_URL` and `GIFTAID_SHEETS_WEBHOOK_SECRET`, as the Gift Aid form uses). It is `{ status: 'off' }` unless **both** are configured: online donations and Gift Aid launch together, so a donation is never recorded without its Gift Aid feed. Its methods:
 - `record(item)` accepts only a work item whose payment the server verified as `captured`. A client's claim is never enough. Anything else is refused before any call. The fund lines plus the donor's fee contribution must add up to the amount charged. It writes the donations Sheet first, then feeds the Gift Aid Sheet; it is `done` only when both are written.
 - `recordUnsuccessful(item)` records a payment that failed (status `Failed`) or a checkout that was cancelled (status `Abandoned`). It is never fed to the Gift Aid Sheet: no money was received.
 - `lookupRecord(item)` says whether a capture, or a failed or abandoned payment, is recorded. The processor calls it before repeating a write that was `uncertain`. For a capture, both Sheets must be complete.
-- `putPayload`, `getPayload` and `removePayload` manage the temporary payload.
 
-**Processor steps (#165).** `record`, `recordUnsuccessful` and `lookupRecord` take the work item only and are bound, so they can be passed to the retry processor (#165, PR #169, planned on this branch) as its steps. Their answers use the processor's types:
+**Processor steps (#165).** `record`, `recordUnsuccessful` and `lookupRecord` take the work item only and are bound, so they can be passed to the retry processor (#165) as its steps. Their answers use the processor's types:
 - steps: `{ status: 'done', ref }` (the work reference, `DW-` plus 16 hex characters), `{ status: 'failed', failure }` with a fixed category (`rejected`, `misconfigured`, `unavailable` and so on), or `{ status: 'uncertain' }` (look up before retrying);
 - lookups: `{ status: 'done', ref }`, `{ status: 'not-done' }` (nothing or only some lines recorded: repeating adds only the missing lines) or `{ status: 'failed', failure }` (could not tell, or a conflict).
 
-The fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. Where checkout stores these details for the processor is part of the checkout wiring (#161, #164), not built here.
+The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step. With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. The store (#194) and the checkout wiring that fills it (#164) are not built here.
 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).
@@ -155,20 +223,14 @@ The fund lines, payment date, the donor's fee contribution and the Gift Aid asso
   - a different capture, or a different outcome, is recorded for the work reference;
   - a Gift Aid reference is already attached to another donation.
 - **Lookups never over-report.** `donation.lookup` answers `none`, `partial`, `complete` or `conflict`. A duplicate record key, rows that disagree on the line count, a line number beyond the count, or any of the conflicts above is `conflict`, never `complete`. It is `complete` only when every line from 1 to the count is there exactly once.
-- A repeat after the temporary payload has been removed is still recognised as done.
+- Once the temporary details have been deleted, `lookupRecord` still reports the donation as recorded: it needs no donor details.
 
-**Temporary payload (`Payloads` tab, restricted).**
-- **Layout:** one row per payload reference (`DP-` plus 16 hex characters). The columns are Payload reference, Work reference, Stored, Status (`Held` or `Removed`), Removed, and Payload (JSON).
-- **Contents:** the payload holds exactly title, first name, surname, email, phone (may be empty), house name or number, street, town, postcode (may be empty overseas), country, and the two contact preferences (email updates, no post).
-- **One work item only:** a payload is tied to its work reference. The script stores a payload only for a work item already in the `Workflow` tab that names it (`no-work-item` otherwise), so no payload can be left without a workflow that settles and removes it.
-- **Removal is guarded at the storage boundary (#173).** `payload.remove` blanks the JSON cell and marks the row `Removed` only when the script itself can see, in the same Sheet, that it is safe:
-  - **captured:** every expected line of the `Completed` record is in the Donations tab, and the stored work item's receipt is settled (`done`, or resolved by the owner);
-  - **failed or cancelled:** the `Failed` or `Abandoned` record is complete;
-  - **owner resolution:** in place of the record, the stored work item's recording stage is `manual` and its audit has an owner `stage-resolved-manually` entry. This is the verifiable marker: manual resolution must be made through the workflow (`applyEvent` with actor `owner`, #165) and saved in the ledger before the payload can go;
-  - **anything else** (the payment still running, a partial record, a `manual` stage without an owner entry): refused with `not-recorded` or `workflow-incomplete`, and the payload is kept.
-- The caller must also pass the workflow's own `payloadRemovable` check first (`lib/donation/workflow.ts`); the script's check is the second, independent guard.
-- Removal is idempotent: a removed payload answers `removed` again. It never deletes the row and never touches the Donations tab. A removed payload is never re-created.
-- **No indefinite retention is introduced:** every held payload belongs to a stored work item, and every work item ends with its record written or an owner resolution, after which the payload can be removed. A checkout abandoned without any PayPal outcome needs the workflow's own expiry (#165).
+**The donor's details in the request.**
+- **Completed:** exactly title, first name, surname, email, phone (may be empty), house name or number, street, town, postcode (may be empty overseas), country, and the two contact preferences (email updates, no post).
+- **Failed or abandoned:** exactly title, first name, surname, email and phone. The recorder never sends the address or preferences, and the script refuses a request that has them.
+- Any other field, a missing field, an oversized value or a control character is `bad-request`, and nothing is written.
+- **Where they go:** only into the rows of the Donations tab. They are never in the `Workflow` tab, an answer, an error or a log.
+- **Deleting the temporary copy** is the encrypted store's job (#194). That store must refuse deletion until the record is written (or the owner has resolved it, audited) and, for a capture, the receipt is settled (`payloadRemovable`).
 
 **Donations tab.** This is the permanent record, kept six years, subject to the compliance review in #120. The script appends rows and never deletes or blanks them; the test Sheet fails if a row is ever deleted.
 
@@ -184,8 +246,8 @@ The fund lines, payment date, the donor's fee contribution and the Gift Aid asso
 | Payment date | PayPal capture time | Time the outcome was known |
 | PayPal transaction ID | PayPal capture ID | Blank |
 | PayPal order ID | PayPal order ID | PayPal order ID, if any |
-| Title, First name, Surname, Email, Phone | From the payload | From the payload (for donation-related follow-up only) |
-| House name or number, Street, Town or city, Postcode, Country | From the payload | **Blank: the address is never kept** (owner, 2026-12-06) |
+| Title, First name, Surname, Email, Phone | From the request | From the request (for donation-related follow-up only) |
+| House name or number, Street, Town or city, Postcode, Country | From the request | **Blank: the address is never sent or kept** (owner, 2026-12-06) |
 | Email updates, No post | `Yes` or `No` | Blank |
 | Fund, Fund code, Fund slug | From `content/funds.json`; code blank while `[TBD]` | Same |
 | Amount (£) | This fund line's amount | Same |
@@ -227,7 +289,7 @@ These are review gates before production use, not blockers to building and testi
 | Amount (£) | This fund line's amount. Never the donor's fee contribution, and never a PayPal fee: both stay in the donations Sheet |
 | Fund | Fund name from `content/funds.json` |
 | Channel | `PayPal (website)` |
-| Donor email, Surname, Postcode | From the temporary payload (the fields `matchDonations` uses). No other donor details are sent |
+| Donor email, Surname, Postcode | From the donor's details (the fields `matchDonations` uses). No other donor details are sent |
 | Gift Aid | `Yes` or `No`, as the donor chose |
 | Matched declaration | Left blank for `matchDonations`, so it matches the donation, records the `GA-` reference and moves "Last donation date" forward exactly as for an offline row |
 | Notes | `Online donation, line N of M`; the Treasurer may add to it |
@@ -242,15 +304,16 @@ The four new columns are added after "Claimed in" on the first online row; exist
 **For the Treasurer to review (later gate):** the mapping above; whether every completed online donation should be sent (as now, so "Last donation date" also moves for donations without Gift Aid, which `matchDonations` will highlight as unmatched when the donor has no declaration) or only those with Gift Aid; and whether the fee contribution is ever claimable.
 
 
-**Not changed here, and conflicting:** `specs/03` REQ-PAY-001 and `specs/05` §5 still describe a 4-year review for donor details in the Donations tab. The owner's six-year decision (#160, #162) replaces that, pending the #120 compliance reconciliation. This work implements no deletion or review at all.
+**Not changed here:** `specs/03` REQ-PAY-001 and `specs/05` §5 describe the 4-year review that is in force today for donor details in the Donations tab. The owner's six-year decision (#160, #162) replaces that, pending the #120 compliance reconciliation. This work implements no deletion or review at all.
 
 ## Not yet built
-- Creating the donations Sheet and deploying `Donations.gs`, with access to its `Payloads` tab restricted. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
-- PayPal order creation and capture (#161).
-- Wiring the recording steps into the processor (#165, PR #169): it calls `recordUnsuccessful(item)` for a failed or cancelled payment whose recording stage is due, `record(item)` for a capture, and `lookupRecord(item)` for an uncertain one. The temporary payload goes only after that record is confirmed or the owner has resolved it, and the script now refuses removal before then. The `details` source the steps need is part of the checkout wiring (#161, #164).
+- Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
+- The PayPal browser script and checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
+- Connecting the recording steps to the retry processor (#165): it calls `recordUnsuccessful(item)` for a failed or cancelled payment whose recording stage is due, `record(item)` for a capture, and `lookupRecord(item)` for an uncertain one. The `details` source comes with the encrypted store (#194) and the checkout wiring (#164).
+- Saving the Gift Aid declaration made at checkout (#225). Recording only stores its reference.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
-- Receipts (#163).
+- Running the receipt step from the retry processor with the payload from the temporary encrypted store (#163, #165, #194).
 - Checkout wiring (#164).
-- The retry processor, alerts and manual resolution (#165).
+- The scheduler that runs the retry processor every minute, and alert delivery by email (#165; the processor, alerts and manual resolution themselves are built).
 
 Real Workspace testing waits for the isolated trial resources (#132). Live payments need the owner's separate approval (#129).

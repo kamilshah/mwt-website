@@ -94,11 +94,16 @@ describe("build-on-pass workflow configuration", () => {
     assert.doesNotMatch(checkout, /sparse-checkout/, "the whole repository, so esbuild resolves every import");
     assert.ok(build.includes("pages functions build functions --outdir dist/_worker.js"));
     const imported = new Set();
-    for (const f of fs.readdirSync("functions/api")) {
-      const src = fs.readFileSync(path.join("functions/api", f), "utf8");
-      for (const m of src.matchAll(/from '\.\.\/\.\.\/(lib\/[^/']+)\//g)) imported.add(m[1]);
+    // Functions may sit in sub-folders (functions/api/donate/, T-087), so walk them all and resolve each import.
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    for (const f of walk("functions/api")) {
+      const src = fs.readFileSync(f, "utf8");
+      for (const m of src.matchAll(/from '(\.\.\/[^']+)'/g)) {
+        const target = path.normalize(path.join(path.dirname(f), m[1])).split(path.sep);
+        if (target[0] === "lib" && target.length > 2) imported.add(`lib/${target[1]}`);
+      }
     }
-    assert.ok(imported.has("lib/giftaid"));
+    assert.ok(imported.has("lib/giftaid") && imported.has("lib/paypal"));
     for (const dir of imported) assert.ok(fs.existsSync(dir), `${dir} is imported by a function`);
   });
 });

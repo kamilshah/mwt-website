@@ -1,0 +1,121 @@
+// Cloudflare Pages Function: POST /api/donate/webhook (T-087, #161, REQ-PAY-001). PayPal calls this, not browsers.
+// 1. The signature is verified with PayPal (verify-webhook-signature, PAYPAL_WEBHOOK_ID) before anything else; an
+//    unverified event gets 400 and is not processed. If PayPal can't be asked, 503, so PayPal sends it again later.
+// 2. PAYMENT.CAPTURE.COMPLETED: the work item named by the capture's custom_id is reconciled with GET order and the
+//    same checks as the capture endpoint (lib/donation/payment.ts). It never starts a capture. Replays are no-ops.
+// 3. Every other event type is acknowledged with 200 and ignored.
+// Logs carry fixed labels and status codes only: never the event body, headers or PayPal answers.
+
+import { type LedgerFor, json, logEvent, noLedger, readJsonBody } from '../../../lib/donation/http.ts';
+import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
+import { isWorkRef } from '../../../lib/donation/workflow.ts';
+import { type PayPalEnv, type PayPalFetch, type WebhookHeaders, createPayPalClient } from '../../../lib/paypal/client.ts';
+
+export type WebhookDeps = {
+  fetch: PayPalFetch;
+  ledgerFor: LedgerFor<PayPalEnv>;
+  now: () => number;
+  random: () => string;
+};
+
+/** PayPal's webhook events are a few kilobytes; anything far larger is not one. */
+export const MAX_WEBHOOK_BYTES = 64_000;
+
+export const defaultWebhookDeps = (): WebhookDeps => ({
+  fetch: fetch as unknown as PayPalFetch,
+  ledgerFor: noLedger,
+  now: () => Date.now(),
+  random: () => crypto.randomUUID(),
+});
+
+function transmission(request: Request): WebhookHeaders | null {
+  const h = (name: string) => request.headers.get(name) ?? '';
+  const out = {
+    authAlgo: h('paypal-auth-algo'),
+    certUrl: h('paypal-cert-url'),
+    transmissionId: h('paypal-transmission-id'),
+    transmissionSig: h('paypal-transmission-sig'),
+    transmissionTime: h('paypal-transmission-time'),
+  };
+  return Object.values(out).every((v) => v.length > 0 && v.length <= 2048) ? out : null;
+}
+
+const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+export async function handleWebhook(request: Request, env: PayPalEnv, overrides: Partial<WebhookDeps> = {}): Promise<Response> {
+  const deps = { ...defaultWebhookDeps(), ...overrides };
+  const log = (event: string, status?: number) => logEvent('webhook', event, status);
+  if (request.method !== 'POST') return json(405, { ok: false });
+
+  let event: Record<string, unknown> | null;
+  let raw: string;
+  try {
+    const body = await readJsonBody(request, MAX_WEBHOOK_BYTES);
+    event = rec(body.value);
+    raw = body.raw;
+  } catch {
+    event = null;
+    raw = '';
+  }
+  const headers = transmission(request);
+  if (!event || !headers) {
+    log('rejected: unreadable or unsigned', 400);
+    return json(400, { ok: false });
+  }
+
+  const client = createPayPalClient(env, deps.fetch);
+  const ledger = deps.ledgerFor(env);
+  if (!client.ok || !env.PAYPAL_WEBHOOK_ID || !ledger) {
+    log(`not configured: ${!client.ok || !env.PAYPAL_WEBHOOK_ID ? 'paypal' : 'ledger'}`, 503);
+    return json(503, { ok: false });
+  }
+
+  const verified = await client.value.verifyWebhook(headers, raw);
+  if (!verified.ok) {
+    log(`verification ${verified.failure}`, 503);
+    return json(503, { ok: false });
+  }
+  if (!verified.value) {
+    log('rejected: signature', 400);
+    return json(400, { ok: false });
+  }
+
+  if (event.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
+    log('ignored: event type', 200);
+    return json(200, { ok: true });
+  }
+  const resource = rec(event.resource);
+  const workRef = resource?.custom_id;
+  if (!isWorkRef(workRef)) {
+    log('ignored: no work reference', 200);
+    return json(200, { ok: true });
+  }
+  const related = rec(rec(resource?.supplementary_data)?.related_ids)?.order_id;
+
+  let outcome: SettleOutcome;
+  try {
+    const item = await ledger.get(workRef);
+    if (item && typeof related === 'string' && related !== item.payment.orderId) outcome = 'not-found';
+    else
+      outcome = await settlePayment({
+        ledger,
+        paypal: client.value,
+        workRef,
+        now: deps.now,
+        worker: `webhook-${deps.random()}`,
+        allowCapture: false,
+      });
+  } catch {
+    log('ledger error', 503);
+    return json(503, { ok: false });
+  }
+  // A busy item or one PayPal couldn't confirm yet: ask PayPal to send the event again later.
+  if (outcome === 'busy' || outcome === 'unavailable') {
+    log(`outcome ${outcome}`, 503);
+    return json(503, { ok: false });
+  }
+  log(`outcome ${outcome}`, 200);
+  return json(200, { ok: true });
+}
+
+export const onRequestPost = ({ request, env }: { request: Request; env: PayPalEnv }) => handleWebhook(request, env);
