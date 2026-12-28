@@ -3,6 +3,7 @@
 //    unverified event gets 400 and is not processed. If PayPal can't be asked, 503, so PayPal sends it again later.
 // 2. PAYMENT.CAPTURE.COMPLETED: the work item named by the capture's custom_id is reconciled with GET order and the
 //    same checks as the capture endpoint (lib/donation/payment.ts). It never starts a capture. Replays are no-ops.
+//    It checks earlier payments even while online payment is switched off (specs/04 §3).
 // 3. Every other event type is acknowledged with 200 and ignored.
 // Logs carry fixed labels and status codes only: never the event body, headers or PayPal answers.
 
