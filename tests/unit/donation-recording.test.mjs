@@ -1,7 +1,7 @@
 // T-088 (#162, #173, T-053): duplicate-safe donation recording, the Gift Aid Sheet feed and the donor's
 // details in the signed request (OD-3), end to end through the Cloudflare-side recorder (lib/donation/recording.ts) and the sandboxed Apps Scripts
 // (integrations/google-sheet/Donations.gs and GiftAid.gs). Synthetic data only: emails are assembled at runtime, the
-// postcode comes from privacy-samples, and PayPal ids are SYNTH0… placeholders in the #165 capture id format.
+// postcode isn't a real one, other donor values are plain tokens, and PayPal ids are SYNTH0… placeholders in the #165 capture id format.
 // The fake Sheets throw if a script ever deletes a row. No network, no Google calls.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { donationRecorder } from '../../lib/donation/recording.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
 import { LEDGER_ENV, loadDonationsScript, signedBody } from '../helpers/donations-apps-script.mjs';
 import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
-import { SAMPLE_POSTCODE } from '../helpers/privacy-samples.mjs';
+import { FORM_POSTCODE } from '../helpers/privacy-samples.mjs';
 
 const PAYLOAD_REF = 'DP-00000000000000a1'; // the encrypted temporary store's reference (#194); this step never uses it
 const NOW = Date.UTC(2026, 11, 6, 12);
@@ -25,14 +25,14 @@ const FEED_HEADERS = ['Online record key', 'Online donation reference', 'Online 
 
 const DONOR = {
   title: 'Mx',
-  firstName: 'Test',
-  surname: 'Donor',
+  firstName: 'Token-Alpha',
+  surname: 'Token-Bravo',
   email: EMAIL,
-  phone: '07000 000000',
-  houseNameOrNumber: 'Example House',
-  street: 'Example Way',
-  town: 'Example Town',
-  postcode: SAMPLE_POSTCODE,
+  phone: '00000 000000',
+  houseNameOrNumber: 'Token-Charlie',
+  street: 'Token-Delta',
+  town: 'Token-Echo',
+  postcode: FORM_POSTCODE,
   country: 'United Kingdom',
   emailUpdates: true,
   noPost: false,
@@ -97,9 +97,9 @@ describe('donation recording: a verified capture (#162)', () => {
     assert.equal(at('PayPal order ID'), item.payment.orderId);
     assert.equal(at('Payment status'), 'Completed');
     assert.equal(at('Payment date').getTime(), NOW);
-    assert.deepEqual([at('First name'), at('Surname'), at('Email'), at('Phone')], ['Test', 'Donor', EMAIL, '07000 000000']);
+    assert.deepEqual([at('First name'), at('Surname'), at('Email'), at('Phone')], ['Token-Alpha', 'Token-Bravo', EMAIL, '00000 000000']);
     assert.deepEqual([at('House name or number'), at('Street'), at('Town or city'), at('Postcode'), at('Country')], ADDRESS_VALUES);
-    assert.deepEqual([at('Fund'), at('Fund slug'), at('Fund code')], [FUNDS[0].name, FUNDS[0].slug, '']);
+    assert.deepEqual([at('Fund'), at('Fund slug'), at('Fund code')], [FUNDS[0].name, FUNDS[0].slug, FUNDS[0].code]);
     assert.equal(at('Amount (£)'), 25);
     assert.equal(at('Currency'), 'GBP');
     assert.equal(at('Donor fee contribution (£)'), 0.5, "the donor's 2% contribution, kept apart from PayPal's charge");
@@ -418,7 +418,7 @@ describe("the donor's details in the signed request (OD-3, #162)", () => {
       const t = setup();
       const seen = requests(t);
       assert.equal((await t.recorder.recordUnsuccessful(unsuccessfulItem(type), details([line(0, 1500)]))).status, 'done');
-      assert.deepEqual(seen[0].donor, { title: 'Mx', firstName: 'Test', surname: 'Donor', email: EMAIL, phone: '07000 000000' });
+      assert.deepEqual(seen[0].donor, { title: 'Mx', firstName: 'Token-Alpha', surname: 'Token-Bravo', email: EMAIL, phone: '00000 000000' });
       for (const v of ADDRESS_VALUES) assert.ok(!JSON.stringify(seen).includes(v));
     }
   });
@@ -473,7 +473,7 @@ describe('failed and abandoned payments (#120, #162 field rules; #165 recordUnsu
     for (const row of t.rows()) {
       const at = (name) => row[t.col(name)];
       assert.equal(at('Payment status'), 'Failed');
-      assert.deepEqual([at('First name'), at('Surname'), at('Email'), at('Phone')], ['Test', 'Donor', EMAIL, '07000 000000']);
+      assert.deepEqual([at('First name'), at('Surname'), at('Email'), at('Phone')], ['Token-Alpha', 'Token-Bravo', EMAIL, '00000 000000']);
       assert.deepEqual([at('House name or number'), at('Street'), at('Town or city'), at('Postcode'), at('Country')], ['', '', '', '', '']);
       assert.equal(at('PayPal transaction ID'), '');
       assert.equal(at('PayPal fee (£)'), '');
@@ -551,7 +551,7 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
       assert.equal(at('Amount (£)'), [10, 20][i], "fund line only: never the donor's fee contribution or a PayPal fee");
       assert.equal(at('Fund'), FUNDS[i].name);
       assert.equal(at('Channel'), 'PayPal (website)');
-      assert.deepEqual([at('Donor email'), at('Surname'), at('Postcode')], [EMAIL, 'Donor', SAMPLE_POSTCODE]);
+      assert.deepEqual([at('Donor email'), at('Surname'), at('Postcode')], [EMAIL, 'Token-Bravo', FORM_POSTCODE]);
       assert.equal(at('Gift Aid'), 'Yes');
       assert.equal(at('Matched declaration'), '', 'left for matchDonations, so the last donation date moves as for an offline row');
       assert.equal(at('Claimed in'), '');
@@ -562,11 +562,11 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
   });
 
   it('existing Gift Aid flows treat an online row exactly like the same offline row: matching, last donation date, review, export', async () => {
-    const decl = [new Date('2025-01-01T00:00:00Z'), 'GA-00000001', 'Mx', 'Test', 'Donor', 'Example House', 'Example Way', 'Example Town', SAMPLE_POSTCODE, EMAIL, 'v', '', 'Active', ''];
+    const decl = [new Date('2025-01-01T00:00:00Z'), 'GA-00000001', 'Mx', 'Token-Alpha', 'Token-Bravo', 'Token-Charlie', 'Token-Delta', 'Token-Echo', FORM_POSTCODE, EMAIL, 'v', '', 'Active', ''];
     const t = setup({ declarations: [[...decl]] });
     const item = await stored(t, capturedItem(2500));
     assert.equal((await t.recorder.record(item, details([line(0, 2500)], 0, { claimed: true, reference: null }))).status, 'done');
-    const offline = loadGiftAidScript({ secret: GA_SECRET, now: NOW, rows: [[...decl]], donations: [[new Date(NOW), 25, FUNDS[0].name, 'PayPal (website)', EMAIL, 'Donor', SAMPLE_POSTCODE, 'Yes', '', '']] });
+    const offline = loadGiftAidScript({ secret: GA_SECRET, now: NOW, rows: [[...decl]], donations: [[new Date(NOW), 25, FUNDS[0].name, 'PayPal (website)', EMAIL, 'Token-Bravo', FORM_POSTCODE, 'Yes', '', '']] });
     const online = t.ga;
     for (const gs of [online, offline]) {
       assert.deepEqual({ ...gs.context.matchDonations() }, { matched: 1, unmatched: 0 });
@@ -607,7 +607,7 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
     const base = {
       op: 'donation.append', workRef: item.workRef, captureId: item.payment.captureId, paymentDate: NOW,
       lines: [{ fund: FUNDS[0].name, amountPence: 1000 }, { fund: FUNDS[1].name, amountPence: 2000 }],
-      donor: { email: EMAIL, surname: 'Donor', postcode: SAMPLE_POSTCODE }, giftAid: { claimed: false, reference: null },
+      donor: { email: EMAIL, surname: 'Token-Bravo', postcode: FORM_POSTCODE }, giftAid: { claimed: false, reference: null },
     };
     const before = JSON.stringify(t.gaRows());
     assert.deepEqual(t.ga.post(feedBody(base)), { ok: true, result: { ok: true, recorded: 2, appended: 0 } }, 'exact repeat');
@@ -639,7 +639,7 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
     const base = {
       op: 'donation.append', workRef: item.workRef, captureId: item.payment.captureId, paymentDate: NOW,
       lines: [{ fund: FUNDS[0].name, amountPence: 1000 }, { fund: FUNDS[1].name, amountPence: 2000 }],
-      donor: { email: EMAIL, surname: '=1+1', postcode: SAMPLE_POSTCODE }, giftAid: { claimed: true, reference: null },
+      donor: { email: EMAIL, surname: '=1+1', postcode: FORM_POSTCODE }, giftAid: { claimed: true, reference: null },
     };
     assert.equal(t.ga.post(feedBody(base)).result.appended, 2);
     t.ga.sheets.Donations.data.pop(); // only line 1 was written
@@ -656,7 +656,7 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
     const item = await stored(t, capturedItem(1000));
     const append = {
       op: 'donation.append', workRef: item.workRef, captureId: item.payment.captureId, paymentDate: NOW,
-      lines: [{ fund: FUNDS[0].name, amountPence: 1000 }], donor: { email: EMAIL, surname: 'Donor', postcode: SAMPLE_POSTCODE }, giftAid: { claimed: false, reference: null },
+      lines: [{ fund: FUNDS[0].name, amountPence: 1000 }], donor: { email: EMAIL, surname: 'Token-Bravo', postcode: FORM_POSTCODE }, giftAid: { claimed: false, reference: null },
     };
     const refused = [
       [feedBody(append, { secret: 'not-the-secret' }), 'bad-signature'],
@@ -665,7 +665,7 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
       [feedBody({ ...append, captureId: 'C-1' }), 'bad-request'],
       [feedBody({ ...append, workRef: 'DW-1' }), 'bad-request'],
       [feedBody({ ...append, extra: 1 }), 'bad-request'],
-      [feedBody({ ...append, donor: { ...append.donor, phone: '07000 000000' } }), 'bad-request'],
+      [feedBody({ ...append, donor: { ...append.donor, phone: '00000 000000' } }), 'bad-request'],
       [feedBody({ ...append, donor: { ...append.donor, email: 'x' } }), 'bad-request'],
       [feedBody({ ...append, lines: [{ fund: '', amountPence: 1000 }] }), 'bad-request'],
       [feedBody({ ...append, lines: [] }), 'bad-request'],

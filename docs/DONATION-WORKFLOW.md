@@ -303,7 +303,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 | Title, First name, Surname, Email, Phone | From the request | From the request (for donation-related follow-up only) |
 | House name or number, Street, Town or city, Postcode, Country | From the request | **Blank: the address is never sent or kept** (owner, 2026-12-06) |
 | Email updates, No post | `Yes` or `No` | Blank |
-| Fund, Fund code, Fund slug | From `content/funds.json`; code blank while `[TBD]` | Same |
+| Fund, Fund code, Fund slug | From `content/funds.json` | Same |
 | Amount (£) | This fund line's amount | Same |
 | Currency | `GBP` | Same |
 | Donor fee contribution (£) | The donor's optional fee contribution (the "2%"), on line 1 only | Same |
