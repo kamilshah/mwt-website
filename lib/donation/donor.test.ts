@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
+import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { EMPTY_DONOR, normaliseDonor, normalisePhone, phoneError, UK, validateDonor } from './donor';
 
 // Synthetic values only; the UK postcode is assembled at runtime.
@@ -12,7 +12,7 @@ const UK_DONOR = {
   houseNameOrNumber: 'Rose Cottage',
   street: 'Example Lane',
   town: 'Example Town',
-  postcode: SAMPLE_POSTCODE.toLowerCase().replace(' ', ''),
+  postcode: FORM_POSTCODE.toLowerCase().replace(' ', ''),
 };
 const OVERSEAS = { ...UK_DONOR, country: 'Ireland', postcode: 'D02 XY45' };
 
@@ -24,7 +24,7 @@ describe('validateDonor (owner, 2026-12-02: address required for every donor)', 
 
   it('accepts a complete UK donor and normalises the postcode', () => {
     const v = normaliseDonor(UK_DONOR);
-    expect(v.postcode).toBe(SAMPLE_POSTCODE);
+    expect(v.postcode).toBe(FORM_POSTCODE);
     expect(validateDonor(v, { giftAid: false, declared: false })).toEqual({});
   });
 
