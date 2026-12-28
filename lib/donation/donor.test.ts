@@ -44,8 +44,8 @@ describe('validateDonor (owner, 2026-12-02: address required for every donor)', 
 
 describe('phone (T-097, #189): optional', () => {
   it('accepts blank, UK and overseas numbers, and tidies spaces', () => {
-    expect(normalisePhone('  07000   000000 ')).toBe('07000 000000');
-    for (const ok of ['', '07000 000000', '+44 7000 000000', '(07000) 000-000 x12']) expect(phoneError(ok)).toBeUndefined();
+    expect(normalisePhone('  00000   000000 ')).toBe('00000 000000');
+    for (const ok of ['', '00000 000000', '+00 0000 000000', '(00000) 000-000 x12']) expect(phoneError(ok)).toBeUndefined();
   });
 
   it('refuses words, too few digits and more than 30 characters, without repeating them', () => {

@@ -64,7 +64,7 @@ function assertNoDonorData(texts) {
 describe('checkout: saving the donor’s details (T-097, #189)', () => {
   it('stores both parts before PayPal is called; the work item holds only the opaque reference', async () => {
     const w = world();
-    const body = checkoutBody({ donor: { ...DONOR, firstName: '  Quentin ', postcode: DONOR.postcode.toLowerCase() } });
+    const body = checkoutBody({ donor: { ...DONOR, firstName: `  ${DONOR.firstName} `, postcode: DONOR.postcode.toLowerCase() } });
     const refs = await submissionRefs(body.submissionId, pricedFixture());
     let atPayPal;
     const res = await w.order(body, {

@@ -23,16 +23,16 @@ export function pricedFixture({ contribution = true } = {}) {
   return r.order;
 }
 
-/** Synthetic donor details, exactly the fields checkout sends. The email and postcode are put together at runtime. */
+/** Exactly the fields checkout sends, holding plain tokens that pass the form's checks. The email and postcode are put together at runtime. */
 export const DONOR = {
   title: 'Mr',
-  firstName: 'Quentin',
-  surname: 'Specimen',
+  firstName: 'Token-Alpha',
+  surname: 'Token-Bravo',
   email: ['donor', 'example.org'].join('@'),
-  phone: '07000 000000',
-  houseNameOrNumber: 'Example House',
-  street: 'Example Way',
-  town: 'Example Town',
+  phone: '999 999 999 999',
+  houseNameOrNumber: 'Token-Charlie',
+  street: 'Token-Delta',
+  town: 'Token-Echo',
   postcode: SAMPLE_POSTCODE,
   country: 'United Kingdom',
 };
