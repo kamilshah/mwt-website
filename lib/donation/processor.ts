@@ -79,7 +79,7 @@ export type ProcessOptions = {
   steps: ProcessorSteps;
   /**
    * A capture may still be in flight for this long after its last change; reconcile only after it, so a capture
-   * that is still completing is never marked failed. PROPOSED default 5 minutes (a Pages Function request ends long
+   * that is still completing is never marked failed. Default 5 minutes, owner decision of 22 Dec 2026 (a Pages Function request ends long
    * before that).
    */
   captureGraceMs?: number;
