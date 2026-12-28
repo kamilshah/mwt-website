@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
-import { EMPTY_DONOR, normaliseDonor, UK, validateDonor } from './donor';
+import { EMPTY_DONOR, normaliseDonor, normalisePhone, phoneError, UK, validateDonor } from './donor';
 
 // Synthetic values only; the UK postcode is assembled at runtime.
 const EMAIL = ['donor', 'example.org'].join('@');
@@ -39,5 +39,19 @@ describe('validateDonor (owner, 2026-12-02: address required for every donor)', 
     expect(validateDonor(normaliseDonor(UK_DONOR), { giftAid: true, declared: true })).toEqual({});
     expect(validateDonor(normaliseDonor(OVERSEAS), { giftAid: true, declared: true }).country).toMatch(/UK home address/);
     expect(UK).toBe('United Kingdom');
+  });
+});
+
+describe('phone (T-097, #189): optional', () => {
+  it('accepts blank, UK and overseas numbers, and tidies spaces', () => {
+    expect(normalisePhone('  00000   000000 ')).toBe('00000 000000');
+    for (const ok of ['', '00000 000000', '+00 0000 000000', '(00000) 000-000 x12']) expect(phoneError(ok)).toBeUndefined();
+  });
+
+  it('refuses words, too few digits and more than 30 characters, without repeating them', () => {
+    for (const bad of ['call me', '12345', '0'.repeat(31)]) {
+      expect(phoneError(bad)).toMatch(/phone number/);
+      expect(phoneError(bad)).not.toContain(bad);
+    }
   });
 });

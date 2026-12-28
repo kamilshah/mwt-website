@@ -269,11 +269,11 @@ describe('when the alert history can’t be reached (T-100, #192)', () => {
 describe('alerts hold no donor data (T-100, #192)', () => {
   it('only references, steps, categories, counts and times are in the email, the history and the logs', async () => {
     const w = world();
-    const item = { ...failing(1), donorEmail: box('donor'), firstName: 'Quentin' };
-    await w.run({ items: [item], problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 1, row: 'Quentin' }] });
+    const item = { ...failing(1), donorEmail: box('donor'), note: 'TOKEN-ALPHA' };
+    await w.run({ items: [item], problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 1, row: 'TOKEN-ALPHA' }] });
     const stored = JSON.stringify(w.db.sqlite.prepare('SELECT * FROM donation_alerts').all());
     for (const text of [...w.mail.flatMap((m) => [m.subject, m.text, m.html]), stored, ...w.logs]) {
-      assert.doesNotMatch(text, /Quentin|@|P-1|SYNTH0|1234|£/);
+      assert.doesNotMatch(text, /TOKEN-ALPHA|@|P-1|SYNTH0|1234|£/);
     }
     assert.ok(stored.includes(await mailboxKey(ACCOUNTS)));
   });

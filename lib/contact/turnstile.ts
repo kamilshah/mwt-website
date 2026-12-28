@@ -1,4 +1,4 @@
-// Cloudflare Turnstile server-side check, shared by the contact and Gift Aid form functions (T-045).
+// Cloudflare Turnstile server-side check, shared by the contact, Gift Aid and donation functions (T-045, T-087).
 // The widget in the browser proves nothing on its own: every submission's token is checked here, with
 // Cloudflare, before anything is processed. The visitor's IP address is deliberately not sent (it is optional).
 // Never throws; never logs; never returns the token or the secret. No imports, so Node can run it in tests and
@@ -27,7 +27,7 @@ export type TurnstileOutcome = 'passed' | 'rejected' | 'unavailable' | 'misconfi
 export type TurnstileResult = { readonly outcome: TurnstileOutcome; readonly reason: string };
 
 /** Turnstile `action` names, one per form, so a token made for one form can't be used on another. */
-export const TURNSTILE_ACTIONS = { contact: 'contact', giftAid: 'gift-aid' } as const;
+export const TURNSTILE_ACTIONS = { contact: 'contact', giftAid: 'gift-aid', donate: 'donate' } as const;
 
 const REJECTING = new Set(['missing-input-response', 'invalid-input-response', 'timeout-or-duplicate', 'bad-request']);
 const MISCONFIGURED = new Set(['missing-input-secret', 'invalid-input-secret']);
