@@ -674,4 +674,19 @@ describe('POST /api/donate/webhook', () => {
     assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED)).status, 503);
     assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
   });
+
+  it('answers 503 (so PayPal retries) when the order lookup fails, and settles when PayPal sends the event again', async () => {
+    const { w, workRef, orderId } = await uncertain();
+    const event = JSON.stringify(completedEvent(workRef, orderId));
+    const lookupDown = async (url, init) => {
+      if (init.method === 'GET') throw new Error('unreachable');
+      return w.deps.fetch(url, init);
+    };
+    const { result: res } = await captureLogs(() => handleWebhook(post('/api/donate/webhook', event, { origin: null, headers: SIGNED }), ENV, { ...w.deps, fetch: lookupDown }));
+    assert.equal(res.status, 503);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
+    assert.equal((await w.webhook(event, SIGNED)).status, 200);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'captured');
+    assert.equal(w.pp.captureCalls().length, 1);
+  });
 });

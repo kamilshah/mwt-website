@@ -110,7 +110,7 @@ export async function handleWebhook(request: Request, env: PayPalEnv, overrides:
     return json(503, { ok: false });
   }
   // A busy item or one PayPal couldn't confirm yet: ask PayPal to send the event again later.
-  if (outcome === 'busy' || outcome === 'unavailable') {
+  if (outcome === 'busy' || outcome === 'pending' || outcome === 'unavailable') {
     log(`outcome ${outcome}`, 503);
     return json(503, { ok: false });
   }
