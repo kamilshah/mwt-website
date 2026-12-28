@@ -286,21 +286,27 @@ function stageSettled_(s) {
   return s.state === 'done' || s.state === 'manual';
 }
 
+function paymentUnsuccessful_(item) {
+  return item.payment.state === 'failed' || item.payment.state === 'cancelled';
+}
+
 function workflowComplete_(item) {
-  var p = item.payment.state;
-  if (p === 'failed' || p === 'cancelled') return true;
-  return p === 'captured' && stageSettled_(item.recording) && stageSettled_(item.receipt);
+  // A failed or cancelled payment stays active until its failed/abandoned record is settled (T-091).
+  if (paymentUnsuccessful_(item)) return item.payloadRef === null || stageSettled_(item.recording);
+  return item.payment.state === 'captured' && stageSettled_(item.recording) && stageSettled_(item.receipt);
 }
 
 function dueStage_(item, now) {
   var p = item.payment.state;
   if (p === 'capture-unknown' || p === 'capture-pending') return 'reconcile-capture';
-  if (p !== 'captured') return null;
+  var unsuccessful = paymentUnsuccessful_(item);
+  if (p !== 'captured' && !unsuccessful) return null;
   var stages = ['recording', 'receipt'];
   for (var i = 0; i < stages.length; i++) {
     var s = item[stages[i]];
-    if (stages[i] === 'receipt' && !stageSettled_(item.recording)) return null;
+    if (stages[i] === 'receipt' && (unsuccessful || !stageSettled_(item.recording))) return null; // no receipt for an unpaid donation
     if ((s.state === 'pending' || s.state === 'uncertain') && (s.nextAttemptAt === null || s.nextAttemptAt <= now)) return stages[i];
+    if (s.state === 'in-progress') return stages[i]; // its worker may have died; the lease decides who may take it over (T-091)
   }
   return null;
 }
