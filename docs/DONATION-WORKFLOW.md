@@ -2,7 +2,7 @@
 
 How an online donation moves from checkout to a verified payment, a record in the charity's own Sheet and an emailed receipt, and how it recovers from failures without charging anyone twice. The payment, recording and receipt steps (#161 to #165) all build on this.
 
-**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested, and so is the receipt step (`lib/donation/receipt.ts`, #163, see Receipts). The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. The other processing steps are planned (#161, #162, #164, #165). Nothing here takes a real payment, stores real donor data or sends a real email.
+**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested, and so is the receipt step (`lib/donation/receipt.ts`, #163, see Receipts). The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. The server side of PayPal order creation, capture and webhook handling (#161, T-087) is built and tested against a mocked PayPal, but stays switched off (see "PayPal order, capture and webhook" below). The other steps are planned (#162, #164, #165). Nothing here takes a real payment, stores real donor data or sends a real email.
 
 ## One work item per checkout
 A work item has an opaque reference (`DW-` plus 16 hex characters) and three independent stages:
@@ -144,9 +144,68 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
   - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
 - **Not built yet:** calling the step from the retry processor, reading the payload from the temporary encrypted store (OD-3, #194), and the operator view and manual resolution (#165). Isolated trial testing needs the test mailbox and OAuth client (#132).
 
+## PayPal order, capture and webhook (T-087, #161)
+Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
+
+### Pricing (`lib/donation/pricing.ts`)
+- **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, submissionId, turnstileToken }`, plus an optional `currency` that must be `GBP`. It sends no prices, totals, names or donor details; any other field is refused (400).
+- **Checks:** unknown or repeated funds, amounts that are not whole pence from 1p to the basket limit, more lines than the basket allows, and other currencies are refused (422).
+- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket.
+- **Prices:** fund names and codes come from `content/funds.json`, and the minimum gift and contribution from `content/checkout.json`. Amounts are integer pence throughout.
+- **Donor contribution:** `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review) of the donation. It is itemised as its own line and removed when the donor unticks it.
+  - It is a gift to the charity. It is never described as, or calculated as, PayPal's fee.
+  - **Rounding:** to the nearest penny, halves up, in whole hundredths of a percent, so there's no floating-point error. For example, 2% of £10.25 is 20.5p, which becomes 21p.
+- **Fails closed:** when a setting is missing, the result is `not-ready` with the setting names only (for example `onlinePayment`, `minimumGiftGbp`, `fundCode:<slug>`), and no order is created. The existing `processingFee` setting is left for the browser checkout (#164).
+
+### PayPal client and the live switch (`lib/paypal/client.ts`)
+- **Environment:**
+  - The sandbox (`https://api-m.sandbox.paypal.com`) is the default.
+  - The live API (`https://api-m.paypal.com`) is used only when `PAYPAL_MODE` is `live` **and** `PAYPAL_LIVE_APPROVED` is `true`. The second setting is the owner's switch (#129); no developer, agent or CI job sets it.
+  - Any other combination is a configuration error, and no PayPal call is made at all. For example, `live` without approval, or approval without `live`.
+- **Cloudflare settings (names only; values live in Cloudflare, never in the repository):** `PAYPAL_MODE`, `PAYPAL_LIVE_APPROVED`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` and `TURNSTILE_SECRET_KEY`.
+- **Calls:**
+  - OAuth client credentials.
+  - Create order: intent CAPTURE, GBP, one purchase unit with an item per fund (the fund code as SKU) plus the contribution line, `custom_id` set to the work reference, and `PayPal-Request-Id` set to `DW-…-create`.
+  - Get order.
+  - Capture: `PayPal-Request-Id` set to `DW-…-capture`, with `Prefer: return=representation`.
+  - Webhook signature verification: the event is sent back to PayPal byte for byte.
+- **Failures:** each one is one of `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. PayPal's error bodies, tokens and credentials are never logged or returned.
+
+### Verification (`lib/paypal/verify.ts`)
+A payment is **paid** only when all of these hold:
+- the order id is the stored one;
+- the order is `COMPLETED`, with one purchase unit and one capture;
+- the capture is `COMPLETED`;
+- its amount equals the server-calculated total in GBP, compared in pence;
+- its `custom_id` is the work reference;
+- its capture ID has the form the workflow stores (10 to 32 capital letters and digits, with at least one letter). A completed capture with any other ID is left for a person to check, never recorded as paid.
+
+Anything else is not paid:
+- a `PENDING` capture is still awaited;
+- a declined or failed capture is failed;
+- a mismatch is left for a person to look at.
+
+The actual PayPal charge (`paypal_fee`) is read separately from the donor's contribution, so recording (#162) can reconcile it. The 1.4% + £0.20 domestic pricing must be checked against the charity's account before live use and is never charged to donors.
+
+### Endpoints (`functions/api/donate/`)
+| Endpoint | What it does |
+|---|---|
+| `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, PayPal or Turnstile isn't configured. It prices the basket, then checks Turnstile server-side (action `donate`). It **stores the work item before calling PayPal**, creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. **Idempotent:** see "The same submission twice". A rejected order is marked `failed`; a timeout leaves the item `pending` with no order id, so nothing can be charged against it. |
+| `POST /api/donate/capture` (`functions/api/donate/capture.ts`) | Body `{ workRef, orderId }` only. **While `onlinePayment` is off it never calls PayPal,** also for an order made before the switch: it reports a payment already captured, from the ledger alone, and otherwise answers 503. **Idempotent:** an item that is already captured returns the same success with no PayPal call. One worker at a time holds the ledger lease; a concurrent request gets 202 "pending". `capture-pending` and `capture-unknown` items are reconciled with GET order **before** any capture; they are captured again only if PayPal shows the order approved and never captured, with the same `PayPal-Request-Id`. Otherwise it records `capture-requested`, captures, verifies and records `capture-verified` or `payment-failed`. A timeout records `capture-unknown` and returns 202 "pending". Responses: 200 captured, 202 pending, 402 declined, 409 not approved or closed, 404 unknown, 502 not verified, 503 unavailable. |
+| `POST /api/donate/webhook` (`functions/api/donate/webhook.ts`) | Verifies the signature with PayPal first. An unverified event gets 400 and is not processed. If PayPal can't be asked, or the item is busy, the answer is 503 so PayPal sends the event again. `PAYMENT.CAPTURE.COMPLETED` reconciles the item named by `custom_id` with GET order and the same checks; it never captures, and a replay is a no-op. It checks earlier payments even while `onlinePayment` is off (owner, 2026-12-28, #161; `specs/04` §3). Other event types get 200 and are ignored. |
+
+**The same submission twice (`lib/donation/submission.ts`).** The page makes a random `submissionId` (`crypto.randomUUID()`) for each attempt to donate and sends the same one on a retry. The work reference is a one-way hash of that id and the basket as the server priced it. So a double click, or a retry after a lost answer, finds the same work item, and PayPal answers with the same order because `PayPal-Request-Id` comes from the work reference.
+- A changed basket is a different donation with its own order. It never gets the earlier basket's order.
+- If the payment has already gone further, the answer is 409 `already-started` with the work reference, and nothing new is created.
+- The id is random, holds nothing about the donor, and isn't stored or logged.
+
+- **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
+- **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
+- **Not built here:** the browser PayPal script, the security policy, checkout wiring and the connection to the ledger adapter (#164); recording (#162). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
+
 ## Not yet built
 - Creating the workflow Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
-- PayPal order creation and capture (#161).
+- The PayPal browser script and checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
 - Recording (#162).
 - Running the receipt step from the retry processor with the payload from the temporary encrypted store (#163, #165, #194).
 - Checkout wiring (#164).

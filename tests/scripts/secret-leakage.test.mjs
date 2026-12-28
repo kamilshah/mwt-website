@@ -15,7 +15,8 @@ const SERVER_ONLY = [
   /lib\/contact\/(gmail|sheet|turnstile)(\.ts)?$/,
   /lib\/giftaid\/sheet(\.ts)?$/,
   /lib\/notify\/sender(\.ts)?$/,
-  /lib\/donation\/receipt(\.ts)?$/,
+  /lib\/donation\/(payment|http|receipt)(\.ts)?$/,
+  /lib\/paypal\//,
   /lib\/donation\/appsScriptLedger(\.ts)?$/, // T-086: signed calls to the donations Sheet
 ];
 const PUBLIC_BY_DESIGN = new Set(['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
@@ -29,11 +30,12 @@ function files(dir) {
   });
 }
 
-// Server-side helpers that the functions use live under lib/contact, lib/giftaid and lib/notify (the notification
-// sender, T-085), plus the donation receipt step (lib/donation/receipt.ts, T-089) and the donation workflow's signed
-// Sheet client (lib/donation/appsScriptLedger.ts, T-086); they may read env (they get it as a parameter, not from
-// process.env) and may import each other. Everything else under the roots can end up in browser bundles.
-const isServerHelper = (p) => /^lib\/(contact|giftaid|notify)\//.test(p) || /^lib\/donation\/(receipt|appsScriptLedger)\.ts$/.test(p);
+// Server-side helpers that the functions use live under lib/contact, lib/giftaid, lib/paypal and lib/notify (the
+// notification sender, T-085), plus the donation payment and HTTP helpers (T-087), the receipt step (T-089) and the
+// workflow's signed Sheet client (T-086); they may read env (they get it as a parameter, not from process.env) and may
+// import each other. Everything else under the roots can end up in browser bundles.
+const isServerHelper = (p) =>
+  /^lib\/(contact|giftaid|notify|paypal)\//.test(p) || /^lib\/donation\/(payment|http|receipt|appsScriptLedger)\.ts$/.test(p);
 const browserFiles = BROWSER_ROOTS.flatMap(files).filter((p) => !isServerHelper(p));
 
 describe('secrets never reach the browser (T-034)', () => {
