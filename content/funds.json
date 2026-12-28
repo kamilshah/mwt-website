@@ -1,10 +1,10 @@
 {
-  "_source": "specs/04-donation-and-payments.md §2 (canonical funds). Treasurer-owned data only: codes (null = [TBD]), Zakat eligibility (null = [TBD], Treasurer/scholarly sign-off), amounts, rates and the nisab. Summaries, photos and descriptions live in content/funds/<slug>.md (editable in the website editor; specs/06).",
+  "_source": "specs/04-donation-and-payments.md §2 (canonical funds). Treasurer-owned data only: codes (F01 to F13 in alphabetical order, then the next number for each new fund; owner for the Treasurer, 2026-12-28, #150), Zakat eligibility (null = [TBD], Treasurer/scholarly sign-off), amounts, rates and the nisab. Summaries, photos and descriptions live in content/funds/<slug>.md (editable in the website editor; specs/06).",
   "funds": [
     {
       "name": "Ahlul Bayt Fund",
       "slug": "ahlul-bayth-fund",
-      "code": null,
+      "code": "F01",
       "zakatEligible": false,
       "amountRule": "Any amount; one-off or monthly",
       "availability": "ongoing"
@@ -12,7 +12,7 @@
     {
       "name": "Education Fund",
       "slug": "education-fund",
-      "code": null,
+      "code": "F02",
       "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -23,7 +23,7 @@
       "legacySlugs": [
         "fidya-6-day"
       ],
-      "code": null,
+      "code": "F03",
       "zakatEligible": null,
       "amountRule": "£7 per day (£210 for 30 days)",
       "dailyRateGbp": 7,
@@ -32,7 +32,7 @@
     {
       "name": "General Donation",
       "slug": "general-donation",
-      "code": null,
+      "code": "F04",
       "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -40,7 +40,7 @@
     {
       "name": "Housing Project",
       "slug": "housing-project",
-      "code": null,
+      "code": "F05",
       "zakatEligible": null,
       "amountRule": null,
       "availability": "ongoing"
@@ -48,7 +48,7 @@
     {
       "name": "Interest Money",
       "slug": "interest-money",
-      "code": null,
+      "code": "F06",
       "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -59,7 +59,7 @@
       "legacySlugs": [
         "kaffarah-6-day"
       ],
-      "code": null,
+      "code": "F07",
       "zakatEligible": null,
       "amountRule": "£7 per day",
       "availability": "ongoing"
@@ -67,7 +67,7 @@
     {
       "name": "Lillah",
       "slug": "lillah",
-      "code": null,
+      "code": "F08",
       "zakatEligible": false,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -75,7 +75,7 @@
     {
       "name": "Madinah Project",
       "slug": "madinah-project",
-      "code": null,
+      "code": "F09",
       "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -83,7 +83,7 @@
     {
       "name": "Orphans / Needy Children Fund",
       "slug": "orphans-needy-children-fund",
-      "code": null,
+      "code": "F10",
       "zakatEligible": true,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -94,7 +94,7 @@
       "legacySlugs": [
         "ramadan-2026"
       ],
-      "code": null,
+      "code": "F11",
       "zakatEligible": true,
       "amountRule": null,
       "availability": "seasonal"
@@ -102,7 +102,7 @@
     {
       "name": "Sadaqah",
       "slug": "sadaqah",
-      "code": null,
+      "code": "F12",
       "zakatEligible": null,
       "amountRule": "Any amount",
       "availability": "ongoing"
@@ -110,7 +110,7 @@
     {
       "name": "Zakat",
       "slug": "zakat",
-      "code": null,
+      "code": "F13",
       "zakatEligible": true,
       "amountRule": "2.5% of qualifying wealth above the nisab",
       "availability": "ongoing",

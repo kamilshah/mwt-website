@@ -22,35 +22,35 @@ Online checkout was designed with the owner on 2026-12-02 (`03` REQ-PAY-001) and
 | MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 
 ## 2. Canonical fund catalogue
-The 13 canonical funds: `content/funds.json` is the authoritative catalogue and all 13 funds in it are current (owner for the Treasurer, 2026-12-06). Slugs follow the existing `/product/<slug>` URLs. Qurbani items are removed. Fund codes are not yet assigned: the Treasurer sets them (`[TBD – Treasurer]`); no one else may create a fund code. Zakat eligibility marked `[TBD]` needs Treasurer/scholarly confirmation. No donor data, addresses or postcodes belong in this table.
+The 13 canonical funds: `content/funds.json` is the authoritative catalogue and all 13 funds in it are current (owner for the Treasurer, 2026-12-06). Slugs follow the existing `/product/<slug>` URLs. Qurbani items are removed. **Fund codes** (owner for the Treasurer, 2026-12-28, [#150](https://github.com/kamilshah/mwt-website/issues/150#issuecomment-8165162112)): `F01` to `F13` were given in alphabetical order. A new fund takes the next number when it is created, wherever its name falls in the alphabet. The number is written in `content/funds.json` with the new fund, through a pull request the Treasurer reviews; the site never works it out while running, so codes can't shift. `tests/unit/funds.test.mjs` fails, and names the next number, if a code is missing, skipped, used twice, moved to another fund or taken from a removed one. Don't change a code or give it to another fund: past donations are recorded with it. Zakat eligibility marked `[TBD]` needs Treasurer/scholarly confirmation. No donor data, addresses or postcodes belong in this table.
 
 | Fund | Slug | Fund code | Zakat-eligible? | Amount rules | Active dates / stock |
 |---|---|---|---|---|---|
-| Ahlul Bayt Fund | `ahlul-bayth-fund` | `[TBD – Treasurer]` | No (Ahlul Bayt / Syed families cannot receive Zakat) | Any amount; one-off or monthly | Ongoing |
-| Education Fund | `education-fund` | `[TBD – Treasurer]` | No (Treasurer, 2026-12-02) | Any amount | Ongoing |
-| Fidyah | `fidya` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (£210 for 30 days) | Ongoing |
-| General Donation | `general-donation` | `[TBD – Treasurer]` | Yes (Treasurer, 2026-12-02) | Any amount | Ongoing |
-| Housing Project | `housing-project` | `[TBD – Treasurer]` | `[TBD]` | `[TBD]` | Ongoing |
-| Interest Money | `interest-money` | `[TBD – Treasurer]` | No (separate fund; non-religious causes only) | Any amount | Ongoing |
-| Kaffarah | `kaffarah` | `[TBD – Treasurer]` | `[TBD]` | £7 per day (confirmed by the Treasurer, 2026-12-02; the guide is hidden pending a scholar's check) | Ongoing |
-| Lillah | `lillah` | `[TBD – Treasurer]` | No (Treasurer, 2026-12-02) | Any amount | Ongoing |
-| Madinah Project | `madinah-project` | `[TBD – Treasurer]` | Yes (one-off, recurring, Sadaqah or Zakat) | Any amount | Ongoing |
-| Orphans / Needy Children Fund | `orphans-needy-children-fund` | `[TBD – Treasurer]` | Yes (Treasurer, 2026-12-02) | Any amount | Ongoing |
-| Ramadan 2027 | `ramadan-2027` | `[TBD – Treasurer]` | Yes (Treasurer, 2026-12-02) | `[TBD]` | Seasonal: Ramadan 2027 (dates `[TBD]`) |
-| Sadaqah | `sadaqah` | `[TBD – Treasurer]` | `[TBD]` | Any amount | Ongoing |
-| Zakat | `zakat` | `[TBD – Treasurer]` | Yes | 2.5% of qualifying wealth above nisab (see `02` §4) | Ongoing |
+| Ahlul Bayt Fund | `ahlul-bayth-fund` | `F01` | No (Ahlul Bayt / Syed families cannot receive Zakat) | Any amount; one-off or monthly | Ongoing |
+| Education Fund | `education-fund` | `F02` | No (Treasurer, 2026-12-02) | Any amount | Ongoing |
+| Fidyah | `fidya` | `F03` | `[TBD]` | £7 per day (£210 for 30 days) | Ongoing |
+| General Donation | `general-donation` | `F04` | Yes (Treasurer, 2026-12-02) | Any amount | Ongoing |
+| Housing Project | `housing-project` | `F05` | `[TBD]` | `[TBD]` | Ongoing |
+| Interest Money | `interest-money` | `F06` | No (separate fund; non-religious causes only) | Any amount | Ongoing |
+| Kaffarah | `kaffarah` | `F07` | `[TBD]` | £7 per day (confirmed by the Treasurer, 2026-12-02; the guide is hidden pending a scholar's check) | Ongoing |
+| Lillah | `lillah` | `F08` | No (Treasurer, 2026-12-02) | Any amount | Ongoing |
+| Madinah Project | `madinah-project` | `F09` | Yes (one-off, recurring, Sadaqah or Zakat) | Any amount | Ongoing |
+| Orphans / Needy Children Fund | `orphans-needy-children-fund` | `F10` | Yes (Treasurer, 2026-12-02) | Any amount | Ongoing |
+| Ramadan 2027 | `ramadan-2027` | `F11` | Yes (Treasurer, 2026-12-02) | `[TBD]` | Seasonal: Ramadan 2027 (dates `[TBD]`) |
+| Sadaqah | `sadaqah` | `F12` | `[TBD]` | Any amount | Ongoing |
+| Zakat | `zakat` | `F13` | Yes | 2.5% of qualifying wealth above nisab (see `02` §4) | Ongoing |
 
 Legacy product slugs `fidya-6-day` and `kaffarah-6-day` redirect to `fidya` and `kaffarah` (`08` §2).
 
-**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unknown codes stay `null` and unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidyah at £7/day (£210 for 30 days), the dated nisab, and that no fund code has been invented.
+**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidyah at £7/day (£210 for 30 days), the dated nisab, and the approved fund codes.
 
 ## 3. Donation flow
-Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the rest planned). Treasurer settings (suggested amounts, minimum gift, fee rate, online payment switch) are in `content/checkout.json`, `null` until supplied:
+Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the rest planned). The Treasurer's settings are in `content/checkout.json`. The suggested amounts and the processing fee rate are not supplied yet, so they are `null`. The online payment switch is `false`. The minimum gift is **£7** (owner for the Treasurer, 2026-12-28). It is checked for each fund's amount, not the basket total, and not for Fidyah, which is priced by the day:
 1. Selection: amount buttons (figures `[TBD – Treasurer]`) or "Other"; Fidyah and Kaffarah by the £7-per-day calculator.
 2. Basket: several funds, kept in the browser (fund slug and amount only).
 3. Checkout (`/donate/basket/`): optional title, name, email and home address with country (all required, owner 2026-12-02), optional phone number (owner 2026-12-06, planned), unticked email marketing opt-in, unticked "no post" opt-out (updates and appeals by post otherwise), optional Gift Aid declaration (`05` §2–§3), 2% contribution box ticked by default, with the contribution and total shown by the button (owner 2026-12-06, #131; planned), PayPal and card buttons.
 4. Server: amounts recalculated from `content/funds.json`, PayPal order created, captured and verified; one row per fund line written to the Donations tab; HTML receipt emailed from the charity's own connected account through `NotificationSender` (#126; planned).
-   - Order creation, capture and verification are built (T-087, #161; `docs/DONATION-WORKFLOW.md`) but off until they are connected to the ledger adapter (#164) and the Treasurer settings and fund codes exist. The optional donor contribution is `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review), worked out on the server and never described as PayPal's fee. Sandbox by default; live only with `PAYPAL_MODE=live` and the owner's `PAYPAL_LIVE_APPROVED=true` (#129).
+   - Order creation, capture and verification are built (T-087, #161; `docs/DONATION-WORKFLOW.md`) but off until they are connected to the ledger adapter (#164) and online payment is switched on. The optional donor contribution is `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review), worked out on the server and never described as PayPal's fee. Sandbox by default; live only with `PAYPAL_MODE=live` and the owner's `PAYPAL_LIVE_APPROVED=true` (#129).
 5. Confirmation: `/donate/thank-you` (funds and amounts only).
 - **Live payments need two independent switches (owner, 2026-12-06, #129).** Sandbox is the default. The live PayPal API is used only when all of these hold; any other combination is a configuration error and no PayPal call is made, with the one exception below for checking earlier payments:
   - online payment is on: `onlinePayment` is `true` in `content/checkout.json`, changed only through a pull request the Treasurer reviews;

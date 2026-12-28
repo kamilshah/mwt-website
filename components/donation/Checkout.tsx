@@ -24,7 +24,7 @@ import { CONTACT_EMAIL, SITE_NAME } from '@/lib/site';
 import { useBasket } from './useBasket';
 import { usePayPalScript } from './usePayPalScript';
 
-type FundRef = { slug: string; name: string; path: string };
+type FundRef = { slug: string; name: string; path: string; dailyRateGbp?: number };
 type Field = { key: keyof DonorValues; label: string; autoComplete: string; type?: string };
 type Errors = DonorErrors & { basket?: string };
 const DETAIL_FIELDS: Field[] = [
@@ -73,9 +73,15 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
   function changeAmount(line: BasketLine, text: string) {
     setEdits((e) => ({ ...e, [line.slug]: text }));
-    const pence = parseAmount(text, minPence);
-    if (pence === null) {
-      setLineErrors((e) => ({ ...e, [line.slug]: `Enter an amount of at least ${formatPence(minPence)}.` }));
+    // A fund priced by the day has no minimum gift, but must be whole days: the server checks the same (lib/donation/pricing.ts).
+    const dailyRate = fundsBySlug.get(line.slug)?.dailyRateGbp;
+    const ratePence = dailyRate ? toPence(dailyRate) : null;
+    const pence = parseAmount(text, ratePence ?? minPence);
+    if (pence === null || (ratePence && (pence % ratePence !== 0 || pence > ratePence * 366))) {
+      const message = ratePence
+        ? `Enter an amount for whole days at ${formatPence(ratePence)} per day, from 1 to 366 days.`
+        : `Enter an amount of at least ${formatPence(minPence)}.`;
+      setLineErrors((e) => ({ ...e, [line.slug]: message }));
       return;
     }
     setLineErrors((e) => without(e, line.slug));
