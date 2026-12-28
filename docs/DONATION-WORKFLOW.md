@@ -92,7 +92,8 @@ These are engineering defaults, decided here with the reasons below (owner direc
 | `ledger.due` | at most 50 items per call | Keeps one processor run far inside the 6-minute script limit. The adapter clamps larger asks, and the processor asks again |
 | Lock wait | 10 seconds, then a fixed `busy` | `busy` means nothing ran (a certain failure), so it is safe to retry on the normal schedule |
 | Adapter timeout | 25 seconds | Longer than the lock wait plus a Sheet read and write, so a busy script answers `busy` first. A timeout is treated as uncertain, so the workflow looks up before repeating |
-| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped by `due`; every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner to resolve manually (#165; only the owner can settle a step, #193). Counting such rows in alerts is part of #165 |
+| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped and counted by `due` (`unreadable`, for an alert: T-100); every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner to resolve manually (#165; only the owner can settle a step, #193). Counting such rows in alerts is part of #165 |
+| Backup alert claims (T-100) | one per mailbox, at most 60 (a list holds at most 20 mailboxes); a period of 1 minute to 31 days | Used only while the alert history in Cloudflare can't be reached (`docs/DONATION-RECOVERY.md`, "Alerts"). Kept in the script property `ALERT_CLAIMS`: a one-way hash of the mailbox, a random id and a time. No tab, address or donor data |
 
 **`Workflow` tab layout.** One row per work reference, updated in place. Rows are never deleted.
 
@@ -370,6 +371,6 @@ The four new columns are added after "Claimed in" on the first online row; exist
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
 - Running the receipt step from the retry processor with the payload from the temporary encrypted store (#163, #165, #194).
 - Checkout wiring (#164).
-- The scheduler that runs the retry processor every minute, and alert delivery by email (#165; the processor, alerts and manual resolution themselves are built).
+- The scheduler that runs the retry processor every minute, which also sends the alerts (#188; the processor, alerts, their delivery by email (T-100) and manual resolution are built).
 
 Real Workspace testing waits for the isolated trial resources (#132). Live payments need the owner's separate approval (#129).

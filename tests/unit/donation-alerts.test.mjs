@@ -1,7 +1,7 @@
 // T-091 (#165): alert threshold, coalescing and privacy-minimised content. Synthetic opaque references only.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALERT_KEYS, DEFAULT_ALERT_POLICY, alertRecipient, alertsToSend, formatAlertEmail, recordAlerts } from '../../lib/donation/alerts.ts';
+import { ALERT_KEYS, DEFAULT_ALERT_POLICY, alertsToSend, formatAlertEmail, recordAlerts } from '../../lib/donation/alerts.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { processDue } from '../../lib/donation/processor.ts';
 import { resolveManually } from '../../lib/donation/recovery.ts';
@@ -124,15 +124,5 @@ describe('alert content is PII-free (#165)', () => {
       assert.doesNotMatch(text, /1000|£/, 'no amount');
     }
     assert.ok(body.includes(REF));
-  });
-
-  it('the recipient comes only from DONATION_ALERT_TO; missing or malformed means no recipient', () => {
-    const addr = ['ops', 'example.org'].join('@'); // assembled at runtime: no address in the repository
-    assert.equal(alertRecipient({ DONATION_ALERT_TO: addr }), addr);
-    assert.equal(alertRecipient({ DONATION_ALERT_TO: ` ${addr} ` }), addr);
-    assert.equal(alertRecipient({}), null);
-    assert.equal(alertRecipient({ DONATION_ALERT_TO: '' }), null);
-    assert.equal(alertRecipient({ DONATION_ALERT_TO: 'not-an-address' }), null);
-    assert.equal(alertRecipient({ DONATION_ALERT_TO: `${addr},${addr}` }), null);
   });
 });
