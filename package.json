@@ -33,6 +33,7 @@
     "content:readiness": "node scripts/content-readiness.mjs",
     "routes:audit": "node scripts/route-audit.mjs",
     "spec:lint": "node scripts/spec-lint.mjs",
+    "smoke:trial": "node scripts/trial-smoke-test.mjs",
     "legacy:check": "node scripts/legacy-url-inventory.mjs",
     "quality": "lhci autorun && node scripts/page-weight.mjs dist"
   },

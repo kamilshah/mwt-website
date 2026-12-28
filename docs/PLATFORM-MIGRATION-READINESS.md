@@ -68,15 +68,11 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 - **Interface:** `POST /api/contact` (JSON or form-encoded) → 200 `{ ok, copySent? }` | 403 `code: verification` | 422 `errors` | 503 `code: unavailable` | 502.
 - **Code:** `handleContact(request, env, fetch)`, `normaliseContact`, `validateContact`, `wantsCopy` (`lib/contact/validate.ts`).
 - **Input:** title, name, email, subject (one of `SUBJECTS`), message, verify answer, `turnstileToken`, `sendCopy`.
-- **Storage adapter:** `saveToSheet(record, env, fetch) → { saved, status, id }`.
-  - **Mechanism:** an HMAC-signed POST to the charity's Apps Script (`Code.gs`). The record has fixed key order: title, name, email, subject, message, copyRequested, emailed.
-  - **Reference:** `Q-xxxxxxxx`.
-  - **Retention:** 12 months.
+- **Storage:** none. The charity's mailbox is the only record of an enquiry (owner, 2026-12-06, #133).
 - **Config:** `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, the Gmail settings, `SHEETS_WEBHOOK_URL` and `SHEETS_WEBHOOK_SECRET`, `CONTACT_COPY_ENABLED`, `TURNSTILE_SECRET_KEY`.
-- **Data model** (Queries tab): Received, Reference, Title, Name, Email, Subject, Message, Copy requested, Status (New or Done), Notes, Emailed.
 - **Tests:** `tests/unit/contact-handler.test.mjs`, `tests/unit/queries-sheet.test.mjs`, `components/forms/ContactForm*.test.tsx`.
-- **Q-2 (approved):** enquiries go by email to the charity's mailbox, with an optional copy in the charity's own Google Drive that the charity controls, and no central enquiry database. MWT's Sheet copy is that optional copy: it is off by default (`QUERIES_STORED`) and lives in MWT's Drive.
-- **Migration:** MWT's existing queries stay in MWT's Sheet; the platform's Contact module points at the charity's own Drive.
+- **Q-2 (approved):** enquiries go by email to the charity's mailbox, with an optional copy in the charity's own Google Drive that the charity controls, and no central enquiry database. MWT doesn't use the optional copy (#133).
+- **Migration:** no enquiry data to move. The platform's Contact module may offer the optional Drive copy to other charities.
 
 ### 3.3 Notifications
 - **Interface today:** `sendWithGmail({ from, to, replyTo, subject, html, text }, env, fetch)`. It throws `GmailError(stage, status)` and never logs content.
@@ -160,7 +156,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 | Code | Everything in this repository | GitHub | Extracted deliberately, capability by capability (§7) |
 | Configuration | Setting **names**, `content/*.json`, Cloudflare and GitHub settings | Repository (names), Cloudflare, GitHub | Re-created as the platform's tenant configuration; values re-entered by the owner |
 | Content | Pages, funds, photos, CMS pages | Repository (`content/`, `public/`) | Imported as tenant content when the website migrates (T-060) |
-| Operational records | Contact queries (`Q-…`), Gift Aid declarations (`GA-…`), donations (`D-…`, PayPal order and capture IDs), failure events (`E-…`) | The **charity's Google Sheets**, in its Drive (Q-1, Q-2) | **No.** They stay in the charity's Drive; the platform's adapters point at them |
+| Operational records | Gift Aid declarations (`GA-…`), donations (`D-…`, PayPal order and capture IDs), failure events (`E-…`) | The **charity's Google Sheets**, in its Drive (Q-1, Q-2) | **No.** They stay in the charity's Drive; the platform's adapters point at them |
 | Historical records | WordPress database and uploads; old Gift Aid paper records | WordPress backup; the charity's files | No. They stay with the charity under its retention policy (Q-6, Q-7) |
 | Credentials | Gmail OAuth, Turnstile, Apps Script secrets, PayPal (later), Cloudflare, clasp | Cloudflare, GitHub environments, Google | **Never moved or copied.** Issued again per tenant |
 
