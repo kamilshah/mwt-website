@@ -1,0 +1,280 @@
+// T-100 (#192, REQ-PAY-001): which mailbox gets which alert, once, and never again after a restart. The history runs
+// on a local SQLite database with the real tables. Synthetic references only; addresses are assembled at runtime.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, it } from 'node:test';
+import { ALERT_ROUTES, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
+import { d1AlertHistory } from '../../lib/donation/d1AlertHistory.ts';
+import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+
+const MIN = 60_000;
+const DAY = 86_400_000;
+const T0 = Date.UTC(2026, 11, 28, 12);
+const box = (name) => [name, 'example.org'].join('@');
+const [ACCOUNTS, GIFT_AID, INFO] = ['accounts', 'giftaid', 'enquiries'].map(box);
+const ENV = { DONATION_ALERT_TO: `${ACCOUNTS}, ${GIFT_AID}`, DONATION_INTEGRATION_ALERT_TO: INFO };
+const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
+
+/** Cloudflare D1's calls over Node's built-in SQLite. `down.on` makes every call fail. */
+function localDb() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync('integrations/cloudflare-d1/donation-alerts/0001_alert_history.sql', 'utf8'));
+  const down = { on: false };
+  const statement = (sql, values = []) => ({
+    bind: (...v) => statement(sql, v),
+    all: async () => {
+      if (down.on) throw new Error('simulated database text');
+      return { results: sqlite.prepare(sql).all(...values) };
+    },
+    run: async () => sqlite.prepare(sql).run(...values),
+  });
+  return { prepare: (sql) => statement(sql), sqlite, down };
+}
+
+/** A captured donation whose recording (or, once recorded, receipt) has failed `times` times. */
+function failing(n, stage = 'recording', times = 3, failure = 'unavailable') {
+  let item = newWorkItem({ workRef: ref(n), amountPence: 1234, payloadRef: 'P-1', now: T0 });
+  const on = (e) => (item = applyEvent(item, e, T0));
+  on({ type: 'order-created', orderId: 'SYNTH0ORDER01' });
+  on({ type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 1234, currency: 'GBP' });
+  if (stage === 'receipt') {
+    on({ type: 'stage-started', stage: 'recording' });
+    on({ type: 'stage-done', stage: 'recording', ref: ref(n) });
+  }
+  for (let i = 0; i < times; i++) {
+    on({ type: 'stage-started', stage });
+    on({ type: 'stage-failed', stage, failure });
+  }
+  return item;
+}
+
+function world({ env = ENV } = {}) {
+  const db = localDb();
+  const mail = [];
+  const logs = [];
+  const outcome = { of: () => ({ status: 'sent', id: 'm' }) };
+  return {
+    db,
+    mail,
+    logs,
+    outcome,
+    to: () => mail.map((m) => m.to),
+    run: (over = {}) =>
+      sendAlerts({
+        items: [],
+        problems: [],
+        history: d1AlertHistory(db), // a new one each run, as after a restart
+        sender: {
+          send: async (m) => {
+            const r = outcome.of(m);
+            mail.push(m);
+            return r;
+          },
+        },
+        env,
+        label: 'Example Charity',
+        replyTo: INFO,
+        now: T0,
+        runEveryMs: MIN,
+        log: (l) => logs.push(l),
+        ...over,
+      }),
+  };
+}
+
+describe('who gets which alert (T-100, #192)', () => {
+  it('the mapping is one table with one category for each step and part', () => {
+    assert.deepEqual(ALERT_ROUTES, {
+      recording: 'donation',
+      receipt: 'donation',
+      paypal: 'integration',
+      ledger: 'integration',
+      'details-store': 'integration',
+      'mail-sender': 'integration',
+    });
+  });
+
+  it('a failing recording or receipt goes to every donation mailbox and nobody else', async () => {
+    for (const stage of ['recording', 'receipt']) {
+      const w = world();
+      assert.deepEqual(await w.run({ items: [failing(1, stage)] }), { sent: 2, failed: 0, uncertain: 0 });
+      assert.deepEqual(w.to(), [ACCOUNTS, GIFT_AID]);
+      assert.ok(w.mail[0].text.includes(`${ref(1)} | ${stage} | unavailable | attempts 3`));
+      assert.match(w.mail[0].subject, /^Example Charity: /);
+    }
+  });
+
+  it('a failing part goes to the integration mailbox after the third run in a row, and success starts the count again', async () => {
+    const w = world();
+    const problems = [{ part: 'paypal', failure: 'timeout' }];
+    await w.run({ problems });
+    await w.run({ problems, now: T0 + MIN });
+    await w.run({ now: T0 + 2 * MIN });
+    await w.run({ problems, now: T0 + 3 * MIN });
+    await w.run({ problems, now: T0 + 4 * MIN });
+    assert.equal(w.mail.length, 0);
+    await w.run({ problems, now: T0 + 5 * MIN });
+    assert.deepEqual(w.to(), [INFO]);
+    assert.ok(w.mail[0].text.includes('paypal | timeout | failed runs 3'));
+  });
+
+  it('rows the ledger can’t read are counted in an integration alert at once', async () => {
+    const w = world();
+    await w.run({ problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 0 }] });
+    assert.equal(w.mail.length, 0);
+    await w.run({ problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 2 }] });
+    assert.deepEqual(w.to(), [INFO]);
+    assert.ok(w.mail[0].text.includes('ledger | corrupt-rows | rows 2'));
+  });
+
+  it('a missing or malformed list is logged with a fixed label, and the other category still sends', async () => {
+    const work = { items: [failing(1)], problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 1 }] };
+    for (const bad of [undefined, '', 'not-an-address', `${ACCOUNTS};${GIFT_AID}`]) {
+      const w = world({ env: { ...ENV, DONATION_ALERT_TO: bad } });
+      await w.run(work);
+      assert.deepEqual(w.to(), [INFO]);
+      assert.deepEqual(w.logs, ['donation alerts not sent: DONATION_ALERT_TO is missing or not a list of addresses']);
+    }
+    const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
+    await w.run(work);
+    assert.deepEqual(w.to(), [ACCOUNTS]);
+    assert.deepEqual(w.logs, ['integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of addresses']);
+  });
+
+  it('a mailbox listed twice gets one email', () => {
+    assert.deepEqual(alertMailboxes({ DONATION_ALERT_TO: ` ${INFO} ,${INFO},` }, 'donation'), [INFO]);
+  });
+});
+
+describe('when alerts go out (T-100, #192)', () => {
+  it('not before the third failure', async () => {
+    const w = world();
+    await w.run({ items: [failing(1, 'recording', 2)] });
+    assert.equal(w.mail.length, 0);
+  });
+
+  it('once, also after a restart, then once more after 24 hours', async () => {
+    const w = world();
+    const items = [failing(1)];
+    await w.run({ items });
+    await w.run({ items, now: T0 + MIN });
+    await w.run({ items, now: T0 + DAY - 1 });
+    assert.equal(w.mail.length, 2, 'one for each mailbox');
+    await w.run({ items, now: T0 + DAY });
+    assert.equal(w.mail.length, 4);
+  });
+
+  it('two runs at the same moment send it once', async () => {
+    const w = world();
+    const items = [failing(1)];
+    await Promise.all([w.run({ items }), w.run({ items })]);
+    assert.deepEqual(w.to().sort(), [ACCOUNTS, GIFT_AID].sort());
+  });
+
+  it('a send that definitely failed is tried again on the next run, for that mailbox only', async () => {
+    const w = world();
+    const items = [failing(1)];
+    w.outcome.of = (m) => (m.to === ACCOUNTS ? { status: 'failed', failure: 'unavailable', diagnostic: { stage: 'token', httpStatus: 503 } } : { status: 'sent', id: 'm' });
+    assert.deepEqual(await w.run({ items }), { sent: 1, failed: 1, uncertain: 0 });
+    assert.deepEqual(w.logs, ['alert email failed'], 'a failing mail sender still shows in the logs');
+    w.outcome.of = () => ({ status: 'sent', id: 'm' });
+    await w.run({ items, now: T0 + MIN });
+    assert.deepEqual(w.to(), [ACCOUNTS, GIFT_AID, ACCOUNTS]);
+  });
+
+  it('a failed repeat keeps the time of the last one sent', async () => {
+    const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
+    const items = [failing(1)];
+    await w.run({ items });
+    w.outcome.of = () => ({ status: 'failed', failure: 'unavailable', diagnostic: { stage: 'network', httpStatus: null } });
+    await w.run({ items, now: T0 + DAY });
+    assert.equal(w.db.sqlite.prepare('SELECT sent_at FROM donation_alerts').get().sent_at, T0);
+  });
+
+  it('an uncertain send, or a sender that throws, counts as sent until the next day', async () => {
+    for (const of of [
+      () => ({ status: 'uncertain', diagnostic: { stage: 'network', httpStatus: null } }),
+      () => {
+        throw new Error(INFO);
+      },
+    ]) {
+      const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
+      let sends = 0;
+      w.outcome.of = () => {
+        sends += 1;
+        return of();
+      };
+      assert.equal((await w.run({ items: [failing(1)] })).uncertain, 1);
+      await w.run({ items: [failing(1)], now: T0 + MIN });
+      assert.equal(sends, 1);
+      await w.run({ items: [failing(1)], now: T0 + DAY });
+      assert.equal(sends, 2);
+      assert.ok(w.logs.every((l) => l === 'alert email uncertain'));
+    }
+  });
+
+  it('a long list goes out over several runs and nothing is left behind', async () => {
+    const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
+    const items = Array.from({ length: MAX_CLAIMS_PER_RUN + 5 }, (_, i) => failing(i + 1));
+    await w.run({ items });
+    await w.run({ items, now: T0 + MIN });
+    await w.run({ items, now: T0 + 2 * MIN });
+    assert.equal(w.mail.length, 2);
+    for (const item of items) assert.equal(w.mail.filter((m) => m.text.includes(item.workRef)).length, 1, item.workRef);
+  });
+});
+
+describe('when the alert history can’t be reached (T-100, #192)', () => {
+  it('nothing goes out every run; one integration alert a day does, and each run is logged', async () => {
+    const w = world();
+    w.db.down.on = true;
+    const start = Date.UTC(2026, 11, 28);
+    for (let t = start; t < start + DAY; t += 60 * MIN) await w.run({ items: [failing(1)], now: t + 1000 });
+    assert.deepEqual(w.to(), [INFO]);
+    assert.ok(w.mail[0].text.includes('details-store | alert-history'));
+    assert.deepEqual([...new Set(w.logs)], ['alert history unavailable']);
+    w.db.down.on = false;
+    await w.run({ items: [failing(1)], now: start + DAY + MIN });
+    assert.deepEqual(w.to().slice(1), [ACCOUNTS, GIFT_AID], 'the donation alert goes out once it is back');
+  });
+
+  it('claims made before the history failed are given back', async () => {
+    const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
+    const real = d1AlertHistory(w.db);
+    let n = 0;
+    const history = {
+      ...real,
+      claim: async (...a) => {
+        if (++n === 2) throw new Error('down');
+        return real.claim(...a);
+      },
+    };
+    const items = [failing(1), failing(2)];
+    await w.run({ items, history });
+    assert.equal(w.mail.length, 0);
+    await w.run({ items, now: T0 + MIN });
+    assert.ok(w.mail[0].text.includes(ref(1)) && w.mail[0].text.includes(ref(2)));
+  });
+});
+
+describe('alerts hold no donor data (T-100, #192)', () => {
+  it('only references, steps, categories, counts and times are in the email, the history and the logs', async () => {
+    const w = world();
+    const item = { ...failing(1), donorEmail: box('donor'), firstName: 'Quentin' };
+    await w.run({ items: [item], problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 1, row: 'Quentin' }] });
+    const stored = JSON.stringify(w.db.sqlite.prepare('SELECT * FROM donation_alerts').all());
+    for (const text of [...w.mail.flatMap((m) => [m.subject, m.text, m.html]), stored, ...w.logs]) {
+      assert.doesNotMatch(text, /Quentin|@|P-1|SYNTH0|1234|£/);
+    }
+    assert.ok(stored.includes(await mailboxKey(ACCOUNTS)));
+  });
+
+  it('the code names no charity and imports only donation and notification code', () => {
+    for (const f of ['lib/donation/alertRouting.ts', 'lib/donation/d1AlertHistory.ts']) {
+      const source = readFileSync(f, 'utf8');
+      assert.doesNotMatch(source, /mercy|mwt/i);
+      for (const [, from] of source.matchAll(/from '([^']+)'/g)) assert.match(from, /^(\.\/|\.\.\/notify\/)/);
+    }
+  });
+});
