@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
-import { ALERT_ROUTES, BACKUP_RUNS, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
+import { ALERT_ROUTES, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
 import { DEFAULT_ALERT_POLICY } from '../../lib/donation/alerts.ts';
+import { appsScriptAlertBackup } from '../../lib/donation/appsScriptLedger.ts';
 import { d1AlertHistory } from '../../lib/donation/d1AlertHistory.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { processDue } from '../../lib/donation/processor.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -56,16 +58,19 @@ function world({ env = ENV } = {}) {
   const db = localDb();
   const mail = [];
   const logs = [];
-  const backupMemory = new Map(); // one running copy of the server
+  // The backup is the real donations script. Its clock follows each run's `now`.
+  const script = loadDonationsScript({ clock: { now: T0 } });
   const outcome = { of: () => ({ status: 'sent', id: 'm' }) };
   return {
     db,
     mail,
     logs,
     outcome,
+    script,
     to: () => mail.map((m) => m.to),
-    run: (over = {}) =>
-      sendAlerts({
+    run: (over = {}) => {
+      script.clock.now = over.now ?? T0;
+      return sendAlerts({
         items: [],
         problems: [],
         history: d1AlertHistory(db), // a new one each run, as after a restart
@@ -80,11 +85,11 @@ function world({ env = ENV } = {}) {
         label: 'Example Charity',
         replyTo: INFO,
         now: T0,
-        runEveryMs: MIN,
-        backupMemory,
+        backup: appsScriptAlertBackup(LEDGER_ENV, script.fetch, { now: () => script.clock.now }), // new each run: nothing is remembered here
         log: (l) => logs.push(l),
         ...over,
-      }),
+      });
+    },
   };
 }
 
@@ -263,32 +268,93 @@ describe('when the alert history can’t be reached (T-100, #192)', () => {
     assert.deepEqual(w.to().slice(1), [ACCOUNTS, GIFT_AID], 'the donation alert goes out once it is back');
   });
 
-  it('late or missed runs don’t lose the daily alert, and a send that failed is tried again', async () => {
+  it('the first run after the failure sends it, whatever the time of day', async () => {
     const start = Date.UTC(2026, 11, 28);
-    // The first run of the day comes exactly on a minute, or late, or after others were missed.
-    for (const first of [MIN, MIN + 30_000, (BACKUP_RUNS - 1) * MIN, BACKUP_RUNS * MIN - 1]) {
+    for (const first of [0, 5 * MIN - 1, 5 * MIN, 5 * MIN + 1, DAY / 2, DAY - 1]) {
       const w = world();
       w.db.down.on = true;
-      for (let t = start + first; t < start + DAY; t += 7 * MIN) await w.run({ now: t });
+      await w.run({ now: start + first });
       assert.deepEqual(w.to(), [INFO], String(first));
     }
-    const w = world({ env: { DONATION_INTEGRATION_ALERT_TO: `${INFO}, ${ACCOUNTS}` } });
-    w.db.down.on = true;
-    w.outcome.of = (m) => (m.to === INFO ? { status: 'failed', failure: 'unavailable', diagnostic: { stage: 'network', httpStatus: null } } : { status: 'sent', id: 'm' });
-    await w.run({ now: start });
-    w.outcome.of = () => ({ status: 'sent', id: 'm' });
-    for (let i = 1; i < 10; i++) await w.run({ now: start + i * MIN });
-    assert.deepEqual(w.to(), [INFO, ACCOUNTS, INFO], 'only the failed one again');
-    await w.run({ now: start + DAY });
-    assert.equal(w.mail.length, 5, 'both again the next day');
   });
 
-  it('never more than BACKUP_RUNS a day, even if every run starts afresh', async () => {
+  it('one run a day at noon sends it every day; a run every minute sends no more than that', async () => {
+    const [noon, busy] = [world(), world()];
+    noon.db.down.on = busy.db.down.on = true;
+    for (let d = 0; d < 3; d++) await noon.run({ now: T0 + d * DAY });
+    assert.equal(noon.mail.length, 3);
+    const sentAt = [];
+    for (let t = T0; t < T0 + 2 * DAY; t += MIN) {
+      await busy.run({ now: t });
+      if (busy.mail.length > sentAt.length) sentAt.push(t);
+    }
+    assert.deepEqual(sentAt, [T0, T0 + DAY], 'across midnight too');
+  });
+
+  it('separate copies of the server running at the same moment send it once between them', async () => {
     const w = world();
     w.db.down.on = true;
-    const start = Date.UTC(2026, 11, 28);
-    for (let t = start; t < start + DAY; t += MIN) await w.run({ now: t, backupMemory: new Map() });
-    assert.equal(w.mail.length, BACKUP_RUNS);
+    await Promise.all(Array.from({ length: 10 }, () => w.run()));
+    assert.deepEqual(w.to(), [INFO]);
+  });
+
+  it('a send that definitely failed is tried again on the next run, for that mailbox only; an uncertain one is not', async () => {
+    const w = world({ env: { DONATION_INTEGRATION_ALERT_TO: `${INFO}, ${ACCOUNTS}` } });
+    w.db.down.on = true;
+    const bad = (status) => ({ status, failure: 'unavailable', diagnostic: { stage: 'network', httpStatus: null } });
+    w.outcome.of = (m) => bad(m.to === INFO ? 'failed' : 'uncertain');
+    await w.run();
+    w.outcome.of = () => ({ status: 'sent', id: 'm' });
+    for (let i = 1; i < 10; i++) await w.run({ now: T0 + i * MIN });
+    assert.deepEqual(w.to(), [INFO, ACCOUNTS, INFO]);
+  });
+
+  it('with the backup out of reach too, nothing is sent and every run says so; the next run that reaches it sends', async () => {
+    const w = world();
+    w.db.down.on = true;
+    w.script.transport.before = () => {
+      throw new Error('simulated network text');
+    };
+    await w.run();
+    assert.equal(w.mail.length, 0);
+    assert.deepEqual(w.logs, ['alert history unavailable', 'alert backup unavailable', 'alert backup: a claim was not given back']);
+    w.script.transport.before = null;
+    await w.run({ now: T0 + MIN });
+    assert.deepEqual(w.to(), [INFO]);
+  });
+
+  it('a claim whose answer is lost is given back, so the next run sends', async () => {
+    const w = world();
+    w.db.down.on = true;
+    w.script.transport.after = () => {
+      throw new Error('simulated network text');
+    };
+    await w.run();
+    assert.equal(w.mail.length, 0);
+    w.script.transport.after = null;
+    await w.run({ now: T0 + MIN });
+    assert.deepEqual(w.to(), [INFO]);
+  });
+
+  it('without a backup it is only logged', async () => {
+    const w = world();
+    w.db.down.on = true;
+    await w.run({ backup: null });
+    assert.deepEqual([w.mail.length, w.logs], [0, ['alert history unavailable', 'alert backup not configured']]);
+    assert.equal(appsScriptAlertBackup({}, async () => assert.fail('no call')), null);
+  });
+
+  it('the backup keeps a one-way hash, a random id and a time, and writes to no tab', async () => {
+    const w = world();
+    w.db.down.on = true;
+    await w.run({ items: [failing(1)] });
+    const [claim, ...rest] = JSON.parse(w.script.props.ALERT_CLAIMS);
+    assert.deepEqual(rest, []);
+    assert.deepEqual(Object.keys(claim), ['mailbox', 'claimId', 'until']);
+    assert.equal(claim.mailbox, await mailboxKey(INFO));
+    assert.match(claim.claimId, /^[0-9a-f]{16}$/);
+    assert.equal(claim.until, T0 + DAY);
+    assert.deepEqual(w.script.sheets, {});
   });
 
   it('a missing integration list is logged then too', async () => {

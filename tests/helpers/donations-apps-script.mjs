@@ -51,6 +51,7 @@ function makeSheet(data) {
  * makes tryLock fail (another execution holds the script lock).
  */
 export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Date.UTC(2026, 11, 6, 12) }, lock = { available: true } } = {}) {
+  const props = secret ? { WEBHOOK_SECRET: secret } : {};
   const sheets = {};
   const lockLog = [];
   const context = {
@@ -73,7 +74,7 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     Utilities: {
       computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ WEBHOOK_SECRET: secret })[k] ?? null }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => (props[k] = v) }) },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ({
         getSheetByName: (name) => sheets[name] ?? null,
@@ -115,7 +116,7 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     return { ok: true, status: 200, text: async () => text };
   };
 
-  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock };
+  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props };
 }
 
 /** A signed request body, signed like lib/contact/sheet.ts signRecord. */

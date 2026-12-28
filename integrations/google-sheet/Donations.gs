@@ -32,11 +32,16 @@
  *    The column layout is PROPOSED and must be reviewed with the Treasurer before production use
  *    (docs/DONATION-WORKFLOW.md). Gift Aid: the association (Yes/No and the GA- reference) is recorded here, and
  *    the recorder also feeds each completed donation to the Gift Aid Sheet's own Donations tab (GiftAid.gs, #173).
+ *  - Backup alert claims (T-100, #192), used only while the website's alert history can't be reached:
+ *      alert.claim     says yes at most once in each period for one mailbox, given as a one-way hash
+ *      alert.release   undoes that claim after a send that definitely failed
+ *    Kept in the script property ALERT_CLAIMS: hashes, random ids and times only. No tab and no donor data.
  *  - setup: creates the tabs and headers. No triggers yet (the retry processor is #165).
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET).
  *
  * Script properties (Project Settings -> Script properties):
  *   WEBHOOK_SECRET   the same long random value as DONATION_LEDGER_SECRET in Cloudflare (required)
+ *   ALERT_CLAIMS     written by alert.claim; it can be deleted at any time (one alert may then be repeated)
  */
 
 // Decided technical defaults (owner direction 2026-12-07, #168: routine bounds are engineering decisions, not owner
@@ -49,6 +54,9 @@ var MAX_ITEM_CHARS = 40000; // one work item's JSON; a Sheet cell holds at most 
 var MAX_AUDIT = 400; // audit entries in one item; 400 of the longest entry still fit in MAX_ITEM_CHARS (tested)
 var MAX_DUE = 50; // items returned by one ledger.due, so a processor run stays far inside the 6-minute script limit
 var MAX_LEASE_MS = 60 * 60 * 1000; // longest lease: a step takes seconds, and a crashed worker blocks an item for at most 1 hour
+var MAX_ALERT_MAILBOXES = 20; // backup alert claims kept; a script property holds at most 9 KB, and these use under 3 KB
+var MIN_ALERT_REPEAT_MS = 60 * 1000; // shortest and longest time between two backup alerts to one mailbox
+var MAX_ALERT_REPEAT_MS = 31 * 24 * 60 * 60 * 1000;
 var LOCK_WAIT_MS = 10000; // bounded wait for the script lock, shorter than the adapter's 25 s timeout, so "busy" arrives first
 
 var WORKFLOW_SHEET = 'Workflow';
@@ -98,6 +106,7 @@ var CHANNEL = 'PayPal (website)'; // specs/03 REQ-PAY-001
 var MAX_LINES = 20;
 
 var WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
+var HEX16_RE = /^[0-9a-f]{16}$/;
 var GIFT_AID_REF_RE = /^GA-[0-9a-f]{8}$/;
 var FUND_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 var FUND_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/;
@@ -133,6 +142,8 @@ var OPS = {
   'ledger.due': ['op', 'now', 'limit'],
   'donation.record': ['op', 'workRef', 'outcome', 'captureId', 'orderId', 'paymentDate', 'amountPence', 'contributionPence', 'lines', 'giftAid', 'donor'],
   'donation.lookup': ['op', 'workRef', 'outcome', 'captureId'],
+  'alert.claim': ['op', 'mailbox', 'claimId', 'repeatEveryMs'],
+  'alert.release': ['op', 'mailbox', 'claimId'],
 };
 var LINE_KEYS = ['slug', 'name', 'code', 'amountPence'];
 var GIFT_AID_KEYS = ['claimed', 'reference'];
@@ -247,6 +258,10 @@ function validWorkRef_(v) {
   return typeof v === 'string' && WORK_REF_RE.test(v);
 }
 
+function validHex16_(v) {
+  return typeof v === 'string' && HEX16_RE.test(v);
+}
+
 function validWorker_(v) {
   return typeof v === 'string' && WORKER_RE.test(v);
 }
@@ -323,6 +338,10 @@ function validRequest_(r) {
       return validRecord_(r);
     case 'donation.lookup':
       return validLookup_(r);
+    case 'alert.claim':
+      return validHex16_(r.mailbox) && validHex16_(r.claimId) && isWholeNumber_(r.repeatEveryMs, MIN_ALERT_REPEAT_MS) && r.repeatEveryMs <= MAX_ALERT_REPEAT_MS;
+    case 'alert.release':
+      return validHex16_(r.mailbox) && validHex16_(r.claimId);
   }
   return false;
 }
@@ -678,6 +697,57 @@ function donationRecord_(r) {
   return { ok: true, recorded: r.lines.length, appended: missing.length };
 }
 
+// ---- Backup alert claims (T-100, #192) --------------------------------------------------------------------
+// The website remembers its alerts in Cloudflare. While it can't, it asks here before sending the one alert that says so.
+// Every website copy asks this one place, under the script lock and by this script's clock, so the limit holds for all.
+
+/** The stored claims, one per mailbox. Anything unreadable counts as none: one repeated alert is better than none. */
+function alertClaims_() {
+  var claims = null;
+  try {
+    claims = JSON.parse(PropertiesService.getScriptProperties().getProperty('ALERT_CLAIMS'));
+  } catch (err) {
+    // Edited by hand: start again.
+  }
+  if (!Array.isArray(claims)) return [];
+  return claims.filter(function (c) {
+    return exactKeys_(c, ['mailbox', 'claimId', 'until']) && validHex16_(c.mailbox) && validHex16_(c.claimId) && isWholeNumber_(c.until, 0);
+  });
+}
+
+function alertClaimFor_(mailbox) {
+  return alertClaims_().filter(function (c) {
+    return c.mailbox === mailbox;
+  })[0] || null;
+}
+
+function saveAlertClaim_(claim) {
+  var others = alertClaims_().filter(function (c) {
+    return c.mailbox !== claim.mailbox;
+  });
+  PropertiesService.getScriptProperties().setProperty('ALERT_CLAIMS', JSON.stringify(others.concat([claim]).slice(-MAX_ALERT_MAILBOXES)));
+}
+
+function alertClaim_(r) {
+  var now = Date.now();
+  var stored = alertClaimFor_(r.mailbox);
+  if (stored) {
+    if (stored.claimId === r.claimId) return { claimed: false }; // a repeat, or one that arrives after its own release
+    // An end later than a claim made now would have can only come from a hand edit; it must not silence alerts.
+    if (stored.until > now && stored.until <= now + r.repeatEveryMs) return { claimed: false };
+  }
+  saveAlertClaim_({ mailbox: r.mailbox, claimId: r.claimId, until: now + r.repeatEveryMs });
+  return { claimed: true };
+}
+
+/** Ends this claim, also before it arrives: its id is kept with an end in the past, so a late claim is refused. */
+function alertRelease_(r) {
+  var stored = alertClaimFor_(r.mailbox);
+  if (stored && stored.claimId !== r.claimId && stored.until > Date.now()) return {}; // another run's live claim
+  saveAlertClaim_({ mailbox: r.mailbox, claimId: r.claimId, until: 0 });
+  return {};
+}
+
 var HANDLERS = {
   'ledger.create': ledgerCreate_,
   'ledger.get': ledgerGet_,
@@ -687,6 +757,8 @@ var HANDLERS = {
   'ledger.due': ledgerDue_,
   'donation.record': donationRecord_,
   'donation.lookup': donationLookup_,
+  'alert.claim': alertClaim_,
+  'alert.release': alertRelease_,
 };
 
 // ---- Web app entry point ----------------------------------------------------------------------------------

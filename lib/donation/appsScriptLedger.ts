@@ -9,6 +9,7 @@
 // Relative imports only, so Node can run it in tests and Cloudflare can run it in a function.
 
 import { signRecord } from '../contact/sheet.ts';
+import type { AlertBackup } from './alertRouting.ts';
 import type { ClaimResult, UpdateResult, WorkLedger } from './ledger.ts';
 import type { FailureCategory, WorkItem } from './workflow.ts';
 
@@ -250,6 +251,25 @@ export class AppsScriptLedger implements WorkLedger {
     }
     throw invalid();
   }
+}
+
+/**
+ * The backup for the alert history (T-100): the donations script remembers the claim, apart from Cloudflare's database.
+ * Null when the script isn't configured.
+ */
+export function appsScriptAlertBackup(env: DonationScriptEnv, fetchImpl: DonationScriptFetch, options: DonationScriptOptions = {}): AlertBackup | null {
+  const call = donationScriptCaller(env, fetchImpl, options);
+  if (!call) return null;
+  return {
+    async claim(mailbox, claimId, repeatEveryMs) {
+      const r = await call({ op: 'alert.claim', mailbox, claimId, repeatEveryMs });
+      if (isObject(r) && typeof r.claimed === 'boolean') return r.claimed;
+      throw invalid();
+    },
+    async release(mailbox, claimId) {
+      await call({ op: 'alert.release', mailbox, claimId });
+    },
+  };
 }
 
 export type LedgerSetup = { status: 'on'; ledger: WorkLedger } | { status: 'off' };

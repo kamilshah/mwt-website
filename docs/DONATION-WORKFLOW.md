@@ -93,6 +93,7 @@ These are engineering defaults, decided here with the reasons below (owner direc
 | Lock wait | 10 seconds, then a fixed `busy` | `busy` means nothing ran (a certain failure), so it is safe to retry on the normal schedule |
 | Adapter timeout | 25 seconds | Longer than the lock wait plus a Sheet read and write, so a busy script answers `busy` first. A timeout is treated as uncertain, so the workflow looks up before repeating |
 | Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped and counted by `due` (`unreadable`, for an alert: T-100); every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner to resolve manually (#165; only the owner can settle a step, #193). Counting such rows in alerts is part of #165 |
+| Backup alert claims (T-100) | one per mailbox, at most 20; a period of 1 minute to 31 days | Used only while the alert history in Cloudflare can't be reached (`docs/DONATION-RECOVERY.md`, "Alerts"). Kept in the script property `ALERT_CLAIMS`: a one-way hash of the mailbox, a random id and a time. No tab, address or donor data |
 
 **`Workflow` tab layout.** One row per work reference, updated in place. Rows are never deleted.
 

@@ -112,6 +112,64 @@ describe('Donations.gs ledger: Workflow tab (#160)', () => {
   });
 });
 
+describe('Donations.gs backup alert claims (T-100, #192)', () => {
+  const [BOX, OTHER, A, B, C] = ['a1', 'a2', 'c1', 'c2', 'c3'].map((v) => v.padStart(16, '0'));
+  const DAY = 86_400_000;
+  const start = () => {
+    const script = loadDonationsScript({ clock: { now: NOW } });
+    const ask = (record) => script.post(signedBody(record, { ts: script.clock.now }));
+    return {
+      script,
+      claim: (claimId, over = {}) => ask({ op: 'alert.claim', mailbox: BOX, claimId, repeatEveryMs: DAY, ...over }),
+      release: (claimId, over = {}) => ask({ op: 'alert.release', mailbox: BOX, claimId, ...over }),
+    };
+  };
+  const yes = { ok: true, result: { claimed: true } };
+  const no = { ok: true, result: { claimed: false } };
+  const bad = { ok: false, error: 'bad-request' };
+
+  it('says yes once in each period for each mailbox, by the script’s own clock and under its lock', () => {
+    const { script, claim } = start();
+    assert.deepEqual(claim(A), yes);
+    assert.deepEqual(claim(B), no);
+    assert.deepEqual(claim(B, { mailbox: OTHER }), yes);
+    script.clock.now = NOW + DAY - 1;
+    assert.deepEqual(claim(B), no);
+    script.clock.now = NOW + DAY;
+    assert.deepEqual(claim(B), yes);
+    assert.equal(script.lockLog.length, 10);
+  });
+
+  it('a release ends only its own claim, and stops that claim if it arrives later', () => {
+    const { claim, release } = start();
+    claim(A);
+    release(B);
+    assert.deepEqual(claim(C), no, 'another run’s claim stays');
+    release(A);
+    assert.deepEqual(claim(A), no, 'the released claim can’t come back');
+    assert.deepEqual(claim(B), yes);
+  });
+
+  it('a hand-edited property can’t silence alerts', () => {
+    for (const value of ['not JSON', '{}', '[null,{"mailbox":1}]', JSON.stringify([{ mailbox: BOX, claimId: A, until: NOW + 30 * DAY }])]) {
+      const { script, claim } = start();
+      script.props.ALERT_CLAIMS = value;
+      assert.deepEqual(claim(B), yes, value);
+      assert.deepEqual(claim(A), no, 'then the limit holds again');
+    }
+  });
+
+  it('refuses anything but a hash, an id and a sensible period, and keeps at most 20 mailboxes', () => {
+    const { script, claim, release } = start();
+    for (const over of [{ mailbox: ['a', 'example.org'].join('@') }, { claimId: 'x' }, { repeatEveryMs: 0 }, { repeatEveryMs: 32 * DAY }, { extra: 1 }]) assert.deepEqual(claim(A, over), bad);
+    assert.deepEqual(release('x'), bad);
+    assert.equal(script.props.ALERT_CLAIMS, undefined);
+    for (let i = 0; i < 30; i++) claim(A, { mailbox: i.toString(16).padStart(16, '0') });
+    assert.equal(JSON.parse(script.props.ALERT_CLAIMS).length, 20);
+    assert.ok(script.props.ALERT_CLAIMS.length < 3000);
+  });
+});
+
 describe('Donations.gs signed requests (#160)', () => {
   const record = { op: 'ledger.get', workRef: REF };
 
