@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { EMPTY_DONOR, normaliseDonor, normalisePhone, phoneError, UK, validateDonor } from './donor';
 
-// Synthetic values only; the UK postcode is assembled at runtime.
+// Plain tokens only: no names, streets or real postcodes, even made-up ones (AGENTS.md §3).
 const EMAIL = ['donor', 'example.org'].join('@');
 const UK_DONOR = {
   ...EMPTY_DONOR,
-  firstName: 'Aisha',
-  surname: 'Khan',
+  firstName: 'Token-Alpha',
+  surname: 'Token-Bravo',
   email: EMAIL,
-  houseNameOrNumber: 'Rose Cottage',
-  street: 'Example Lane',
-  town: 'Example Town',
+  houseNameOrNumber: 'Token-Charlie',
+  street: 'Token-Delta',
+  town: 'Token-Echo',
   postcode: FORM_POSTCODE.toLowerCase().replace(' ', ''),
 };
-const OVERSEAS = { ...UK_DONOR, country: 'Ireland', postcode: 'D02 XY45' };
+const OVERSEAS = { ...UK_DONOR, country: 'Example Country', postcode: 'TOKEN 00' };
 
 describe('validateDonor (owner, 2026-12-02: address required for every donor)', () => {
   it('requires name, email and home address even without Gift Aid', () => {

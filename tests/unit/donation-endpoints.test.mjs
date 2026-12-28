@@ -156,7 +156,7 @@ describe('POST /api/donate/order', () => {
   it('accepts no prices, totals or unknown fields from the browser', async () => {
     const w = world();
     const email = ['donor', 'example.org'].join('@');
-    for (const extra of [{ totalPence: 1 }, { email }, { name: 'A Donor' }, { amount: '0.01' }, { workRef: 'DW-0000000000000001' }, { payloadRef: 'DP-0000000000000001' }]) {
+    for (const extra of [{ totalPence: 1 }, { email }, { name: 'Token-Alpha' }, { amount: '0.01' }, { workRef: 'DW-0000000000000001' }, { payloadRef: 'DP-0000000000000001' }]) {
       const res = await w.order(orderBody(extra));
       assert.equal(res.status, 400, JSON.stringify(Object.keys(extra)));
     }
