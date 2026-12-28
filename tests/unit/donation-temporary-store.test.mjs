@@ -1,5 +1,5 @@
 // T-102 (#194, OD-3): the encrypted temporary store against a local SQLite database, and the rules for removing
-// details. Synthetic data only: the email is assembled at runtime and the postcode comes from privacy-samples.
+// details. The store never looks at what a field means, so the contents here are plain tokens, not donor-like values.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -9,7 +9,6 @@ import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { SETTLE_WITHIN_MS, donationSettlementGate, newPayloadRef, removeSettledDetails, reviewOverdueDetails } from '../../lib/donation/temporaryStore.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
-import { SAMPLE_POSTCODE } from '../helpers/privacy-samples.mjs';
 
 const NOW = Date.UTC(2026, 11, 28, 12);
 const DAY = 86_400_000;
@@ -17,7 +16,7 @@ const key = (version, byte) => `${version}:${Buffer.alloc(32, byte).toString('ba
 const KEY1 = key(1, 7);
 const KEY2 = key(2, 9);
 const DETAILS = {
-  donor: { firstName: 'Quentin', surname: 'Specimen', email: ['donor', 'example.org'].join('@'), phone: '07000 000000', street: 'Example Way', postcode: SAMPLE_POSTCODE },
+  donor: { fieldOne: 'TOKEN-ALPHA', fieldTwo: 'TOKEN-BRAVO', fieldThree: 'token:charlie/3', fieldFour: 'token – delta ✓' }, // text, punctuation and non-ASCII
   order: { lines: [{ slug: 'example-fund', amountPence: 1000 }], contributionPence: 20 },
 };
 const parse = (v) => (v && typeof v === 'object' && v.donor && v.order ? v : null);
@@ -41,8 +40,8 @@ describe('temporary donor details: save and read (T-102, #194)', () => {
     assert.deepEqual(await store.read(ref), { status: 'found', contents: DETAILS });
     const [row] = db.rows();
     assert.deepEqual([row.work_ref, row.payload_ref, row.status, row.key_version, row.created_at, row.expires_at], [ref.workRef, ref.payloadRef, 'held', 1, NOW, NOW + 30 * DAY]);
-    const raw = [JSON.stringify(row), Buffer.from(row.contents, 'base64').toString('latin1')].join('\n');
-    for (const v of [...Object.values(DETAILS.donor), 'example-fund', 'firstName', 'contributionPence']) assert.ok(!raw.includes(v), v);
+    const raw = [JSON.stringify(row), ...['latin1', 'utf8'].map((as) => Buffer.from(row.contents, 'base64').toString(as))].join('\n');
+    for (const v of [...Object.values(DETAILS.donor), 'example-fund', 'fieldOne', 'contributionPence']) assert.ok(!raw.includes(v), v);
   });
 
   it('saving twice keeps the first contents', async () => {
@@ -71,7 +70,7 @@ describe('temporary donor details: save and read (T-102, #194)', () => {
     const db = localD1();
     const store = open(db);
     const invalid = { status: 'refused', reason: 'invalid' };
-    assert.deepEqual(await store.save({ ...newRef(), workRef: 'Quentin' }, DETAILS, NOW), invalid);
+    assert.deepEqual(await store.save({ ...newRef(), workRef: 'not-a-reference' }, DETAILS, NOW), invalid);
     assert.deepEqual(await store.save({ ...newRef(), payloadRef: 'DP-1' }, DETAILS, NOW), invalid);
     assert.deepEqual(await store.save(newRef(), { donor: {} }, NOW), invalid);
     assert.deepEqual(await store.save(newRef(), undefined, NOW), invalid);
