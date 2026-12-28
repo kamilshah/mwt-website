@@ -24,9 +24,9 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 ## 2. Acceptance tests (mapped to requirements)
 | Test ID | Requirement | Steps | Expected result | Type | Status |
 |---|---|---|---|---|---|
-| T-DON-001 | REQ-DON-001 | | | E2E | |
-| T-GA-001 | REQ-GA-001 | | | E2E | |
-| T-CEO-001 | REQ-CEO-001 | | | Manual | |
+| T-DON-001 | REQ-PAY-001 (there is no REQ-DON-001) | Basket and checkout as built; the full payment journey is deferred until T-087 to T-091 are joined up (#198) | Each REQ-PAY-001 criterion that is built holds; nothing is charged while online payment is off | E2E | Built part automated (`tests/e2e/checkout.spec.mjs`); payment journey deferred |
+| T-GA-001 | REQ-GA-001 | Open `/gift-aid-form/`; use the estimator | 25p for every £1, the 4-year rules and the estimator match the requirement | E2E | Automated (`tests/e2e/pages.spec.mjs`) |
+| T-CEO-001 | Launch gate, `11` §5.1 (there is no REQ-CEO-001) | Complete the UAT checklist in §6 on the trial site | The CEO signs off the whole site | Manual | Deferred until UAT |
 
 ### Implemented automated tests
 | Requirement | Unit (`npm test`) | E2E (`npm run test:e2e`) |
@@ -36,9 +36,11 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | REQ-PAY-001 basket and checkout (T-051) | `lib/donation/basket.test.ts` (amount parsing, one line per fund, Gift Aid 25%, fee gross-up, untrusted stored basket, storage refused), `lib/donation/donor.test.ts` (name, email and home address required for every donor; UK postcode checked, overseas postal code optional; Gift Aid needs a UK address and the declaration), `components/donation/Checkout.test.tsx` (add, update, days × rate, suggested buttons only when set, required name, email and address, overseas address, "no post" opt-out unticked, Gift Aid declaration, fee box ticked with total shown only once a rate is set, empty basket, other tabs; personal details never stored), `tests/unit/checkout-settings.test.mjs` (Treasurer settings stay `null`, online payment off) | `tests/e2e/checkout.spec.mjs` (add from fund pages, change and remove, Gift Aid, payment-off message, no personal data in browser storage or the URL, `noindex` and not in the sitemap) |
 | REQ-PAY-001 basket feedback (T-093) | `components/donation/AddToBasket.test.tsx` (added, updated and unchanged messages; a new announcement for every press; change or removal in another tab; errors announced, focused and clearing the old confirmation; a refused save used on the fund and basket pages, and replaced once another tab changes or removes the fund) | `tests/e2e/checkout.spec.mjs` (confirmation in view from a button at the bottom of the screen, focus kept, error state, refused save carried to the basket page, and replaced by another tab’s basket) |
 | REQ-PAY-001 replace note (T-094) | `components/donation/AddToBasket.test.tsx` (current amount and note shown before a press and tied to the field, absent when the fund is not in the basket, gone after a press, amounts replaced and never added, days calculator) | `tests/e2e/checkout.spec.mjs` (note after returning to a typed-amount fund and to Fidyah, replaced by the confirmation) |
-| REQ-PAY-001 donation workflow (T-086, #160) | `tests/unit/donation-workflow.test.mjs` (opaque references and PayPal idempotency keys, no personal fields in a work item, payment transitions, repeated events are no-ops, uncertain capture reconciled before retry, no second or mismatched capture, terminal payments stay terminal, recording and receipt independent of payment, retry schedule, uncertain stage looked up, manual resolution audited, payload removable only when settled), `tests/unit/donation-ledger.test.mjs` with `tests/helpers/ledger-contract.mjs` (idempotent create, compare-and-set, copies, expiring leases, due work, racing writers, conflicts, refused transitions) | — |
+| REQ-PAY-001 basket link in the header (T-095) | `components/donation/BasketLink.test.tsx` (number of funds in the name, current page, hidden when empty, nothing rendered on the server, changes on the page and in another tab, refused save) | `tests/e2e/checkout.spec.mjs` (two funds across pages with the menu closed, nothing else moves, 320px, removal, refused save), `tests/e2e/a11y.spec.mjs` (axe with the link showing) |
 | Notification sender (T-085, #142) | `tests/unit/notification-sender.test.mjs` (Gmail adapter with a mocked Gmail API: sends as the configured mailbox only, per-environment credentials, message id, reference header, misconfigured without sending, token failures and 4xx refusals of the send (other than 408) mapped to fixed categories, a 408 or 5xx answer, a timeout or dropped connection after the send went out, or a 2xx without a message id is uncertain, never failed, and never retried by a consumer's retry loop (`retryable`), invalid recipient refused, no content, recipient or secret in results or logs; templates take the charity's identity and colours from `content/charity.json`, and no template file hard-codes them), `tests/unit/contact-handler.test.mjs` (contact behaviour through the sender: one send, no retry; a 408, 5xx or dropped connection after the send went out answers 502 and is logged as uncertain; failures before it are logged as errors), `tests/unit/charity-config.test.mjs` (email colours equal the design tokens), `lib/tenant/config.test.ts` (email theme validation) | — |
+| REQ-PAY-001 donation workflow (T-086, #160) | `tests/unit/donation-workflow.test.mjs` (opaque references and PayPal idempotency keys, no personal fields in a work item, payment transitions, repeated events are no-ops, uncertain capture reconciled before retry, no second or mismatched capture, terminal payments stay terminal, recording and receipt independent of payment, retry schedule, uncertain stage looked up, manual resolution audited, payload removable only when settled), `tests/unit/donation-ledger.test.mjs` with `tests/helpers/ledger-contract.mjs` (idempotent create, compare-and-set, copies, expiring leases, due work, racing writers, conflicts, refused transitions) | — |
 | REQ-PAY-001 live-payment switches (T-079, #129; planned with T-052) | Every combination of `onlinePayment`, `PAYPAL_MODE` and `PAYPAL_LIVE_APPROVED`: live mode is off, and no PayPal call is made, whenever any one is off, missing or misspelt; a credential for the other mode is refused in both directions with no fallback | — |
+| REQ-PAY-001 delivery and recovery (#121; planned with T-087 to T-091 and #188 to #198) | Each rule in "Delivery and recovery": payment stays successful when recording or the receipt fails; the retry times; unknown outcomes looked up first; no second charge or resend; failed record written before the details are removed; alerts after 3 attempts, then daily, with no donor details | Mocked donation journey (#198) |
 | REQ-GA-001 | `tests/unit/calculators.test.mjs`, `components/calculators/calculators.test.tsx` | `tests/e2e/pages.spec.mjs` (25p/£1, 4-year rules, estimator) |
 | REQ-GA-FORM-001 (T-042) | `tests/unit/giftaid.test.mjs` (wording matches spec 05, validation, Sheet first then emails, full details in both emails, escaping, no personal data in logs, Apps Script signing and 4-year review), `components/forms/GiftAidForm.test.tsx`, `tests/scripts/build-on-pass.test.mjs` (function libraries deployed) | `tests/e2e/pages.spec.mjs` (form off by default: "coming soon") |
 | REQ-CONTACT-001 | `components/forms/ContactForm.test.tsx` | `tests/e2e/pages.spec.mjs` (mailto, no PII fields, nothing sent) |
@@ -94,9 +96,9 @@ Unit, component, end-to-end, accessibility, performance, privacy scanning, manua
 | T-PRIV-002 | Numbered street address | Build fails |
 | T-PRIV-003 | Non-approved email address | Build fails |
 | T-PRIV-004 | PII in analytics payload | Blocked |
-| T-PRIV-005 | Unknown event name or parameter sent to `/api/event` | Dropped; nothing forwarded |
+| T-PRIV-005 | Any analytics script, cookie or request before the visitor accepts, or after they decline (planned, #182) | None |
 | T-PRIV-006 | Analytics on a preview, test or local host | No events sent |
-| T-PRIV-007 | Visitor IP or cookies in forwarded analytics | Never present |
+| T-PRIV-007 | Personal or donor details in an analytics parameter (planned, #182) | Never present |
 | T-PRIV-008 | A form value in a page address or request URL (T-083) | Never present: forms post or have no named fields |
 
 ## 4. Redirect tests
@@ -105,5 +107,60 @@ Each row of 08 redirect map returns 308 to the expected URL.
 ## 5. Accessibility and performance gates
 - axe-core in the E2E tests (`tests/e2e/a11y.spec.mjs`, 12 key pages plus the open Projects menu, the checkout form (with a basket, the Gift Aid declaration open, and its error state) and the contact form's error state, desktop and mobile): no serious or critical WCAG 2.x A/AA issues (T-021, implemented).
 - Lighthouse CI on every PR against the constitution §4 budgets (T-020, implemented: job `report` in *Build on Pass*; unit tests `tests/scripts/quality-report.test.mjs`, which also check that `lighthouserc.cjs` keeps the budgets and asserts them on the median of an odd number of runs (at least 3), and run Lighthouse CI's own assertion code to show one slow LCP run passes while a slow median fails).
-## 6. UAT checklist (CEO, Treasurer)
+## 6. UAT checklist
+**Status: draft (#139). The CEO and Treasurer have not reviewed it yet.** Completing it is evidence, not launch approval: only the owner declares the trial complete, and the launch gate (`11` §5.1) still applies.
+
+**Before starting:** run it on the trial site only, with made-up details, test mailboxes, test Sheets and PayPal's sandbox (#132). Never use a real donor's details, a real payment or an HMRC submission. Record the site's commit and date, and run `npm run smoke:trial` first once T-071 is merged. Mark each row PASS, FAIL, BLOCKED or NOT TESTED, on a phone and a computer.
+
+| # | Area | Check | Requirement | Who |
+|---|---|---|---|---|
+| U-01 | Pages | Every page in the menus and footer opens, reads correctly and has working links | REQ-HOME-001, REQ-CORE-INFO-001 | CEO |
+| U-02 | Content | Names, dates, facts, tagline, charity number and contact details are right | REQ-CORE-INFO-001 | CEO |
+| U-03 | Religious content | Published guides match the approved text, and anything awaiting a scholar is not shown | constitution R5 | CEO |
+| U-04 | Photos and video | Only consented images appear, on the right fund, with sensible captions | REQ-IMAGES-001, constitution R6 | CEO |
+| U-05 | Funds | All funds are listed. Names, summaries, amounts, daily rates and Zakat labels are right, and unconfirmed ones say so | REQ-FUNDS-001 | Treasurer |
+| U-06 | Calculators | Zakat, Fidyah and Gift Aid examples give the answers you expect | REQ-FUNDS-001, REQ-GA-001 | Treasurer |
+| U-07 | Basket | Add, change and remove funds; the total is right; the basket survives moving between pages | REQ-PAY-001 | Treasurer |
+| U-08 | Donation journey | In the sandbox: pay, cancel, fail, refresh and press twice. The donor sees the truth each time and is never charged twice. Then complete the failure and recovery checks in §6.1. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-09 | Contribution | The 2% box is clear, itemised and easy to untick, and isn't called PayPal's fee. **Not testable until it is built** | REQ-PAY-001 | CEO, Treasurer |
+| U-10 | Records | Each test donation appears once in the test Sheet, with the right fund, amounts and Gift Aid status. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-11 | Receipt | The receipt arrives, is correct and reads well. A failed receipt doesn't change the donation. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-12 | Gift Aid form | A made-up declaration is saved, confirmed by email and matched, and can be cancelled | REQ-GA-FORM-001 | Treasurer |
+| U-13 | Contact form | A message arrives in the test mailbox; errors and the spam check are clear | REQ-CONTACT-001 | CEO |
+| U-14 | Privacy | The privacy policy matches what the site does. No personal details appear in page addresses | REQ-POLICY-001 | CEO |
+| U-15 | Consent | Analytics stay off until accepted and stop when withdrawn. **Not testable until it is built (#182)** | `08` §6.1 | CEO |
+| U-16 | Accessibility | Use the main journeys by keyboard only, at 200% zoom and with a screen reader | constitution §4 (WCAG 2.2 AA) | IT Director |
+| U-17 | Old addresses | Important old web addresses reach the right page | REQ-SEO-001 | IT Director |
+
+### 6.1 Donation failures and recovery (part of U-08)
+These checks cover the delivery and recovery rules the owner accepted on #121 (`03` REQ-PAY-001, "Delivery and recovery"). **None is testable until T-087 to T-091 are built and joined up (#198).** The IT Director causes each failure on the trial site with test resources only (#132), and the Treasurer checks the result. Automated tests of the state rules (`tests/unit/donation-workflow.test.mjs`) support these checks but don't replace them.
+
+| # | Cause this | Expect |
+|---|---|---|
+| R-01 | The payment succeeds, but the record can't be saved | The donor is told the payment succeeded. The payment stays successful, and the failed recording is visible to the owner. No receipt goes out until the recording is settled |
+| R-02 | Let R-01 recover | Only the recording is tried again. The Sheet has the donation once, the receipt then goes out once, and PayPal shows one charge |
+| R-03 | The record is saved, but the receipt fails | The donation and its record don't change and aren't repeated. Only the receipt is tried again |
+| R-04 | Keep one step failing | Retries come after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, allowing about a minute for the timer. The item is never dropped |
+| R-05 | The payment's result is unknown, and PayPal did take the money | After 5 minutes PayPal is asked. The donation is recorded once and never charged again |
+| R-06 | The payment's result is unknown, and PayPal took nothing | The payment is marked failed. A failed record without an address is written before the temporary details are removed. No receipt is sent |
+| R-07 | The result of saving the record is unknown | The Sheet is checked before anything is tried again, and has the donation once |
+| R-08 | The result of sending the receipt is unknown | The receipt is never sent again automatically. The owner can see it and settle it |
+| R-09 | Leave a checkout unfinished | It is closed after 24 hours, with a record that has no address. The temporary details are then removed |
+| R-10 | Fail one step 3 times, then leave it for more than a day | The first alert comes after the third failure, then at most one a day. It reaches the right mailbox and holds no donor details. Alerts stop once the step is settled |
+| R-11 | Settle a failed step by hand | Only the owner can do it: anyone else is refused, including the Treasurer, who can open the Sheet to look. A reason must be chosen from the fixed list, and the time, the role (`owner`) and the reason code are recorded. The payment and the permanent record don't change |
+| R-12 | Start two recovery actions on one item at the same moment | Only one runs. Nothing is recorded, sent or charged twice |
+
+After UAT, delete all made-up donor and Gift Aid records from every place they were stored, and keep only results without personal details (owner, 2026-12-06, #150).
+
 ## 7. Defect triage
+**Status: draft (#139). The CEO and Treasurer have not reviewed it yet.** Report each defect as a bug issue, following `docs/engineering/MWT-WORKFLOW.md` §5, with no personal details or secrets. Report anything involving exposed data or a leaked secret privately at once (`SECURITY.md`, `09` §6.1).
+
+| Level | Meaning | Examples | Effect on launch (proposed) |
+|---|---|---|---|
+| S1 Critical | Money, personal data, security or legal harm, or the site is down | A wrong or repeated charge; a lost donation; donor details shown | Stops UAT and launch until fixed and retested |
+| S2 High | A main journey fails, or wrong information about money, Gift Aid or religion | A form can't be sent; a wrong Zakat label | Must be fixed and retested before launch |
+| S3 Medium | A problem with a reasonable way round it | A layout fault on one screen size | Fixed before launch, or the owner records why it can wait |
+| S4 Low | Cosmetic | A small spacing error | Can wait |
+
+**Who decides:** whoever finds it suggests a level. Ali, as Delegate, checks it is reproducible and complete. The **owner** confirms the level and priority. The **Treasurer** is consulted on anything about funds, donations or Gift Aid, and the **CEO** on content, privacy or religious text. If the level is unclear, use the higher one. A defect closes only after the fix is retested and recorded, and only the owner closes it.
+

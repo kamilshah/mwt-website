@@ -40,6 +40,17 @@ test('the open Projects menu has no serious accessibility issues', async ({ page
   expect(serious).toEqual([]);
 });
 
+test('the basket link in the header has no serious accessibility issues (T-095)', async ({ page }) => {
+  await page.goto('/product/general-donation/');
+  await page.getByLabel('Amount (£)').fill('20');
+  await page.getByRole('button', { name: 'Add to basket' }).click();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Basket (1)' })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
+  expect(serious).toEqual([]);
+});
+
 test('a focused video shows a 3:1 focus ring around its frame, not over the footage (WCAG 1.4.11, 2.4.7)', async ({ page }) => {
   await page.goto('/');
   let found = false;
