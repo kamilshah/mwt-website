@@ -9,17 +9,27 @@ import { handleCapture } from '../../functions/api/donate/capture.ts';
 import { handleOrder } from '../../functions/api/donate/order.ts';
 import { handleWebhook } from '../../functions/api/donate/webhook.ts';
 import { TURNSTILE_ACTIONS } from '../../lib/contact/turnstile.ts';
+import { parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
+import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
-import { submissionWorkRef } from '../../lib/donation/submission.ts';
+import { submissionRefs } from '../../lib/donation/submission.ts';
 import { applyEvent, paypalRequestId } from '../../lib/donation/workflow.ts';
-import { BASKET, CATALOGUE, READY_SETTINGS, newSubmissionId, pricedFixture } from '../helpers/donation-fixtures.mjs';
+import { localD1 } from '../helpers/d1-sqlite.mjs';
+import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody, newSubmissionId, pricedFixture } from '../helpers/donation-fixtures.mjs';
 import { ACCESS_TOKEN, CLIENT_SECRET, ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 const TURNSTILE_TOKEN = ['turnstile', 'SYNTHETIC', 'token'].join('-');
-const FORBIDDEN_IN_LOGS = [ACCESS_TOKEN, CLIENT_SECRET, TURNSTILE_TOKEN, 'SECRET-DETAIL-BODY', 'fund-a', 'Fund A', '2500', '35.70', 'WH-SYNTHETIC', 'sig-'];
+const FORBIDDEN_IN_LOGS = [ACCESS_TOKEN, CLIENT_SECRET, TURNSTILE_TOKEN, 'SECRET-DETAIL-BODY', 'fund-a', 'Fund A', '2500', '35.70', 'WH-SYNTHETIC', 'sig-', ...Object.values(DONOR)];
 
-const orderBody = (over = {}) => ({ lines: BASKET, contribution: true, submissionId: newSubmissionId(), turnstileToken: TURNSTILE_TOKEN, ...over });
+const STORE_KEY = `1:${Buffer.alloc(32, 7).toString('base64')}`;
+/** The real encrypted store over a local database. */
+function detailsStore(db) {
+  const s = donationDetailsStore({ DONATION_STORE_DB: db, DONATION_STORE_KEY: STORE_KEY }, { parse: parseCheckoutDetails, gate: async () => null });
+  assert.equal(s.status, 'on');
+  return s.store;
+}
+const orderBody = (over) => ({ turnstileToken: TURNSTILE_TOKEN, ...checkoutBody(over) });
 
 function post(path, body, { origin = ORIGIN, type = 'application/json', headers = {} } = {}) {
   const h = { 'content-type': type, ...headers };
@@ -27,11 +37,21 @@ function post(path, body, { origin = ORIGIN, type = 'application/json', headers 
   return new Request(`${ORIGIN}${path}`, { method: 'POST', headers: h, body: typeof body === 'string' ? body : JSON.stringify(body) });
 }
 
-/** One test world: fake PayPal, memory ledger, fake clock, deterministic references. */
+/** One test world: fake PayPal, memory ledger, encrypted store over a local database, fake clock. */
 function world(paypalOptions = {}) {
   const pp = fakePayPal(paypalOptions);
   const ledger = new MemoryLedger();
+  const db = localD1();
+  const realStore = detailsStore(db);
   const sequence = [];
+  const store = {
+    save: async (...a) => {
+      const r = await realStore.save(...a);
+      sequence.push(`store:save:${r.status}`);
+      return r;
+    },
+    read: (...a) => realStore.read(...a),
+  };
   const tracked = {
     create: async (item) => {
       sequence.push(`ledger:create:${item.payment.state}`);
@@ -48,13 +68,12 @@ function world(paypalOptions = {}) {
     return pp.fetch(url, init);
   };
   let clock = Date.UTC(2026, 11, 6, 12);
-  let n = 0;
   const deps = {
     fetch: fetchImpl,
     ledgerFor: () => tracked,
+    storeFor: () => store,
     now: () => (clock += 1000),
     onlinePayment: true,
-    random: () => `${(++n).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`,
   };
   const orderDeps = { ...deps, settings: READY_SETTINGS, catalogue: CATALOGUE };
   const logs = [];
@@ -66,6 +85,8 @@ function world(paypalOptions = {}) {
   return {
     pp,
     ledger,
+    db,
+    store: realStore,
     sequence,
     logs,
     deps,
@@ -112,7 +133,7 @@ describe('POST /api/donate/order', () => {
       contributionPercent: 2,
       totalPence: 3570,
     });
-    assert.deepEqual(w.sequence, ['ledger:create:pending', 'paypal:create']);
+    assert.deepEqual(w.sequence, ['ledger:create:pending', 'store:save:saved', 'paypal:create']);
     const item = await w.ledger.get(body.workRef);
     assert.deepEqual([item.payment.state, item.payment.orderId, item.amountPence, item.currency], ['order-created', body.orderId, 3570, 'GBP']);
     const [create] = w.pp.createCalls();
@@ -132,10 +153,10 @@ describe('POST /api/donate/order', () => {
     assert.equal(body.totals.totalPence, 3500);
   });
 
-  it('accepts no prices, totals or personal data from the browser', async () => {
+  it('accepts no prices, totals or unknown fields from the browser', async () => {
     const w = world();
     const email = ['donor', 'example.org'].join('@');
-    for (const extra of [{ totalPence: 1 }, { email }, { name: 'A Donor' }, { amount: '0.01' }]) {
+    for (const extra of [{ totalPence: 1 }, { email }, { name: 'Token-Alpha' }, { amount: '0.01' }, { workRef: 'DW-0000000000000001' }, { payloadRef: 'DP-0000000000000001' }]) {
       const res = await w.order(orderBody(extra));
       assert.equal(res.status, 400, JSON.stringify(Object.keys(extra)));
     }
@@ -183,6 +204,7 @@ describe('POST /api/donate/order', () => {
     // The real content (online payment off, fund codes null) is covered by the next test.
     const cases = [
       [ENV, { ledgerFor: () => null }], // not connected to the ledger adapter (#164): default
+      [ENV, { storeFor: () => null }], // nowhere to hold the donor's details
       [{ ...ENV, PAYPAL_MODE: 'live' }, {}], // live mode without the owner's approval
       [{ ...ENV, PAYPAL_LIVE_APPROVED: 'true' }, {}],
       [{ ...ENV, PAYPAL_CLIENT_SECRET: '' }, {}],
@@ -234,7 +256,8 @@ describe('POST /api/donate/order', () => {
       const body = orderBody();
       const res = await w.order(body);
       assert.equal(res.status, 502, create);
-      const item = await w.ledger.get(await submissionWorkRef(body.submissionId, pricedFixture()));
+      const { workRef } = await submissionRefs(body.submissionId, pricedFixture());
+      const item = await w.ledger.get(workRef);
       assert.equal(item.payment.state, state, create);
       assert.equal(item.payment.orderId, null);
       assertCleanLogs(w.logs);

@@ -19,6 +19,7 @@ const SERVER_ONLY = [
   /lib\/paypal\//,
   /lib\/donation\/(appsScriptLedger|recording)(\.ts)?$/, // T-086, T-088: signed calls to the donations Sheet
   /lib\/donation\/(temporaryStore|d1Store)(\.ts)?$/, // T-102: encrypted temporary donor details
+  /lib\/donation\/(checkoutDetails|submission)(\.ts)?$/, // T-097: what checkout stores, and its references
 ];
 const PUBLIC_BY_DESIGN = new Set(['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
 
@@ -33,10 +34,10 @@ function files(dir) {
 
 // Server-side helpers that the functions use live under lib/contact, lib/giftaid, lib/paypal and lib/notify (the
 // notification sender, T-085), plus the donation payment and HTTP helpers (T-087), the receipt step (T-089) and the
-// workflow's signed Sheet clients (T-086, T-088) and encrypted temporary store (T-102); they may read env (they get it
+// workflow's signed Sheet clients (T-086, T-088) and encrypted temporary store (T-102, T-097); they may read env (they get it
 // as a parameter, not from process.env) and may import each other. Everything else under the roots can end up in browser bundles.
 const isServerHelper = (p) =>
-  /^lib\/(contact|giftaid|notify|paypal)\//.test(p) || /^lib\/donation\/(payment|http|receipt|appsScriptLedger|recording|temporaryStore|d1Store)\.ts$/.test(p);
+  /^lib\/(contact|giftaid|notify|paypal)\//.test(p) || /^lib\/donation\/(payment|http|receipt|appsScriptLedger|recording|temporaryStore|d1Store|checkoutDetails|submission)\.ts$/.test(p);
 const browserFiles = BROWSER_ROOTS.flatMap(files).filter((p) => !isServerHelper(p));
 
 describe('secrets never reach the browser (T-034)', () => {
