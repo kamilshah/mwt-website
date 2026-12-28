@@ -19,7 +19,7 @@ import { type LedgerFor, type StoreFor, UNAVAILABLE, json, logEvent, noLedger, n
 import { recordEvent } from '../../../lib/donation/ledger.ts';
 import { type Catalogue, type PricedOrder, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
 import { submissionRefs } from '../../../lib/donation/submission.ts';
-import { type WorkItem, newWorkItem } from '../../../lib/donation/workflow.ts';
+import { type WorkItem, newWorkItem, orderMaySend } from '../../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
 
@@ -132,7 +132,11 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     log('ledger error: create', 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
-  if (item.payment.state !== 'pending' && item.payment.state !== 'order-created') {
+  if (item.payment.state === 'order-unresolved') {
+    log('repeat: order unresolved', 409);
+    return json(409, { ok: false, code: 'expired', error: NOT_COMPLETED });
+  }
+  if (!['pending', 'order-unknown', 'order-created'].includes(item.payment.state)) {
     // This submission has already gone further. The page asks for its outcome; it never starts another payment.
     log('repeat: payment already started', 409);
     return json(409, { ok: false, code: 'already-started', workRef, error: 'This donation has already been started. Please check whether it went through before trying again.' });
@@ -151,12 +155,33 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return created(workRef, item.payment.orderId, order);
   }
 
+  if (!orderMaySend(item, deps.now())) {
+    // PayPal may have forgotten this request's id, so sending it again could make a second order (T-098).
+    if (item.payment.state === 'order-unknown') return checking(workRef, log, 'repeat: order unknown');
+    log('repeat: too late', 409);
+    return json(409, { ok: false, code: 'expired', error: NOT_COMPLETED });
+  }
+
   // Two copies at the same moment both get here: the PayPal-Request-Id comes from the work reference, so PayPal
   // answers both with one order.
   const paypal = await client.value.createOrder(workRef, order);
   if (!paypal.ok) {
-    // A rejected order can never be paid; anything else leaves the item pending (no order id reached the browser,
-    // so nothing can be approved or charged against it).
+    // No order id reached the browser, so nothing can be approved or charged against it.
+    // - No answer, or an unreadable one: PayPal may have made the order. The processor asks again (T-098).
+    // - Refused: the order can never be paid. Bad credentials: nothing was made, and the item stays pending.
+    if (paypal.failure !== 'rejected' && paypal.failure !== 'misconfigured') {
+      const noted = await recordEvent(ledger, workRef, { type: 'order-unknown' }, deps.now()).catch(() => null);
+      if (!noted) {
+        // Another copy of this submission may have got the order in the meantime.
+        const current = await ledger.get(workRef).catch(() => null);
+        if (current?.payment.state === 'order-created' && current.payment.orderId) {
+          log('repeat: same order', 200);
+          return created(workRef, current.payment.orderId, order);
+        }
+        log('ledger error: order-unknown');
+      }
+      return checking(workRef, log, `paypal create ${paypal.failure}`);
+    }
     if (paypal.failure === 'rejected') await recordEvent(ledger, workRef, { type: 'payment-failed' }, deps.now()).catch(() => undefined);
     log(`paypal create ${paypal.failure}`, 502);
     return json(502, { ok: false, code: 'unavailable', error: UNAVAILABLE });
@@ -172,6 +197,19 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
 
   log('order created', 200);
   return created(workRef, paypal.value.orderId, order);
+}
+
+const NOT_COMPLETED = 'This donation was not completed, and nothing has been charged. Please start again.';
+
+/** PayPal hasn't confirmed the order. Sending the same form again is safe; starting a new donation isn't needed. */
+function checking(workRef: string, log: (event: string, status?: number) => void, event: string): Response {
+  log(event, 202);
+  return json(202, {
+    ok: false,
+    code: 'order-unknown',
+    workRef,
+    error: 'PayPal has not confirmed this donation yet. Nothing has been charged. Please wait a minute and check again on this page. Please do not start a new donation.',
+  });
 }
 
 /** The answer for a created order: opaque references and the server's own totals. */

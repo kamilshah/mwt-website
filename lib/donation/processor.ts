@@ -4,7 +4,10 @@
 // Safety rules (#121, #165):
 // - A failed or cancelled payment stays active until its failed/abandoned record is written (recordUnsuccessful) or
 //   the owner resolves it; only then may its temporary payload be removed.
-// - It never charges anyone. It has no capture step: capture reconciliation only asks PayPal what already happened.
+// - It never charges anyone. It has no capture step: capture reconciliation only asks PayPal what already happened, and
+//   an order can't take money until the donor approves it and it is captured.
+// - An order whose creation is unknown is asked for again with the same request, only while PayPal still remembers the
+//   request's id (T-098). After that the owner closes it.
 // - Only the due stage runs. A recorded donation is never recorded again to repair a failed receipt.
 // - An uncertain stage (a timeout, or a worker that died mid-step) is looked up first, and the step runs again only
 //   when the lookup says it was not done.
@@ -16,7 +19,7 @@
 // docs/DONATION-RECOVERY.md. Pure apart from the injected ledger and steps. Relative imports only.
 
 import { type WorkLedger, recordEvent } from './ledger.ts';
-import { type FailureCategory, type Stage, type WorkItem, type WorkflowEvent, TransitionError, dueStage, isCaptureId, isStageRef } from './workflow.ts';
+import { type FailureCategory, type Stage, type WorkItem, type WorkflowEvent, TransitionError, dueStage, isCaptureId, isOrderId, isStageRef, lastOrderCheck, orderMaySend } from './workflow.ts';
 
 export type StepOutcome = { status: 'done'; ref: string } | { status: 'failed'; failure: FailureCategory } | { status: 'uncertain' };
 /** What a lookup found: the earlier attempt did happen (with its reference), did not happen, or could not be checked. */
@@ -26,8 +29,13 @@ export type ReconcileOutcome =
   | { status: 'not-captured' }
   | { status: 'unknown' };
 
+/** What sending the create request again found. `rejected`: PayPal refused it, so there is no order. */
+export type OrderOutcome = { status: 'created'; orderId: string } | { status: 'rejected' } | { status: 'unknown' };
+
 /** The side-effecting steps, injected. None of them may charge: reconcileCapture reads the outcome only. */
 export type ProcessorSteps = {
+  /** Sends the SAME create request again, with the same PayPal-Request-Id (orderRecovery.ts, T-098). */
+  resendOrder(item: WorkItem): Promise<OrderOutcome>;
   reconcileCapture(item: WorkItem): Promise<ReconcileOutcome>;
   record(item: WorkItem): Promise<StepOutcome>;
   /**
@@ -46,6 +54,10 @@ export type ProcessOutcome =
   | 'failed' // the step failed; retried on the schedule
   | 'uncertain' // the step may have happened; looked up next time
   | 'lookup-failed' // the lookup could not tell; looked up again next time
+  | 'order-found' // the order's creation is settled: it exists, and nobody has been charged for it (T-098)
+  | 'order-refused' // PayPal refused the order: the payment is marked failed, nobody was charged
+  | 'order-unknown' // still can't tell; asked again at the next check
+  | 'order-unresolved' // no more checks may be made: left for the owner
   | 'captured' // reconciliation found a verified capture
   | 'not-captured' // reconciliation found no capture: the payment is marked failed, nobody was charged
   | 'capture-unknown' // reconciliation could not tell yet; asked again on the next run
@@ -59,7 +71,7 @@ export type ProcessSummary = {
   /** This run's random lease-holder id: opaque, safe to log. */
   worker: string;
   counts: Partial<Record<ProcessOutcome, number>>;
-  results: { workRef: string; step: Stage | 'reconcile-capture' | null; outcome: ProcessOutcome }[];
+  results: { workRef: string; step: ReturnType<typeof dueStage>; outcome: ProcessOutcome }[];
   /** Stored items the ledger skipped because it can't read them: the count for an integration alert (T-100). */
   unreadable: number;
 };
@@ -125,6 +137,13 @@ function checkReconcile(o: unknown): ReconcileOutcome {
   return { status: 'unknown' };
 }
 
+/** Anything but a well-formed answer means it still isn't known. */
+function checkOrder(o: unknown): OrderOutcome {
+  const r = o as { status?: unknown; orderId?: unknown } | null;
+  if (r?.status === 'created' && isOrderId(r.orderId)) return { status: 'created', orderId: r.orderId };
+  return { status: r?.status === 'rejected' ? 'rejected' : 'unknown' };
+}
+
 /** Runs a step; a thrown error counts as the service being unavailable (never its message, which may hold data). */
 async function attempt<T>(run: () => Promise<T>, onThrow: T): Promise<T> {
   try {
@@ -156,7 +175,7 @@ export async function processDue(options: ProcessOptions): Promise<ProcessSummar
       note(workRef, null, claim.reason === 'held' ? 'skipped-held' : 'not-due');
       continue;
     }
-    let step: Stage | 'reconcile-capture' | null = null;
+    let step: ReturnType<typeof dueStage> = null;
     try {
       const item = await ledger.get(workRef);
       step = item ? dueStage(item, now) : null;
@@ -169,7 +188,12 @@ export async function processDue(options: ProcessOptions): Promise<ProcessSummar
         if (!r.ok) throw new StoreError(r.reason);
         return r.item;
       };
-      const outcome = step === 'reconcile-capture' ? await reconcile(item, steps, now, grace, record) : await runStage(item, step, steps, record);
+      const outcome =
+        step === 'reconcile-order'
+          ? await reconcileOrder(item, steps, now, record)
+          : step === 'reconcile-capture'
+            ? await reconcile(item, steps, now, grace, record)
+            : await runStage(item, step, steps, record);
       note(workRef, step, outcome);
     } catch (error) {
       if (error instanceof StoreError) note(workRef, step, 'error');
@@ -180,6 +204,22 @@ export async function processDue(options: ProcessOptions): Promise<ProcessSummar
     }
   }
   return summary;
+}
+
+async function reconcileOrder(item: WorkItem, steps: ProcessorSteps, now: number, record: (e: WorkflowEvent) => Promise<WorkItem>): Promise<ProcessOutcome> {
+  // PayPal may have forgotten the request's id: sending it again could create a second order. Ask nothing.
+  const found = orderMaySend(item, now) ? checkOrder(await attempt(() => steps.resendOrder(item), { status: 'unknown' })) : ({ status: 'unknown' } as const);
+  if (found.status === 'created') {
+    await record({ type: 'order-created', orderId: found.orderId });
+    return 'order-found';
+  }
+  if (found.status === 'rejected') {
+    await record({ type: 'payment-failed' });
+    return 'order-refused';
+  }
+  const last = lastOrderCheck(item, now);
+  await record({ type: last ? 'order-unresolved' : 'order-check-failed' });
+  return last ? 'order-unresolved' : 'order-unknown';
 }
 
 async function reconcile(
