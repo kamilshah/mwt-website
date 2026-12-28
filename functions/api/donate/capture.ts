@@ -4,6 +4,7 @@
 // uncertain one is reconciled with PayPal before any capture; a timeout returns 202 "pending". Never trusts an
 // amount or success flag from the browser (none is accepted). Logs carry fixed labels and status codes only.
 
+import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { type LedgerFor, UNAVAILABLE, json, logEvent, noLedger, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
@@ -14,6 +15,8 @@ export type CaptureDeps = {
   ledgerFor: LedgerFor<PayPalEnv>;
   now: () => number;
   random: () => string;
+  /** The normal online-payment switch (content/checkout.json). Off: this endpoint never calls PayPal. */
+  onlinePayment: boolean;
 };
 
 const ORDER_ID_RE = /^[A-Z0-9-]{1,64}$/i;
@@ -36,6 +39,7 @@ export const defaultCaptureDeps = (): CaptureDeps => ({
   ledgerFor: noLedger,
   now: () => Date.now(),
   random: () => crypto.randomUUID(),
+  onlinePayment: checkoutJson.onlinePayment === true,
 });
 
 export async function handleCapture(request: Request, env: PayPalEnv, overrides: Partial<CaptureDeps> = {}): Promise<Response> {
@@ -62,6 +66,17 @@ export async function handleCapture(request: Request, env: PayPalEnv, overrides:
   }
 
   const ledger = deps.ledgerFor(env);
+  // Taking money needs both switches (specs/04 §3): online payment here, and PayPal's live mode in createPayPalClient.
+  // Switched off since the order was made: an already captured payment is still reported, from the ledger alone.
+  if (ledger && deps.onlinePayment !== true) {
+    const item = await ledger.get(body.workRef).catch(() => null);
+    if (item?.payment.state === 'captured' && item.payment.orderId === body.orderId) {
+      log('outcome captured', 200);
+      return json(200, { ok: true, status: 'captured', workRef: body.workRef });
+    }
+    log('online payment is off', 503);
+    return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
+  }
   const client = createPayPalClient(env, deps.fetch);
   if (!ledger || !client.ok) {
     log(`not configured: ${!ledger ? 'ledger' : 'paypal'}`, 503);
