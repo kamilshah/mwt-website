@@ -78,7 +78,7 @@ Form contents, names, emails, phone numbers, addresses, donation amounts, Gift A
 | Real-visitor speed | Web Analytics: Core Web Vitals (p75 LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) |
 | Broken links | Cloudflare's 404 counts in Web Analytics, and Search Console |
 | Completed donations by fund (after T-052 to T-058) | The Donations tab in the charity's Google Sheet (Treasurer), not analytics |
-| Contact queries | The weekly queries report (T-013), not analytics |
+| Contact enquiries | The charity's mailbox, which is their only record (#133), not analytics |
 
 ### 6.4 Google Ads / GA4 (deferred)
 GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship until this table is confirmed.

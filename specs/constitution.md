@@ -31,7 +31,7 @@ Why this document exists and how every other spec and AI coding agent must use i
 | Hosting | Cloudflare Pages: PR previews on `mwt-website-preview`, production on `mwt-website` (workflow *Deploy Production*, off until go-live; DNS switch `[TBD]`). Server-side code as Cloudflare Pages Functions (`functions/`) | Static export (`next build` → `out/`) |
 | DNS | IONOS | |
 | Payments | PayPal | |
-| Email and data | Google Workspace for Nonprofits: Gmail API for contact email; queries Sheet with Apps Script (`integrations/google-sheet/`) | Decided 2026-12-01 |
+| Email and data | Google Workspace for Nonprofits: Gmail API for contact email, with the charity's mailbox as the only record of an enquiry; Apps Script on two private Sheets (`integrations/google-sheet/`): Gift Aid declarations, and website failure events with no personal data. The contact queries Sheet is retired (#133) | Decided 2026-12-01; contact enquiries changed by the owner 2026-12-06 (#133) |
 | Analytics | Cloudflare Web Analytics (cookieless, aggregate), production only, after the privacy check (T-026). PostHog was superseded on 2026-12-05 (W7). GA4 (consent-gated) is deferred until Google Ads is planned. (CEO approval of this change required.) | See `08` §6 |
 
 ## 4. Quality budgets
