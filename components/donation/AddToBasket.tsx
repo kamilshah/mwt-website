@@ -3,7 +3,7 @@
 // T-051: add one fund to the donation basket from its page. Funds with a daily rate (Fidyah) take a number of
 // days; the others take an amount, with suggested amount buttons once the Treasurer has approved the figures.
 import Link from 'next/link';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { addLine, type CheckoutSettings, formatPence, parseAmount, toPence } from '@/lib/donation/basket';
 import { useBasket } from './useBasket';
 
@@ -15,18 +15,44 @@ type Props = {
   settings: CheckoutSettings;
 };
 
+/** The last press that changed or confirmed the basket. `press` counts them, so an identical message is still new. */
+type LastPress = { press: number; before: number | null; pence: number };
+
+function confirmation(name: string, { before, pence }: LastPress): string {
+  if (before === null) return `${name}: ${formatPence(pence)} added to your basket.`;
+  if (before === pence) return `No change: ${name} is already ${formatPence(pence)} in your basket.`;
+  return `${name} updated from ${formatPence(before)} to ${formatPence(pence)}.`;
+}
+
 export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, settings }: Props) {
   const id = useId();
   const { lines, update, saved } = useBasket(knownSlugs);
   const [amount, setAmount] = useState('');
   const [days, setDays] = useState('30');
-  const [error, setError] = useState('');
-  const [added, setAdded] = useState<number | null>(null);
+  const [error, setError] = useState({ press: 0, message: '' });
+  const [last, setLast] = useState<LastPress | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const status = useRef<HTMLDivElement>(null);
+  const presses = useRef(0);
   const minPence = settings.minimumGiftGbp ? toPence(settings.minimumGiftGbp) : 1;
   const suggested = settings.suggestedAmountsGbp ?? [];
   const inBasket = lines.find((l) => l.slug === slug);
   const dayCount = Number(days);
   const dayTotal = dailyRateGbp && Number.isInteger(dayCount) && dayCount >= 1 && dayCount <= 366 ? dayCount * toPence(dailyRateGbp) : null;
+
+  // Changed or removed since the press (for example in another tab): the confirmation is no longer true.
+  if (last && inBasket?.amountPence !== last.pence) setLast(null);
+
+  const press = last?.press;
+  useEffect(() => {
+    if (press) status.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [press]);
+
+  function refuse(message: string) {
+    setLast(null);
+    setError((e) => ({ press: e.press + 1, message }));
+    field.current?.focus();
+  }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -34,22 +60,24 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
     if (dailyRateGbp) {
       pence = dayTotal;
       if (pence === null) {
-        setError('Enter a whole number of days from 1 to 366.');
+        refuse('Enter a whole number of days from 1 to 366.');
         return;
       }
     } else {
       pence = parseAmount(amount, minPence);
       if (pence === null) {
-        setError(`Enter an amount in pounds of at least ${formatPence(minPence)}, for example 25 or 25.50.`);
+        refuse(`Enter an amount in pounds of at least ${formatPence(minPence)}, for example 25 or 25.50.`);
         return;
       }
     }
-    setError('');
+    setError((e) => ({ ...e, message: '' }));
     update(addLine(lines, { slug, amountPence: pence }));
-    setAdded(pence);
+    presses.current += 1;
+    setLast({ press: presses.current, before: inBasket?.amountPence ?? null, pence });
   }
 
   const errorId = `${id}-error`;
+  const checkoutLink = <Link href="/donate/basket/">View basket and check out</Link>;
   return (
     <section className="card add-to-basket" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>Give to {name}</h2>
@@ -58,6 +86,7 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
           <div className="field">
             <label htmlFor={`${id}-days`}>Number of days (£{dailyRateGbp} per day)</label>
             <input
+              ref={field}
               id={`${id}-days`}
               type="number"
               inputMode="numeric"
@@ -66,8 +95,8 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
               step={1}
               value={days}
               onChange={(e) => setDays(e.target.value)}
-              aria-invalid={!!error}
-              aria-describedby={error ? errorId : undefined}
+              aria-invalid={!!error.message}
+              aria-describedby={error.message ? errorId : undefined}
             />
             <p className="result" role="status" aria-live="polite">
               {dayTotal === null ? 'Enter a whole number of days from 1 to 366.' : `Total: ${formatPence(dayTotal)}`}
@@ -93,39 +122,42 @@ export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, sett
             <div className="field">
               <label htmlFor={`${id}-amount`}>{suggested.length ? 'Other amount (£)' : 'Amount (£)'}</label>
               <input
+                ref={field}
                 id={`${id}-amount`}
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                aria-invalid={!!error}
-                aria-describedby={error ? errorId : undefined}
+                aria-invalid={!!error.message}
+                aria-describedby={error.message ? errorId : undefined}
               />
             </div>
           </>
         )}
-        {error ? (
-          <p id={errorId} className="field-error">
-            {error}
+        {error.message ? (
+          <p key={error.press} id={errorId} className="field-error" role="alert">
+            {error.message}
           </p>
         ) : null}
         <button type="submit" className="button">
           {inBasket ? 'Update basket' : 'Add to basket'}
         </button>
       </form>
-      <div role="status" aria-live="polite">
-        {added !== null ? (
-          <p>
-            {name}: {formatPence(added)} is in your basket. <Link href="/donate/basket/">View basket and check out</Link>
-            {saved ? null : ' (your browser is not saving the basket, so it will be lost if you close this page)'}
-          </p>
-        ) : inBasket ? (
-          <p>
-            {name}: {formatPence(inBasket.amountPence)} is in your basket. <Link href="/donate/basket/">View basket and check out</Link>
+      <div ref={status} role="status" aria-live="polite" className="add-to-basket__status">
+        {last ? (
+          // A new element for every press, so screen readers announce it even when the words are the same.
+          <p key={last.press}>
+            {confirmation(name, last)} {checkoutLink}
+            {saved ? null : ' (your browser is not saving the basket, so this change will be lost if you close or reload this page)'}
           </p>
         ) : null}
       </div>
+      {inBasket && !last && !error.message ? (
+        <p>
+          {name}: {formatPence(inBasket.amountPence)} is in your basket. {checkoutLink}
+        </p>
+      ) : null}
       <p className="note">
         Prefer to give monthly? Set up a <Link href="/bank-transfer/">standing order</Link>.
       </p>
