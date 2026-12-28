@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
-import { recoveryView, replayStage, resolveManually } from '../../lib/donation/recovery.ts';
+import { closeUnresolvedOrder, recoveryView, replayStage, resolveManually } from '../../lib/donation/recovery.ts';
 import { RESOLUTION_REASONS, applyEvent, dueStage, newWorkItem } from '../../lib/donation/workflow.ts';
 import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
 
@@ -24,7 +24,11 @@ const failed = (stage) => ({ type: 'stage-failed', stage, failure: 'rejected' })
 const PAID = [{ type: 'order-created', orderId: 'O-1' }, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 1500, currency: 'GBP' }];
 const RECORDED = [...PAID, start('recording'), { type: 'stage-done', stage: 'recording', ref: '000000000000ec01' }];
 
+const UNCONFIRMED = [{ type: 'order-unknown' }, { type: 'order-check-failed' }, { type: 'order-unresolved' }];
+
 const CASES = {
+  'order still being checked': UNCONFIRMED.slice(0, 2),
+  'order never confirmed': UNCONFIRMED,
   unpaid: [PAID[0]],
   'paid, never tried': PAID,
   'recording failed': [...PAID, start('recording'), failed('recording')],
@@ -78,11 +82,30 @@ describe('the recovery menu follows the same rules as recovery.ts (T-101, #193)'
     assert.ok(changed > 40, `the cases must change something: ${changed}`);
   });
 
+  it('closing an unconfirmed order: every case gives the same answer and the same item, and only that case is closed', async () => {
+    const closed = [];
+    const items = Object.entries(CASES).map(([name, events]) => [name, follow(fresh(1), events)]);
+    items.push(['no details held', { ...follow(fresh(1), UNCONFIRMED), payloadRef: null }]);
+    for (const [name, item] of items) {
+      const s = await sheet([item]);
+      const memory = new MemoryLedger();
+      await memory.create(item);
+      const expected = await closeUnresolvedOrder({ ledger: memory, workRef: item.workRef, actor: 'owner', now: s.clock.now });
+      const before = s.snapshot();
+      assert.deepEqual(s.act({ action: 'close', workRef: item.workRef, stage: 'order', reason: null }), expected.ok ? { ok: true } : { ok: false, reason: expected.reason }, name);
+      assert.deepEqual(await s.ledger.get(item.workRef), await memory.get(item.workRef), name);
+      if (expected.ok) closed.push(name);
+      else assert.deepEqual(s.snapshot(), before, name);
+    }
+    assert.deepEqual(closed, ['order never confirmed', 'no details held']);
+  });
+
   it('lists the same steps in the same order', async () => {
     const items = Object.values(CASES).map((events, i) => follow(fresh(i + 1), events));
     const s = await sheet([...items].reverse());
     const shown = s.context.recoveryList_().steps.map(({ item, stage }) => [item.workRef, stage]);
     assert.deepEqual(plain(shown), recoveryView(items).map((r) => [r.workRef, r.stage]));
+    assert.ok(shown.some(([, stage]) => stage === 'order'));
   });
 
   it('offers exactly the reasons workflow.ts allows for each step', async () => {
@@ -92,11 +115,12 @@ describe('the recovery menu follows the same rules as recovery.ts (T-101, #193)'
 
   it('is refused while a worker holds the donation or the script is busy, and works after the lease ends', async () => {
     const s = await sheet([failing()]);
-    await s.ledger.claim(ref(1), 'W-1', 5 * MIN, s.clock.now);
+    await s.ledger.claim(ref(1), 'W-1', 5 * MIN);
     const before = s.snapshot();
     const settle = { action: 'resolve', workRef: ref(1), stage: 'receipt', reason: 'other' };
     assert.deepEqual(s.act(settle), { ok: false, reason: 'busy' });
     assert.deepEqual(s.act({ ...settle, action: 'replay' }), { ok: false, reason: 'busy' });
+    assert.deepEqual(s.act({ ...settle, action: 'close' }), { ok: false, reason: 'busy' });
     s.lock.available = false;
     s.clock.now += 5 * MIN;
     assert.deepEqual(s.act(settle), { ok: false, reason: 'busy' });
@@ -132,7 +156,7 @@ describe('who can act (T-101, #193)', () => {
     for (const [owner, email] of cases) {
       s.props.RECOVERY_OWNER = owner;
       s.user.email = email;
-      for (const action of ['replay', 'resolve']) assert.deepEqual(s.act({ action, workRef: ref(1), stage: 'receipt', reason: 'other' }), { ok: false, reason: 'not-owner' });
+      for (const action of ['replay', 'resolve', 'close']) assert.deepEqual(s.act({ action, workRef: ref(1), stage: 'receipt', reason: 'other' }), { ok: false, reason: 'not-owner' });
       for (const fn of ['retryStep', 'settleStep']) {
         s.dialogs.length = 0;
         s.context[fn]();
@@ -219,6 +243,35 @@ describe('the menu itself (T-101, #193)', () => {
     assert.deepEqual(after.audit.at(-1), { at: s.clock.now, event: 'stage-resolved-manually', actor: 'owner', reason: 'receipt-sent-manually' });
     assert.equal(s.sheets.Workflow.data[1][6], 'manual', 'the column people read');
     assert.ok(!JSON.stringify(s.snapshot()).includes('@'));
+  });
+
+  it('an order PayPal never confirmed: shown with its checks, never offered for retry, and closed after a yes', async () => {
+    const s = await sheet([follow(fresh(1), UNCONFIRMED), failing(2)]);
+    s.context.showRecovery();
+    for (const part of [`1. ${ref(1)}: PayPal order, order-unresolved`, 'Failure: not known. Attempts: 2.', 'Next attempt: none.', 'PayPal: none']) assert.ok(s.dialogs[0].text.includes(part), part);
+    s.answers.push('1', 'NO');
+    s.context.retryStep();
+    assert.ok(s.dialogs.at(-2).text.includes(`1. ${ref(2)}: receipt`) && !s.dialogs.at(-2).text.includes(ref(1)));
+    const before = s.snapshot();
+    s.answers.push('1', 'NO');
+    s.context.settleStep();
+    assert.deepEqual(s.snapshot(), before);
+    s.answers.push('1', 'YES');
+    s.context.settleStep();
+    const question = s.dialogs.at(-2);
+    assert.equal(question.buttons, 'YES_NO');
+    assert.ok(question.text.includes(ref(1)) && question.text.includes('was not charged') && question.text.includes('can’t be undone'));
+    assert.match(s.dialogs.at(-1).text, /^Closed/);
+    const after = await s.ledger.get(ref(1));
+    assert.deepEqual([after.payment.state, dueStage(after, s.clock.now)], ['cancelled', 'recording']);
+    assert.deepEqual(after.audit.at(-1), { at: s.clock.now, event: 'payment-cancelled', actor: 'owner' });
+  });
+
+  it('says there is nothing to retry when only an unconfirmed order is left', async () => {
+    const s = await sheet([follow(fresh(1), UNCONFIRMED)]);
+    s.context.retryStep();
+    assert.equal(s.dialogs.length, 1);
+    assert.match(s.dialogs[0].text, /no step to retry.*settled by hand/);
   });
 
   it('cancelling, closing or typing anything but a listed number changes nothing', async () => {

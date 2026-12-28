@@ -281,7 +281,7 @@ PayPal may have made the order even though its answer was lost. Making another w
 - **While `onlinePayment` is off,** nothing is sent. The item waits, and becomes `order-unresolved` at its last check.
 - **The donor's next try:** sending the same form again returns the order once it is known. After the limit, or once the item is unresolved, the answer is 409 `expired`: nothing was charged, and they can start again.
 
-Not built: the owner's menu for closing one (#193), the schedule that runs the checks (#188), and expiring checkouts that nobody finished (#191).
+The owner closes one from the "Donation recovery" menu (T-101, #193). Not built: the schedule that runs the checks (#188), and expiring checkouts that nobody finished (#191).
 
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).

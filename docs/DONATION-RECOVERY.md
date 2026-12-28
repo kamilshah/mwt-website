@@ -40,11 +40,11 @@ It is at the top of the restricted ledger Sheet, for people who can edit that Sh
 
 | Menu item | What it does | Who |
 |---|---|---|
-| **Show what needs attention** | Lists each failing step, oldest donation first, with the details under "Triage" below, the time of its last change and its PayPal reference. It changes nothing. | Anyone who can open the menu |
-| **Retry a step now** | Makes one failed step due at the next run instead of at its next scheduled time. Use it once the cause is fixed. | The owner |
-| **Settle a step by hand** | Closes one step because you dealt with it yourself. The system won't try that step again, and this can't be undone. | The owner |
+| **Show what needs attention** | Lists each failing step, and each PayPal order that was never confirmed, oldest donation first, with the details under "Triage" below, the time of its last change and its PayPal reference. It changes nothing. | Anyone who can open the menu |
+| **Retry a step now** | Makes one failed step due at the next run instead of at its next scheduled time. Use it once the cause is fixed. A PayPal order isn't listed here: asking again could create a second one. | The owner |
+| **Settle a step by hand** | Closes one step because you dealt with it yourself. The system won't try that step again, and this can't be undone. For a PayPal order that was never confirmed, it closes the payment (see ["Closing an unresolved order"](#closing-an-unresolved-order)). | The owner |
 
-To retry or settle: choose the menu item, type the number of the step, for settling type the number of the reason, then confirm. Close any box to stop; nothing changes until you confirm.
+To retry or settle: choose the menu item, type the number of the step, for settling type the number of the reason (a PayPal order needs none), then confirm. Close any box to stop; nothing changes until you confirm.
 
 What each message means:
 
@@ -99,7 +99,7 @@ It isn't allowed for a stage that has never been attempted, for example the reco
 The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
 
 ## Closing an unresolved order
-`closeUnresolvedOrder` ends a payment in `order-unresolved`, for the owner only (T-098, `docs/DONATION-WORKFLOW.md`). Nobody was charged: the donor never got an order to approve. The payment becomes `cancelled`, so its abandoned record is written next and the donor's details can then be removed. The audit records the time and `owner`. No alert is sent for an unresolved order; it stays in the recovery view until it is closed.
+This is **Settle a step by hand** in the menu, for a step shown as "PayPal order". `closeUnresolvedOrder` ends a payment in `order-unresolved`, for the owner only (T-098, `docs/DONATION-WORKFLOW.md`). Nobody was charged: the donor never got an order to approve. The payment becomes `cancelled`, so its abandoned record is written next and the donor's details can then be removed. The audit records the time and `owner`. No alert is sent for an unresolved order; it stays in the recovery view until it is closed.
 
 ## Alerts
 - **Who gets them (owner, 22 Dec 2026, #150; T-100, #192).** Each alert has one category, from the `ALERT_ROUTES` table in `lib/donation/alertRouting.ts`. Each category has its own setting: a comma-separated list of mailboxes. No address is written in the repository.

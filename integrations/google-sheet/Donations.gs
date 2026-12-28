@@ -826,7 +826,7 @@ function doPost(e) {
 
 var RECOVERY_MENU = 'Donation recovery';
 var MAX_RECOVERY_ROWS = 15; // shown at once, so a dialog stays readable; the rest follow as these are settled
-var STEP_NAMES = { recording: 'recording', receipt: 'receipt' };
+var STEP_NAMES = { order: 'PayPal order', recording: 'recording', receipt: 'receipt' };
 // Which step each reason may settle: RESOLUTION_REASONS in lib/donation/workflow.ts (tested). Wording: the runbook.
 var REASON_CHOICES = [
   { code: 'recorded-manually', stages: ['recording'], text: 'I added the donation to the Sheet myself' },
@@ -861,7 +861,7 @@ function isRecoveryOwner_() {
   return /^[^\s@,;]+@[^\s@,;]+$/.test(owner) && user.trim().toLowerCase() === owner;
 }
 
-/** Every failed, unsettled step, oldest donation first, and the Sheet rows that can't be read. */
+/** Every failed, unsettled step and every order PayPal never confirmed (T-098), oldest donation first, and the Sheet rows that can't be read. */
 function recoveryList_() {
   var rows = workflowRows_();
   var items = [];
@@ -880,6 +880,7 @@ function recoveryList_() {
   });
   var steps = [];
   items.forEach(function (item) {
+    if (item.payment.state === 'order-unresolved') steps.push({ item: item, stage: 'order' });
     ['recording', 'receipt'].forEach(function (stage) {
       if (item[stage].attempts > 0 && !stageSettled_(item[stage])) steps.push({ item: item, stage: stage });
     });
@@ -891,9 +892,17 @@ function when_(ms) {
   return ms === null ? 'none' : Utilities.formatDate(new Date(ms), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'd MMM yyyy HH:mm');
 }
 
+/** An unconfirmed order shown like a step. Its attempts are the checks made, as in recoveryView (recovery.ts). */
+function orderStep_(item) {
+  var checks = item.audit.filter(function (e) {
+    return e.event === 'order-check-failed' || e.event === 'order-unresolved';
+  });
+  return { state: 'order-unresolved', lastFailure: null, attempts: checks.length, nextAttemptAt: null };
+}
+
 function recoveryText_(list) {
   var lines = list.steps.slice(0, MAX_RECOVERY_ROWS).map(function (row, i) {
-    var s = row.item[row.stage];
+    var s = row.stage === 'order' ? orderStep_(row.item) : row.item[row.stage];
     var p = row.item.payment;
     return [
       i + 1 + '. ' + row.item.workRef + ': ' + STEP_NAMES[row.stage] + ', ' + s.state,
@@ -927,13 +936,24 @@ function recoveryDialog_(title, action) {
   var ui = SpreadsheetApp.getUi();
   if (!isRecoveryOwner_()) return ui.alert(title, RECOVERY_ANSWERS['not-owner'], ui.ButtonSet.OK);
   var list = recoveryList_();
+  if (action === 'replay') {
+    // Asking PayPal again could create a second order, so an unconfirmed one can only be settled.
+    var retryable = list.steps.filter(function (row) {
+      return row.stage !== 'order';
+    });
+    if (retryable.length === 0 && list.steps.length > 0) return ui.alert(title, 'There is no step to retry. A PayPal order that was never confirmed can only be settled by hand.', ui.ButtonSet.OK);
+    list.steps = retryable;
+  }
   if (list.steps.length === 0) return ui.alert(title, recoveryText_(list) || 'Nothing needs attention.', ui.ButtonSet.OK);
   var n = askNumber_(ui, title, 'Type the number of the step.\n\n' + recoveryText_(list), Math.min(list.steps.length, MAX_RECOVERY_ROWS));
   if (n === null) return;
   var row = list.steps[n - 1];
   var reason = null;
   var ask = 'Try the ' + STEP_NAMES[row.stage] + ' of ' + row.item.workRef + ' again now?';
-  if (action === 'resolve') {
+  if (row.stage === 'order') {
+    action = 'close';
+    ask = 'Close the PayPal order of ' + row.item.workRef + '?\n\nPayPal never confirmed it, so the donor had nothing to approve and was not charged. The payment is marked cancelled.\n\nThis can\u2019t be undone.';
+  } else if (action === 'resolve') {
     var choices = REASON_CHOICES.filter(function (c) {
       return c.stages.indexOf(row.stage) !== -1;
     });
@@ -947,7 +967,7 @@ function recoveryDialog_(title, action) {
   }
   if (ui.alert(title, ask, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
   var result = recoveryAct_({ action: action, workRef: row.item.workRef, stage: row.stage, reason: reason && reason.code });
-  var done = action === 'resolve' ? 'Settled. The reason is in the donation\u2019s history.' : 'Done. It is tried at the next run.';
+  var done = { resolve: 'Settled. The reason is in the donation\u2019s history.', replay: 'Done. It is tried at the next run.', close: 'Closed. The unfinished donation is recorded at the next run.' }[action];
   ui.alert(title, result.ok ? done : RECOVERY_ANSWERS[result.reason] || RECOVERY_REFUSED, ui.ButtonSet.OK);
 }
 
@@ -962,8 +982,9 @@ function settleStep() {
 }
 
 /**
- * One owner action. The rules and refusals are those of resolveManually and replayStage in lib/donation/recovery.ts. The
- * account is checked again here, and the row is read again under the script lock, so nothing the dialog showed is trusted.
+ * One owner action. The rules and refusals are those of resolveManually, replayStage and closeUnresolvedOrder in
+ * lib/donation/recovery.ts. The account is checked again here, and the row is read again under the script lock, so
+ * nothing the dialog showed is trusted.
  */
 function recoveryAct_(a) {
   if (!isRecoveryOwner_()) return { ok: false, reason: 'not-owner' };
@@ -973,8 +994,8 @@ function recoveryAct_(a) {
       return c.code === a.reason && (!isStage || c.stages.indexOf(a.stage) !== -1);
     });
     if (!fits) return { ok: false, reason: 'invalid-reason' };
-  } else if (a.action !== 'replay') return { ok: false, reason: 'not-allowed' };
-  if (!isStage) return { ok: false, reason: 'invalid-stage' };
+  } else if (a.action !== 'replay' && a.action !== 'close') return { ok: false, reason: 'not-allowed' };
+  if (!isStage && a.action !== 'close') return { ok: false, reason: 'invalid-stage' };
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) return { ok: false, reason: 'busy' };
@@ -986,7 +1007,7 @@ function recoveryAct_(a) {
     var stored = storedRow_(rows[at]);
     if (stored.lease && stored.lease.until > now) return { ok: false, reason: 'busy' };
     var item = stored.item;
-    var entry = a.action === 'resolve' ? settleItem_(item, a.stage, a.reason, now) : retryItem_(item, a.stage, now);
+    var entry = a.action === 'close' ? closeOrder_(item, now) : a.action === 'resolve' ? settleItem_(item, a.stage, a.reason, now) : retryItem_(item, a.stage, now);
     if (entry === 'refused') return { ok: false, reason: 'not-allowed' };
     if (entry === null) return { ok: true }; // already due
     item.version += 1;
@@ -1030,6 +1051,17 @@ function retryItem_(item, stage, now) {
   if (s.nextAttemptAt !== null && s.nextAttemptAt <= now) return null;
   s.nextAttemptAt = now;
   return { at: now, event: 'stage-replay-requested', actor: 'owner' };
+}
+
+/** The same for ending an unconfirmed order (payment-cancelled in workflow.ts): its abandoned record is then due. */
+function closeOrder_(item, now) {
+  if (item.payment.state !== 'order-unresolved') return 'refused';
+  item.payment.state = 'cancelled';
+  if (item.payloadRef !== null && !item.payloadRemoved && item.recording.state === 'not-started') {
+    item.recording.state = 'pending';
+    item.recording.nextAttemptAt = now;
+  }
+  return { at: now, event: 'payment-cancelled', actor: 'owner' };
 }
 
 /** Run once from the Apps Script editor after pasting: creates the tabs and headers. */
