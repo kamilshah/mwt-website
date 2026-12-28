@@ -1,6 +1,6 @@
 # MWT Website — workflow overlay
 
-**Status:** Proposed with version 2.0 of the [Shared Engineering Operating Model](SHARED-OPERATING-MODEL.md). It takes effect only when the Repository Owner merges both paired governance PRs. Until then, the previously approved §10 and §11 of `AGENTS.md` stay in force.
+**Status:** Approved with version 2.0 of the [Shared Engineering Operating Model](SHARED-OPERATING-MODEL.md), as recorded in `specs/constitution.md` §5 on 23 December 2026. In force once the Repository Owner has merged both paired PRs that record this. **One exception:** the pickup change in §3 (work starts before Ali's assignment record) was put to the Owner as a separate decision and still needs the Owner's confirmation. Until then, Ali's record comes before work starts.
 
 This overlay adds MWT's own rules to the shared model: stories, issue pickup, bugs and the Checker. `AGENTS.md` §3 (hard rules) and §7 (stop and ask) apply throughout. So do the CEO, Treasurer, trustee and scholar approvals in the specs. Ali's delegated duties are in `docs/engineering/MWT-WEBSITE-DELEGATION.md`.
 
@@ -98,7 +98,7 @@ Missing information is named as missing, never invented.
 | Blocked by a decision, an external action or a requirement | `bug`, no `ready`; the blocker is named in the issue and in #150 |
 | Feature request | not `bug` |
 
-There is no `blocked` label. `needs-human` stays reserved for agent and gatekeeper escalation. Claude may add `bug` and `ready` only when the Owner asked it, in the Claude session, to triage that issue, and the issue meets the first row. It then comments the triage evidence. `priority` stays Owner-only.
+There is no `blocked` or `needs-human` workflow label. A blocked review or guardrail records the specific missing evidence, decision or correction in the PR; the risk-tiered Checker requirements in `AGENTS.md` §10 determine whether an independent review is required. No blanket human technical review is imposed. Claude may add `bug` and `ready` only when the Owner asked it, in the Claude session, to triage that issue, and the issue meets the first row. It then comments the triage evidence. `priority` stays Owner-only.
 
 **Fixing.**
 1. Reproduce the bug, or show it with a failing test, and find the root cause.

@@ -1,7 +1,7 @@
 'use client';
 
 // The basket in this browser (fund slugs and amounts only), kept in step across tabs and components.
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { BASKET_EVENT, BASKET_KEY, type BasketLine, loadBasket, saveBasket } from '@/lib/donation/basket';
 
 function store(): Storage | null {
@@ -21,31 +21,46 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** Used only when the browser refuses storage (some private windows): the basket lasts until the page closes. */
-let memory = '';
-
-/** The stored text ('' when empty); the server snapshot is null, meaning "not read yet". */
-function snapshot(): string {
+/** The basket saved in this browser, as text ('' when there is none or it can't be read). */
+function storedText(): string {
   try {
-    return store()?.getItem(BASKET_KEY) ?? memory;
+    return store()?.getItem(BASKET_KEY) ?? '';
   } catch {
-    return memory;
+    return '';
   }
+}
+
+/**
+ * The basket the browser refused to save (some private windows, or storage is full); null when everything is saved.
+ * It stands in for the stored basket it was meant to replace (`over`), so every page shows the donor's latest
+ * amounts until the tab is closed or reloaded. Once another tab saves a different basket, that one is the basket.
+ */
+let unsaved: { text: string; over: string } | null = null;
+
+/** The basket as text ('' when empty); the server snapshot is null, meaning "not read yet". */
+function snapshot(): string {
+  const stored = storedText();
+  // Checked on every read, not only on a storage event, which is missed while no page part uses the basket.
+  if (unsaved && unsaved.over !== stored) unsaved = null;
+  return unsaved ? unsaved.text : stored;
+}
+
+function isSaved(): boolean {
+  snapshot();
+  return unsaved === null;
 }
 
 export function useBasket(knownSlugs: readonly string[]) {
   const key = knownSlugs.join(',');
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
-  const [saved, setSaved] = useState(true);
+  const saved = useSyncExternalStore(subscribe, isSaved, () => true);
   const lines = useMemo(
     () => (raw ? loadBasket({ getItem: () => raw, setItem: () => {} }, new Set(key.split(','))) : []),
     [raw, key],
   );
 
   const update = useCallback((next: BasketLine[]) => {
-    const ok = saveBasket(store(), next);
-    memory = ok ? '' : JSON.stringify(next);
-    setSaved(ok);
+    unsaved = saveBasket(store(), next) ? null : { text: JSON.stringify(next), over: storedText() };
     window.dispatchEvent(new Event(BASKET_EVENT));
   }, []);
 
