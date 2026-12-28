@@ -22,20 +22,21 @@ import {
   sendReceipt,
 } from '../../lib/donation/receipt.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import { NO_RATE } from '../helpers/donation-fixtures.mjs';
 
 const at = (local, domain = 'example.org') => [local, domain].join('@');
 const DONOR_EMAIL = at('donor');
 const TESTER_EMAIL = at('tester', 'charity.example.org');
 const SENDER_EMAIL = at('sender', 'charity.example.org');
-const DONOR_NAME = 'Sam Synthetic';
+const DONOR_NAME = 'Token-Alpha Token-Bravo';
 const REF = 'DW-0123456789abcdef';
 const CAPTURE = 'CAPTURE0123456789';
 const GIFT_AID_REF = 'GA-0a1b2c3d';
 const CAPTURED_AT = Date.UTC(2026, 11, 6, 12, 0, 0);
 const [FUND_A, FUND_B] = [funds.funds[1], funds.funds[3]];
 const LINES = [
-  { fundSlug: FUND_A.slug, amountPence: 2500 },
-  { fundSlug: FUND_B.slug, amountPence: 1000 },
+  { fundSlug: FUND_A.slug, amountPence: 2500, ...NO_RATE },
+  { fundSlug: FUND_B.slug, amountPence: 1000, ...NO_RATE },
 ];
 const PAYLOAD = { name: DONOR_NAME, email: DONOR_EMAIL, lines: LINES, contributionPence: 150, giftAidRef: GIFT_AID_REF };
 const TOTAL = 3650;
@@ -197,11 +198,24 @@ describe('receipt content (T-089)', () => {
     }
   });
 
+  it('shows the stored days and rate of a daily-rate line, whatever the rate is today (T-111, #180)', () => {
+    const fund = funds.funds.find((f) => f.dailyRateGbp);
+    const dailyLine = (dailyRatePence, days) => ({ fundSlug: fund.slug, amountPence: dailyRatePence * days, dailyRatePence, days });
+    const stored = fund.dailyRateGbp * 100 + 50;
+    const many = renderReceipt(input({ lines: [dailyLine(stored, 30), LINES[0]] }));
+    const label = `${fund.name} (30 days at ${formatGbp(stored)} a day)`;
+    assert.ok(many.text.includes(`${label}: ${formatGbp(stored * 30)}\n${FUND_A.name}: ${formatGbp(2500)}\n`));
+    assert.ok(many.html.includes(`>${label}</td>`));
+    assert.ok(renderReceipt(input({ lines: [dailyLine(stored, 1)] })).text.includes(`(1 day at ${formatGbp(stored)} a day)`));
+    for (const bad of [{ days: 29 }, { days: null }, { dailyRatePence: null }, { dailyRatePence: stored * 60, days: 0.5 }])
+      assert.throws(() => renderReceipt(input({ lines: [{ ...dailyLine(stored, 30), ...bad }] })), /invalid daily rate/);
+  });
+
   it('refuses unknown funds and bad amounts', () => {
-    assert.throws(() => renderReceipt(input({ lines: [{ fundSlug: 'not-a-fund', amountPence: 100 }] })), /unknown fund/);
+    assert.throws(() => renderReceipt(input({ lines: [{ fundSlug: 'not-a-fund', amountPence: 100, ...NO_RATE }] })), /unknown fund/);
     assert.throws(() => renderReceipt(input({ lines: [] })), /no fund lines/);
-    assert.throws(() => renderReceipt(input({ lines: [{ fundSlug: FUND_A.slug, amountPence: 0 }] })), /invalid amount/);
-    assert.throws(() => renderReceipt(input({ lines: [{ fundSlug: FUND_A.slug, amountPence: 1.5 }] })), /invalid amount/);
+    assert.throws(() => renderReceipt(input({ lines: [{ fundSlug: FUND_A.slug, amountPence: 0, ...NO_RATE }] })), /invalid amount/);
+    assert.throws(() => renderReceipt(input({ lines: [{ fundSlug: FUND_A.slug, amountPence: 1.5, ...NO_RATE }] })), /invalid amount/);
     assert.throws(() => renderReceipt(input({ contributionPence: -1 })), /invalid contribution/);
     assert.equal(fundName(FUND_A.slug), FUND_A.name);
   });
@@ -325,7 +339,7 @@ describe('receipt step (T-089)', () => {
   it('refuses, without sending, lines that do not add up to the verified payment or name an unknown fund', async () => {
     const sender = mockSender();
     assert.deepEqual(await sendReceipt({ item: dueItem(TOTAL + 1), payload: PAYLOAD, sender, env: LIVE_ENV }), { status: 'failed', failure: 'rejected' });
-    const unknown = { ...PAYLOAD, lines: [{ fundSlug: 'not-a-fund', amountPence: 3500 }] };
+    const unknown = { ...PAYLOAD, lines: [{ fundSlug: 'not-a-fund', amountPence: 3500, ...NO_RATE }] };
     assert.deepEqual(await sendReceipt({ item: dueItem(), payload: unknown, sender, env: LIVE_ENV }), { status: 'failed', failure: 'rejected' });
     assert.equal(sender.messages.length, 0);
   });

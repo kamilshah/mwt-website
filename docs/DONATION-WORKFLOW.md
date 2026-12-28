@@ -148,7 +148,7 @@ These are engineering defaults, decided here with the reasons below (owner direc
 ## Receipts (#163, T-089)
 The receipt is an HTML email with a plain-text alternative, sent from the charity's own connected mailbox through the notification sender (`lib/notify/sender.ts`, #142). **No PDF:** nothing is generated, attached or linked as a PDF, and the email has no images, scripts or remote resources (owner decision, #126 and #163).
 
-- **Content:** one line per fund (the fund's name from `content/funds.json` and its amount), the donor's contribution to processing costs as its own line when they added one, the total, the date the payment was captured, the PayPal capture reference, the Gift Aid reference when there is one, and the work reference. The charity's name, website, registration, contact address and colours come from `content/charity.json`. Every donor-controlled and fund-derived value is escaped; the wording is fixed.
+- **Content:** one line per fund (the fund's name from `content/funds.json` and its amount; a daily-rate line also shows the stored days and rate, such as "30 days at £7.00 a day"), the donor's contribution to processing costs as its own line when they added one, the total, the date the payment was captured, the PayPal capture reference, the Gift Aid reference when there is one, and the work reference. The charity's name, website, registration, contact address and colours come from `content/charity.json`. Every donor-controlled and fund-derived value is escaped; the wording is fixed.
 - **The step:** `sendReceipt({ item, payload, sender, env })` reads the work item and the donor payload (passed in, never logged or stored) and returns an outcome; the caller records it with `receiptEvent` as a receipt-stage event (`stage-done` with the message id, `stage-failed` with a fixed category, or `stage-uncertain`). It never changes the work item and never touches the payment: a failed or uncertain receipt leaves the payment captured and the recording done.
 - **Idempotency:** the receipt's reference is the work reference plus `-receipt` (`receiptKey`), sent as the `X-Notification-Ref` header, so every attempt for one donation carries the same reference and the charity can find it in its Sent folder. A receipt already `done` is never sent again.
 - **Uncertain sends are not repeated automatically:** if a send timed out after the request reached Gmail, the receipt becomes `uncertain`, and the step does not send it again (the send-only Gmail access can't look in the Sent folder). The owner checks the Sent folder for the reference and resolves it manually (#165). This avoids a duplicate receipt; the owner may decide instead to allow a re-send after the retry delay.
@@ -165,7 +165,7 @@ Built and tested with a mocked PayPal only. **Switched off:** the functions answ
 ### Pricing (`lib/donation/pricing.ts`)
 - **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`, and the donor's part described in ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). It sends no prices, totals or fund names; any other field is refused (400).
 - **Checks:** unknown or repeated funds, amounts that are not whole pence from 1p to the basket limit, more lines than the basket allows, and other currencies are refused (422).
-- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket.
+- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket. The line keeps the rate and the number of days it was priced at (`dailyRatePence`, `days`; T-111, #180), and both are `null` for every other fund. Kaffarah has no `dailyRateGbp` in `content/funds.json` today, so the donor gives an amount and no days are kept.
 - **Prices:** fund names and codes come from `content/funds.json`, and the minimum gift and contribution from `content/checkout.json`. Amounts are integer pence throughout.
 - **Donor contribution:** `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review) of the donation. It is itemised as its own line and removed when the donor unticks it.
   - It is a gift to the charity. It is never described as, or calculated as, PayPal's fee.
@@ -257,7 +257,7 @@ Donor details wait here between checkout and the permanent record. The contract 
 
 A missing, extra or wrongly typed field is refused (400). The values are then checked with the form's own rules (`lib/donation/donor.ts`), plus an optional phone number of at most 30 characters. A problem is answered with 422 and a fixed message for each field; what the donor typed is never repeated.
 
-**What is stored:** `{ v, donor, order }`. `donor` is the checked details and the two contact preferences. `order` is the donation as the server priced it: fund lines, the donor's contribution, whether Gift Aid was claimed and the version of the wording the donor agreed to. The daily rate and days (#180) and the Gift Aid declaration's reference (#225) are added there by their own stories.
+**What is stored:** `{ v, donor, order }`. `donor` is the checked details and the two contact preferences. `order` is the donation as the server priced it: fund lines, the donor's contribution, whether Gift Aid was claimed and the version of the wording the donor agreed to. Each line holds the daily rate and days it was priced at, so recording, a retry and the receipt never work them out from today's rate (T-111, #180). They are checked again when read back: rate × days must equal the amount. The Gift Aid declaration's reference (#225) is added by its own story.
 
 **Order of work.** The work item is stored first, holding only the opaque reference to the details. Then the details are saved. If the save fails, PayPal is not called and the donor is asked to try again. If its outcome is unknown, the details are read back and must match before PayPal is called.
 
@@ -300,7 +300,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).
 - Under the script lock, `donation.record` checks the lines already recorded and appends only the missing ones. A retry, a duplicate webhook or a retry after a timeout appends nothing. After a partial Sheet failure, only the missing lines are added.
-- **A repeat must match every immutable field** of the lines already recorded (#173): work reference, line number and count, status, capture ID, order ID, fund name, code and slug, amount, currency, the line-1 contribution and total, and the Gift Aid flag and reference. The payment date and the donor's details are not compared: the Treasurer may correct them by hand in the Sheet, and a correction must not make a later repeat of the same donation fail. Nothing is lost by this, because a repeat never changes a row already there. The Gift Aid Sheet feed is stricter: it does compare the donor's email, surname and postcode, because matching depends on them (see below).
+- **A repeat must match every immutable field** of the lines already recorded (#173): work reference, line number and count, status, capture ID, order ID, fund name, code and slug, amount, daily rate and days, currency, the line-1 contribution and total, and the Gift Aid flag and reference. The payment date and the donor's details are not compared: the Treasurer may correct them by hand in the Sheet, and a correction must not make a later repeat of the same donation fail. Nothing is lost by this, because a repeat never changes a row already there. The Gift Aid Sheet feed is stricter: it does compare the donor's email, surname and postcode, because matching depends on them (see below).
 - The script refuses with the fixed code `conflict` (mapped to `rejected`), and writes nothing, when:
   - a recorded line differs in any of those fields;
   - the number of lines differs;
@@ -345,6 +345,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 | Gift Aid declaration | `GA-…` reference, if any | Same |
 | Channel | `PayPal (website)` | Same |
 | Notes | For the Treasurer | Same |
+| Daily rate (£), Days | For a fund with a daily rate: the rate and number of days at checkout, whose product is the amount (T-111, #180). Blank for other funds | Same |
 
 **For the Treasurer to decide:**
 - whether these columns, statuses and names meet the minimum reconciliation fields;
