@@ -12,6 +12,7 @@ const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 0, 1);
 const REF = 'DW-00000000000000a1';
 const fail = {
+  resendOrder: async () => ({ status: 'unknown' }),
   reconcileCapture: async () => ({ status: 'unknown' }),
   record: async () => ({ status: 'failed', failure: 'unavailable' }),
   recordUnsuccessful: async () => ({ status: 'failed', failure: 'unavailable' }),

@@ -7,7 +7,7 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 - **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), creating the alert tables and mailbox settings, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
 
 ## The rules that never change
-- **Never charge again.** A payment captured once stays captured. Nothing in recovery creates an order or requests a capture. Capture reconciliation only asks PayPal what already happened.
+- **Never charge again.** A payment captured once stays captured. Nothing in recovery requests a capture. Capture reconciliation only asks PayPal what already happened. The one request that is sent again is creating an order whose first answer was lost (T-098), with the same request ID. An order takes no money until the donor approves it.
 - **Never delete the charity's permanent Sheet record.** The six-year record of a donation and any Gift Aid declaration is kept whatever happens to the delivery work (#120). Manual resolution closes a delivery stage; it doesn't remove the record.
 - **Never discard a work item.** A failing stage is retried until it succeeds or the owner resolves it. There is no automatic expiry.
 - **No personal data in alerts, logs or reasons.** Alerts and the recovery view show opaque references (`DW-` plus 16 hex characters), the stage, a fixed failure category, the attempt count and timestamps only. Resolution reasons are fixed codes, never free text.
@@ -15,7 +15,7 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 ## How the processor works
 Each run lists the work that is due, oldest first, up to a limit. For each item it:
 1. takes the item's lease under this run's own random id, and skips the item if another run holds it;
-2. re-reads the item and does only the one step that's due: reconcile an unknown capture, record the donation, or send the receipt;
+2. re-reads the item and does only the one step that's due: ask again about an unknown order, reconcile an unknown capture, record the donation, or send the receipt;
 3. records what happened (`stage-started`, then done, failed or uncertain);
 4. releases the lease, even if the step threw an error.
 
@@ -36,16 +36,16 @@ Details:
 Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.
 
 ## Triage: reading the recovery view
-The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled. Each row has these fields:
+The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled, and every payment whose PayPal order could not be confirmed (T-098). Each row has these fields:
 
 | Field | Meaning |
 |---|---|
 | `workRef` | Opaque reference. Use it to find the donation in PayPal (from the order's request ID) and in the Sheet. |
-| `stage` | `recording` (the charity's Sheet record) or `receipt` (the donor's email). |
-| `state` | `pending` (retry scheduled), `uncertain` (to be looked up), or `in-progress` (a run is working on it, or one died and its lease will expire). |
+| `stage` | `recording` (the charity's Sheet record) or `receipt` (the donor's email), or `order` (the PayPal order could not be confirmed). |
+| `state` | `pending` (retry scheduled), `uncertain` (to be looked up), or `in-progress` (a run is working on it, or one died and its lease will expire). For `order`: `order-unresolved`. |
 | `failure` | `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. |
-| `attempts` | Failed attempts so far. |
-| `nextAttemptAt` | When it will be tried again. |
+| `attempts` | Failed attempts so far. For `order`: the checks that couldn't tell. |
+| `nextAttemptAt` | When it will be tried again. Blank for `order`: it isn't tried again. |
 
 What each failure usually means:
 - **`timeout` or `unavailable`:** usually temporary (a Google or network problem). Let the retries run.
@@ -73,6 +73,9 @@ What each failure usually means:
 It isn't allowed for a stage that has never been attempted, for example the recording of a payment captured a moment ago: let the processor try it first. Otherwise a receipt could go out with nothing to show that the donation was recorded. It also isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
 The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
+
+## Closing an unresolved order
+`closeUnresolvedOrder` ends a payment in `order-unresolved`, for the owner only (T-098, `docs/DONATION-WORKFLOW.md`). Nobody was charged: the donor never got an order to approve. The payment becomes `cancelled`, so its abandoned record is written next and the donor's details can then be removed. The audit records the time and `owner`. No alert is sent for an unresolved order; it stays in the recovery view until it is closed.
 
 ## Alerts
 - **Who gets them (owner, 22 Dec 2026, #150; T-100, #192).** Each alert has one category, from the `ALERT_ROUTES` table in `lib/donation/alertRouting.ts`. Each category has its own setting: a comma-separated list of mailboxes. No address is written in the repository.

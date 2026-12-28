@@ -64,6 +64,7 @@ export function fakePayPal({ capture = 'complete', create = 'ok', verify = 'SUCC
     if (path === '/v2/checkout/orders' && init.method === 'POST') {
       if (state.create === 'timeout') throw abortError();
       if (state.create === 'reject') return reply(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'SECRET-DETAIL-BODY' }] });
+      if (state.create === 'unavailable') return reply(503, {});
       if (state.create === 'malformed') return reply(201, { nonsense: true });
       const rid = headers['PayPal-Request-Id'];
       if (createdByRequestId.has(rid)) return reply(201, { id: createdByRequestId.get(rid), status: 'CREATED' });
@@ -72,6 +73,7 @@ export function fakePayPal({ capture = 'complete', create = 'ok', verify = 'SUCC
       const id = `5O${String(nextId++).padStart(15, '0')}`;
       orders.set(id, { id, status: 'CREATED', workRef: unit.custom_id, amountPence: toPence(unit.amount.value), capture: null, body: parsed });
       createdByRequestId.set(rid, id);
+      if (state.create === 'timeout-after-create') throw abortError();
       return reply(201, { id, status: 'CREATED' });
     }
     const m = /^\/v2\/checkout\/orders\/([A-Z0-9]+)(\/capture)?$/.exec(path);

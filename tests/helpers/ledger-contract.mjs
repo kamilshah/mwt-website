@@ -3,7 +3,7 @@
 // Donations.gs in tests/unit/donation-apps-script-ledger.test.mjs.
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
+import { ORDER_CHECKS_MS, ORDER_SEND_LIMIT_MS, applyEvent, dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
 
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
 
@@ -111,5 +111,27 @@ export function ledgerContract(makeLedger) {
     const due = (await ledger.due(100, 50)).map((i) => i.workRef);
     assert.deepEqual(due, [ref(20), ref(21), ref(25), ref(26)]);
     assert.deepEqual(due, all.filter((i) => !workflowComplete(i) && dueStage(i, 100) !== null).map((i) => i.workRef));
+  });
+
+  it('an order whose creation is unknown is due at each check and once sending must stop, and an unresolved one never (T-098)', async () => {
+    const ledger = await makeLedger();
+    const store = async (item) => {
+      const { item: first } = await ledger.create(newWorkItem({ workRef: item.workRef, amountPence: 100, payloadRef: null, now: 0 }));
+      assert.equal((await ledger.update(item.workRef, first.version, { ...item, version: first.version + 1 })).ok, true);
+    };
+    const unknown = (n, at) => applyEvent(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef: null, now: 0 }), { type: 'order-unknown' }, at);
+    const items = [unknown(30, 1)];
+    ORDER_CHECKS_MS.forEach((ms) => items.push(applyEvent(items[0], { type: 'order-check-failed' }, ms)));
+    items.slice(1).forEach((item, i) => (item.workRef = ref(31 + i)));
+    const last = { ...applyEvent(items[0], { type: 'order-unresolved' }, ORDER_CHECKS_MS[4]), workRef: ref(39) };
+    for (const item of [...items, last]) await store(item);
+    for (const t of [...ORDER_CHECKS_MS, ORDER_SEND_LIMIT_MS].flatMap((ms) => [ms - 1, ms])) {
+      const due = (await ledger.due(t, 50)).map((i) => i.workRef).sort();
+      assert.deepEqual(due, items.filter((i) => dueStage(i, t) !== null).map((i) => i.workRef).sort(), `at ${t}`);
+      assert.ok(!due.includes(ref(39)));
+    }
+    assert.equal(dueStage(items[0], ORDER_CHECKS_MS[0] - 1), null);
+    assert.equal(dueStage(items[0], ORDER_CHECKS_MS[0]), 'reconcile-order');
+    assert.equal(dueStage(items[1], ORDER_CHECKS_MS[1] - 1), null);
   });
 }

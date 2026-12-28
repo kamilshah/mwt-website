@@ -116,7 +116,7 @@ var REQUEST_ID_RE = /^DR-[0-9a-f]{16}$/;
 var OPAQUE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/; // PayPal order/capture ids, payload and stage references
 var WORKER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-var PAYMENT_STATES = ['pending', 'order-created', 'capture-pending', 'capture-unknown', 'captured', 'failed', 'cancelled'];
+var PAYMENT_STATES = ['pending', 'order-unknown', 'order-unresolved', 'order-created', 'capture-pending', 'capture-unknown', 'captured', 'failed', 'cancelled'];
 var STAGE_STATES = ['not-started', 'pending', 'in-progress', 'uncertain', 'done', 'manual'];
 var FAILURES = ['timeout', 'unavailable', 'rejected', 'invalid-response', 'misconfigured'];
 var EVENTS = [
@@ -124,6 +124,8 @@ var EVENTS = [
   'stage-started', 'stage-uncertain', 'stage-done', 'stage-failed', 'stage-resolved-manually', 'payload-removed',
   // T-091 (#165, PR #169): retry processor and owner recovery events.
   'stage-lookup-failed', 'stage-replay-requested',
+  // T-098 (#190): an order whose creation timed out.
+  'order-unknown', 'order-check-failed', 'order-unresolved',
 ];
 // T-091 (#169): fixed resolution codes an owner's manual resolution may carry (never free text).
 var RESOLUTION_REASONS = ['recorded-manually', 'duplicate-of-existing-record', 'receipt-sent-manually', 'receipt-not-required', 'other'];
@@ -434,8 +436,20 @@ function workflowComplete_(item) {
   return item.payment.state === 'captured' && stageSettled_(item.recording) && stageSettled_(item.receipt);
 }
 
+// T-098: the same times as ORDER_CHECKS_MS and ORDER_SEND_LIMIT_MS in lib/donation/workflow.ts (tested).
+var ORDER_CHECKS_MS = [60000, 360000, 1260000, 4860000, 18000000];
+var ORDER_SEND_LIMIT_MS = 19800000;
+
+function orderCheckDue_(item, now) {
+  if (now - item.createdAt >= ORDER_SEND_LIMIT_MS) return true;
+  return ORDER_CHECKS_MS.some(function (ms) {
+    return item.createdAt + ms <= now && item.createdAt + ms > item.updatedAt;
+  });
+}
+
 function dueStage_(item, now) {
   var p = item.payment.state;
+  if (p === 'order-unknown') return orderCheckDue_(item, now) ? 'reconcile-order' : null;
   if (p === 'capture-unknown' || p === 'capture-pending') return 'reconcile-capture';
   var unsuccessful = paymentUnsuccessful_(item);
   if (p !== 'captured' && !unsuccessful) return null;
