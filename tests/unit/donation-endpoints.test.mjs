@@ -201,7 +201,7 @@ describe('POST /api/donate/order', () => {
       throw new Error('no call expected');
     };
     const body = orderBody();
-    // The real content (online payment off, fund codes null) is covered by the next test.
+    // The real content (online payment off) is covered by the next test.
     const cases = [
       [ENV, { ledgerFor: () => null }], // not connected to the ledger adapter (#164): default
       [ENV, { storeFor: () => null }], // nowhere to hold the donor's details
@@ -235,7 +235,7 @@ describe('POST /api/donate/order', () => {
       }),
     );
     assert.equal(res.status, 503);
-    assert.deepEqual(lines, ['[donate/order] not ready: onlinePayment,minimumGiftGbp,fundCode:general-donation (status 503)']);
+    assert.deepEqual(lines, ['[donate/order] not ready: onlinePayment (status 503)']);
   });
 
   it('a failed Turnstile check creates nothing', async () => {

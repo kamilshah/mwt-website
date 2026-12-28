@@ -11,9 +11,13 @@ describe('checkout settings (content/checkout.json)', () => {
 
   it('holds no figures the Treasurer has not supplied, and online payment is off', () => {
     assert.equal(settings.suggestedAmountsGbp, null, 'suggested amounts are [TBD – Treasurer]');
-    assert.equal(settings.minimumGiftGbp, null, 'minimum gift is [TBD – Treasurer]');
     assert.equal(settings.processingFee, null, 'processing-fee rate is [TBD – Treasurer]');
     assert.equal(settings.onlinePayment, false, 'online payment stays off until T-052 to T-058');
+  });
+
+  it('holds the £10 minimum gift with its source cited (owner for the Treasurer, 2026-12-28, #150)', () => {
+    assert.equal(settings.minimumGiftGbp, 10);
+    assert.match(settings._source, /minimumGiftGbp: owner for the Treasurer, 2026-12-28 \(#150\)/);
   });
 
   it('holds the owner-decided donor contribution (2%, #131 and #161) with its source cited', () => {

@@ -24,7 +24,7 @@
   - `/donate/` lists exactly the 13 canonical funds from `04-donation-and-payments.md` §2 (authoritative catalogue: `content/funds.json`; no Qurbani), sorted A to Z by default, with a Z to A option.
   - Search narrows the list by name or summary; "Confirmed Zakat-eligible funds only" shows only funds marked Yes (Madinah Project, Zakat).
   - Each fund has a page at `/product/<slug>/`; Fidyah shows "£7 per day (£210 for 30 days)" and its basket form works out the total from the number of days (T-051); Zakat shows the 612.36g silver nisab with its dated £ value (refreshed monthly, T-050) and a note to check the current silver price.
-  - Unconfirmed values (fund codes, Zakat eligibility, summaries, dates) show "[To be confirmed]"; each fund page can add the fund to the basket (`/donate/basket/`, T-051), with bank transfer and standing order offered as other ways to give (no "coming soon" note, owner 2026-12-02).
+  - Unconfirmed values (Zakat eligibility, summaries, dates) show "[To be confirmed]"; each fund page can add the fund to the basket (`/donate/basket/`, T-051), with bank transfer and standing order offered as other ways to give (no "coming soon" note, owner 2026-12-02).
 
 ### REQ-GA-001 – Gift Aid information and estimator
 - **Acceptance criteria:**
@@ -144,7 +144,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 - **Decisions (owner, 2026-12-02):** PayPal only; one-off online gifts only (monthly giving by standing order, `/bank-transfer/`); a basket of several funds; the Gift Aid declaration is made in checkout, before payment; the charity sends its own HTML receipt email from its own connected account (owner, 2026-12-06, #126); every completed donation is recorded in the private Sheet's Donations tab.
 - **Acceptance criteria (draft):**
   - **Basket.** Given a donor is on a fund page or `/donate/`, when they choose an amount and add the fund, then it appears in the basket with the fund name and amount, and the basket keeps its lines (fund slug and amount only, no personal data) when they move between pages. Lines can be changed or removed. Fidyah and Kaffarah amounts come from their £7-per-day calculator; the Zakat amount is typed in.
-  - **Amounts.** "Any amount" funds show suggested amount buttons plus an "Other" box. The button figures and the minimum gift are `[TBD – Treasurer]`; until they are approved only the "Other" box is shown.
+  - **Amounts.** "Any amount" funds show suggested amount buttons plus an "Other" box. The button figures are `[TBD – Treasurer]`; until they are approved only the "Other" box is shown. The minimum gift is £10 (owner for the Treasurer, 2026-12-28), checked for each fund's amount except Fidyah, which is priced by the day.
   - **Monthly.** Checkout offers no subscription. A "Give monthly" link goes to the standing order details on `/bank-transfer/`.
   - **Contribution to processing costs (owner, 2026-12-06, #131).** A box to add **2%** of the donation is ticked by default, and one tap unticks it. The percentage is a setting. The contribution and the new total are always shown next to the PayPal button, as a separate line from the gift.
     - It is worked out on the server, recorded separately from the donation, and never called PayPal's fee. PayPal's actual charge is recorded separately.

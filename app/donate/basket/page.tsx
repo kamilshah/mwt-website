@@ -23,7 +23,7 @@ export default function CheckoutPage() {
           <Link href="/">Home</Link> › <Link href="/donate/">Donate</Link> › Your basket
         </nav>
         <h1>Your basket</h1>
-        <Checkout funds={FUNDS.map((f) => ({ slug: f.slug, name: f.name, path: fundPath(f.slug) }))} settings={CHECKOUT_SETTINGS} />
+        <Checkout funds={FUNDS.map((f) => ({ slug: f.slug, name: f.name, path: fundPath(f.slug), dailyRateGbp: f.dailyRateGbp }))} settings={CHECKOUT_SETTINGS} />
       </div>
     </main>
   );

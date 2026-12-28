@@ -1,6 +1,5 @@
-// T-087: synthetic catalogue and settings for the donation tests. The real content/funds.json has no fund codes
-// yet (all null) and content/checkout.json has online payment off, so real order creation refuses; these fixtures
-// stand in for approved Treasurer settings. The codes below are made up and never used outside tests.
+// T-087: synthetic catalogue and settings for the donation tests. The real content/checkout.json has
+// online payment off, so real order creation refuses; these fixtures stand in for settings with it switched on. The codes below are made up and never used outside tests.
 import { priceOrder } from '../../lib/donation/pricing.ts';
 import { FORM_POSTCODE } from './privacy-samples.mjs';
 

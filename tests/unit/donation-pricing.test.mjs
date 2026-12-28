@@ -1,6 +1,6 @@
 // T-087 (#161, REQ-PAY-001): server-side pricing. The browser sends fund slugs and amounts only; names, codes,
 // the contribution and totals come from the catalogue and settings. Fails closed when settings are missing.
-// Synthetic catalogue and settings only (the real fund codes are all null, so real orders must refuse).
+// Synthetic catalogue and settings only (online payment is off, so real orders must refuse).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import funds from '../../content/funds.json' with { type: 'json' };
@@ -113,14 +113,13 @@ describe('donation pricing (T-087)', () => {
     });
   });
 
-  it('refuses every fund in the real repository today (fund codes and Treasurer settings are not yet set)', () => {
+  it('refuses every fund in the real repository today, only because online payment is off', () => {
     const settings = { onlinePayment: checkout.onlinePayment, minimumGiftGbp: checkout.minimumGiftGbp, donorContributionPercent: checkout.donorContributionPercent };
     for (const fund of funds.funds) {
       const r = priceOrder(basket([{ slug: fund.slug, amountPence: 2100 }]), settings, funds);
       assert.equal(r.ok, false, fund.slug);
       assert.equal(r.reason, 'not-ready', fund.slug);
-      assert.ok(r.missing.includes('onlinePayment') && r.missing.includes(`fundCode:${fund.slug}`), fund.slug);
-      assert.ok(!r.missing.includes('donorContributionPercent'));
+      assert.deepEqual(r.missing, ['onlinePayment'], fund.slug);
     }
   });
 

@@ -55,8 +55,24 @@ describe('canonical fund catalogue (specs/04 §2)', () => {
     assert.ok(!JSON.stringify(nisab).includes('379.66'), 'March 2022 figure must not be used');
   });
 
-  it('never invents fund codes: every code is null until the Treasurer sets it', () => {
-    for (const f of funds) assert.equal(f.code, null, `${f.name} code must stay [TBD]`);
+  it('has the approved fund codes, and a different one for every fund (specs/04 §2; owner for the Treasurer, 2026-12-28)', () => {
+    // Codes are recorded with donations, so these never change. A new fund takes the next number and is added here.
+    assert.deepEqual(Object.fromEntries(funds.map((f) => [f.slug, f.code])), {
+      'ahlul-bayth-fund': 'F01',
+      'education-fund': 'F02',
+      fidya: 'F03',
+      'general-donation': 'F04',
+      'housing-project': 'F05',
+      'interest-money': 'F06',
+      kaffarah: 'F07',
+      lillah: 'F08',
+      'madinah-project': 'F09',
+      'orphans-needy-children-fund': 'F10',
+      'ramadan-2027': 'F11',
+      sadaqah: 'F12',
+      zakat: 'F13',
+    });
+    assert.equal(new Set(funds.map((f) => f.code)).size, funds.length);
   });
 
   it('only states Zakat eligibility where the specs confirm it', () => {
