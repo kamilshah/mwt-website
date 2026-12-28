@@ -131,7 +131,7 @@ So visitors, or attackers, can't make the functions write to the Sheet or use up
 
 **What happens on an alert:** see the runbook in `specs/09` §6.
 
-**Failed contact queries (T-035, #133):** an enquiry whose email fails is not saved. The visitor is told it wasn't sent, and a failure event with no personal data is counted towards the alert above. Where alerts go and the uptime monitor: `[TBD]` (owner, `specs/11` §5.4).
+**Failed contact queries (T-035, #133):** an enquiry whose email fails is not saved. The visitor is told it wasn't sent, and a failure event with no personal data is counted towards the alert above. The code for this is built (T-035), but **no monitoring is running yet**. The owner still has to choose the uptime monitor, set who gets alerts (`ALERT_RECIPIENTS`), deploy the failure-events script and run its setup, and turn on Cloudflare's deployment notifications (`specs/11` §5.4).
 
 ### 7.1 Per-PR quality report (tasks T-020, T-021, implemented)
 Job `report` in workflow *Build on Pass* (`.github/workflows/build-on-pass.yml`; it reuses the build and compares page weight with `main`'s cached weights; config `lighthouserc.cjs`, scripts `scripts/page-weight.mjs` and `scripts/quality-report.mjs`) posts one bot comment per PR, updated on every push, comparing the build with the base branch. Accessibility checks are `tests/e2e/a11y.spec.mjs`:
