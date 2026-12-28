@@ -6,10 +6,11 @@
 // - create is idempotent on workRef: a repeated create returns the stored item, never a second one;
 // - update is compare-and-set on version: a stale writer gets a conflict, never a lost update;
 // - claim gives one worker an exclusive, expiring lease; an expired lease (a crashed worker) can be taken over;
-// - due lists unfinished items whose next step is due, oldest first, and never drops an item.
+// - due lists unfinished items whose next step is due, oldest first, and never drops an item;
+// - settled lists finished items whose temporary details still have to be removed (T-096).
 // Work items are PII-free (workflow.ts). Relative imports only.
 
-import { type WorkItem, type WorkflowEvent, type AuditEntry, applyEvent, dueStage, workflowComplete } from './workflow.ts';
+import { type WorkItem, type WorkflowEvent, type AuditEntry, applyEvent, dueStage, removalDue, workflowComplete } from './workflow.ts';
 
 export type UpdateResult = { ok: true; item: WorkItem } | { ok: false; reason: 'conflict' | 'not-found' };
 export type ClaimResult = { ok: true; leaseUntil: number } | { ok: false; reason: 'held' | 'not-found' };
@@ -25,6 +26,8 @@ export interface WorkLedger {
   release(workRef: string, worker: string): Promise<void>;
   /** Unfinished items with work due at `now`, oldest first, at most `limit`. */
   due(now: number, limit: number): Promise<WorkItem[]>;
+  /** Finished items whose temporary details are still to be removed at `now`, oldest first, at most `limit` (T-096). */
+  settled(now: number, limit: number): Promise<WorkItem[]>;
   /** Stored items the last `due` skipped because they can't be read (T-100). Absent when a ledger can't have any. */
   readonly unreadable?: number;
 }
@@ -68,8 +71,16 @@ export class MemoryLedger implements WorkLedger {
   }
 
   async due(now: number, limit: number) {
+    return this.list((item) => !workflowComplete(item) && dueStage(item, now) !== null, limit);
+  }
+
+  async settled(now: number, limit: number) {
+    return this.list((item) => removalDue(item, now), limit);
+  }
+
+  private list(wanted: (item: WorkItem) => boolean, limit: number) {
     return [...this.items.values()]
-      .filter((item) => !workflowComplete(item) && dueStage(item, now) !== null)
+      .filter(wanted)
       .sort((a, b) => a.createdAt - b.createdAt || a.workRef.localeCompare(b.workRef))
       .slice(0, limit)
       .map((item) => structuredClone(item));

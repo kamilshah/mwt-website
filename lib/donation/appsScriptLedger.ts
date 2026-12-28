@@ -251,6 +251,13 @@ export class AppsScriptLedger implements WorkLedger {
     }
     throw invalid();
   }
+
+  async settled(now: number, limit: number) {
+    if (!Number.isSafeInteger(limit) || limit < 1) return [];
+    const r = await this.call({ op: 'ledger.settled', now, limit: Math.min(limit, MAX_DUE) });
+    if (isObject(r) && Array.isArray(r.items) && r.items.every(isWorkItem)) return r.items as WorkItem[];
+    throw invalid();
+  }
 }
 
 /**

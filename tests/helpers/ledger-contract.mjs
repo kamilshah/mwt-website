@@ -95,4 +95,26 @@ export function ledgerContract(makeLedger) {
     assert.deepEqual(due, [ref(20), ref(21), ref(25), ref(26)]);
     assert.deepEqual(due, all.filter((i) => !workflowComplete(i) && dueStage(i, 100) !== null).map((i) => i.workRef));
   });
+
+  it('settled lists finished items whose details are still held, freely for an hour and then hourly (T-096)', async () => {
+    const ledger = await makeLedger();
+    const HOUR = 3_600_000;
+    const P = 'DP-0000000000000001';
+    const make = async (n, payloadRef, patch) => {
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef, now: n }));
+      assert.equal((await ledger.update(ref(n), item.version, { ...item, ...patch(item), version: item.version + 1 })).ok, true);
+    };
+    const paid = (i, recording, receipt, more = {}) => ({ payment: { ...i.payment, state: 'captured', captureId: 'SYNTH0CAPTURE01' }, recording: { ...i.recording, state: recording }, receipt: { ...i.receipt, state: receipt }, ...more });
+    await make(41, P, (i) => paid(i, 'done', 'manual'));
+    await make(40, P, (i) => ({ payment: { ...i.payment, state: 'failed' }, recording: { ...i.recording, state: 'done' } }));
+    await make(42, P, (i) => paid(i, 'done', 'done', { payloadRemoved: true }));
+    await make(43, null, (i) => paid(i, 'done', 'done'));
+    await make(44, P, (i) => paid(i, 'done', 'pending'));
+    await make(45, P, (i) => paid(i, 'done', 'done', { updatedAt: 10 * HOUR }));
+    const at = async (now, limit = 10) => (await ledger.settled(now, limit)).map((i) => i.workRef);
+    assert.deepEqual(await at(1000, 1), [ref(40)]);
+    assert.deepEqual(await at(HOUR), [ref(40), ref(41), ref(45)]);
+    assert.deepEqual(await at(2 * HOUR + 60_000), [ref(40), ref(41), ref(45)]);
+    assert.deepEqual(await at(2 * HOUR + 600_000), [ref(45)], 'between the hourly tries');
+  });
 }

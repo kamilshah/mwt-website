@@ -1,0 +1,431 @@
+// T-096 (#188, REQ-PAY-001): the scheduled run, end to end. The real endpoint works against both sandboxed scripts, the
+// encrypted store over a local database, a mocked PayPal and a mocked Gmail, with one clock. Synthetic data only.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { MAX_RUN_BYTES, handleRun } from '../../functions/api/donate/run.ts';
+import { GMAIL_SEND_URL, GOOGLE_TOKEN_URL } from '../../lib/contact/gmail.ts';
+import { signRecord } from '../../lib/contact/sheet.ts';
+import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
+import { checkoutDetails, parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
+import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
+import { recordEvent } from '../../lib/donation/ledger.ts';
+import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import funds from '../../content/funds.json' with { type: 'json' };
+import { localD1 } from '../helpers/d1-sqlite.mjs';
+import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
+import { DONOR } from '../helpers/donation-fixtures.mjs';
+import { ENV as PAYPAL_ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
+import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
+
+const RUN_URL = 'https://mercywelfaretrust.com/api/donate/run';
+const RUN_SECRET = 'run-'.repeat(10);
+const GA_SECRET = 'test-giftaid-secret';
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const T0 = Date.UTC(2026, 11, 28, 12);
+const FUND = funds.funds[0];
+const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
+
+function world() {
+  const clock = { now: T0 };
+  const script = loadDonationsScript({ clock });
+  const ga = loadGiftAidScript({ secret: GA_SECRET, clock });
+  script.context.setup();
+  const pp = fakePayPal();
+  const mail = { sent: [], mode: 'ok' };
+  const count = { external: 0 };
+  const fetch = async (url, init) => {
+    count.external += /script\.google\.com/.test(url) ? 2 : 1; // the scripts answer with a redirect, which counts too
+    if (url === GIFTAID_URL) return ga.fetch(url, init);
+    if (url === LEDGER_ENV.DONATION_LEDGER_URL) return script.fetch(url, init);
+    if (url === GOOGLE_TOKEN_URL) return Response.json({ access_token: 'SYNTHETIC' });
+    if (url === GMAIL_SEND_URL) {
+      if (mail.mode === 'refused') return new Response('', { status: 429 });
+      mail.sent.push(Buffer.from(JSON.parse(init.body).raw, 'base64url').toString());
+      if (mail.mode === 'lost') throw new Error('connection dropped');
+      return Response.json({ id: mail.sent.length.toString(16).padStart(16, '0') });
+    }
+    return pp.fetch(url, init);
+  };
+  const env = {
+    ...LEDGER_ENV,
+    ...PAYPAL_ENV,
+    GIFTAID_SHEETS_WEBHOOK_URL: GIFTAID_URL,
+    GIFTAID_SHEETS_WEBHOOK_SECRET: GA_SECRET,
+    DONATION_STORE_DB: localD1(),
+    DONATION_STORE_KEY: `1:${Buffer.alloc(32, 7).toString('base64')}`,
+    GMAIL_CLIENT_ID: 'SYNTHETIC',
+    GMAIL_CLIENT_SECRET: 'SYNTHETIC',
+    GMAIL_REFRESH_TOKEN: 'SYNTHETIC',
+    CONTACT_FROM_EMAIL: ['sender', 'example.org'].join('@'),
+    RECEIPT_TEST_RECIPIENTS: DONOR.email,
+    DONATION_PROCESSING: 'on',
+    DONATION_RUN_SECRET: RUN_SECRET,
+  };
+  const { ledger } = appsScriptLedger(LEDGER_ENV, script.fetch, { now: () => clock.now });
+  const { store } = donationDetailsStore(env, { parse: parseCheckoutDetails, gate: async () => null });
+  const w = { clock, script, ga, pp, mail, env, ledger, store, count, logs: [], pick: 0 };
+  /** A checkout with its details saved; `events` take the payment further. */
+  w.donation = async (n, events = [], orderId = `ORDER${n}`) => {
+    const payloadRef = `DP-${n.toString(16).padStart(16, '0')}`;
+    const order = { currency: 'GBP', lines: [{ slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500 }], contributionPence: 50, donationPence: 2500, contributionPercent: 2, totalPence: 2550 };
+    const details = checkoutDetails({ submissionId: '', donor: { ...DONOR, emailUpdates: true, noPost: false }, giftAid: true }, order, 'v1');
+    assert.equal((await store.save({ workRef: ref(n), payloadRef }, details, clock.now)).status, 'saved');
+    const item = [{ type: 'order-created', orderId }, ...events].reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
+    await ledger.create(item);
+    return item;
+  };
+  w.paid = (n) => w.donation(n, [{ type: 'capture-verified', captureId: `SYNTH0CAPTURE${n}0`, amountPence: 2550, currency: 'GBP' }]);
+  w.body = async (over = {}, secret = RUN_SECRET) => {
+    const { ts = clock.now, id = 'RN-00000000000000a1', record = { op: 'donation.run' } } = over;
+    return { v: 1, ts, id, record, sig: await signRecord(secret, ts, id, record), ...over };
+  };
+  w.call = async (body, { envOver = {}, fetchOver = fetch, method = 'POST' } = {}) => {
+    const init = { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) };
+    const { result, lines } = await captureLogs(() => handleRun(new Request(RUN_URL, init), { ...env, ...envOver }, { fetch: fetchOver, now: () => clock.now, random: () => w.pick }));
+    w.logs.push(...lines);
+    return { status: result.status, ...(await result.json()) };
+  };
+  w.run = async (over) => w.call(await w.body(), over);
+  /** Runs until nothing more moves on, as the trigger does. */
+  w.runAll = async () => {
+    for (let i = 0; i < 10; i++) if (!(await w.run()).more) return;
+  };
+  w.item = (n) => ledger.get(ref(n));
+  w.rows = () => script.sheets.Donations.data.length - 1;
+  w.held = async (n) => (await store.read({ workRef: ref(n), payloadRef: `DP-${n.toString(16).padStart(16, '0')}` })).status;
+  return w;
+}
+
+const states = (i) => [i.payment.state, i.recording.state, i.receipt.state, i.payloadRemoved];
+
+describe('the scheduled run: a paid donation (T-096, #188)', () => {
+  it('is recorded, receipted and its details removed, one step a call, then nothing is left to do', async () => {
+    const w = world();
+    await w.paid(1);
+    assert.deepEqual(await w.run(), { status: 200, ok: true, more: true });
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'pending', false]);
+    assert.equal(w.rows(), 1);
+    assert.equal(w.ga.sheets.Donations.data.length, 2, 'fed to the Gift Aid Sheet');
+    await w.run();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', false]);
+    assert.equal(w.mail.sent.length, 1);
+    assert.ok(w.mail.sent[0].includes(DONOR.email));
+    assert.equal(await w.held(1), 'found');
+    await w.run();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
+    assert.equal(await w.held(1), 'removed');
+    const before = w.pp.calls.length;
+    assert.deepEqual(await w.run(), { status: 200, ok: true, more: false });
+    assert.equal(w.rows(), 1);
+    assert.equal(w.mail.sent.length, 1);
+    assert.equal(w.pp.calls.length, before);
+  });
+
+  it('each call stays inside Cloudflare’s 50 outgoing requests, also when an earlier recording must be looked up', async () => {
+    const w = world();
+    const item = await w.paid(1);
+    await recordEvent(w.ledger, item.workRef, { type: 'stage-started', stage: 'recording' }, T0);
+    let most = 0;
+    for (let i = 0; i < 4; i++) {
+      w.count.external = 0;
+      await w.run();
+      most = Math.max(most, w.count.external);
+    }
+    assert.equal((await w.item(1)).payloadRemoved, true);
+    assert.ok(most > 10 && most <= 30, `most: ${most}`);
+  });
+
+  it('a recording that fails recovers on the retry schedule', async () => {
+    const w = world();
+    await w.paid(1);
+    const broken = { DONATION_STORE_KEY: `2:${Buffer.alloc(32, 9).toString('base64')}` };
+    assert.equal((await w.run({ envOver: broken })).more, false);
+    assert.equal((await w.item(1)).recording.attempts, 1);
+    await w.run();
+    assert.equal(w.rows(), 0, 'not before the first retry time');
+    w.clock.now += MIN;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
+    assert.equal(w.rows(), 1);
+  });
+
+  it('a refused receipt is sent again later; one that may have gone out never is', async () => {
+    const w = world();
+    await w.paid(1);
+    w.mail.mode = 'refused';
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'pending', false]);
+    w.clock.now += MIN;
+    w.mail.mode = 'lost';
+    await w.runAll();
+    assert.equal((await w.item(1)).receipt.state, 'uncertain');
+    w.mail.mode = 'ok';
+    for (let i = 0; i < 12; i++) {
+      w.clock.now += 6 * HOUR;
+      await w.runAll();
+    }
+    assert.equal(w.mail.sent.length, 1, 'never repeated');
+    assert.equal((await w.item(1)).receipt.state, 'uncertain', 'left for the owner');
+    assert.equal(await w.held(1), 'found');
+    assert.equal(w.rows(), 1);
+  });
+
+  it('a run that stopped mid-step is picked up when its lease ends, and nothing is recorded twice', async () => {
+    const w = world();
+    await w.paid(1);
+    let calls = 0;
+    const dying = async (url, init) => {
+      const { op } = JSON.parse(init.body).record;
+      if (op === 'donation.record') await w.script.fetch(url, init); // the rows are written…
+      if (op === 'donation.record' || calls > 0) {
+        calls += 1;
+        throw new Error('stopped'); // …and everything after that is lost, the lease's release included
+      }
+      return w.script.fetch(url, init);
+    };
+    assert.equal((await w.run({ fetchOver: dying })).status, 503);
+    assert.equal((await w.item(1)).recording.state, 'in-progress');
+    await w.run();
+    assert.equal((await w.item(1)).recording.state, 'in-progress', 'the lease still holds');
+    w.clock.now += 5 * MIN + 1;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
+    assert.equal(w.rows(), 1);
+  });
+
+  it('runs that overlap do each step once', async () => {
+    const w = world();
+    await w.paid(1);
+    for (let i = 0; i < 5; i++) await Promise.all([w.run(), w.run(), w.run()]);
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
+    assert.equal(w.rows(), 1);
+    assert.equal(w.mail.sent.length, 1);
+  });
+});
+
+describe('the scheduled run: payments without an outcome (T-096, #188)', () => {
+  /** An order at PayPal whose capture was asked for and never confirmed. */
+  async function unknown(w, status, capture) {
+    w.pp.orders.set('ORDER1', { id: 'ORDER1', status, workRef: ref(1), amountPence: 2550, capture: capture ?? null });
+    await w.donation(1, [{ type: 'capture-requested' }, { type: 'capture-unknown' }]);
+  }
+
+  it('waits 5 minutes, then asks PayPal and carries on when it was paid', async () => {
+    const w = world();
+    await unknown(w, 'COMPLETED', { id: 'SYNTH0CAPTURE01', status: 'COMPLETED' });
+    w.clock.now += 5 * MIN - 1;
+    assert.deepEqual(await w.run(), { status: 200, ok: true, more: false });
+    assert.equal(w.pp.calls.length, 0);
+    w.clock.now += 1;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
+    assert.equal(w.pp.captureCalls().length, 0, 'read only');
+    assert.equal(w.pp.createCalls().length, 0);
+  });
+
+  it('never captured: the unsuccessful record is written without an address, no receipt, and the details go', async () => {
+    const w = world();
+    await unknown(w, 'APPROVED');
+    w.clock.now += 5 * MIN;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['failed', 'done', 'not-started', true]);
+    assert.equal(w.rows(), 1);
+    assert.ok(!JSON.stringify(w.script.sheets.Donations.data[1]).includes(DONOR.street));
+    assert.equal(w.mail.sent.length, 0);
+    assert.equal(w.pp.captureCalls().length, 0);
+  });
+
+  it('an answer that can’t be trusted changes nothing, and after an hour is asked for only hourly', async () => {
+    const w = world();
+    await unknown(w, 'COMPLETED', { id: 'SYNTH0CAPTURE01', status: 'COMPLETED' });
+    w.pp.orders.get('ORDER1').amountPence = 9999;
+    w.clock.now += 5 * MIN;
+    await w.run();
+    assert.equal((await w.item(1)).payment.state, 'capture-unknown');
+    assert.ok(w.logs.some((l) => l.includes('paypal check: mismatch')));
+    const calls = w.pp.calls.length;
+    w.clock.now = T0 + 90 * MIN;
+    await w.run();
+    assert.equal(w.pp.calls.length, calls);
+    w.clock.now = T0 + 2 * HOUR;
+    await w.run();
+    assert.ok(w.pp.calls.length > calls);
+  });
+
+  it('a stuck item can’t hold up another: any waiting item can be picked', async () => {
+    const w = world();
+    await unknown(w, 'COMPLETED', { id: 'SYNTH0CAPTURE01', status: 'PENDING' });
+    w.clock.now += 5 * MIN;
+    await w.paid(2);
+    assert.deepEqual(await w.run(), { status: 200, ok: true, more: true });
+    assert.equal((await w.item(2)).recording.state, 'pending', 'the first was picked');
+    w.pick = 0.99;
+    await w.run();
+    assert.equal((await w.item(2)).recording.state, 'done');
+  });
+
+  it('details whose permanent record is missing are kept', async () => {
+    const w = world();
+    await w.paid(1);
+    await w.run();
+    await w.run();
+    w.script.sheets.Donations.data.splice(1);
+    assert.equal((await w.run()).more, false);
+    assert.equal(await w.held(1), 'found');
+    assert.equal((await w.item(1)).payloadRemoved, false);
+  });
+});
+
+describe('the scheduled run: who may start it (T-096, #188)', () => {
+  it('off, or any setting missing: 503 and no outgoing request', async () => {
+    const w = world();
+    await w.paid(1);
+    const missing = Object.keys(w.env).filter((k) => !['DONATION_PROCESSING', 'DONATION_RUN_SECRET', 'PAYPAL_WEBHOOK_ID', 'RECEIPT_TEST_RECIPIENTS', 'PAYPAL_MODE', 'PAYPAL_LIVE_APPROVED', 'TURNSTILE_SECRET_KEY'].includes(k));
+    const cases = [
+      ...[undefined, '', 'true', 'ON', 'off'].map((v) => ({ DONATION_PROCESSING: v })),
+      ...[undefined, '', 'short', w.env.DONATION_LEDGER_SECRET].map((v) => ({ DONATION_RUN_SECRET: v })),
+      ...missing.map((k) => ({ [k]: undefined })),
+    ];
+    w.count.external = 0;
+    for (const envOver of cases) assert.equal((await w.run({ envOver })).status, 503, JSON.stringify(Object.keys(envOver)));
+    const long = 'x'.repeat(40);
+    assert.equal((await w.call(await w.body({}, long), { envOver: { DONATION_RUN_SECRET: long, DONATION_LEDGER_SECRET: long } })).status, 503, 'the ledger’s secret is refused');
+    assert.equal(w.count.external, 0);
+  });
+
+  it('refuses anything not signed, fresh and exactly this request, without an outgoing request', async () => {
+    const w = world();
+    await w.paid(1);
+    const good = await w.body();
+    const bad = [
+      'not json', '', '[]', 'null', { ...good, sig: undefined }, { ...good, sig: good.sig.replace(/.$/, (c) => (c === '0' ? '1' : '0')) },
+      { ...good, ts: T0 + 1 }, { ...good, id: 'RN-00000000000000a2' }, { ...good, v: 2 }, await w.body({}, 'y'.repeat(40)),
+      await w.body({ ts: T0 - 5 * MIN - 1 }), await w.body({ ts: T0 + 5 * MIN + 1 }), await w.body({ ts: String(T0) }), await w.body({ id: 'DR-00000000000000a1' }),
+      await w.body({ record: { op: 'ledger.due' } }), await w.body({ record: { op: 'donation.run', workRef: ref(1) } }), { ...good, extra: 'x'.repeat(MAX_RUN_BYTES) },
+    ];
+    w.count.external = 0;
+    for (const [i, body] of bad.entries()) assert.equal((await w.call(body)).status, 401, `case ${i}`);
+    assert.equal((await w.call(null, { method: 'GET' })).status, 405);
+    assert.equal(w.count.external, 0);
+  });
+
+  it('the same request again does only what is already due', async () => {
+    const w = world();
+    await w.paid(1);
+    const body = await w.body();
+    for (let i = 0; i < 6; i++) assert.equal((await w.call(body)).status, 200);
+    assert.equal(w.rows(), 1);
+    assert.equal(w.mail.sent.length, 1);
+  });
+
+  it('logs hold fixed labels and work references only', async () => {
+    const w = world();
+    await w.paid(1);
+    await w.runAll();
+    assert.ok(w.logs.length >= 3);
+    for (const line of w.logs) {
+      assert.match(line, /^\[donate\/run\] [a-z -]+(: [a-z -]+)?( DW-[0-9a-f]{16})?( \(status \d{3}\))?$/);
+      for (const secret of [...Object.values(DONOR), RUN_SECRET]) assert.ok(!line.includes(secret));
+    }
+  });
+});
+
+describe('Donations.gs: the one-minute trigger (T-096, #188)', () => {
+  async function ready() {
+    const w = world();
+    Object.assign(w.script.props, { RUN_URL, RUN_SECRET });
+    return w;
+  }
+
+  it('calls the website only when there is work, with a request the website accepts', async () => {
+    const w = await ready();
+    w.script.context.processDonations();
+    assert.equal(w.script.outgoing.calls.length, 0, 'nothing due');
+    await w.paid(1);
+    w.script.context.processDonations();
+    const [{ url, options }] = w.script.outgoing.calls;
+    assert.equal(w.script.outgoing.calls.length, 1, 'the answer didn’t say there is more');
+    assert.equal(url, RUN_URL);
+    assert.equal(options.followRedirects, false);
+    assert.equal((await w.call(options.payload)).status, 200);
+    assert.deepEqual(Object.keys(JSON.parse(options.payload)), ['v', 'ts', 'id', 'record', 'sig']);
+    assert.deepEqual(JSON.parse(options.payload).record, { op: 'donation.run' });
+  });
+
+  it('also calls when only details are left to remove', async () => {
+    const w = await ready();
+    await w.paid(1);
+    await w.run();
+    await w.run();
+    w.script.context.processDonations();
+    assert.equal(w.script.outgoing.calls.length, 1);
+    await w.run();
+    w.script.context.processDonations();
+    assert.equal(w.script.outgoing.calls.length, 1);
+  });
+
+  it('repeats while there is more, at most 10 times or 40 seconds, and stops on any problem', async () => {
+    const more = { code: 200, text: '{"ok":true,"more":true}' };
+    const cases = [
+      [() => more, 10],
+      [(n) => (n < 3 ? more : { code: 200, text: '{"ok":true,"more":false}' }), 3],
+      [() => ({ code: 503, text: '{"more":true}' }), 1],
+      [() => ({ code: 200, text: '<html>' }), 1],
+      [() => { throw new Error('unreachable'); }, 1],
+    ];
+    for (const [answer, expected] of cases) {
+      const w = await ready();
+      await w.paid(1);
+      w.script.outgoing.answer = answer;
+      w.script.context.processDonations();
+      assert.equal(w.script.outgoing.calls.length, expected);
+    }
+    const w = await ready();
+    await w.paid(1);
+    w.script.outgoing.answer = () => {
+      w.clock.now += 15_000;
+      return more;
+    };
+    w.script.context.processDonations();
+    assert.equal(w.script.outgoing.calls.length, 3);
+  });
+
+  it('does nothing until both settings are right', async () => {
+    for (const change of [{ RUN_URL: undefined }, { RUN_SECRET: undefined }, { RUN_URL: RUN_URL.replace('https', 'http') }, { RUN_URL: `${RUN_URL}?x=1` }, { RUN_URL: `https://user@${RUN_URL.slice(8)}` }]) {
+      const w = await ready();
+      await w.paid(1);
+      Object.assign(w.script.props, change);
+      w.script.context.processDonations();
+      assert.equal(w.script.outgoing.calls.length, 0);
+    }
+  });
+
+  it('has no trigger until it is started, only one after that, and none once stopped', () => {
+    const { script } = world();
+    assert.equal(script.triggers.length, 0, 'setup doesn’t start it');
+    script.context.startProcessing();
+    script.context.startProcessing();
+    assert.deepEqual(script.triggers.map((t) => [t.getHandlerFunction(), t.minutes]), [['processDonations', 1]]);
+    script.context.stopProcessing();
+    assert.equal(script.triggers.length, 0);
+  });
+
+  it('shows a new secret once and never logs it; replacing one needs a yes', () => {
+    const { script } = world(); // the sandbox has no Logger or console, so writing to a log would throw
+    script.context.generateRunSecret();
+    const first = script.props.RUN_SECRET;
+    assert.match(first, /^[0-9a-f]{64}$/);
+    assert.equal(script.dialogs.length, 1);
+    assert.equal(script.dialogs[0].text, first);
+    for (const reply of ['no', undefined]) {
+      script.dialogs.reply = reply;
+      script.context.generateRunSecret();
+      assert.equal(script.props.RUN_SECRET, first);
+      assert.ok(!script.dialogs.at(-1).text.includes(first));
+    }
+    script.dialogs.reply = 'yes';
+    script.context.generateRunSecret();
+    assert.notEqual(script.props.RUN_SECRET, first);
+  });
+});

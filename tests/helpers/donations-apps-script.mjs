@@ -54,6 +54,11 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
   const props = secret ? { WEBHOOK_SECRET: secret } : {};
   const sheets = {};
   const lockLog = [];
+  // The one-minute trigger (T-096): `outgoing.answer` decides what the website's reply is.
+  const outgoing = { calls: [], answer: () => ({ code: 200, text: '{}' }) };
+  const triggers = [];
+  const dialogs = [];
+  let ids = 0;
   const context = {
     Date: class extends Date {
       constructor(...a) {
@@ -72,10 +77,31 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     isFinite,
     isNaN,
     Utilities: {
+      getUuid: () => `${(++ids).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`,
       computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => (props[k] = v) }) },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        outgoing.calls.push({ url, options });
+        const { code, text } = outgoing.answer(outgoing.calls.length);
+        return { getResponseCode: () => code, getContentText: () => text };
+      },
+    },
+    ScriptApp: {
+      getProjectTriggers: () => [...triggers],
+      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: (name) => ({ timeBased: () => ({ everyMinutes: (minutes) => ({ create: () => triggers.push({ minutes, getHandlerFunction: () => name }) }) }) }),
+    },
     SpreadsheetApp: {
+      getUi: () => ({
+        Button: { YES: 'yes', NO: 'no' },
+        ButtonSet: { OK: 'ok', YES_NO: 'yes-no' },
+        alert: (title, text, buttons) => {
+          dialogs.push({ title, text, buttons });
+          return dialogs.reply;
+        },
+      }),
       getActiveSpreadsheet: () => ({
         getSheetByName: (name) => sheets[name] ?? null,
         insertSheet: (name) => (sheets[name] = makeSheet([])),
@@ -116,7 +142,7 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     return { ok: true, status: 200, text: async () => text };
   };
 
-  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props };
+  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props, outgoing, triggers, dialogs };
 }
 
 /** A signed request body, signed like lib/contact/sheet.ts signRecord. */

@@ -1,0 +1,181 @@
+// Cloudflare Pages Function: POST /api/donate/run (T-096, #188, REQ-PAY-001). The donations script calls this every
+// minute when work is due; browsers and donors never do. docs/DONATION-RECOVERY.md, "The scheduler".
+// 1. Off unless DONATION_PROCESSING is exactly "on" and DONATION_RUN_SECRET is set: 503, and the request isn't read.
+// 2. The request must be signed with that secret and under 5 minutes old. It names no donation, so a repeated request
+//    can only do work that is already due.
+// 3. Every setting must be present, or nothing runs.
+// 4. One piece of work is done (lib/donation/run.ts). It never creates or captures an order, so it runs whether or not
+//    online payment is on: earlier payments are still checked, recorded and receipted (specs/04 §3).
+// Logs carry fixed labels, status codes and opaque work references only.
+
+import { type GmailEnv, type GmailFetch, gmailConfigured } from '../../../lib/contact/gmail.ts';
+import { signRecord } from '../../../lib/contact/sheet.ts';
+import { type DonationScriptFetch, appsScriptLedger } from '../../../lib/donation/appsScriptLedger.ts';
+import { type CheckoutDetails, parseCheckoutDetails, storedDetailsSource } from '../../../lib/donation/checkoutDetails.ts';
+import { type StoreEnv, donationDetailsStore } from '../../../lib/donation/d1Store.ts';
+import { json, logEvent, readJsonBody } from '../../../lib/donation/http.ts';
+import type { WorkLedger } from '../../../lib/donation/ledger.ts';
+import type { ProcessorSteps } from '../../../lib/donation/processor.ts';
+import { type ReceiptEnv, sendReceipt } from '../../../lib/donation/receipt.ts';
+import { type DonationRecorder, type RecorderEnv, donationRecorder } from '../../../lib/donation/recording.ts';
+import { runOnce } from '../../../lib/donation/run.ts';
+import { type TemporaryStore, donationSettlementGate, removeSettledDetails } from '../../../lib/donation/temporaryStore.ts';
+import { type NotificationSender, createGmailSender } from '../../../lib/notify/sender.ts';
+import { type PayPalClient, type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
+import { assessCapture } from '../../../lib/paypal/verify.ts';
+
+export type RunEnv = PayPalEnv &
+  RecorderEnv &
+  StoreEnv &
+  GmailEnv &
+  ReceiptEnv & {
+    /** The mailbox that sends the receipts (docs/GMAIL-SETUP.md). */
+    CONTACT_FROM_EMAIL?: string;
+    /** The switch. Anything but exactly "on" means off. */
+    DONATION_PROCESSING?: string;
+    /** Signs the scheduler's requests. Its own secret, never the ledger's. */
+    DONATION_RUN_SECRET?: string;
+  };
+
+export type RunDeps = { fetch: typeof fetch; now: () => number; random: () => number };
+
+export const MAX_RUN_BYTES = 1_000;
+/** The same window as the scripts' own requests. */
+export const MAX_RUN_AGE_MS = 300_000;
+const MAIL_TIMEOUT_MS = 20_000;
+const MIN_SECRET_LENGTH = 32;
+
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function signedAndFresh(request: Request, secret: string, now: number): Promise<boolean> {
+  try {
+    const { v, ts, id, record, sig } = (await readJsonBody(request, MAX_RUN_BYTES)).value as Record<string, unknown>;
+    if (v !== 1 || typeof ts !== 'number' || !(Math.abs(now - ts) <= MAX_RUN_AGE_MS)) return false;
+    if (typeof id !== 'string' || !/^RN-[0-9a-f]{16}$/.test(id) || typeof sig !== 'string') return false;
+    if (JSON.stringify(record) !== '{"op":"donation.run"}') return false;
+    return sameText(sig, await signRecord(secret, ts, id, record as object));
+  } catch {
+    return false;
+  }
+}
+
+type Parts = { ledger: WorkLedger; recorder: DonationRecorder; paypal: PayPalClient; store: TemporaryStore<CheckoutDetails>; sender: NotificationSender };
+
+/** Everything a run needs, or the name of the first part that isn't configured. */
+function connect(env: RunEnv, deps: RunDeps): Parts | string {
+  const scriptFetch = deps.fetch as unknown as DonationScriptFetch;
+  const ledger = appsScriptLedger(env, scriptFetch, { now: deps.now });
+  if (ledger.status === 'off') return 'ledger';
+  const paypal = createPayPalClient(env, deps.fetch as unknown as PayPalFetch);
+  if (!paypal.ok) return 'paypal';
+  if (!env.CONTACT_FROM_EMAIL || !gmailConfigured(env)) return 'mail';
+  // The recorder reads the store, and the store's guard asks the recorder, so each looks the other up when it is used.
+  let recorder: DonationRecorder | null = null;
+  const store = donationDetailsStore<CheckoutDetails>(env, {
+    parse: parseCheckoutDetails,
+    gate: donationSettlementGate({
+      ledger: ledger.ledger,
+      lookupRecord: async (item) => (recorder ? recorder.lookupRecord(item) : { status: 'failed', failure: 'misconfigured' }),
+    }),
+  });
+  if (store.status === 'off') return 'details store';
+  const recording = donationRecorder(env, scriptFetch, { now: deps.now, details: storedDetailsSource(store.store) });
+  if (recording.status === 'off') return 'recording';
+  recorder = recording.recorder;
+  const sender = createGmailSender({ from: env.CONTACT_FROM_EMAIL, env, fetch: deps.fetch as unknown as GmailFetch, timeoutMs: MAIL_TIMEOUT_MS });
+  return { ledger: ledger.ledger, recorder, paypal: paypal.value, store: store.store, sender };
+}
+
+function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv, log: (label: string) => void): ProcessorSteps {
+  return {
+    /** Asks PayPal what happened to the order. Read only. */
+    async reconcileCapture(item) {
+      const { orderId } = item.payment;
+      if (!orderId) return { status: 'unknown' };
+      const order = await paypal.getOrder(orderId);
+      if (!order.ok) {
+        log(`paypal check ${order.failure}`);
+        return { status: 'unknown' };
+      }
+      const found = assessCapture(order.value, { orderId, workRef: item.workRef, amountPence: item.amountPence });
+      if (found.outcome === 'paid') return { status: 'captured', captureId: found.captureId, amountPence: found.amountPence, currency: found.currency };
+      // Never captured, and the time a capture could still be under way has passed (the grace period).
+      if (found.outcome === 'failed' || found.outcome === 'approved' || found.outcome === 'not-approved') return { status: 'not-captured' };
+      log(`paypal check: ${found.outcome} ${item.workRef}`);
+      return { status: 'unknown' };
+    },
+    record: (item) => recorder.record(item),
+    recordUnsuccessful: (item) => recorder.recordUnsuccessful(item),
+    lookupRecord: (item) => recorder.lookupRecord(item),
+    async sendReceipt(item) {
+      if (!item.payloadRef) return { status: 'failed', failure: 'invalid-response' };
+      const stored = await store.read({ workRef: item.workRef, payloadRef: item.payloadRef });
+      if (stored.status !== 'found') return { status: 'failed', failure: stored.status === 'failed' ? 'unavailable' : 'invalid-response' };
+      const { donor, order } = stored.contents;
+      const sent = await sendReceipt({
+        item,
+        sender,
+        env,
+        payload: {
+          name: [donor.title, donor.firstName, donor.surname].filter(Boolean).join(' '),
+          email: donor.email,
+          lines: order.lines.map((l) => ({ fundSlug: l.slug, amountPence: l.amountPence })),
+          contributionPence: order.contributionPence,
+          giftAidRef: null, // the declaration made at checkout gets its reference with #225
+        },
+      });
+      // The workflow starts a receipt only once the recording is settled, so this can't happen here. Nothing was sent.
+      return sent.status === 'not-ready' ? { status: 'failed', failure: 'rejected' } : sent;
+    },
+    // The send-only Gmail permission can't search the Sent folder. "Could not tell" keeps the receipt in the recovery
+    // view for the owner, and it is never sent twice.
+    lookupReceipt: async () => ({ status: 'failed', failure: 'unavailable' }),
+  };
+}
+
+export async function handleRun(request: Request, env: RunEnv, overrides: Partial<RunDeps> = {}): Promise<Response> {
+  const deps: RunDeps = { fetch: (...args) => fetch(...args), now: Date.now, random: Math.random, ...overrides };
+  const log = (event: string, status?: number) => logEvent('run', event, status);
+  if (request.method !== 'POST') return json(405, { ok: false });
+
+  const secret = env.DONATION_RUN_SECRET ?? '';
+  if (env.DONATION_PROCESSING !== 'on' || secret.length < MIN_SECRET_LENGTH || secret === env.DONATION_LEDGER_SECRET) {
+    log('off', 503);
+    return json(503, { ok: false });
+  }
+  if (!(await signedAndFresh(request, secret, deps.now()))) {
+    log('rejected: signature', 401);
+    return json(401, { ok: false });
+  }
+  const parts = connect(env, deps);
+  if (typeof parts === 'string') {
+    log(`not configured: ${parts}`, 503);
+    return json(503, { ok: false });
+  }
+
+  try {
+    const now = deps.now();
+    const { ledger, store } = parts;
+    const result = await runOnce({
+      ledger,
+      steps: connectedSteps(parts, env, log),
+      removeDetails: async ({ workRef, payloadRef }) =>
+        payloadRef !== null && (await removeSettledDetails({ store, ledger, ref: { workRef, payloadRef }, now })).status === 'removed',
+      now,
+      random: deps.random,
+    });
+    if (result.unreadable > 0) log(`unreadable rows: ${result.unreadable}`);
+    if (result.did) log(`${result.did.step}: ${result.did.outcome} ${result.did.workRef}`, 200);
+    return json(200, { ok: true, more: result.more });
+  } catch {
+    log('ledger error', 503);
+    return json(503, { ok: false });
+  }
+}
+
+export const onRequestPost = ({ request, env }: { request: Request; env: RunEnv }) => handleRun(request, env);
