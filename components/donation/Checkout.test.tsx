@@ -13,7 +13,7 @@ const FUNDS = [
   { slug: 'fidya', name: 'Fidyah', path: '/product/fidya/', dailyRateGbp: 7 },
 ];
 const SLUGS = FUNDS.map((f) => f.slug);
-const TBD: CheckoutSettings = { suggestedAmountsGbp: null, minimumGiftGbp: null, processingFee: null, onlinePayment: false };
+const TBD: CheckoutSettings = { suggestedAmountsGbp: null, minimumGiftGbp: null, onlinePayment: false };
 
 const stored = () => JSON.parse(window.localStorage.getItem(BASKET_KEY) ?? '[]');
 const seed = (lines: unknown) => window.localStorage.setItem(BASKET_KEY, JSON.stringify(lines));
@@ -190,19 +190,6 @@ describe('Checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(window.localStorage.getItem(BASKET_KEY)).not.toContain(FORM_POSTCODE);
-  });
-
-  it('the fee box is ticked by default with the fee and total shown, and appears only once a rate is set', () => {
-    seed([{ slug: 'zakat', amountPence: 2000 }]);
-    const { unmount } = render(<Checkout funds={FUNDS} settings={TBD} />);
-    expect(screen.queryByLabelText(/processing fee/)).toBeNull();
-    unmount();
-    render(<Checkout funds={FUNDS} settings={{ ...TBD, processingFee: { percent: 2.9, fixedGbp: 0.3 } }} />);
-    const box = screen.getByLabelText(/to cover the payment processing fee/);
-    expect(box).toBeChecked();
-    expect(screen.getByText(/Total to pay/)).toHaveTextContent(/donations £20\.00 \+ processing fee £0\.\d\d/);
-    fireEvent.click(box);
-    expect(screen.getByText(/Total to pay/)).toHaveTextContent(/^Total to pay: £20\.00$/);
   });
 
   it('refuses to continue with an empty basket', () => {

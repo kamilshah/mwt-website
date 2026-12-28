@@ -170,7 +170,7 @@ Built and tested with a mocked PayPal only. **Switched off:** the functions answ
 - **Donor contribution:** `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review) of the donation. It is itemised as its own line and removed when the donor unticks it.
   - It is a gift to the charity. It is never described as, or calculated as, PayPal's fee.
   - **Rounding:** to the nearest penny, halves up, in whole hundredths of a percent, so there's no floating-point error. For example, 2% of £10.25 is 20.5p, which becomes 21p.
-- **Fails closed:** when a setting is missing, the result is `not-ready` with the setting names only (for example `onlinePayment`, `minimumGiftGbp`, `fundCode:<slug>`), and no order is created. The existing `processingFee` setting is left for the browser checkout (#164).
+- **Fails closed:** when a setting is missing, the result is `not-ready` with the setting names only (for example `onlinePayment`, `minimumGiftGbp`, `fundCode:<slug>`), and no order is created.
 
 ### PayPal client and the live switch (`lib/paypal/client.ts`)
 - **Environment:**
@@ -206,14 +206,14 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 | Endpoint | What it does |
 |---|---|
 | `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, the details store, PayPal or Turnstile isn't configured. It prices the basket, checks the donor's details, then checks Turnstile server-side (action `donate`). It **stores the work item and the donor's details before calling PayPal** (T-097, #189), creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. **Idempotent:** see ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). A rejected order is marked `failed`; a timeout leaves the item `pending` with no order id, so nothing can be charged against it. |
-| `POST /api/donate/capture` (`functions/api/donate/capture.ts`) | Body `{ workRef, orderId }` only. **While `onlinePayment` is off it never calls PayPal,** also for an order made before the switch: it reports a payment already captured, from the ledger alone, and otherwise answers 503. **Idempotent:** an item that is already captured returns the same success with no PayPal call. One worker at a time holds the ledger lease; a concurrent request gets 202 "pending". `capture-pending` and `capture-unknown` items are reconciled with GET order **before** any capture; they are captured again only if PayPal shows the order approved and never captured, with the same `PayPal-Request-Id`. Otherwise it records `capture-requested`, captures, verifies and records `capture-verified` or `payment-failed`. A timeout records `capture-unknown` and returns 202 "pending". Responses: 200 captured, 202 pending, 402 declined, 409 not approved or closed, 404 unknown, 502 not verified, 503 unavailable. |
+| `POST /api/donate/capture` (`functions/api/donate/capture.ts`) | Body `{ workRef }`, and optionally `orderId`, which must then match the stored order. After a refresh the page has only the reference (T-104). **While `onlinePayment` is off it never calls PayPal,** also for an order made before the switch: it reports a payment already captured, from the ledger alone, and otherwise answers 503. **Idempotent:** an item that is already captured returns the same success with no PayPal call. One worker at a time holds the ledger lease; a concurrent request gets 202 "pending". `capture-pending` and `capture-unknown` items are reconciled with GET order **before** any capture; they are captured again only if PayPal shows the order approved and never captured, with the same `PayPal-Request-Id`. Otherwise it records `capture-requested`, captures, verifies and records `capture-verified` or `payment-failed`. A timeout records `capture-unknown` and returns 202 "pending". Responses: 200 captured, 202 pending, 402 declined, 409 not approved or closed, 404 unknown, 502 not verified, 503 unavailable. |
 | `POST /api/donate/webhook` (`functions/api/donate/webhook.ts`) | Verifies the signature with PayPal first. An unverified event gets 400 and is not processed. If PayPal can't be asked, or the item is busy, the answer is 503 so PayPal sends the event again. `PAYMENT.CAPTURE.COMPLETED` reconciles the item named by `custom_id` with GET order and the same checks; it never captures, and a replay is a no-op. It checks earlier payments even while `onlinePayment` is off (owner, 2026-12-28, #161; `specs/04` §3). Other event types get 200 and are ignored. |
 | `GET /api/donate/config` (`functions/api/donate/config.ts`) | Gives the basket page PayPal's public client ID, so it can load the buttons (T-105, #197). 503 unless `onlinePayment` is true and PayPal's settings are valid. Never returns the secret, the webhook ID or the mode. |
 
 - **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
 - **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
 - **PayPal's script in the browser** (`lib/donation/paypalScript.ts`, `components/donation/usePayPalScript.ts`; T-105): loaded on the basket page only, and only while online payment is on (`specs/09` §7). If it can't be loaded within 15 seconds, the donor is told and offered bank transfer.
-- **Not built here:** the payment buttons (#196), checkout wiring and the connection to the ledger adapter (#164). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
+- **Not built here:** checkout wiring and the connection to the ledger adapter (#164). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
 
 ## The encrypted temporary store (T-102, #194)
 Donor details wait here between checkout and the permanent record. The contract is `lib/donation/temporaryStore.ts` and the Cloudflare D1 adapter is `lib/donation/d1Store.ts`. Neither contains anything specific to this charity, so both can move to another project or be replaced by another store. No database or key exists yet: the owner creates them before the trial.
@@ -246,6 +246,22 @@ Donor details wait here between checkout and the permanent record. The contract 
 - Cloudflare D1 can restore a database to any point in its recovery history: [7 days on the free plan and 30 days on the paid plan](https://developers.cloudflare.com/d1/reference/time-travel/). The owner accepted 7 days on the free plan. During that time the encrypted contents could be restored, and read by someone who also has the key.
 - An export of the database holds whatever was in it when it was made, still encrypted. Don't make exports of this database.
 - So say "removed from the store, and from Cloudflare's recovery history after 7 days", never "fully deleted". Evidence from the trial site is recorded under #201 and in #120, and the privacy policy uses the same wording (#177).
+
+## The checkout page (T-104, #196)
+`/donate/basket/` has these steps while `onlinePayment` is on. While it is off, the form checks the details, sends nothing and offers bank transfer. No step has been tried with PayPal's real script: that is part of the trial (#201), and full journey tests are #198.
+
+| Step | What the donor sees | What happens |
+|---|---|---|
+| Form (`components/donation/Checkout.tsx`) | Basket, details, Gift Aid, the 2% box and the verification check | "Continue to payment" checks the fields, then calls `/api/donate/order`. Only one request runs at a time |
+| Check and pay (`components/donation/PaymentSteps.tsx`) | The server's fund lines, contribution and total, with PayPal's buttons (`components/donation/PayPalButtons.tsx`) | PayPal gets the order the server already made. Cancelling changes nothing, and the same order can still be paid |
+| Checking | "We're checking your payment. Please don't pay again." | The page calls `/api/donate/capture` with the work reference, then again after 2, 4, 8, 15, 30 and 60 seconds. After that the donor can ask |
+| Paid | Thank you, with the funds and amounts | The basket is cleared. The receipt "will" be sent; the page doesn't know when it has been |
+
+**Rules** (`components/donation/useDonation.ts`, `lib/donation/checkoutClient.ts`):
+- **Only a clear answer ends "checking".** Captured, declined, never approved or closed, and not found are clear. Anything else, including a lost connection, still counts as checking.
+- **One submission id for one set of answers.** The same answers sent again get the same order. A changed answer, or an order that can't be used again, gets a new id. After a refresh the form is empty, so filling it in again makes a new order; the earlier one was never approved and can't be charged.
+- **What the browser keeps:** when the donor approves, `{ workRef, at }` under `donation-approved-v1`, for 24 hours or until there is a clear answer. While it is there, every tab shows "checking" instead of the form. No donor details, amounts or PayPal ids are kept.
+- **Focus** moves to the heading of each step, to a message about the payment, and to the list of problems.
 
 ## Saving the donor's details at checkout (T-097, #189)
 `functions/api/donate/order.ts` saves the donor's details in the encrypted store before it asks PayPal for anything. The rules are in `lib/donation/checkoutDetails.ts`, which has nothing specific to this charity. It is not connected: the endpoint has no store or ledger until #164, so it still answers 503.
@@ -379,7 +395,7 @@ The four new columns are added after "Claimed in" on the first online row; exist
 
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
-- The payment buttons (#196) and checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
+- Checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
 - Connecting the recording steps to the retry processor (#165): it calls `recordUnsuccessful(item)` for a failed or cancelled payment whose recording stage is due, `record(item)` for a capture, and `lookupRecord(item)` for an uncertain one. The `details` source reads the encrypted store (#194) and comes with the checkout wiring (#189, #164).
 - Saving the Gift Aid declaration made at checkout (#225). Recording only stores its reference.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).

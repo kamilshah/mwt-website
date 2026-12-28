@@ -9,7 +9,7 @@ const FUNDS = [
   { slug: 'fidya', name: 'Fidyah', path: '/product/fidya/' },
 ];
 const SLUGS = FUNDS.map((f) => f.slug);
-const TBD: CheckoutSettings = { suggestedAmountsGbp: null, minimumGiftGbp: null, processingFee: null, onlinePayment: false };
+const TBD: CheckoutSettings = { suggestedAmountsGbp: null, minimumGiftGbp: null, onlinePayment: false };
 
 const stored = () => JSON.parse(window.localStorage.getItem(BASKET_KEY) ?? '[]');
 const seed = (amountPence: number) => window.localStorage.setItem(BASKET_KEY, JSON.stringify([{ slug: 'general-donation', amountPence }]));

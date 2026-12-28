@@ -8,13 +8,10 @@ export type BasketLine = { slug: string; amountPence: number };
 export type CheckoutSettings = {
   suggestedAmountsGbp: number[] | null;
   minimumGiftGbp: number | null;
-  /** The charity's PayPal rate: a percentage plus a fixed fee per payment. */
-  processingFee: { percent: number; fixedGbp: number } | null;
   onlinePayment: boolean;
   /**
    * The optional donor contribution as a flat percentage of the donation (owner decision 2026-12-06, #131 and
    * #161; Treasurer to review). The server works it out (lib/donation/pricing.ts); it is not PayPal's fee.
-   * Optional here because the browser checkout does not use it yet (#164).
    */
   donorContributionPercent?: number | null;
 };
@@ -59,21 +56,9 @@ export function totalPence(lines: BasketLine[]): number {
   return lines.reduce((sum, l) => sum + l.amountPence, 0);
 }
 
-/** Gift Aid on the donations themselves (25p per £1); never on the processing fee. */
+/** Gift Aid on the donations themselves (25p per £1); never on the contribution to processing costs. */
 export function giftAidPence(donationPence: number): number {
   return Math.round(donationPence * 0.25);
-}
-
-/**
- * Extra a donor adds so the charity still receives the full donation after the payment provider's fee:
- * gross = (donation + fixed) / (1 - percent / 100), rounded up to the penny. null when no rate is set.
- */
-export function coverFeePence(donationPence: number, fee: CheckoutSettings['processingFee']): number | null {
-  if (!fee || donationPence <= 0) return null;
-  const rate = fee.percent / 100;
-  if (!(rate >= 0 && rate < 1) || !(fee.fixedGbp >= 0)) return null;
-  const gross = Math.ceil((donationPence + toPence(fee.fixedGbp)) / (1 - rate));
-  return gross - donationPence;
 }
 
 /** Keeps only well-formed lines for known funds (the stored basket is untrusted input). */

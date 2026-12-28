@@ -102,7 +102,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 
 ### 3.5 Donations (planned for Stage 4: **not built**; contract proposed under Q-1, Q-5 and B3)
 - **Built today:**
-  - basket maths: `toPence`, `parseAmount`, `totalPence`, `giftAidPence`, `coverFeePence`, `sanitiseBasket`;
+  - basket maths: `toPence`, `parseAmount`, `totalPence`, `giftAidPence`, `sanitiseBasket`;
   - donor details: `normaliseDonor`, `validateDonor`;
   - checkout settings: `CHECKOUT_SETTINGS` from `content/checkout.json`, Treasurer-owned, with `onlinePayment: false`.
 - **Payment provider interface (planned):** `PaymentProvider`, with the PayPal Orders API adapter first:

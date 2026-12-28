@@ -1,5 +1,6 @@
 // Cloudflare Pages Function: POST /api/donate/capture (T-087, #161, REQ-PAY-001).
-// Body: { workRef, orderId } only. Captures the donor-approved PayPal order and verifies it server-side
+// Body: { workRef } and, optionally, { orderId }, which must then match. After a refresh the page has only the work
+// reference (T-104, #196), which finds the stored order. Captures the donor-approved PayPal order and verifies it server-side
 // (lib/donation/payment.ts). Idempotent: an already captured item returns the same success with no PayPal call; an
 // uncertain one is reconciled with PayPal before any capture; a timeout returns 202 "pending". Never trusts an
 // amount or success flag from the browser (none is accepted). Logs carry fixed labels and status codes only.
@@ -59,8 +60,10 @@ export async function handleCapture(request: Request, env: PayPalEnv, overrides:
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read the request. Please try again.' });
   }
   const body = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : null;
+  const orderId = body?.orderId === undefined ? undefined : String(body.orderId);
+  const orderIdOk = orderId === undefined || (typeof body?.orderId === 'string' && ORDER_ID_RE.test(orderId));
   const keysOk = body !== null && Object.keys(body).every((k) => k === 'workRef' || k === 'orderId');
-  if (!body || !keysOk || !isWorkRef(body.workRef) || typeof body.orderId !== 'string' || !ORDER_ID_RE.test(body.orderId)) {
+  if (!body || !keysOk || !isWorkRef(body.workRef) || !orderIdOk) {
     log('rejected: bad request', 400);
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read the request. Please try again.' });
   }
@@ -70,7 +73,7 @@ export async function handleCapture(request: Request, env: PayPalEnv, overrides:
   // Switched off since the order was made: an already captured payment is still reported, from the ledger alone.
   if (ledger && deps.onlinePayment !== true) {
     const item = await ledger.get(body.workRef).catch(() => null);
-    if (item?.payment.state === 'captured' && item.payment.orderId === body.orderId) {
+    if (item?.payment.state === 'captured' && (orderId === undefined || item.payment.orderId === orderId)) {
       log('outcome captured', 200);
       return json(200, { ok: true, status: 'captured', workRef: body.workRef });
     }
@@ -89,7 +92,7 @@ export async function handleCapture(request: Request, env: PayPalEnv, overrides:
       ledger,
       paypal: client.value,
       workRef: body.workRef,
-      orderId: body.orderId,
+      orderId,
       now: deps.now,
       worker: `capture-${deps.random()}`,
       allowCapture: true,
