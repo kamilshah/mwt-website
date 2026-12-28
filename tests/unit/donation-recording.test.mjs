@@ -533,6 +533,8 @@ describe('failed and abandoned payments (#120, #162 field rules; #165 recordUnsu
 });
 
 describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
+  /** One donor field changed at a time. The feed writes all three. */
+  const ALTERED_DONORS = [{ email: ['another', 'example.org'].join('@') }, { surname: 'Specimen' }, { postcode: '' }];
   /** Signs a feed request like the recorder does (GD- request id, the Gift Aid Sheet's secret). */
   const feedBody = (record, { secret = GA_SECRET, ts = NOW, id = 'GD-00000000000000a1' } = {}) => signedBody(record, { secret, ts, id });
 
@@ -616,6 +618,7 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
       { ...base, paymentDate: NOW - 1000 },
       { ...base, giftAid: { claimed: true, reference: 'GA-0000f00d' } },
       { ...base, workRef: 'DW-00000000000fffff' },
+      ...ALTERED_DONORS.map((over) => ({ ...base, donor: { ...base.donor, ...over } })),
     ];
     for (const r of altered) assert.deepEqual(t.ga.post(feedBody(r)), { ok: true, result: { ok: false, reason: 'conflict' } });
     assert.equal(JSON.stringify(t.gaRows()), before, 'nothing appended or overwritten');
@@ -628,6 +631,24 @@ describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
     extra[t.gaCol('Online record key')] = `${item.payment.captureId}#3`;
     t.ga.sheets.Donations.data.push(extra);
     assert.equal(t.ga.post(feedBody(lookup)).result.state, 'conflict', 'an extra line beyond the line count');
+  });
+
+  it('after a partial failure, a repeat with another donor adds no line; the exact repeat then completes it', async () => {
+    const t = setup();
+    const item = await stored(t, capturedItem(3000));
+    const base = {
+      op: 'donation.append', workRef: item.workRef, captureId: item.payment.captureId, paymentDate: NOW,
+      lines: [{ fund: FUNDS[0].name, amountPence: 1000 }, { fund: FUNDS[1].name, amountPence: 2000 }],
+      donor: { email: EMAIL, surname: '=1+1', postcode: SAMPLE_POSTCODE }, giftAid: { claimed: true, reference: null },
+    };
+    assert.equal(t.ga.post(feedBody(base)).result.appended, 2);
+    t.ga.sheets.Donations.data.pop(); // only line 1 was written
+    const before = JSON.stringify(t.gaRows());
+    for (const over of ALTERED_DONORS) {
+      assert.deepEqual(t.ga.post(feedBody({ ...base, donor: { ...base.donor, ...over } })), { ok: true, result: { ok: false, reason: 'conflict' } }, Object.keys(over)[0]);
+    }
+    assert.equal(JSON.stringify(t.gaRows()), before, 'nothing appended or overwritten');
+    assert.deepEqual(t.ga.post(feedBody(base)), { ok: true, result: { ok: true, recorded: 2, appended: 1 } }, 'text protected against formulas still matches itself');
   });
 
   it('refuses bad signatures, stale or malformed requests and a busy lock, writing nothing; declarations are unaffected', async () => {
