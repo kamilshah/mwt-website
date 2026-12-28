@@ -172,6 +172,7 @@ These are in each script's **Project Settings → Script properties**, and never
 | Name | Script | Purpose | Owner | Rotation |
 |---|---|---|---|---|
 | `WEBHOOK_SECRET` | Failure events (`integrations/google-sheet/Code.gs`) | Checks each signed failure event. The same value as `SHEETS_WEBHOOK_SECRET` in Cloudflare; made by `generateSecret` | IT Director | As the Cloudflare secret |
+| `RECOVERY_OWNER` | Donations (`integrations/google-sheet/Donations.gs`) | The one Google account that can retry or settle a step from the "Donation recovery" menu (T-101). A list, or anything that isn't one address, lets nobody act. Not set yet | Owner | When the owner changes |
 | `ALERT_RECIPIENTS` | Failure events | Who gets failure alerts from the website (T-035; counts only). No alert is sent without it | IT Director | When staff change |
 | `WEBHOOK_SECRET` | Gift Aid (`integrations/google-sheet/GiftAid.gs`) | Checks each signed declaration and online donations feed request. The same value as `GIFTAID_SHEETS_WEBHOOK_SECRET` in Cloudflare | Treasurer, with the IT Director | As the Cloudflare secret |
 | `WEBHOOK_SECRET` | Donations (`integrations/google-sheet/Donations.gs`) | Checks each signed workflow request. The same value as `DONATION_LEDGER_SECRET` in Cloudflare; made by `generateSecret` | Treasurer, with the IT Director | As the Cloudflare secret |

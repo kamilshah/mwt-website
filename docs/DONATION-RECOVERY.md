@@ -3,8 +3,8 @@
 What to do when an online donation's recording or receipt keeps failing. It builds on the work items, states and retry schedule in `docs/DONATION-WORKFLOW.md`.
 
 **Status:**
-- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
-- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), creating the alert tables and mailbox settings, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
+- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), manual resolution, replay and the recovery view (`lib/donation/recovery.ts`), and the owner's menu in the ledger Sheet (`integrations/google-sheet/Donations.gs`, T-101). All tests use stand-ins for Google and email, a fake clock and synthetic references.
+- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), and creating the alert tables, the mailbox settings and the menu's owner setting. Until they exist, nothing here runs against real data, sends email or takes a payment.
 
 ## The rules that never change
 - **Never charge again.** A payment captured once stays captured. Nothing in recovery creates an order or requests a capture. Capture reconciliation only asks PayPal what already happened.
@@ -35,6 +35,30 @@ Details:
 
 Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.
 
+## The "Donation recovery" menu (T-101, #193)
+It is at the top of the restricted ledger Sheet, for people who can edit that Sheet. Google asks for permission the first time you use it.
+
+| Menu item | What it does | Who |
+|---|---|---|
+| **Show what needs attention** | Lists each failing step, oldest donation first, with the details under "Triage" below, the time of its last change and its PayPal reference. It changes nothing. | Anyone who can open the menu |
+| **Retry a step now** | Makes one failed step due at the next run instead of at its next scheduled time. Use it once the cause is fixed. | The owner |
+| **Settle a step by hand** | Closes one step because you dealt with it yourself. The system won't try that step again, and this can't be undone. | The owner |
+
+To retry or settle: choose the menu item, type the number of the step, for settling type the number of the reason, then confirm. Close any box to stop; nothing changes until you confirm.
+
+What each message means:
+
+| Message | What to do |
+|---|---|
+| "Only the owner's account can do this" | Sign in with the account in the script property `RECOVERY_OWNER`. It is also shown when that property is empty or isn't one address, and when Google doesn't tell the script who you are. Google only does so reliably for accounts in the same Google Workspace as the script's owner, so use a charity account. |
+| "Something else is working on this donation" | Wait a few minutes and try again. |
+| "This step can't be changed now" | It moved on while the box was open, or the system hasn't tried it yet. Open the list again. |
+| "Workflow rows that can't be read" | The row was changed by hand or damaged. The menu shows only its row number and never changes it. Don't edit it. Use Google's version history to see what changed, and ask the IT Director. |
+
+- The list shows 15 steps at most and says how many more there are. The rest appear as those are settled.
+- `RECOVERY_OWNER` stops mistakes. It can't stop someone who can edit the Sheet from changing its cells, the script or that setting. So only the owner and the Treasurer may have access to the Sheet. A Treasurer with view-only access can still read the Workflow tab.
+- The menu follows the same rules as `lib/donation/recovery.ts`. The tests run the same cases through both.
+
 ## Triage: reading the recovery view
 The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled. Each row has these fields:
 
@@ -53,14 +77,14 @@ What each failure usually means:
 - **`misconfigured`:** a setting or secret is missing or wrong. Fix the configuration, then replay.
 
 ## Replay
-`replayStage` makes a failed, unsettled stage due now instead of at its next scheduled time. Use it once the cause is fixed. It:
+This is **Retry a step now** in the menu. `replayStage` makes a failed, unsettled stage due now instead of at its next scheduled time. Use it once the cause is fixed. It:
 - is for the owner only;
 - keeps the attempt count;
 - never touches the payment or a stage that's already done;
 - isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
 ## Manual resolution
-`resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
+This is **Settle a step by hand** in the menu, which describes each reason in words. `resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
 
 | Code | Stage | When |
 |---|---|---|
