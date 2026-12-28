@@ -117,11 +117,14 @@ jobs:
         with:
           node-version: "22"
 
-      # Before the credential is touched: both gates must be set up, and both approvals recorded for this run.
+      # Before the credential is touched: each gate must be set up for the right person, who approved this run.
+      # The owner's ID comes from GitHub, not from a setting; the Treasurer's is an environment variable.
       - name: Check both approval gates
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/check-deploy-gates.mjs gift-aid-treasurer gift-aid-deploy
+          TREASURER_ID: ${{ vars.GIFTAID_TREASURER_GITHUB_ID }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: node scripts/check-deploy-gates.mjs
 
       - name: Write Google credentials (never printed)
         env:

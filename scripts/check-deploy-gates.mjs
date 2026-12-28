@@ -2,19 +2,40 @@
 // Checks the two approval gates of a Gift Aid script deployment before its Google credential is used (#135).
 // GitHub creates an environment that doesn't exist, with no reviewers, as soon as a workflow names it. A gate that
 // was never set up, or was loosened later, would then let a run straight through. So the last job runs this first,
-// and stops unless both gates are set up and both approvals were given in this run, by two different accounts.
-// Reads GitHub's API only; prints gate names and fixed messages, never account names.
-// Usage in the workflow: GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID set, then
-//   node scripts/check-deploy-gates.mjs gift-aid-treasurer gift-aid-deploy
+// and stops unless both gates are set up for the right person and that person approved each one in this run.
+// Who the right people are, as numeric GitHub account IDs (a username can be renamed and reused; an ID can't):
+//   OWNER_ID      the repository owner, given by GitHub itself (github.repository_owner_id), so no setting can change it
+//   TREASURER_ID  the GIFTAID_TREASURER_GITHUB_ID variable of the gift-aid-deploy environment
+// Reads GitHub's API only; prints gate names and fixed messages, never account names or IDs.
+// Usage in the workflow: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, TREASURER_ID and OWNER_ID set, then
+//   node scripts/check-deploy-gates.mjs
 
 import { pathToFileURL } from 'node:url';
 
+/** The gates in order, each with the only account that may review it. Throws if either account isn't known. */
+export function expectedGates({ treasurerId, ownerId }) {
+  const isId = (id) => /^[1-9]\d*$/.test(id ?? '');
+  if (!isId(ownerId)) throw new Error('the repository owner is not known');
+  if (!isId(treasurerId)) throw new Error('GIFTAID_TREASURER_GITHUB_ID is not set to a numeric GitHub account ID');
+  if (treasurerId === ownerId) throw new Error('the Treasurer and the owner must use different accounts');
+  return [
+    { name: 'gift-aid-treasurer', reviewerId: Number(treasurerId) },
+    { name: 'gift-aid-deploy', reviewerId: Number(ownerId) },
+  ];
+}
+
 /** What is wrong with one environment's settings (GET /repos/{repo}/environments/{name}); [] when it is a real gate. */
-export function gateProblems(name, environment, branches) {
+export function gateProblems({ name, reviewerId }, environment, branches) {
   if (!environment) return [`${name}: the environment is not set up`];
   const problems = [];
-  const rule = (environment.protection_rules ?? []).find((r) => r.type === 'required_reviewers');
-  if (!rule?.reviewers?.length) problems.push(`${name}: it has no required reviewers`);
+  const reviewers = (environment.protection_rules ?? [])
+    .filter((r) => r.type === 'required_reviewers')
+    .flatMap((r) => r.reviewers ?? []);
+  // Exactly one named person: GitHub lets any one listed reviewer approve, and a team's members can change.
+  if (!reviewers.length) problems.push(`${name}: it has no required reviewers`);
+  else if (reviewers.length !== 1 || reviewers[0].type !== 'User' || reviewers[0].reviewer?.id !== reviewerId) {
+    problems.push(`${name}: its required reviewer is not exactly the expected person`);
+  }
   if (environment.can_admins_bypass !== false) problems.push(`${name}: administrators can bypass it`);
   const names = (branches ?? []).map((b) => b.name);
   if (environment.deployment_branch_policy?.custom_branch_policies !== true || names.length !== 1 || names[0] !== 'main') {
@@ -25,20 +46,11 @@ export function gateProblems(name, environment, branches) {
 
 /** What is wrong with this run's approvals (GET /repos/{repo}/actions/runs/{id}/approvals). */
 export function approvalProblems(gates, approvals) {
-  const problems = [];
-  const approvers = gates.map((gate) => {
-    const ids = (approvals ?? [])
-      .filter((a) => a.state === 'approved' && a.environments?.some((e) => e.name === gate) && a.user?.id)
-      .map((a) => a.user.id);
-    if (!ids.length) problems.push(`${gate}: no approval is recorded for this run`);
-    return new Set(ids);
+  return gates.flatMap(({ name, reviewerId }) => {
+    const given = (approvals ?? []).filter((a) => a.state === 'approved' && a.environments?.some((e) => e.name === name));
+    if (!given.length) return [`${name}: no approval is recorded for this run`];
+    return given.every((a) => a.user?.id === reviewerId) ? [] : [`${name}: it was approved by someone other than the expected person`];
   });
-  if (!problems.length) {
-    const [first, second] = approvers;
-    const distinct = [...first].some((a) => [...second].some((b) => a !== b));
-    if (!distinct) problems.push('both gates were approved by the same account');
-  }
-  return problems;
 }
 
 export async function checkGates({ gates, repository, runId, token, fetchImpl = fetch }) {
@@ -52,22 +64,22 @@ export async function checkGates({ gates, repository, runId, token, fetchImpl = 
   };
   const problems = [];
   for (const gate of gates) {
-    const environment = await api(`environments/${gate}`);
-    const policies = environment ? await api(`environments/${gate}/deployment-branch-policies`) : null;
+    const environment = await api(`environments/${gate.name}`);
+    const policies = environment ? await api(`environments/${gate.name}/deployment-branch-policies`) : null;
     problems.push(...gateProblems(gate, environment, policies?.branch_policies));
   }
   return [...problems, ...approvalProblems(gates, await api(`actions/runs/${runId}/approvals`))];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const gates = process.argv.slice(2);
-  const { GH_TOKEN: token, GITHUB_REPOSITORY: repository, GITHUB_RUN_ID: runId } = process.env;
+  const { GH_TOKEN: token, GITHUB_REPOSITORY: repository, GITHUB_RUN_ID: runId, TREASURER_ID, OWNER_ID } = process.env;
   try {
-    if (gates.length !== 2 || !token || !repository || !runId) throw new Error('Two gate names and the workflow settings are needed');
+    if (!token || !repository || !runId) throw new Error('the workflow settings are missing');
+    const gates = expectedGates({ treasurerId: TREASURER_ID, ownerId: OWNER_ID });
     const problems = await checkGates({ gates, repository, runId, token });
     for (const p of problems) console.error(`::error::${p} (docs/APPS-SCRIPT-DEPLOY.md §2)`);
     if (problems.length) process.exitCode = 1;
-    else console.log('Both approval gates are set up, and both approvals are recorded for this run.');
+    else console.log('Both approval gates are set up for the Treasurer and the owner, and each of them approved this run.');
   } catch (error) {
     // Fails closed: if the gates can't be checked, nothing is deployed.
     console.error(`::error::The approval gates could not be checked: ${error.message}.`);

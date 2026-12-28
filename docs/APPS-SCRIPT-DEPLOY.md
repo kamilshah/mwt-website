@@ -7,7 +7,7 @@
 - **Approval (#135):** each script has its own gates, set up as GitHub environments with required reviewers. Runs start from `main` only.
   - **Queries script:** one approval, in the `apps-script` environment. It never waits for the Treasurer.
   - **Gift Aid script:** the Treasurer approves first (`gift-aid-treasurer`), then the owner, whose approval is final (`gift-aid-deploy`). Both apply to every mode, including `check`, because the credential that can compare the script can also change it.
-- **Gate check:** GitHub creates a missing environment by itself, with no reviewers. So before the Gift Aid credential is used, `scripts/check-deploy-gates.mjs` stops the run unless both environments have required reviewers, are limited to `main` and can't be bypassed by administrators, and both approvals are recorded for that run, by two different GitHub accounts.
+- **Gate check:** GitHub creates a missing environment by itself, with no reviewers. So before the Gift Aid credential is used, `scripts/check-deploy-gates.mjs` stops the run unless each environment has exactly the right person as its only required reviewer, is limited to `main` and can't be bypassed by administrators, and that person approved it in that run. It compares numeric GitHub account IDs: the owner's comes from GitHub itself, and the Treasurer's from the variable in §2.5.
 - **Inputs:** `script` (`queries` or `gift-aid`), `mode`, and `version` (rollback only).
 
 | Mode | What it does |
@@ -39,11 +39,12 @@
    | `gift-aid-treasurer` | **Treasurer** only | nothing |
    | `gift-aid-deploy` | **Owner** only | the Gift Aid script's credential and IDs |
 
-   The Treasurer needs their own GitHub account with read access to this repository. If both gates are approved by one account, the run stops.
+   The Treasurer needs their own GitHub account with read access to this repository. If one account holds both roles, or either gate lists anyone else or a team, the run stops.
 4. **Add the environment secret** `CLASP_CREDENTIALS` to `apps-script` and to `gift-aid-deploy`. It holds the whole contents of `~/.clasprc.json`. Never add it at repository level, where any workflow could use it. **Use a different Google account for each** (§4). Then **delete the local file**, or keep it only on that trusted computer. Never paste it anywhere else.
 5. **Add the environment variables**, which are identifiers, not secrets:
    - `apps-script`: `QUERIES_SCRIPT_ID` and `QUERIES_DEPLOYMENT_ID`.
-   - `gift-aid-deploy`: `GIFTAID_SCRIPT_ID` and `GIFTAID_DEPLOYMENT_ID`.
+   - `gift-aid-deploy`: `GIFTAID_SCRIPT_ID`, `GIFTAID_DEPLOYMENT_ID` and `GIFTAID_TREASURER_GITHUB_ID`.
+   - Treasurer's ID: the number after `"id":` at `https://api.github.com/users/<their GitHub username>`. Confirm the username with the Treasurer in person or by phone. If the Treasurer changes, update this variable and the `gift-aid-treasurer` reviewer together; until both match, Gift Aid runs stop.
    - Script ID: Apps Script editor → **Project Settings**. Deployment ID: **Deploy → Manage deployments** → the web app.
 6. **First run:** Actions → *Deploy Apps Script* → `script: queries`, `mode: check`. It should say the live code matches the repository, or by how much it differs. Do the same for `gift-aid`. **Only deploy once the check looks right.**
 
