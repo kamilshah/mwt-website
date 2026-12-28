@@ -112,7 +112,7 @@ test.describe('donation basket and checkout (T-051)', () => {
     const other = await context.newPage();
     await other.goto('/product/general-donation/');
     await add(other, '45');
-    await expect(card).toContainText('General Donation: £45.00 is in your basket.');
+    await expect(card).toContainText('You have £45.00 for General Donation in your basket.');
     await expect(card).not.toContainText('£30.00');
 
     await add(page, '30');
@@ -120,6 +120,30 @@ test.describe('donation basket and checkout (T-051)', () => {
     await other.getByRole('button', { name: /Remove/ }).click();
     await expect(card).not.toContainText('in your basket');
     await expect(card.getByRole('button', { name: 'Add to basket' })).toBeVisible();
+  });
+
+  test('a fund page says a new amount will replace the one in the basket (T-094)', async ({ page }) => {
+    for (const [path, fund, label, value, first, next] of [
+      ['/product/general-donation/', 'General Donation', 'Amount (£)', '20', '£20.00', '35'],
+      ['/product/fidya/', 'Fidyah', /^Number of days/, '3', null, '5'],
+    ]) {
+      await page.goto(path);
+      const card = page.locator('.add-to-basket');
+      await expect(card).not.toContainText('will replace it');
+      await page.getByLabel(label).fill(value);
+      await card.getByRole('button', { name: 'Add to basket' }).click();
+      await expect(card.locator('.add-to-basket__status')).toContainText('added to your basket.');
+      await expect(card).not.toContainText('will replace it');
+
+      await page.reload();
+      const note = card.getByText(/A new amount will replace it\.$/);
+      await expect(note).toContainText(`for ${fund} in your basket.`);
+      if (first) await expect(note).toContainText(`You have ${first}`);
+      await page.getByLabel(label).fill(next);
+      await card.getByRole('button', { name: 'Update basket' }).click();
+      await expect(card.locator('.add-to-basket__status')).toContainText(`${fund} updated from`);
+      await expect(note).toHaveCount(0);
+    }
   });
 
   test('the basket page is kept out of search and the sitemap', async ({ page, request }) => {

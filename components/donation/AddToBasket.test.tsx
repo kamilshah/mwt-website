@@ -79,7 +79,7 @@ describe('AddToBasket confirmation (T-093)', () => {
     changeInAnotherTab(() => seed(4500));
     expect(status()).toBeEmptyDOMElement();
     expect(screen.queryByText(/£20\.00/)).toBeNull();
-    expect(screen.getByText(/£45\.00 is in your basket/)).toBeInTheDocument();
+    expect(screen.getByText(/You have £45\.00 for General Donation in your basket/)).toBeInTheDocument();
     changeInAnotherTab(() => window.localStorage.clear());
     expect(screen.queryByText(/in your basket/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add to basket' })).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('AddToBasket confirmation (T-093)', () => {
       changeInAnotherTab(() => seed(4500));
       expect(status()).toBeEmptyDOMElement();
       expect(screen.queryByText(/£30\.00/)).toBeNull();
-      expect(screen.getByText(/£45\.00 is in your basket/)).toBeInTheDocument();
+      expect(screen.getByText(/You have £45\.00 for General Donation in your basket/)).toBeInTheDocument();
       give('50');
       expect(status()).toHaveTextContent('updated from £45.00 to £50.00.');
       expect(status()).not.toHaveTextContent('not saving');
@@ -178,5 +178,48 @@ describe('AddToBasket confirmation (T-093)', () => {
       render(<Checkout funds={FUNDS} settings={TBD} />);
       expect(screen.getByText('Donations:')).toHaveTextContent('£45.00');
     });
+  });
+});
+
+describe('AddToBasket note before a press (T-094)', () => {
+  const NOTE = 'You have £20.00 for General Donation in your basket. A new amount will replace it.';
+
+  it('gives the current amount and says a new one replaces it, on the page and with the field', () => {
+    seed(2000);
+    show();
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    expect(field()).toHaveAccessibleDescription(NOTE);
+    expect(status()).toBeEmptyDOMElement();
+    expect(screen.getByRole('link', { name: 'View basket and check out' })).toBeInTheDocument();
+  });
+
+  it('is not shown when the fund is not in the basket', () => {
+    window.localStorage.setItem(BASKET_KEY, JSON.stringify([{ slug: 'fidya', amountPence: 2000 }]));
+    show();
+    expect(screen.queryByText(/will replace it/)).toBeNull();
+    expect(field()).not.toHaveAccessibleDescription();
+  });
+
+  it('gives way to the confirmation after a press, and the new amount replaces the old one', () => {
+    seed(2000);
+    show();
+    give('30');
+    expect(screen.queryByText(/will replace it/)).toBeNull();
+    expect(status()).toHaveTextContent('General Donation updated from £20.00 to £30.00.');
+    expect(screen.getAllByRole('link', { name: 'View basket and check out' })).toHaveLength(1);
+    expect(stored()).toEqual([{ slug: 'general-donation', amountPence: 3000 }]);
+  });
+
+  it('works for a number of days', () => {
+    window.localStorage.setItem(BASKET_KEY, JSON.stringify([{ slug: 'fidya', amountPence: 2100 }]));
+    render(<AddToBasket slug="fidya" name="Fidyah" dailyRateGbp={7} knownSlugs={SLUGS} settings={TBD} />);
+    const note = 'You have £21.00 for Fidyah in your basket. A new amount will replace it.';
+    expect(screen.getByText(note)).toBeInTheDocument();
+    const days = screen.getByLabelText('Number of days (£7 per day)');
+    expect(days).toHaveAccessibleDescription(note);
+    fireEvent.change(days, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update basket' }));
+    expect(screen.queryByText(note)).toBeNull();
+    expect(stored()).toEqual([{ slug: 'fidya', amountPence: 3500 }]);
   });
 });
