@@ -1,11 +1,11 @@
-// #135: a Gift Aid script deployment needs the owner's approval (the owner is also the Treasurer). These tests check
-// that no input or job path in the workflow reaches the Gift Aid credential without it, and that a gate which is
+// #135: a Gift Aid script deployment needs the Treasurer's approval, then the owner's. These tests check that no
+// input or job path in the workflow reaches the Gift Aid credential without both gates, and that a gate which is
 // missing, loosened or skipped stops the run.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { approvalProblems, checkGate, gateProblems, giftAidGate } from '../../scripts/check-deploy-gates.mjs';
+import { approvalProblems, checkGates, expectedGates, gateProblems, orderProblems } from '../../scripts/check-deploy-gates.mjs';
 
 const workflow = readFileSync('.github/workflows/deploy-apps-script.yml', 'utf8');
 const jobs = Object.fromEntries(
@@ -16,35 +16,43 @@ const jobs = Object.fromEntries(
 );
 const environmentOf = (job) => /^ {4}environment: (.+)$/m.exec(job)?.[1];
 const conditionOf = (job) => /^ {4}if: (.+)$/m.exec(job)?.[1];
-const GATE = 'gift-aid-deploy';
+const GATES = ['gift-aid-treasurer', 'gift-aid-deploy'];
 
-describe('Gift Aid deployment gate in the workflow (#135)', () => {
-  it('has exactly two jobs, each in its own environment and only from main', () => {
+describe('Gift Aid deployment gates in the workflow (#135)', () => {
+  it('has exactly three jobs, each in its own environment and only from main', () => {
     assert.deepEqual(Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, environmentOf(job)])), {
       queries: 'apps-script',
-      'gift-aid': GATE,
+      'gift-aid-treasurer': GATES[0],
+      'gift-aid': GATES[1],
     });
     for (const [name, job] of Object.entries(jobs)) {
       const script = name === 'queries' ? 'queries' : 'gift-aid';
-      // The whole condition: no mode or other input can switch the gate off.
+      // The whole condition: no mode or other input can switch a gate off.
       assert.equal(conditionOf(job), `github.event.inputs.script == '${script}' && github.ref == 'refs/heads/main'`, name);
     }
   });
 
-  it('never carries on past a refused or failed gate', () => {
+  it('puts the Treasurer first and the owner last, and never carries on past a refused or failed gate', () => {
+    assert.match(jobs['gift-aid'], /^ {4}needs: gift-aid-treasurer$/m);
     for (const job of Object.values(jobs)) assert.doesNotMatch(job, /^ {4}if: .*(always|failure|cancelled)\(\)|continue-on-error/m);
   });
 
-  it('checks the gate before the Gift Aid credential is touched', () => {
+  it('gives the Treasurer gate no secrets, no settings and no token permissions', () => {
+    assert.doesNotMatch(jobs['gift-aid-treasurer'], /secrets\.|vars\.|github\.token|uses:/);
+    assert.match(jobs['gift-aid-treasurer'], /^ {4}permissions: \{\}$/m);
+  });
+
+  it('checks both gates before the Gift Aid credential is touched', () => {
     const check = jobs['gift-aid'].indexOf('node scripts/check-deploy-gates.mjs');
     assert.ok(check > 0 && check < jobs['gift-aid'].indexOf('secrets.CLASP_CREDENTIALS'));
   });
 
-  it('takes the owner from GitHub, never from a setting or an input', () => {
+  it('takes the owner from GitHub and the Treasurer from the owner-gated environment, never from an input', () => {
     assert.match(jobs['gift-aid'], /^ {10}OWNER_ID: \$\{\{ github\.repository_owner_id \}\}$/m);
+    assert.match(jobs['gift-aid'], /^ {10}TREASURER_ID: \$\{\{ vars\.GIFTAID_TREASURER_GITHUB_ID \}\}$/m);
   });
 
-  it('queries deployments never wait for the Gift Aid gate and never see the Gift Aid settings', () => {
+  it('queries deployments never wait for the Treasurer and never see the Gift Aid settings', () => {
     assert.doesNotMatch(jobs.queries, /needs:|GIFTAID|gift-aid/);
     assert.match(jobs.queries, /^ {10}SCRIPT: queries$/m);
     assert.doesNotMatch(jobs['gift-aid'], /QUERIES/);
@@ -52,8 +60,9 @@ describe('Gift Aid deployment gate in the workflow (#135)', () => {
   });
 });
 
+const TREASURER = 1;
 const OWNER = 2;
-const EXPECTED = giftAidGate(String(OWNER));
+const PEOPLE = expectedGates({ treasurerId: String(TREASURER), ownerId: String(OWNER) });
 const user = (id) => ({ type: 'User', reviewer: { id } });
 const good = (...reviewers) => ({
   can_admins_bypass: false,
@@ -61,16 +70,37 @@ const good = (...reviewers) => ({
   protection_rules: [{ type: 'required_reviewers', reviewers }, { type: 'branch_policy' }],
 });
 const MAIN = [{ name: 'main' }];
-const approval = (id, state = 'approved', gate = GATE) => ({ state, environments: [{ name: gate }], user: { id } });
+const approval = (gate, id, state = 'approved') => ({ state, environments: [{ name: gate }], user: { id } });
+const BOTH = [approval(GATES[0], TREASURER), approval(GATES[1], OWNER)];
+// As GitHub reports them while the last job runs: it is created when the job it needs has finished.
+const treasurerJob = { name: 'gift-aid-treasurer', status: 'completed', conclusion: 'success', created_at: '2026-01-01T09:00:00Z', completed_at: '2026-01-01T10:00:00Z' };
+const ownerJob = { name: 'gift-aid', status: 'in_progress', conclusion: null, created_at: '2026-01-01T10:00:00Z', completed_at: null };
+const IN_ORDER = [treasurerJob, ownerJob];
 
 describe('check-deploy-gates.mjs (#135)', () => {
-  it('expects the owner at the gate, and refuses to run when the owner is unknown', () => {
-    assert.deepEqual(EXPECTED, { name: GATE, reviewerId: OWNER });
-    for (const id of [undefined, '', 'a-username', '0', '1,3']) assert.throws(() => giftAidGate(id), /owner is not known/, String(id));
+  it('looks for the gates under the job names the workflow really uses', () => {
+    for (const gate of PEOPLE) assert.equal(environmentOf(jobs[gate.job]), gate.name);
+    for (const { job } of PEOPLE) assert.doesNotMatch(jobs[job], /^ {4}name:/m);
   });
 
-  it('accepts a gate with only the owner as reviewer, main only and no administrator bypass', () => {
-    assert.deepEqual(gateProblems(EXPECTED, good(user(OWNER)), MAIN), []);
+  it('expects the Treasurer at the first gate and the owner at the second', () => {
+    assert.deepEqual(PEOPLE, [
+      { name: GATES[0], job: 'gift-aid-treasurer', reviewerId: TREASURER },
+      { name: GATES[1], job: 'gift-aid', reviewerId: OWNER },
+    ]);
+  });
+
+  it('refuses to run when either person is unknown, or when both are the same account', () => {
+    for (const treasurerId of [undefined, '', 'a-username', '0', '1,3']) {
+      assert.throws(() => expectedGates({ treasurerId, ownerId: '2' }), /GIFTAID_TREASURER_GITHUB_ID/, String(treasurerId));
+    }
+    assert.throws(() => expectedGates({ treasurerId: '1', ownerId: '' }), /owner is not known/);
+    assert.throws(() => expectedGates({ treasurerId: '2', ownerId: '2' }), /different accounts/);
+  });
+
+  it('accepts a gate with only the expected reviewer, main only and no administrator bypass', () => {
+    assert.deepEqual(gateProblems(PEOPLE[0], good(user(TREASURER)), MAIN), []);
+    assert.deepEqual(gateProblems(PEOPLE[1], good(user(OWNER)), MAIN), []);
   });
 
   const loose = {
@@ -78,48 +108,97 @@ describe('check-deploy-gates.mjs (#135)', () => {
     'the empty environment GitHub creates by itself': [{ protection_rules: [], deployment_branch_policy: null, can_admins_bypass: true }, null, /no required reviewers/],
     'an empty reviewer list': [good(), MAIN, /no required reviewers/],
     'the wrong reviewer': [good(user(3)), MAIN, /not exactly the expected person/],
-    'an extra reviewer beside the right one': [good(user(OWNER), user(3)), MAIN, /not exactly the expected person/],
-    'an extra reviewer in a second rule': [{ ...good(user(OWNER)), protection_rules: [...good(user(OWNER)).protection_rules, ...good(user(3)).protection_rules] }, MAIN, /not exactly the expected person/],
-    'a team, even one with the same ID': [good({ type: 'Team', reviewer: { id: OWNER } }), MAIN, /not exactly the expected person/],
-    'administrator bypass': [{ ...good(user(OWNER)), can_admins_bypass: true }, MAIN, /administrators can bypass/],
-    'an answer that does not say whether administrators can bypass': [{ ...good(user(OWNER)), can_admins_bypass: undefined }, MAIN, /administrators can bypass/],
-    'any branch': [{ ...good(user(OWNER)), deployment_branch_policy: null }, null, /main branch/],
-    'another branch as well as main': [good(user(OWNER)), [...MAIN, { name: 'release/*' }], /main branch/],
+    'the owner as the Treasurer gate’s reviewer': [good(user(OWNER)), MAIN, /not exactly the expected person/],
+    'an extra reviewer beside the right one': [good(user(TREASURER), user(3)), MAIN, /not exactly the expected person/],
+    'an extra reviewer in a second rule': [{ ...good(user(TREASURER)), protection_rules: [...good(user(TREASURER)).protection_rules, ...good(user(3)).protection_rules] }, MAIN, /not exactly the expected person/],
+    'a team, even one with the same ID': [good({ type: 'Team', reviewer: { id: TREASURER } }), MAIN, /not exactly the expected person/],
+    'administrator bypass': [{ ...good(user(TREASURER)), can_admins_bypass: true }, MAIN, /administrators can bypass/],
+    'an answer that does not say whether administrators can bypass': [{ ...good(user(TREASURER)), can_admins_bypass: undefined }, MAIN, /administrators can bypass/],
+    'any branch': [{ ...good(user(TREASURER)), deployment_branch_policy: null }, null, /main branch/],
+    'another branch as well as main': [good(user(TREASURER)), [...MAIN, { name: 'release/*' }], /main branch/],
   };
   for (const [name, [environment, branches, expected]] of Object.entries(loose)) {
-    it(`refuses ${name}`, () => assert.match(gateProblems(EXPECTED, environment, branches).join('\n'), expected));
+    it(`refuses ${name}`, () => assert.match(gateProblems(PEOPLE[0], environment, branches).join('\n'), expected));
   }
 
-  it('needs the owner’s approval in this run, and nobody else’s', () => {
-    assert.deepEqual(approvalProblems(EXPECTED, [approval(OWNER)]), []);
-    for (const none of [[], null, [approval(OWNER, 'rejected')], [approval(OWNER, 'approved', 'apps-script')]]) {
-      assert.match(approvalProblems(EXPECTED, none).join('\n'), /gift-aid-deploy: no approval/);
-    }
-    for (const wrong of [[approval(3)], [approval(OWNER), approval(3)], [{ ...approval(OWNER), user: null }]]) {
-      assert.match(approvalProblems(EXPECTED, wrong).join('\n'), /someone other than the expected person/);
-    }
+  it('needs each gate approved in this run by its own person, and nobody else', () => {
+    assert.deepEqual(approvalProblems(PEOPLE, BOTH), []);
+    assert.match(approvalProblems(PEOPLE, []).join('\n'), /gift-aid-treasurer: no approval[\s\S]*gift-aid-deploy: no approval/);
+    assert.match(approvalProblems(PEOPLE, null).join('\n'), /no approval/);
+    assert.match(approvalProblems(PEOPLE, [approval(GATES[0], 1, 'rejected'), BOTH[1]]).join('\n'), /gift-aid-treasurer: no approval/);
+    const other = /someone other than the expected person/;
+    assert.match(approvalProblems(PEOPLE, [approval(GATES[0], 3), BOTH[1]]).join('\n'), other, 'a stranger');
+    assert.match(approvalProblems(PEOPLE, [approval(GATES[0], OWNER), BOTH[1]]).join('\n'), other, 'the owner approving both');
+    assert.match(approvalProblems(PEOPLE, [BOTH[1], approval(GATES[1], TREASURER), BOTH[0]]).join('\n'), other, 'an extra approver');
+    assert.match(approvalProblems(PEOPLE, [{ ...BOTH[0], user: null }, BOTH[1]]).join('\n'), other, 'an unknown approver');
   });
+
+  it('refuses a repeated approval, one review for both gates, and an approval for anything else', () => {
+    assert.match(approvalProblems(PEOPLE, [...BOTH, BOTH[1]]).join('\n'), /gift-aid-deploy: it was approved more than once/);
+    const notOne = /not for exactly one of the two gates/;
+    const together = { state: 'approved', environments: GATES.map((name) => ({ name })), user: { id: OWNER } };
+    assert.match(approvalProblems(PEOPLE, [together]).join('\n'), notOne);
+    assert.match(approvalProblems(PEOPLE, [...BOTH, approval('production', 3)]).join('\n'), notOne);
+    assert.match(approvalProblems(PEOPLE, [...BOTH, { state: 'approved', user: { id: OWNER } }]).join('\n'), notOne);
+  });
+
+  it('accepts the Treasurer’s gate passing before the owner’s opens, even in the same second', () => {
+    assert.deepEqual(orderProblems(PEOPLE, IN_ORDER), []);
+    assert.deepEqual(orderProblems(PEOPLE, [ownerJob, treasurerJob]), [], 'GitHub’s list order does not matter');
+  });
+
+  const outOfOrder = {
+    'the owner’s gate opening first': [treasurerJob, { ...ownerJob, created_at: '2026-01-01T09:59:59Z' }],
+    'a Treasurer gate still waiting': [{ ...treasurerJob, status: 'waiting', conclusion: null, completed_at: null }, ownerJob],
+    'a skipped Treasurer gate': [{ ...treasurerJob, conclusion: 'skipped' }, ownerJob],
+    'no Treasurer gate': [ownerJob],
+    'no owner job': [treasurerJob],
+    'two Treasurer jobs': [treasurerJob, treasurerJob, ownerJob],
+    'a missing time': [treasurerJob, { ...ownerJob, created_at: undefined }],
+    'no job list': undefined,
+  };
+  for (const [name, list] of Object.entries(outOfOrder)) {
+    it(`refuses ${name}`, () => assert.match(orderProblems(PEOPLE, list).join('\n'), /had not passed|did not open after/));
+  }
 
   const answers = (overrides = {}) => async (url) => {
     const path = url.split('/repos/o/r/')[1];
-    const body = { [`environments/${GATE}`]: good(user(OWNER)), 'actions/runs/7/approvals': [approval(OWNER)], ...overrides }[path];
+    const body = { [`environments/${GATES[0]}`]: good(user(TREASURER)), [`environments/${GATES[1]}`]: good(user(OWNER)), 'actions/runs/7/approvals': BOTH, 'actions/runs/7/attempts/1/jobs': { jobs: IN_ORDER }, ...overrides }[path];
     if (path.endsWith('deployment-branch-policies')) return Response.json({ branch_policies: MAIN });
     if (typeof body === 'number') return new Response('', { status: body });
     return Response.json(body);
   };
-  const run = (overrides) => checkGate({ gate: EXPECTED, repository: 'o/r', runId: '7', token: 't', fetchImpl: answers(overrides) });
+  const run = (overrides) => checkGates({ gates: PEOPLE, repository: 'o/r', runId: '7', token: 't', fetchImpl: answers(overrides) });
 
-  it('reads the gate and the approvals from GitHub', async () => {
+  it('reads both gates and the approvals from GitHub', async () => {
     assert.deepEqual(await run(), []);
-    assert.match((await run({ [`environments/${GATE}`]: 404 })).join('\n'), /the environment is not set up/);
-    assert.match((await run({ [`environments/${GATE}`]: good(user(3)) })).join('\n'), /its required reviewer/);
-    assert.match((await run({ 'actions/runs/7/approvals': [] })).join('\n'), /no approval/);
+    assert.match((await run({ [`environments/${GATES[0]}`]: 404 })).join('\n'), /gift-aid-treasurer: the environment is not set up/);
+    assert.match((await run({ [`environments/${GATES[1]}`]: good(user(3)) })).join('\n'), /gift-aid-deploy: its required reviewer/);
+    assert.match((await run({ 'actions/runs/7/attempts/1/jobs': { jobs: [ownerJob] } })).join('\n'), /gift-aid-treasurer: it had not passed/);
+    assert.match((await run({ 'actions/runs/7/attempts/1/jobs': 404 })).join('\n'), /had not passed/);
+    assert.match((await run({ 'actions/runs/7/approvals': 404 })).join('\n'), /no approval/);
   });
 
   it('fails closed when GitHub refuses or cannot answer', async () => {
     await assert.rejects(run({ 'actions/runs/7/approvals': 403 }), /403/);
-    const cli = spawnSync(process.execPath, ['scripts/check-deploy-gates.mjs'], { encoding: 'utf8', env: { PATH: process.env.PATH } });
-    assert.equal(cli.status, 1);
-    assert.match(cli.stderr, /could not be checked/);
+    await assert.rejects(run({ 'actions/runs/7/attempts/1/jobs': 500 }), /500/);
+  });
+
+  it('stops before asking GitHub when a setting is missing, one account holds both roles, or the run is a re-run', () => {
+    const settings = { GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '7', GITHUB_RUN_ATTEMPT: '1', TREASURER_ID: '1', OWNER_ID: '2' };
+    const cases = [
+      [{ GH_TOKEN: '' }, /settings are missing/],
+      [{ GITHUB_RUN_ATTEMPT: '2' }, /re-run/],
+      [{ GITHUB_RUN_ATTEMPT: '' }, /re-run/],
+      [{ TREASURER_ID: '' }, /GIFTAID_TREASURER_GITHUB_ID/],
+      [{ OWNER_ID: '' }, /owner is not known/],
+      [{ TREASURER_ID: '2' }, /different accounts/],
+    ];
+    for (const [change, expected] of cases) {
+      const cli = spawnSync(process.execPath, ['scripts/check-deploy-gates.mjs'], { encoding: 'utf8', env: { PATH: process.env.PATH, ...settings, ...change } });
+      assert.equal(cli.status, 1);
+      assert.match(cli.stderr, /could not be checked/);
+      assert.match(cli.stderr, expected);
+    }
   });
 });
