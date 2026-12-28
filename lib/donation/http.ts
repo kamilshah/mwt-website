@@ -37,7 +37,7 @@ export async function readJsonBody(request: Request, limit = MAX_DONATE_BODY_BYT
 }
 
 /**
- * Where work items are stored. The production adapter (Apps Script on a charity-owned Sheet) is planned, so by
+ * Where work items are stored. The production adapter (lib/donation/appsScriptLedger.ts) is not connected yet (#164), so by
  * default there is no ledger and every donation endpoint answers 503: no order is created without durable state.
  */
 export type LedgerFor<E> = (env: E) => WorkLedger | null;

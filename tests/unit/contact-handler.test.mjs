@@ -67,7 +67,9 @@ function fakeFetch(status = 200, { tokenStatus = 200, turnstileSuccess = true } 
     }
     const payload = JSON.parse(init.body);
     calls.push({ url, init, payload, email: decodeRaw(payload.raw) });
-    return { ok: status >= 200 && status < 300, status };
+    // A 2xx carries Gmail's documented Message resource with its id (T-085: without it the send is uncertain).
+    const ok = status >= 200 && status < 300;
+    return { ok, status, json: async () => (ok ? { id: 'msg-1' } : { error: { code: status } }) };
   };
   fn.calls = calls;
   fn.all = all;
@@ -194,9 +196,39 @@ describe('POST /api/contact', () => {
   });
 
   it('returns 502 and logs only the status when Gmail rejects the message', async () => {
-    const res = await handleContact(request(VALID), ENV, fakeFetch(500));
+    const send = fakeFetch(400);
+    const res = await handleContact(request(VALID), ENV, send);
     assert.equal(res.status, 502);
-    assert.deepEqual(logs, ['[contact] gmail send error (status 500)']);
+    assert.equal(send.calls.length, 1, 'sent once, never retried');
+    assert.deepEqual(logs, ['[contact] gmail send error (status 400)']);
+    assertNoPiiLogged();
+  });
+
+  // T-085: after the send request went out, a 408 or 5xx (or no answer) does not show the email was not
+  // accepted. The handler never retries it, and logs it as uncertain so the inbox owner checks the inbox; the
+  // visitor still gets the 502 (delivery not confirmed), and no copy is kept anywhere else (#133).
+  for (const status of [408, 500, 503]) {
+    it(`returns 502 without retrying, logged as uncertain, when Gmail answers ${status}`, async () => {
+      const send = fakeFetch(status);
+      const res = await handleContact(request(VALID), ENV, send);
+      assert.equal(res.status, 502);
+      assert.equal(send.calls.length, 1, 'sent once, never retried');
+      assert.deepEqual(logs, [`[contact] gmail send uncertain (status ${status})`]);
+      assertNoPiiLogged();
+    });
+  }
+
+  it('returns 502 without retrying, logged as uncertain, when the connection drops after the send went out', async () => {
+    let sends = 0;
+    const res = await handleContact(request(VALID), ENV, async (url) => {
+      if (url.includes('turnstile')) return { ok: true, status: 200, json: async () => ({ success: true }) };
+      if (url === TOKEN_URL) return { ok: true, status: 200, json: async () => ({ access_token: 'access-token' }) };
+      sends += 1;
+      throw new Error(`connection reset for ${VISITOR_EMAIL}`);
+    });
+    assert.equal(res.status, 502);
+    assert.equal(sends, 1, 'sent once, never retried');
+    assert.deepEqual(logs, ['[contact] gmail send uncertain']);
     assertNoPiiLogged();
   });
 
@@ -215,6 +247,8 @@ describe('POST /api/contact', () => {
       throw new Error(`network down for ${VISITOR_EMAIL}`);
     });
     assert.equal(res.status, 502);
+    // The token request never got an answer, so the send request never went out: a definite failure.
+    assert.deepEqual(logs, ['[contact] gmail unreachable (status 502)']);
     assertNoPiiLogged();
   });
 });
@@ -350,7 +384,7 @@ describe('email template', () => {
   });
 });
 
-describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
+describe('enquiries stay in the mailbox (REQ-DATA-001, #133) and copy to the sender (T-012)', () => {
   const SHEET_ENV = { ...ENV, SHEETS_WEBHOOK_URL: 'https://script.google.com/macros/s/abc/exec', SHEETS_WEBHOOK_SECRET: 'sheet-secret' };
   const COPY_ENV = { ...SHEET_ENV, CONTACT_COPY_ENABLED: 'true', TURNSTILE_SECRET_KEY: 'ts-secret' };
 
@@ -369,47 +403,36 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
       mails.push(email);
       const isCopy = mails.length > 1;
       const status = isCopy && failCopy ? 500 : gmailStatus;
-      return { ok: status === 200, status };
+      return { ok: status === 200, status, json: async () => (status === 200 ? { id: `msg-${mails.length}` } : {}) };
     };
     fn.mails = mails;
     fn.sheet = sheet;
     return fn;
   }
 
-  it('adds the query to the Sheet after emailing it, without logging anything typed', async () => {
+  it('emails the enquiry and sends nothing to the Sheet, even with failure alerts switched on', async () => {
     const g = google();
-    const res = await handleContact(request(VALID), SHEET_ENV, g);
+    const res = await handleContact(request({ ...VALID, sendCopy: true }), SHEET_ENV, g);
     assert.deepEqual(await res.json(), { ok: true });
     assert.equal(g.mails.length, 1);
-    assert.equal(g.sheet.length, 1);
-    assert.deepEqual(g.sheet[0].record, { title: 'Dr', name: 'A Visitor', email: VISITOR_EMAIL, subject: 'Gift Aid', message: VALID.message, copyRequested: false, emailed: true });
-    assert.match(g.sheet[0].id, /^Q-[0-9a-f]{8}$/);
-    assert.match(g.sheet[0].sig, /^[0-9a-f]{64}$/);
-    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), []);
+    assert.deepEqual(g.sheet, []);
     assertNoPiiLogged();
   });
 
-  it('still succeeds when the Sheet fails, logging the status only', async () => {
-    const res = await handleContact(request(VALID), SHEET_ENV, google({ sheetOk: false }));
-    assert.equal(res.status, 200);
-    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] sheet error (status 500)']);
-    assertNoPiiLogged();
-  });
-
-  it('keeps the query in the Sheet even when the email fails', async () => {
+  it('keeps nothing when the email fails: only a failure event with fixed fields is sent', async () => {
     const g = google({ gmailStatus: 500 });
     const res = await handleContact(request(VALID), SHEET_ENV, g);
     assert.equal(res.status, 502);
-    assert.equal(g.sheet[0].record.emailed, false, 'the Sheet records that the email failed (T-035)');
-    // Monitoring (T-035): a failure event follows, with only fixed fields and nothing the visitor typed.
-    assert.equal(g.sheet.length, 2);
-    assert.match(g.sheet[1].id, /^E-[0-9a-f]{8}$/);
-    assert.deepEqual(g.sheet[1].record, { kind: 'contact', outcome: 'email-failed', status: '500' });
-    assert.ok(!JSON.stringify(g.sheet[1]).includes(VISITOR_EMAIL) && !JSON.stringify(g.sheet[1]).includes('A Visitor'));
+    assert.equal(g.sheet.length, 1);
+    assert.match(g.sheet[0].id, /^E-[0-9a-f]{8}$/);
+    assert.deepEqual(g.sheet[0].record, { kind: 'contact', outcome: 'email-failed', status: '500' });
+    const sent = JSON.stringify(g.sheet);
+    for (const typed of [VISITOR_EMAIL, 'A Visitor', VALID.message]) assert.ok(!sent.includes(typed), typed);
+    assertNoPiiLogged();
   });
 
-  it('does not call the Sheet when it is not set up', async () => {
-    const g = google();
+  it('sends no failure event when alerts are not set up', async () => {
+    const g = google({ gmailStatus: 500 });
     await handleContact(request(VALID), ENV, g);
     assert.equal(g.sheet.length, 0);
   });
@@ -425,7 +448,7 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
     assert.equal(copy.headers.Subject, 'Your message to Mercy Welfare Trust');
     assert.ok(copy.html.includes('&lt;b&gt;Gift Aid&lt;/b&gt;'), 'visitor text is escaped');
     assert.ok(!copy.mime.includes(INBOX), 'the internal inbox is never shown to the visitor');
-    assert.equal(g.sheet[0].record.copyRequested, true);
+    assert.deepEqual(g.sheet, []);
     assertNoPiiLogged();
   });
 
@@ -449,7 +472,8 @@ describe('queries Sheet (T-011) and copy to the sender (T-012)', () => {
   it('a failed copy does not fail the submission', async () => {
     const res = await handleContact(request({ ...VALID, sendCopy: true, turnstileToken: 't' }), COPY_ENV, google({ failCopy: true }));
     assert.deepEqual(await res.json(), { ok: true });
-    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] copy error (status 500)']);
+    // T-085: a 500 after the copy went out is uncertain (it may have been sent), and is not retried.
+    assert.deepEqual(logs.filter((l) => l.startsWith('[contact]')), ['[contact] copy uncertain (status 500)']);
     assertNoPiiLogged();
   });
 });

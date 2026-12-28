@@ -65,6 +65,23 @@ describe('PayPal environment selection fails closed (#129)', () => {
       assert.ok(urls.length === 2 && urls.every((u) => u.startsWith(`${host}/`)), urls.join());
     }
   });
+
+  it('refuses a credential for the other mode, in both directions, and never falls back to the other host', async () => {
+    for (const [flags, host] of [
+      [{}, SANDBOX_BASE_URL], // live credentials while in sandbox mode
+      [{ PAYPAL_MODE: 'live', PAYPAL_LIVE_APPROVED: 'true' }, LIVE_BASE_URL], // sandbox credentials in live mode
+    ]) {
+      const urls = [];
+      const fetchImpl = async (url) => {
+        urls.push(url);
+        return { ok: false, status: 401, json: async () => ({ error: 'invalid_client' }) }; // PayPal's answer to the wrong app
+      };
+      const client = createPayPalClient({ ...CREDENTIALS, ...flags }, fetchImpl).value;
+      assert.deepEqual(await client.createOrder(WORK_REF, pricedFixture()), { ok: false, failure: 'misconfigured' });
+      assert.deepEqual(await client.captureOrder(WORK_REF, 'ORDER1'), { ok: false, failure: 'misconfigured' });
+      assert.ok(urls.length > 0 && urls.every((u) => u === `${host}/v1/oauth2/token`), urls.join());
+    }
+  });
 });
 
 describe('PayPal client calls', () => {
@@ -195,7 +212,7 @@ describe('capture verification (assessCapture)', () => {
         payments: {
           captures: [
             {
-              id: 'CAP1',
+              id: 'SYNTH0CAPTURE01',
               status: 'COMPLETED',
               amount: { currency_code: 'GBP', value: '35.70' },
               custom_id: WORK_REF,
@@ -210,7 +227,7 @@ describe('capture verification (assessCapture)', () => {
   });
 
   it('paid only when status, amount, currency, custom_id and order all match; keeps the actual PayPal fee', () => {
-    assert.deepEqual(assessCapture(completed(), expected), { outcome: 'paid', captureId: 'CAP1', amountPence: 3570, currency: 'GBP', paypalFeePence: 70 });
+    assert.deepEqual(assessCapture(completed(), expected), { outcome: 'paid', captureId: 'SYNTH0CAPTURE01', amountPence: 3570, currency: 'GBP', paypalFeePence: 70 });
   });
 
   it('anything else is not paid', () => {
@@ -224,6 +241,8 @@ describe('capture verification (assessCapture)', () => {
       [completed({}, { status: 'PENDING' }), 'pending'],
       [completed({}, { status: 'DECLINED' }), 'failed'],
       [completed({}, { status: 'REFUNDED' }), 'mismatch'],
+      [completed({}, { id: 'CAP-1' }), 'mismatch'], // an id the workflow could not store
+      [completed({}, { id: '4111111111111111' }), 'mismatch'], // digits only: never stored
       [{ id: 'ORDER1', status: 'APPROVED', purchase_units: [{ custom_id: WORK_REF }] }, 'approved'],
       [{ id: 'ORDER1', status: 'PAYER_ACTION_REQUIRED', purchase_units: [{ custom_id: WORK_REF }] }, 'not-approved'],
       [{ id: 'ORDER1', status: 'VOIDED', purchase_units: [{ custom_id: WORK_REF }] }, 'failed'],
@@ -233,7 +252,7 @@ describe('capture verification (assessCapture)', () => {
     ];
     for (const [order, outcome] of notPaid) assert.equal(assessCapture(order, expected).outcome, outcome, JSON.stringify(order));
     const two = completed();
-    two.purchase_units[0].payments.captures.push({ ...two.purchase_units[0].payments.captures[0], id: 'CAP2' });
+    two.purchase_units[0].payments.captures.push({ ...two.purchase_units[0].payments.captures[0], id: 'SYNTH0CAPTURE02' });
     assert.equal(assessCapture(two, expected).outcome, 'mismatch', 'two captures for one order');
     const unitRef = completed();
     unitRef.purchase_units[0].custom_id = 'DW-ffffffffffffffff';

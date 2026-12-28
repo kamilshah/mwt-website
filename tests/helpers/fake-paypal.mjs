@@ -87,7 +87,7 @@ export function fakePayPal({ capture = 'complete', create = 'ok', verify = 'SUCC
       if (c === 'decline') return reply(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] });
       if (c === 'malformed') {
         o.status = 'COMPLETED';
-        o.capture = { id: 'CAP-SYNTH-1', status: 'COMPLETED' };
+        o.capture = { id: 'SYNTH0CAPTURE01', status: 'COMPLETED' };
         return reply(201, '"not an object"');
       }
       o.capture = { id: `CAP${o.id.slice(2)}`, status: c === 'pending' ? 'PENDING' : 'COMPLETED' };

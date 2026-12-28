@@ -177,7 +177,7 @@ describe('POST /api/donate/order', () => {
     const body = { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN };
     // The real content (online payment off, fund codes null) is covered by the next test.
     const cases = [
-      [ENV, { ledgerFor: () => null }], // the ledger adapter is planned: default
+      [ENV, { ledgerFor: () => null }], // not connected to the ledger adapter (#164): default
       [{ ...ENV, PAYPAL_MODE: 'live' }, {}], // live mode without the owner's approval
       [{ ...ENV, PAYPAL_LIVE_APPROVED: 'true' }, {}],
       [{ ...ENV, PAYPAL_CLIENT_SECRET: '' }, {}],

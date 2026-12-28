@@ -68,15 +68,11 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 - **Interface:** `POST /api/contact` (JSON or form-encoded) → 200 `{ ok, copySent? }` | 403 `code: verification` | 422 `errors` | 503 `code: unavailable` | 502.
 - **Code:** `handleContact(request, env, fetch)`, `normaliseContact`, `validateContact`, `wantsCopy` (`lib/contact/validate.ts`).
 - **Input:** title, name, email, subject (one of `SUBJECTS`), message, verify answer, `turnstileToken`, `sendCopy`.
-- **Storage adapter:** `saveToSheet(record, env, fetch) → { saved, status, id }`.
-  - **Mechanism:** an HMAC-signed POST to the charity's Apps Script (`Code.gs`). The record has fixed key order: title, name, email, subject, message, copyRequested, emailed.
-  - **Reference:** `Q-xxxxxxxx`.
-  - **Retention:** 12 months.
+- **Storage:** none. The charity's mailbox is the only record of an enquiry (owner, 2026-12-06, #133).
 - **Config:** `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, the Gmail settings, `SHEETS_WEBHOOK_URL` and `SHEETS_WEBHOOK_SECRET`, `CONTACT_COPY_ENABLED`, `TURNSTILE_SECRET_KEY`.
-- **Data model** (Queries tab): Received, Reference, Title, Name, Email, Subject, Message, Copy requested, Status (New or Done), Notes, Emailed.
 - **Tests:** `tests/unit/contact-handler.test.mjs`, `tests/unit/queries-sheet.test.mjs`, `components/forms/ContactForm*.test.tsx`.
-- **Q-2 (approved):** enquiries go by email to the charity's mailbox, with an optional copy in the charity's own Google Drive that the charity controls, and no central enquiry database. MWT's Sheet copy is that optional copy: it is off by default (`QUERIES_STORED`) and lives in MWT's Drive.
-- **Migration:** MWT's existing queries stay in MWT's Sheet; the platform's Contact module points at the charity's own Drive.
+- **Q-2 (approved):** enquiries go by email to the charity's mailbox, with an optional copy in the charity's own Google Drive that the charity controls, and no central enquiry database. MWT doesn't use the optional copy (#133).
+- **Migration:** no enquiry data to move. The platform's Contact module may offer the optional Drive copy to other charities.
 
 ### 3.3 Notifications
 - **Interface today:** `sendWithGmail({ from, to, replyTo, subject, html, text }, env, fetch)`. It throws `GmailError(stage, status)` and never logs content.
@@ -102,7 +98,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   1. The rules are in Apps Script. The platform plans to port them as a library (its MVP-06) with these tests as the golden cases. Port the rules, not the data.
   2. **Q-1 and Q-7 (approved):** the records stay in the charity's Drive; MWT's historic Gift Aid records and evidence stay in its Google Workspace, with no bulk migration. ADR-019 is amended accordingly (charity-platform PR #20, merged).
   3. **Q-3 (approved):** complete and prove MWT's Gift Aid first, then extract it; work on real data stays subject to privacy, security and Treasurer approval.
-  4. The 4-year retention needs the Treasurer to check it against HMRC's record-keeping period [verify] (`specs/05` §5).
+  4. Retention: six years decided (owner, 2026-12-06, #120), four years built. The Treasurer and trustees must validate the period before it changes (`specs/05` §5).
 
 ### 3.5 Donations (planned for Stage 4: **not built**; contract proposed under Q-1, Q-5 and B3)
 - **Built today:**
@@ -125,11 +121,11 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   - **Never stored:** card data. PayPal holds it.
 - **Q-1 (approved) for MWT:**
   - the charity gets donor information by HTML email only;
-  - after a verified payment, the donor gets an HTML confirmation plus a receipt in **both HTML and PDF**;
-  - processing is temporary, with secure retries, and data is deleted after a successful transfer;
+  - after a verified payment, the donor gets an HTML confirmation and an **HTML** receipt. Q-1 asked for HTML and PDF; for MWT the owner dropped the PDF on 2026-12-06 (#126);
+  - processing is temporary, with secure retries, and data is deleted after a successful transfer. For MWT it is held encrypted in Cloudflare D1 (OD-3, #150, 2026-12-23);
   - Drive must be connected and verified before online donations are switched on.
 - **Q-5 (approved) for MWT:** the charity owns its PayPal account and credentials, with sandbox and live kept separate, in secure secret storage (Cloudflare secrets for MWT), never in the repository.
-- **Live payments:** off unless `onlinePayment` is true **and** a separate live-mode setting is set, with explicit written authorisation (Q-5). Sandbox until then.
+- **Live payments:** off unless `onlinePayment` is true **and** the separate live switch is set (`PAYPAL_MODE` and the owner's `PAYPAL_LIVE_APPROVED`, `specs/04` §3), with the owner's explicit written authorisation (Q-5, #129). Sandbox until then.
 - **Migration:** the provider and store adapters are the extraction points; the platform supplies tenant configuration. The donor data stays in the charity's Drive (Q-1). **Q-6 (approved):** no bulk migration of historic PayPal transactions; each charity keeps access in its own PayPal account, and new donations use the standard record format.
 
 ### 3.6 Monitoring
@@ -160,7 +156,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 | Code | Everything in this repository | GitHub | Extracted deliberately, capability by capability (§7) |
 | Configuration | Setting **names**, `content/*.json`, Cloudflare and GitHub settings | Repository (names), Cloudflare, GitHub | Re-created as the platform's tenant configuration; values re-entered by the owner |
 | Content | Pages, funds, photos, CMS pages | Repository (`content/`, `public/`) | Imported as tenant content when the website migrates (T-060) |
-| Operational records | Contact queries (`Q-…`), Gift Aid declarations (`GA-…`), donations (`D-…`, PayPal order and capture IDs), failure events (`E-…`) | The **charity's Google Sheets**, in its Drive (Q-1, Q-2) | **No.** They stay in the charity's Drive; the platform's adapters point at them |
+| Operational records | Gift Aid declarations (`GA-…`), donations (`D-…`, PayPal order and capture IDs), failure events (`E-…`) | The **charity's Google Sheets**, in its Drive (Q-1, Q-2) | **No.** They stay in the charity's Drive; the platform's adapters point at them |
 | Historical records | WordPress database and uploads; old Gift Aid paper records | WordPress backup; the charity's files | No. They stay with the charity under its retention policy (Q-6, Q-7) |
 | Credentials | Gmail OAuth, Turnstile, Apps Script secrets, PayPal (later), Cloudflare, clasp | Cloudflare, GitHub environments, Google | **Never moved or copied.** Issued again per tenant |
 
@@ -185,7 +181,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 
 | Decision | Summary | What it means for MWT |
 |---|---|---|
-| Q-1 | Donor records: the charity's own Google Drive is the permanent store; no central donor database. HTML email to the charity; after verified payment, an HTML confirmation plus a receipt in both HTML and PDF to the donor; telephone optional; consent recorded separately; temporary processing with secure retries and deletion after transfer; Drive connected and verified before online donations | Donations (T-052 to T-058) follow it (§3.5). MWT's Sheets are already in its Drive |
+| Q-1 | Donor records: the charity's own Google Drive is the permanent store; no central donor database. HTML email to the charity; after verified payment, an HTML confirmation plus a receipt in both HTML and PDF to the donor; telephone optional; consent recorded separately; temporary processing with secure retries and deletion after transfer; Drive connected and verified before online donations | Donations (T-052 to T-058) follow it (§3.5), except that MWT's receipts are HTML only (#126). MWT's Sheets are already in its Drive |
 | Q-2 | Enquiries: email to the charity's mailbox, optional copy in the charity's own Drive, no central enquiry database | MWT's Sheet copy complies (off by default, §3.2) |
 | Q-3 | Gift Aid: complete and prove MWT's implementation first, then extract it; historic records stay in MWT's Google Workspace; real-data work needs privacy, security and Treasurer approval | T-046 and T-047 continue in MWT under Treasurer approval (§3.4) |
 | Q-4 | Email: reuse MWT's Google sign-in code, with a separate platform sending identity inside MWT's Google account at first; charities connect their own accounts later | MWT keeps sending as itself; the notification interface is extracted (§3.3) |
@@ -199,8 +195,8 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 **Documentation gaps (charity-platform):** the decisions above are on charity-platform's `main` (PR #20, merged 2026-12-05). Its follow-up questions S-1 to S-8 are still **open there** and are not decisions. Its gap assessment §7.5 lists three of its own documents still to be aligned.
 
 **Unresolved technical details for MWT** (open questions, not decisions):
-1. **Gift Aid script changes for donations (S-7):** whether Q-3 allows additive changes to the frozen `GiftAid.gs` (needed to record PayPal donations, T-053). Proposed in charity-platform, not approved: controlled MWT Gift Aid development, with the claim rules and golden test cases protected and additions (such as recording PayPal donations) only in reviewed PRs with Treasurer approval.
-2. **Retries after a taken payment (Q-1):** MWT's functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. Design needed in Stage 4.
+1. **Gift Aid script changes for donations (S-7): decided for MWT** (owner, 2026-12-06, #127). Additive changes to `GiftAid.gs` are allowed, such as recording PayPal donations (T-053). The existing columns, declarations, matching and claim rules, and their golden test cases, stay as they are. Each change is a reviewed PR with the Treasurer's review; deployment needs the Treasurer, then the owner (#135).
+2. **Retries after a taken payment (Q-1):** MWT's functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. **Decided 2026-12-23 (OD-3, #150):** encrypted Cloudflare D1; design in #189 and #194.
 3. **Drive record format (S-3):** proposed in charity-platform as "shaped like MWT's Donations tab".
 4. **Interim credential entry (Q-5):** MWT has no protected settings page, so the owner enters PayPal keys in Cloudflare directly until the platform's settings exist. Needs the owner's confirmation.
 5. **Drive as an HMRC record:** ADR-019's open question for the Treasurer, with specialist confirmation.
@@ -212,10 +208,10 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 4. **Contact:** extract under Q-2 (email, optional Drive copy).
 5. **Gift Aid:** after Treasurer validation in MWT production (R2). Port the rules with the golden tests; the storage adapter points at each charity's Drive (Q-1, Q-3).
 6. **Donations:** after PayPal has run in MWT production for at least one claim cycle. Extract the provider and store adapters; PayPal per charity (Q-5).
-
-This matches the order in charity-platform's revised sequence (gap assessment §7.2: Notification, Contact, Donation, Gift Aid), which is itself marked proposed there.
 7. **Website templates and components:** with the platform's public-site service.
 8. **MWT onto the platform (T-060):** after each capability is extracted and the migration is tested and approved. This website stays live until then (B7).
+
+This order differs from charity-platform's revised sequence (gap assessment §7.2: Notification, Contact, Donation, Gift Aid), which puts donations before Gift Aid and is itself marked proposed there. Which comes first is to be settled at extraction.
 
 ## 8. Outstanding migration risks
 - **Rules in Apps Script:** two copies of the Gift Aid rules could drift. Mitigation: port with the same golden tests, and retire one copy at extraction.

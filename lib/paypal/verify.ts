@@ -7,10 +7,12 @@
 // - the order status is COMPLETED, with exactly one purchase unit and exactly one capture;
 // - that capture's status is COMPLETED;
 // - its amount is the server-calculated total, in GBP (compared in integer pence);
+// - its id has the form the workflow stores (isCaptureId), so a paid result can always be recorded;
 // - its custom_id (and the purchase unit's, when present) is the work reference.
 // Anything else is not paid. Relative imports only.
 
 import { valueToPence } from '../donation/pricing.ts';
+import { isCaptureId } from '../donation/workflow.ts';
 
 export type CaptureAssessment =
   | { outcome: 'paid'; captureId: string; amountPence: number; currency: 'GBP'; paypalFeePence: number | null }
@@ -65,6 +67,9 @@ export function assessCapture(order: unknown, expected: { orderId: string; workR
   if (capture.status === 'PENDING') return { outcome: 'pending' };
   if (capture.status === 'DECLINED' || capture.status === 'FAILED') return { outcome: 'failed' };
   if (capture.status !== 'COMPLETED' || o.status !== 'COMPLETED') return { outcome: 'mismatch' };
+
+  // A completed capture whose id the workflow would refuse can't be recorded: a person must look, never "paid".
+  if (!isCaptureId(capture.id)) return { outcome: 'mismatch' };
 
   // The actual PayPal charge, kept separately from the donor's contribution (#161, 6 Dec 2026). Not stored by
   // the workflow: recording (#162) reads it with the capture.

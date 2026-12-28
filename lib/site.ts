@@ -43,5 +43,10 @@ const bank = CHARITY.bankTransfer;
 if (!bank) throw new Error('content/charity.json: this website has a bank transfer page, so bankTransfer is required');
 export const BANK_DETAILS = bank;
 
+/** Colours for the charity's emails (T-085): required, because this website sends contact and receipt emails. */
+const emailTheme = CHARITY.emailTheme;
+if (!emailTheme) throw new Error('content/charity.json: this website sends emails, so emailTheme is required');
+export const EMAIL_THEME = emailTheme;
+
 /** Funds in the old site's "Donation" category; every other fund was listed under "Our Projects". */
 export const DONATION_CATEGORY_SLUGS = CHARITY.funds.donationCategorySlugs;

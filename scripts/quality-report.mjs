@@ -19,25 +19,41 @@ function delta(now, before) {
 
 const mark = (ok) => (ok ? '✅' : '❌');
 
-/** Representative (median) Lighthouse run per page from the LHCI manifest. */
+/** Median as Lighthouse CI's 'median' aggregation computes it (mean of the middle two for an even count). */
+export function median(values) {
+  const sorted = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const mid = Math.floor((sorted.length - 1) / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid] + sorted[mid + 1]) / 2;
+}
+
+/**
+ * One row per page from the LHCI manifest. Performance and LCP are the medians of all runs, the values
+ * the budgets are asserted on (lighthouserc.cjs, aggregationMethod 'median'); the other scores are from
+ * the representative run.
+ */
 export function lighthouseRows(manifest, readReport = (p) => JSON.parse(readFileSync(p, 'utf8'))) {
+  const lcpOf = (r) => {
+    try {
+      return readReport(r.jsonPath).audits['largest-contentful-paint'].numericValue;
+    } catch {
+      return null;
+    }
+  };
   return manifest
     .filter((r) => r.isRepresentativeRun)
     .map((r) => {
       const s = r.summary;
-      let lcp = null;
-      try {
-        lcp = readReport(r.jsonPath).audits['largest-contentful-paint'].numericValue;
-      } catch {
-        lcp = null;
-      }
+      const runs = manifest.filter((m) => m.url === r.url);
+      const performance = median(runs.map((m) => m.summary?.performance));
       return {
         path: pathOf(r.url),
-        performance: Math.round(s.performance * 100),
+        runs: runs.length,
+        performance: Math.round((performance ?? s.performance) * 100),
         accessibility: Math.round(s.accessibility * 100),
         bestPractices: Math.round(s['best-practices'] * 100),
         seo: Math.round(s.seo * 100),
-        lcp,
+        lcp: median(runs.map(lcpOf)),
       };
     })
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -46,8 +62,9 @@ export function lighthouseRows(manifest, readReport = (p) => JSON.parse(readFile
 export function buildReport({ lighthouse, weights, baseWeights = null, lhciFailed = false }) {
   const lines = [MARKER, '### Quality report', ''];
   if (lighthouse.length) {
+    const runs = Math.max(...lighthouse.map((r) => r.runs ?? 1));
     lines.push(
-      `**Lighthouse (mobile)**: budgets from the constitution §4: performance ≥ ${BUDGET.performance}, LCP ≤ ${BUDGET.lcpMs / 1000} s (others ≥ ${BUDGET.other} as warnings).`,
+      `**Lighthouse (mobile)**: budgets from the constitution §4: performance ≥ ${BUDGET.performance}, LCP ≤ ${BUDGET.lcpMs / 1000} s (others ≥ ${BUDGET.other} as warnings).${runs > 1 ? ` Performance and LCP are the median of ${runs} runs per page.` : ''}`,
       '',
       '| Page | Performance | Accessibility | Best practices | SEO | LCP |',
       '|---|---|---|---|---|---|',

@@ -5,8 +5,8 @@
 //   Turnstile (action "donate") → work item stored BEFORE PayPal is called → PayPal order (PayPal-Request-Id from
 //   the work reference) → order-created recorded.
 // The request carries no donor personal data. Logs carry fixed labels and status codes only.
-// Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter is planned,
-// so by default this answers 503 and nothing is created.
+// Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter is not
+// connected yet (#164), so by default this answers 503 and nothing is created.
 
 import catalogueJson from '../../../content/funds.json' with { type: 'json' };
 import checkoutJson from '../../../content/checkout.json' with { type: 'json' };

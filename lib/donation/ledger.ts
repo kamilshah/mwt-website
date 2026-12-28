@@ -1,5 +1,5 @@
 // T-086 (#160): the storage contract for donation work items. Cloudflare code depends on this interface only, so
-// the store can be the charity's Google Workspace (an Apps Script adapter, planned) in trial and production, an
+// the store can be the charity's Google Workspace (the Apps Script adapter in appsScriptLedger.ts) in trial and production, an
 // in-memory ledger in tests, and something else after platform extraction, without changing the workflow rules.
 //
 // Guarantees every adapter must give (checked by ledgerContract in tests/unit/donation-ledger.test.mjs):
