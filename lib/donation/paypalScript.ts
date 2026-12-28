@@ -4,6 +4,7 @@
 // is specific to one charity. Relative imports only.
 
 export const PAYPAL_SDK_URL = 'https://www.paypal.com/sdk/js';
+/** For both steps together: the client ID and the script. */
 export const SCRIPT_TIMEOUT_MS = 15_000;
 
 export type PayPalScriptResult = 'ready' | 'failed';
@@ -17,6 +18,7 @@ export function paypalScriptUrl(clientId: string, currency: string): string {
 /** Asks `configUrl` for the client ID, then adds PayPal's script. Once `signal` is aborted, no script is added. */
 export async function loadPayPalScript(configUrl: string, currency: string, signal: AbortSignal): Promise<PayPalScriptResult> {
   if (loaded()) return 'ready';
+  const startedAt = performance.now();
   let clientId: unknown;
   try {
     const res = await fetch(configUrl, { signal: AbortSignal.any([signal, AbortSignal.timeout(SCRIPT_TIMEOUT_MS)]) });
@@ -29,7 +31,7 @@ export async function loadPayPalScript(configUrl: string, currency: string, sign
   const src = paypalScriptUrl(clientId, currency);
   return new Promise((resolve) => {
     const script = document.createElement('script');
-    const timer = setTimeout(() => resolve('failed'), SCRIPT_TIMEOUT_MS);
+    const timer = setTimeout(() => resolve('failed'), Math.max(0, SCRIPT_TIMEOUT_MS - (performance.now() - startedAt)));
     const finish = (result: PayPalScriptResult) => {
       clearTimeout(timer);
       resolve(result);

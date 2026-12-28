@@ -73,6 +73,17 @@ describe('PayPal’s script on the basket page (T-105)', () => {
     expect(screen.getByText(FALLBACK)).toBeInTheDocument();
   });
 
+  it('the time limit covers the client ID and the script together', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(new Response(JSON.stringify({ clientId: 'client-SYNTHETIC' }))), SCRIPT_TIMEOUT_MS - 1000)));
+    render(<Checkout funds={FUNDS} settings={settings(true)} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SCRIPT_TIMEOUT_MS - 1000)));
+    expect(scripts()).toHaveLength(1);
+    expect(screen.queryByText(FALLBACK)).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    expect(screen.getByText(FALLBACK)).toBeInTheDocument();
+  });
+
   it.each([
     ['refuses', () => answer(503, { ok: false })],
     ['gives no client ID', () => answer(200, { ok: true })],
