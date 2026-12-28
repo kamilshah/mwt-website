@@ -136,4 +136,47 @@ describe('AddToBasket confirmation (T-093)', () => {
     expect(status()).not.toHaveTextContent('not saving');
     expect(stored()).toEqual([{ slug: 'general-donation', amountPence: 3500 }]);
   });
+
+  describe('when another tab saves a basket after this tab was refused', () => {
+    const refusedAt30 = () => {
+      seed(2000);
+      const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      const page = show();
+      give('30');
+      expect(status()).toHaveTextContent('updated from £20.00 to £30.00.');
+      refuse.mockRestore();
+      return page;
+    };
+
+    it('shows the amount the other tab saved', () => {
+      refusedAt30();
+      changeInAnotherTab(() => seed(4500));
+      expect(status()).toBeEmptyDOMElement();
+      expect(screen.queryByText(/£30\.00/)).toBeNull();
+      expect(screen.getByText(/£45\.00 is in your basket/)).toBeInTheDocument();
+      give('50');
+      expect(status()).toHaveTextContent('updated from £45.00 to £50.00.');
+      expect(status()).not.toHaveTextContent('not saving');
+    });
+
+    it.each([
+      ['removes the fund', () => window.localStorage.setItem(BASKET_KEY, '[]')],
+      ['clears the browser’s storage', () => window.localStorage.clear()],
+    ])('shows no amount when the other tab %s', (_what, change) => {
+      refusedAt30();
+      changeInAnotherTab(change);
+      expect(status()).toBeEmptyDOMElement();
+      expect(screen.queryByText(/in your basket/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add to basket' })).toBeInTheDocument();
+    });
+
+    it('notices the change even when no basket was on the page at the time', () => {
+      refusedAt30().unmount();
+      seed(4500);
+      render(<Checkout funds={FUNDS} settings={TBD} />);
+      expect(screen.getByText('Donations:')).toHaveTextContent('£45.00');
+    });
+  });
 });

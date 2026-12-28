@@ -21,15 +21,8 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/**
- * The basket the browser refused to save (some private windows, or storage is full); null when everything is saved.
- * It replaces whatever is still stored, so every page shows the donor's latest amounts until the tab is closed or reloaded.
- */
-let unsaved: string | null = null;
-
-/** The basket as text ('' when empty); the server snapshot is null, meaning "not read yet". */
-function snapshot(): string {
-  if (unsaved !== null) return unsaved;
+/** The basket saved in this browser, as text ('' when there is none or it can't be read). */
+function storedText(): string {
   try {
     return store()?.getItem(BASKET_KEY) ?? '';
   } catch {
@@ -37,7 +30,25 @@ function snapshot(): string {
   }
 }
 
-const isSaved = () => unsaved === null;
+/**
+ * The basket the browser refused to save (some private windows, or storage is full); null when everything is saved.
+ * It stands in for the stored basket it was meant to replace (`over`), so every page shows the donor's latest
+ * amounts until the tab is closed or reloaded. Once another tab saves a different basket, that one is the basket.
+ */
+let unsaved: { text: string; over: string } | null = null;
+
+/** The basket as text ('' when empty); the server snapshot is null, meaning "not read yet". */
+function snapshot(): string {
+  const stored = storedText();
+  // Checked on every read, not only on a storage event, which is missed while no page part uses the basket.
+  if (unsaved && unsaved.over !== stored) unsaved = null;
+  return unsaved ? unsaved.text : stored;
+}
+
+function isSaved(): boolean {
+  snapshot();
+  return unsaved === null;
+}
 
 export function useBasket(knownSlugs: readonly string[]) {
   const key = knownSlugs.join(',');
@@ -49,7 +60,7 @@ export function useBasket(knownSlugs: readonly string[]) {
   );
 
   const update = useCallback((next: BasketLine[]) => {
-    unsaved = saveBasket(store(), next) ? null : JSON.stringify(next);
+    unsaved = saveBasket(store(), next) ? null : { text: JSON.stringify(next), over: storedText() };
     window.dispatchEvent(new Event(BASKET_EVENT));
   }, []);
 

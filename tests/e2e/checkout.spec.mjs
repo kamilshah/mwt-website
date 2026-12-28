@@ -93,6 +93,35 @@ test.describe('donation basket and checkout (T-051)', () => {
     await expect(page.getByLabel('Amount for General Donation in pounds')).toHaveValue('30.00');
   });
 
+  test('a basket saved in another tab replaces a change this tab could not save (T-093)', async ({ page, context }) => {
+    const add = async (tab, amount) => {
+      await tab.getByLabel('Amount (£)').fill(amount);
+      await tab.getByRole('button', { name: /(Add to|Update) basket/ }).click();
+    };
+    await page.goto('/product/general-donation/');
+    await add(page, '20');
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await add(page, '30');
+    const card = page.locator('.add-to-basket');
+    await expect(card.getByRole('status')).toContainText('updated from £20.00 to £30.00.');
+
+    const other = await context.newPage();
+    await other.goto('/product/general-donation/');
+    await add(other, '45');
+    await expect(card).toContainText('General Donation: £45.00 is in your basket.');
+    await expect(card).not.toContainText('£30.00');
+
+    await add(page, '30');
+    await other.goto('/donate/basket/');
+    await other.getByRole('button', { name: /Remove/ }).click();
+    await expect(card).not.toContainText('in your basket');
+    await expect(card.getByRole('button', { name: 'Add to basket' })).toBeVisible();
+  });
+
   test('the basket page is kept out of search and the sitemap', async ({ page, request }) => {
     await page.goto('/donate/basket/');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
