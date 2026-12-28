@@ -229,8 +229,8 @@ export class AppsScriptLedger implements WorkLedger {
     throw invalid();
   }
 
-  async claim(workRef: string, worker: string, leaseMs: number, now: number): Promise<ClaimResult> {
-    const r = await this.call({ op: 'ledger.claim', workRef, worker, leaseMs, now });
+  async claim(workRef: string, worker: string, leaseMs: number): Promise<ClaimResult> {
+    const r = await this.call({ op: 'ledger.claim', workRef, worker, leaseMs });
     if (isObject(r) && r.ok === true && isCount(r.leaseUntil)) return { ok: true, leaseUntil: r.leaseUntil as number };
     if (isObject(r) && r.ok === false && (r.reason === 'held' || r.reason === 'not-found')) return { ok: false, reason: r.reason };
     throw invalid();

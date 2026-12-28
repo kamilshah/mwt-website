@@ -30,7 +30,7 @@ function setup(opts = {}) {
 }
 
 describe('AppsScriptLedger + Donations.gs meet the WorkLedger contract (#160)', () =>
-  ledgerContract(() => setup().ledger));
+  ledgerContract((clock = { now: NOW }) => setup({ clock }).ledger));
 
 describe('appsScriptLedger configuration (#160)', () => {
   const fetch = async () => {
@@ -88,9 +88,9 @@ describe('Donations.gs ledger: Workflow tab (#160)', () => {
     ];
     for (const item of bad) await assert.rejects(ledger.create(item), (err) => err.failure === 'rejected');
     await assert.rejects(ledger.get('DW-1'), (err) => err.failure === 'rejected');
-    await assert.rejects(ledger.claim(REF, 'bad worker!', 1000, 1), (err) => err.failure === 'rejected');
-    await assert.rejects(ledger.claim(REF, 'w1', 0, 1), (err) => err.failure === 'rejected');
-    await assert.rejects(ledger.claim(REF, 'w1', 3_600_001, 1), (err) => err.failure === 'rejected');
+    await assert.rejects(ledger.claim(REF, 'bad worker!', 1000), (err) => err.failure === 'rejected');
+    await assert.rejects(ledger.claim(REF, 'w1', 0), (err) => err.failure === 'rejected');
+    await assert.rejects(ledger.claim(REF, 'w1', 3_600_001), (err) => err.failure === 'rejected');
   });
 
   it('due asks for at most 50 items per call and returns nothing for a zero limit', async () => {
@@ -253,7 +253,7 @@ describe('Donations.gs signed requests (#160)', () => {
     // The only free-text cells are the work reference and states, which are validated; the JSON cells start with "{".
     const item = newWorkItem({ workRef: REF, amountPence: 100, payloadRef: 'P-1', now: NOW });
     script.post(signedBody({ op: 'ledger.create', item }, { ts: NOW }));
-    script.post(signedBody({ op: 'ledger.claim', workRef: REF, worker: 'w-1', leaseMs: 1000, now: 1 }, { ts: NOW }));
+    script.post(signedBody({ op: 'ledger.claim', workRef: REF, worker: 'w-1', leaseMs: 1000 }, { ts: NOW }));
     for (const cell of script.sheets.Workflow.data[1]) if (typeof cell === 'string') assert.doesNotMatch(cell, /^[=+\-@\t\r]/);
     assert.equal(script.context.cell_('=1+1'), "'=1+1");
     assert.equal(script.context.cell_('+44 1'), "'+44 1");
@@ -400,8 +400,78 @@ describe('Donations.gs decided technical defaults (#160, #168)', () => {
   it('a lease of exactly 1 hour is accepted; longer is refused (fails closed)', async () => {
     const { ledger } = setup();
     await ledger.create(newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: NOW }));
-    assert.deepEqual(await ledger.claim(REF, 'w1', 60 * 60 * 1000, NOW), { ok: true, leaseUntil: NOW + 60 * 60 * 1000 });
-    await assert.rejects(ledger.claim(REF, 'w1', 60 * 60 * 1000 + 1, NOW), (err) => err.failure === 'rejected' && !err.uncertain);
+    assert.deepEqual(await ledger.claim(REF, 'w1', 60 * 60 * 1000), { ok: true, leaseUntil: NOW + 60 * 60 * 1000 });
+    await assert.rejects(ledger.claim(REF, 'w1', 60 * 60 * 1000 + 1), (err) => err.failure === 'rejected' && !err.uncertain);
+  });
+});
+
+describe('Donations.gs: one clock for leases (T-103, #195)', () => {
+  it('a claim that carries a time is refused and changes nothing, however it is signed', async () => {
+    const { script, ledger } = setup();
+    await ledger.create(newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: NOW }));
+    await ledger.claim(REF, 'w1', 1000);
+    const before = JSON.stringify(script.sheets.Workflow.data);
+    const stale = script.post(signedBody({ op: 'ledger.claim', workRef: REF, worker: 'w2', leaseMs: 1000, now: NOW + 60 * 60 * 1000 }, { ts: NOW }));
+    assert.deepEqual(stale, { ok: false, error: 'bad-request' });
+    assert.equal(JSON.stringify(script.sheets.Workflow.data), before);
+  });
+
+  it('a website clock that has drifted inside the signing window does not move a lease', async () => {
+    for (const drift of [-4 * 60 * 1000, 4 * 60 * 1000]) {
+      const { script, ledger } = setup();
+      await ledger.create(newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: NOW }));
+      const drifted = appsScriptLedger(LEDGER_ENV, script.fetch, { now: () => script.clock.now + drift }).ledger;
+      assert.deepEqual(await drifted.claim(REF, 'w1', 1000), { ok: true, leaseUntil: NOW + 1000 });
+      assert.deepEqual(await drifted.claim(REF, 'w2', 1000), { ok: false, reason: 'held' });
+    }
+  });
+});
+
+describe('Donations.gs generateSecret (T-103, #195)', () => {
+  const run = (options) => {
+    const script = loadDonationsScript({ secret: null, ...options });
+    assert.equal(script.context.generateSecret(), undefined, 'nothing is returned');
+    return script;
+  };
+
+  it('first run: saves a long random secret and shows it once; the log and the Sheet never hold it', () => {
+    const { props, dialogs, logged, sheets } = run();
+    assert.match(props.WEBHOOK_SECRET, /^[0-9a-f]{64}$/);
+    assert.deepEqual(dialogs.map((d) => [d.text === props.WEBHOOK_SECRET, d.buttons]), [[true, 'OK']]);
+    assert.deepEqual(logged, []);
+    assert.deepEqual(sheets, {});
+    assert.notEqual(run().props.WEBHOOK_SECRET, props.WEBHOOK_SECRET, 'a new one each time');
+  });
+
+  for (const answer of ['NO', 'CLOSE']) {
+    it(`a secret exists and the answer is ${answer}: kept, and not shown`, () => {
+      const { props, dialogs, logged } = run({ secret: LEDGER_SECRET, answer });
+      assert.equal(props.WEBHOOK_SECRET, LEDGER_SECRET);
+      assert.deepEqual(dialogs.map((d) => d.buttons), ['YES_NO']);
+      assert.ok(!JSON.stringify([dialogs, logged]).includes(LEDGER_SECRET));
+    });
+  }
+
+  it('a secret exists and the answer is Yes: replaced, only the new one is shown, and only the new one signs requests', () => {
+    const script = run({ secret: LEDGER_SECRET, answer: 'YES' });
+    const fresh = script.props.WEBHOOK_SECRET;
+    assert.match(fresh, /^[0-9a-f]{64}$/);
+    assert.deepEqual(script.dialogs.map((d) => d.buttons), ['YES_NO', 'OK']);
+    assert.equal(script.dialogs[1].text, fresh);
+    assert.ok(!JSON.stringify([script.dialogs, script.logged]).includes(LEDGER_SECRET));
+    assert.deepEqual(script.logged, []);
+    const get = { op: 'ledger.get', workRef: REF };
+    assert.deepEqual(script.post(signedBody(get, { ts: script.clock.now })), { ok: false, error: 'bad-signature' });
+    assert.equal(script.post(signedBody(get, { ts: script.clock.now, secret: fresh })).ok, true);
+  });
+
+  it('with no dialog available nothing is created or replaced', () => {
+    for (const secret of [null, LEDGER_SECRET]) {
+      const script = loadDonationsScript({ secret, answer: 'YES', ui: false });
+      assert.throws(() => script.context.generateSecret());
+      assert.equal(script.props.WEBHOOK_SECRET ?? null, secret);
+      assert.deepEqual(script.logged, []);
+    }
   });
 });
 
@@ -484,7 +554,7 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
       await assert.rejects(ledger.create(dueItem(BROKEN, NOW - 10)), refused, 'a repeated create is not idempotent success');
       const next = { ...dueItem(BROKEN, NOW - 10), version: 2 };
       await assert.rejects(ledger.update(BROKEN, 1, next), refused);
-      await assert.rejects(ledger.claim(BROKEN, 'w2', 1000, NOW), refused, 'no lease on a corrupt row');
+      await assert.rejects(ledger.claim(BROKEN, 'w2', 1000), refused, 'no lease on a corrupt row');
       await assert.rejects(ledger.release(BROKEN, 'w1'), refused);
       assert.deepEqual(script.sheets.Workflow.data, before, 'no partial write: row and lease cells unchanged');
       // due stays consistent with the docs: the corrupt row is skipped and left in place; the valid one is listed.
@@ -520,8 +590,8 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
   it('valid rows still work, including a held lease, after the checks', async () => {
     const { ledger } = setup();
     await ledger.create(dueItem(REF, NOW));
-    assert.equal((await ledger.claim(REF, 'w1', 1000, NOW)).ok, true);
-    assert.deepEqual(await ledger.claim(REF, 'w2', 1000, NOW), { ok: false, reason: 'held' });
+    assert.equal((await ledger.claim(REF, 'w1', 1000)).ok, true);
+    assert.deepEqual(await ledger.claim(REF, 'w2', 1000), { ok: false, reason: 'held' });
     const res = await recordEvent(ledger, REF, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 100, currency: 'GBP' }, NOW + 1);
     assert.equal(res.ok, true);
     assert.equal((await ledger.get(REF)).version, 2);

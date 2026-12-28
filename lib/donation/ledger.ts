@@ -5,7 +5,8 @@
 // Guarantees every adapter must give (checked by ledgerContract in tests/unit/donation-ledger.test.mjs):
 // - create is idempotent on workRef: a repeated create returns the stored item, never a second one;
 // - update is compare-and-set on version: a stale writer gets a conflict, never a lost update;
-// - claim gives one worker an exclusive, expiring lease; an expired lease (a crashed worker) can be taken over;
+// - claim gives one worker an exclusive, expiring lease; an expired lease (a crashed worker) can be taken over. Only the
+//   ledger's own clock decides when a lease ends, never the caller's (T-103, #195);
 // - due lists unfinished items whose next step is due, oldest first, and never drops an item.
 // Work items are PII-free (workflow.ts). Relative imports only.
 
@@ -20,10 +21,13 @@ export interface WorkLedger {
   get(workRef: string): Promise<WorkItem | null>;
   /** Replaces the item only if the stored version still equals expectedVersion. */
   update(workRef: string, expectedVersion: number, next: WorkItem): Promise<UpdateResult>;
-  /** Exclusive lease for one worker until now + leaseMs. Re-claiming by the same worker extends it. */
-  claim(workRef: string, worker: string, leaseMs: number, now: number): Promise<ClaimResult>;
+  /** Exclusive lease for one worker, for leaseMs from now by the ledger's clock. Re-claiming by the same worker extends it. */
+  claim(workRef: string, worker: string, leaseMs: number): Promise<ClaimResult>;
   release(workRef: string, worker: string): Promise<void>;
-  /** Unfinished items with work due at `now`, oldest first, at most `limit`. */
+  /**
+   * Unfinished items with work due at `now`, oldest first, at most `limit`. `now` is the caller's time because the retry
+   * times it is compared with were written by callers. It only lists: the lease decides who may act (T-103).
+   */
   due(now: number, limit: number): Promise<WorkItem[]>;
   /** Stored items the last `due` skipped because they can't be read (T-100). Absent when a ledger can't have any. */
   readonly unreadable?: number;
@@ -33,6 +37,11 @@ export interface WorkLedger {
 export class MemoryLedger implements WorkLedger {
   private readonly items = new Map<string, WorkItem>();
   private readonly leases = new Map<string, { worker: string; until: number }>();
+  private readonly clock: () => number;
+
+  constructor(clock: () => number = Date.now) {
+    this.clock = clock;
+  }
 
   async create(item: WorkItem) {
     const existing = this.items.get(item.workRef);
@@ -54,7 +63,8 @@ export class MemoryLedger implements WorkLedger {
     return { ok: true, item: structuredClone(next) };
   }
 
-  async claim(workRef: string, worker: string, leaseMs: number, now: number): Promise<ClaimResult> {
+  async claim(workRef: string, worker: string, leaseMs: number): Promise<ClaimResult> {
+    const now = this.clock();
     if (!this.items.has(workRef)) return { ok: false, reason: 'not-found' };
     const lease = this.leases.get(workRef);
     if (lease && lease.worker !== worker && lease.until > now) return { ok: false, reason: 'held' };
