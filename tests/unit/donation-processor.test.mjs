@@ -262,7 +262,7 @@ describe('processDue: restarts and overlapping workers (#165)', () => {
 
 describe('processDue: downstream references must be opaque ids (#165 QA)', () => {
   const MALFORMED = [
-    '', 'REC-1', 'x'.repeat(16), 'donor.name' + '@' + 'example.org', 'Jane Smith', '07700900123', '4111111111111111x',
+    '', 'REC-1', 'x'.repeat(16), 'token' + '@' + 'example.org', 'Token Alpha', '99999999999', '9999999999999999x',
     'DW-0123456789abcdef-Receipt', 'DW-0123', '<b>ref</b>', 42, null, undefined, { ref: 'DW-0123456789abcdef' },
   ];
 
@@ -280,7 +280,7 @@ describe('processDue: downstream references must be opaque ids (#165 QA)', () =>
         const stored = await ledger.get(item.workRef);
         assert.equal(stored[stage].state, 'uncertain');
         assert.equal(stored[stage].ref, null, 'nothing stored');
-        assert.doesNotMatch(JSON.stringify(stored), /@|Jane|07700900123/);
+        assert.doesNotMatch(JSON.stringify(stored), /@|Token|99999999999/);
       }
     });
   }
@@ -290,7 +290,7 @@ describe('processDue: downstream references must be opaque ids (#165 QA)', () =>
     await capturedItem(ledger);
     await recordEvent(ledger, ref(1), { type: 'stage-started', stage: 'recording' }, T0);
     await recordEvent(ledger, ref(1), { type: 'stage-uncertain', stage: 'recording' }, T0);
-    const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: 'Jane Smith' } });
+    const { steps, calls } = fakeSteps({ lookupRecord: { status: 'done', ref: 'Token Alpha' } });
     assert.deepEqual((await run(ledger, T0 + MIN, steps)).counts, { 'lookup-failed': 1 });
     assert.equal(calls.record, 0, 'never repeated on a malformed answer');
     const stored = await ledger.get(ref(1));
@@ -309,7 +309,7 @@ describe('processDue: downstream references must be opaque ids (#165 QA)', () =>
   });
 
   it('a reconciled capture with a malformed or PII-like capture id stays unknown: never captured, never failed', async () => {
-    for (const bad of ['CAP-X', 'cap0000000001', '07700900123', '12345678901234', 'A'.repeat(33), 'donor' + '@' + 'example.org']) {
+    for (const bad of ['CAP-X', 'cap0000000001', '99999999999', '12345678901234', 'A'.repeat(33), 'donor' + '@' + 'example.org']) {
       const ledger = new MemoryLedger();
       let item = newWorkItem({ workRef: ref(1), amountPence: 2500, payloadRef: null, now: T0 });
       item = applyEvent(item, { type: 'order-created', orderId: 'ORDER' }, T0);

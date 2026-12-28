@@ -66,7 +66,7 @@ describe('Donations.gs ledger: Workflow tab (#160)', () => {
     const item = { ...newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: NOW }), email: ['donor', 'example.org'].join('@') };
     await assert.rejects(ledger.create(item), (err) => err instanceof DonationScriptError && err.failure === 'rejected' && !err.uncertain);
     const nested = newWorkItem({ workRef: REF, amountPence: 100, payloadRef: null, now: NOW });
-    nested.payment.name = 'Synthetic Donor';
+    nested.payment.name = 'TOKEN-ALPHA';
     await assert.rejects(ledger.create(nested), (err) => err.failure === 'rejected');
     assert.equal(script.sheets.Workflow, undefined, 'nothing written');
   });
@@ -367,7 +367,7 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
     'a version that differs from the Version cell': (row) => (row[ITEM] = storedJson((i) => (i.version = 7))),
     'a work reference that differs from its row': (row) => (row[ITEM] = storedJson((i) => (i.workRef = 'DW-00000000000000b9'))),
     'an audit event outside the allowlist': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'made-up', actor: 'system' }))),
-    'a free-text resolution reason': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-resolved-manually', actor: 'owner', reason: 'Donor said so' }))),
+    'a free-text resolution reason': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-resolved-manually', actor: 'owner', reason: 'free text' }))),
     'a reason from the system actor': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-resolved-manually', actor: 'system', reason: 'other' }))),
     'a reason on a non-resolution event': (row) => (row[ITEM] = storedJson((i) => i.audit.push({ at: 1, event: 'stage-failed', actor: 'owner', reason: 'other' }))),
     'an audit array over the maximum': (row) =>
