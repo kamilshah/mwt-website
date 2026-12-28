@@ -31,7 +31,7 @@ const FUND_NAMES: ReadonlyMap<string, string> = new Map(funds.funds.map((f): [st
 export type ReceiptLine = { fundSlug: string; amountPence: number };
 
 /**
- * The donor's details for the receipt: held only in the charity's Workspace (the temporary payload,
+ * The donor's details for the receipt: held only in the encrypted temporary store (OD-3,
  * docs/DONATION-WORKFLOW.md), passed in by the caller, never logged.
  */
 export type ReceiptPayload = {
