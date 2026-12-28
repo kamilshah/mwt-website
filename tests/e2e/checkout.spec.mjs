@@ -9,7 +9,7 @@ test.describe('donation basket and checkout (T-051)', () => {
     await page.goto('/product/sadaqah/');
     await page.getByLabel('Amount (£)').fill('25');
     await page.getByRole('button', { name: 'Add to basket' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'in your basket' })).toContainText('Sadaqah: £25.00');
+    await expect(page.getByRole('status').filter({ hasText: 'added to your basket' })).toContainText('Sadaqah: £25.00');
 
     await page.goto('/product/fidya/');
     await page.getByLabel('Number of days (£7 per day)').fill('10');
@@ -42,6 +42,55 @@ test.describe('donation basket and checkout (T-051)', () => {
     expect(stored).toContain('sadaqah');
     for (const personal of ['Aisha', 'Khan', DONOR_EMAIL, SAMPLE_POSTCODE, 'Rose Cottage']) expect(stored).not.toContain(personal);
     expect(page.url()).not.toContain('Aisha');
+  });
+
+  test('every press is confirmed, in view and without losing focus (T-093)', async ({ page }) => {
+    // A short screen, so the page can always scroll far enough to put the button at the bottom edge.
+    await page.setViewportSize({ width: page.viewportSize().width, height: 420 });
+    await page.goto('/product/general-donation/');
+    const button = page.getByRole('button', { name: /(Add to|Update) basket/ });
+    const status = page.locator('.add-to-basket').getByRole('status');
+    const press = async (amount) => {
+      await page.getByLabel('Amount (£)').fill(amount);
+      // The hardest case: the button sits at the very bottom of the screen, so its message starts out of view.
+      // A plain mouse click, because button.click() may scroll the page itself.
+      await button.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().bottom - window.innerHeight + 4, behavior: 'instant' }));
+      const box = await button.boundingBox();
+      expect(Math.abs(420 - box.y - box.height - 4)).toBeLessThan(2);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await press('20');
+    await expect(status).toContainText('General Donation: £20.00 added to your basket.');
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(button).toBeFocused();
+    await press('20');
+    await expect(status).toContainText('No change: General Donation is already £20.00 in your basket.');
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await press('30');
+    await expect(status).toContainText('General Donation updated from £20.00 to £30.00.');
+    await expect(status).toBeInViewport({ ratio: 1 });
+
+    await page.getByLabel('Amount (£)').fill('ten');
+    await button.click();
+    await expect(page.locator('.add-to-basket').getByRole('alert')).toContainText('Enter an amount in pounds');
+    await expect(page.getByLabel('Amount (£)')).toBeFocused();
+    await expect(status).toBeEmpty();
+  });
+
+  test('a change the browser refuses to save is still used on the basket page (T-093)', async ({ page }) => {
+    await page.goto('/product/general-donation/');
+    await page.getByLabel('Amount (£)').fill('20');
+    await page.getByRole('button', { name: 'Add to basket' }).click();
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await page.getByLabel('Amount (£)').fill('30');
+    await page.getByRole('button', { name: 'Update basket' }).click();
+    await expect(page.locator('.add-to-basket').getByRole('status')).toContainText('your browser is not saving the basket');
+    await page.getByRole('link', { name: 'View basket and check out' }).click();
+    await expect(page.getByLabel('Amount for General Donation in pounds')).toHaveValue('30.00');
   });
 
   test('the basket page is kept out of search and the sitemap', async ({ page, request }) => {
