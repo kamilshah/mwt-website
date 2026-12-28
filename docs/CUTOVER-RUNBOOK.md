@@ -24,7 +24,7 @@ Named people, contact details and the date: `[owner to supply, privately]`. Avoi
 |---|---|---|
 | DNS at IONOS | Every record's type, name and purpose, privately with its value: `A`/`AAAA`, `CNAME`, `MX`, `TXT` (SPF, DMARC, site verification), DKIM, `CAA`, `SRV`, `NS`, and whether DNSSEC is on | IT Director |
 | Email at IONOS | Any forwarding, alias or mailbox still in use there. Mail itself is on Google Workspace | IT Director |
-| PayPal | Notification (IPN) and webhook addresses, return and cancel addresses, and saved buttons that point at WordPress `[Treasurer to confirm]` | Treasurer |
+| PayPal | Notification (IPN) and webhook addresses, return and cancel addresses, saved buttons that point at WordPress, and any repeating payments still running `[Treasurer to confirm]` | Treasurer |
 | Other giving links | Any provider, QR code, leaflet or standing instruction that uses an old web address `[Treasurer to confirm]` | Treasurer |
 | WordPress data | Which plugins and tables hold donor, Gift Aid, form or user details, and how many records | IT Director, Treasurer |
 | Current site | Response codes for the main pages and a sample of old addresses, to compare afterwards | IT Director |
@@ -39,28 +39,39 @@ Named people, contact details and the date: `[owner to supply, privately]`. Avoi
 | P4 | If DNSSEC is on, turn it off at IONOS and wait for the old `DS` record to expire | Owner | No `DS` record is returned |
 | P5 | Move the nameservers, with the web records still pointing at WordPress | Owner | The old site still works. Test emails arrive in both directions and pass SPF, DKIM and DMARC. **Wait at least 48 hours** |
 | P6 | Lower the web records' cache time to 5 minutes, 48 hours before the switch | Owner | The new time is returned |
+| P7 | Decide which payment route applies on the day: **A**, live online payments approved (#129), or **B**, not approved, so the new site takes bank transfers only. For A, prove the new notification handler with PayPal's sandbox on the trial site | Owner, Treasurer | The route is written down. For A, test notifications are received and recorded once |
+| P8 | Practise pausing and restoring PayPal's notifications with the sandbox account, and write down the exact settings and how to resend a missed notification `[Treasurer to confirm in PayPal]` | Treasurer, IT Director | A paused notification can be found and recovered. **If notifications can't be paused, stop: this order must be changed first** |
 
-**Go or no-go 1 (owner):** email is healthy, the backup restores, and the gate is complete.
+**Go or no-go 1 (owner):** email is healthy, the backup restores, the payment route is decided and practised, and the gate is complete.
 
 ## 4. Switch over
+**The rule for payments:** PayPal must never be sending to an address that can't answer. So new donations stop first, the old handler keeps running until every payment is accounted for, and WordPress becomes read-only last. PayPal's own transaction list is the record of truth throughout.
 
 | Step | Action | Who | Check |
 |---|---|---|---|
-| S1 | Put WordPress into read-only or maintenance mode, so no donation or form arrives during the change | IT Director | A test form is refused |
-| S2 | Point the main domain and `www.` at the production project | Owner | Both load over HTTPS with a valid certificate |
-| S3 | Update the payment-provider notification, webhook and return addresses from the inventory | Treasurer | Each address is on the new site. Live payments still need the owner's separate approval (#129) |
-| S4 | Check the home, donate, contact and Gift Aid pages, sample old addresses, `robots.txt`, `sitemap.xml` and `/api/health` | IT Director | All pass, and pages are no longer `noindex` |
-| S5 | Send a test contact message, and check email in both directions again | IT Director | Both arrive |
-| S6 | Submit the sitemap in Google Search Console | IT Director | Accepted |
+| S1 | Turn off WordPress's donation, contact and Gift Aid forms, with a notice giving the bank transfer details page. **Leave the rest of WordPress running, including its payment-notification handler.** Write down the time | IT Director | No new donation or form can be started. The handler still answers |
+| S2 | Let payments already under way finish. List every PayPal transaction since the day before S1, and match each one to a WordPress record. List any that are pending or repeating | Treasurer | No checkout is still open. Every completed payment is recorded, and every pending or repeating one is on the list. **If not, wait: don't go on** |
+| S3 | Pause PayPal's notifications to the old addresses, as practised in P8, and turn off saved buttons that return donors to WordPress. The old handler is still running | Treasurer | PayPal shows them paused. Anything that arrived during the change is matched as in S2 |
+| S4 | Point the main domain and `www.` at the production project. Leave WordPress running, because some visitors reach it until the old web records expire | Owner | Both load over HTTPS with a valid certificate |
+| S5 | **Route A:** set PayPal's notification, webhook and return addresses to the new site, check the new handler answers, then end the pause. Turn on online donations only with the owner's separate approval (#129). **Route B:** leave notifications paused and online payment off | Treasurer, Owner | A: every address is on the new site, and a PayPal test notification is accepted. B: no address points at WordPress |
+| S6 | Recover what PayPal held during the pause: list every transaction since S1, including refunds and the pending or repeating ones from S2. Resend its notification (A) or record it by hand (B) | Treasurer | PayPal's list and the charity's records match, with nothing missing or recorded twice |
+| S7 | Check the home, donate, contact and Gift Aid pages, sample old addresses, `robots.txt`, `sitemap.xml` and `/api/health` | IT Director | All pass, and pages are no longer `noindex` |
+| S8 | Send a test contact message, and check email in both directions again | IT Director | Both arrive |
 
-**Go or no-go 2 (owner):** keep the new site or roll back, within the same day.
+**Go or no-go 2 (owner):** keep the new site or roll back, within the same day. S6 must be complete either way.
+
+| Step | Action, only after "keep" | Who | Check |
+|---|---|---|---|
+| S9 | Put WordPress into read-only mode | IT Director | A test form is refused. No PayPal setting points at it |
+| S10 | Submit the sitemap in Google Search Console | IT Director | Accepted |
+| S11 | Repeat the S6 comparison the next day, after a week, and until every pending or repeating payment on the list is settled or moved | Treasurer | The lists match each time |
 
 ## 5. Roll back
 
 | If | Do | Who |
 |---|---|---|
-| The new site is faulty | Point the web records back at WordPress, then end read-only mode. It takes about 5 minutes once P6 is done | Owner |
-| Payment notifications fail | Restore the previous provider addresses from the inventory, and compare PayPal's own records with the Sheet | Treasurer |
+| The new site is faulty | 1. Turn off online donations on the new site and pause its notifications. 2. Point the web records back at WordPress (about 5 minutes once P6 is done), and end read-only mode if S9 was done. 3. Check the old handler answers. 4. Restore the previous PayPal addresses from the inventory and end the pause. 5. Compare as in S6. 6. Only then turn WordPress's forms back on | Owner, Treasurer, IT Director |
+| Payment notifications fail, but the site works | Turn off online donations and pause notifications. Record payments from PayPal's own list, as in S6, until the handler is fixed and tested. Don't point PayPal at WordPress while the domain is on the new site | Treasurer, IT Director |
 | Email fails after P5 | Correct the record from the inventory. If the cause isn't clear within the hour, move the nameservers back to IONOS. That can take up to 48 hours to reach everyone | Owner |
 
 After any rollback, list donations and messages received on either site during the window, so none is lost.
@@ -81,7 +92,8 @@ For each step, note the date, time, who did it and the result in the charity's p
 
 ## 8. Inputs still needed
 - The dates and named people (owner).
-- The PayPal and other giving-link inventory (Treasurer).
+- The PayPal and other giving-link inventory, including repeating payments (Treasurer).
+- Whether PayPal's notifications can be paused and resent on the charity's account, and payment route A or B (Treasurer, owner).
 - The DNS and WordPress inventories (owner to grant access).
 - Whether DNSSEC is on, and who can change it at IONOS (owner).
 - Review of this runbook by the owner, the Treasurer and the CEO.
