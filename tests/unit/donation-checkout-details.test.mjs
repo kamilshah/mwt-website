@@ -5,15 +5,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { handleOrder } from '../../functions/api/donate/order.ts';
-import { holdDetails, parseCheckoutDetails, readCheckoutInput, storedDetailsSource, submissionRefs } from '../../lib/donation/checkoutDetails.ts';
+import { holdDetails, parseCheckoutDetails, readCheckoutInput, storedDetailsSource } from '../../lib/donation/checkoutDetails.ts';
 import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { donationRecorder } from '../../lib/donation/recording.ts';
+import { submissionRefs } from '../../lib/donation/submission.ts';
 import { applyEvent } from '../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
-import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody } from '../helpers/donation-fixtures.mjs';
+import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody, pricedFixture } from '../helpers/donation-fixtures.mjs';
 import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
 import { ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
 import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
@@ -63,7 +65,7 @@ describe('checkout: saving the donor’s details (T-097, #189)', () => {
   it('stores both parts before PayPal is called; the work item holds only the opaque reference', async () => {
     const w = world();
     const body = checkoutBody({ donor: { ...DONOR, firstName: '  Quentin ', postcode: DONOR.postcode.toLowerCase() } });
-    const refs = await submissionRefs(body.submissionId);
+    const refs = await submissionRefs(body.submissionId, pricedFixture());
     let atPayPal;
     const res = await w.order(body, {
       fetch: async (url, init) => {
@@ -97,7 +99,7 @@ describe('checkout: saving the donor’s details (T-097, #189)', () => {
     const w = world();
     const body = checkoutBody({ giftAid: false, declaration: false, donor: { ...DONOR, country: 'Example Country', postcode: '', phone: '', title: '' } });
     assert.equal((await w.order(body)).status, 200);
-    const { contents } = await w.store.read(await submissionRefs(body.submissionId));
+    const { contents } = await w.store.read(await submissionRefs(body.submissionId, pricedFixture()));
     assert.deepEqual(contents.order.giftAid, { claimed: false, wording: null });
     assert.equal(contents.donor.country, 'Example Country');
   });
@@ -220,17 +222,32 @@ describe('checkout: the same submission twice (T-097, #189)', () => {
     assert.equal(w.pp.orders.size, 1);
   });
 
-  it('with different details or a different basket: refused, and the first is kept', async () => {
+  it('with different details: refused, and the first is kept', async () => {
     const w = world();
     const body = checkoutBody();
     assert.equal((await w.order(body)).status, 200);
     const before = w.db.rows();
-    for (const over of [{ donor: { ...DONOR, town: 'Other Town' } }, { noPost: true }, { giftAid: false }, { contribution: false }, { lines: [BASKET[0]] }]) {
+    for (const over of [{ donor: { ...DONOR, town: 'Other Town' } }, { noPost: true }, { giftAid: false }]) {
       const res = await w.order({ ...body, ...over });
       assert.deepEqual([res.status, res.body.code], [409, 'changed'], Object.keys(over)[0]);
     }
     assert.deepEqual(w.db.rows(), before);
     assert.equal(w.pp.createCalls().length, 1);
+  });
+
+  it('with a different basket: a separate donation with its own record and order, and the first is unchanged', async () => {
+    const w = world();
+    const body = checkoutBody();
+    const first = await w.order(body);
+    const [before] = w.db.rows();
+    for (const over of [{ contribution: false }, { lines: [BASKET[0]] }]) {
+      const res = await w.order({ ...body, ...over });
+      assert.equal(res.status, 200);
+      assert.notEqual(res.body.workRef, first.body.workRef);
+      assert.notEqual(res.body.orderId, first.body.orderId);
+    }
+    assert.equal(w.db.rows().length, 3);
+    assert.ok(w.db.rows().some((r) => isDeepStrictEqual(r, before)));
   });
 
   it('after the payment has moved on: refused with the reference, and no new order', async () => {
@@ -246,7 +263,7 @@ describe('checkout: the same submission twice (T-097, #189)', () => {
 
   it('details that were removed can’t be stored again', async () => {
     const store = { save: async () => ({ status: 'refused', reason: 'removed' }) };
-    assert.equal(await holdDetails(store, await submissionRefs(checkoutBody().submissionId), {}, NOW), 'different');
+    assert.equal(await holdDetails(store, await submissionRefs(checkoutBody().submissionId, pricedFixture()), {}, NOW), 'different');
   });
 });
 
@@ -256,7 +273,7 @@ describe('checkout: privacy (T-097, #189)', () => {
       const w = world({ create });
       const body = checkoutBody();
       await w.order(body);
-      const refs = await submissionRefs(body.submissionId);
+      const refs = await submissionRefs(body.submissionId, pricedFixture());
       const item = await w.ledger.get(refs.workRef);
       const calls = w.pp.calls.map((c) => `${c.url} ${JSON.stringify(c.headers)} ${c.body ?? ''}`);
       assert.ok(calls.length > 1 && w.logs.length > 0);
@@ -357,7 +374,7 @@ describe('stored contents are checked when read back (T-097, #189)', () => {
     const w = world();
     const body = checkoutBody();
     await w.order(body);
-    const { contents } = await w.store.read(await submissionRefs(body.submissionId));
+    const { contents } = await w.store.read(await submissionRefs(body.submissionId, pricedFixture()));
     assert.ok(parseCheckoutDetails(contents));
     const change = (fn) => {
       const c = structuredClone(contents);

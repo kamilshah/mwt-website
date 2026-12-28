@@ -8,8 +8,9 @@
 import { type DonorErrors, normaliseDonor, normalisePhone, phoneError, validateDonor } from './donor.ts';
 import type { PricedOrder } from './pricing.ts';
 import type { DetailsSource, DonorDetails } from './recording.ts';
+import { isSubmissionId } from './submission.ts';
 import type { DetailsRef, TemporaryStore } from './temporaryStore.ts';
-import { type WorkItem, type WorkflowEvent, newWorkRef } from './workflow.ts';
+import type { WorkItem, WorkflowEvent } from './workflow.ts';
 
 export type StoredLine = { slug: string; name: string; code: string; amountPence: number };
 
@@ -32,7 +33,6 @@ export const CHECKOUT_FIELDS = ['submissionId', 'donor', ...CHOICES] as const;
 
 // Control characters and lone surrogates: never typed on purpose, and the charity's Sheet refuses or damages them.
 const UNSAFE_RE = /[\p{Cc}\p{Cs}]/u;
-const SUBMISSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const hasExactly = (v: Record<string, unknown>, keys: readonly string[]) => Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
@@ -48,7 +48,7 @@ export type CheckoutInputResult =
 /** Checks the donor's part of an untrusted checkout request, with the form's own rules. */
 export function readCheckoutInput(body: Record<string, unknown>): CheckoutInputResult {
   const { submissionId, donor } = body;
-  if (typeof submissionId !== 'string' || !SUBMISSION_RE.test(submissionId) || !isRecord(donor)) return { ok: false, reason: 'bad-shape' };
+  if (!isSubmissionId(submissionId) || !isRecord(donor)) return { ok: false, reason: 'bad-shape' };
   if (CHOICES.some((k) => typeof body[k] !== 'boolean')) return { ok: false, reason: 'bad-shape' };
   if (!hasExactly(donor, DONOR_TEXT) || DONOR_TEXT.some((k) => typeof donor[k] !== 'string')) return { ok: false, reason: 'bad-shape' };
 
@@ -118,16 +118,6 @@ export function parseCheckoutDetails(value: unknown): CheckoutDetails | null {
 }
 
 /**
- * The two opaque references for one submission. They are worked out from the page's random submission id, so the same
- * submission arriving twice finds the same work item, the same stored details and the same PayPal order.
- */
-export async function submissionRefs(submissionId: string): Promise<DetailsRef> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`donation-submission:${submissionId}`));
-  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-  return { workRef: newWorkRef(() => hex.slice(0, 16)), payloadRef: `DP-${hex.slice(16, 32)}` };
-}
-
-/**
  * Makes sure the details are held before anything can be charged.
  * - held: these exact details are stored (now, or by an earlier copy of the same submission);
  * - different: this submission already stored other details, or its details have been removed;
@@ -138,8 +128,13 @@ export async function holdDetails(store: TemporaryStore<CheckoutDetails>, ref: D
   if (saved.status === 'saved') return 'held';
   if (saved.status === 'refused') return saved.reason === 'removed' ? 'different' : 'unavailable';
   const stored = await store.read(ref); // already there, or the save's answer was lost
-  if (stored.status === 'found') return sameDetails(stored.contents, details) ? 'held' : 'different';
+  if (stored.status === 'found') return sameDetails(byFund(stored.contents), byFund(details)) ? 'held' : 'different';
   return stored.status === 'removed' ? 'different' : 'unavailable';
+}
+
+/** The references ignore the order of the basket's lines, so the comparison does too. */
+function byFund(d: CheckoutDetails): CheckoutDetails {
+  return { ...d, order: { ...d.order, lines: d.order.lines.toSorted((a, b) => (a.slug < b.slug ? -1 : 1)) } };
 }
 
 /** Compares by value, whatever order the keys were stored in. */

@@ -122,7 +122,7 @@ export async function captureLogs(fn) {
   const original = console.error;
   console.error = (...args) => {
     const line = args.join(' ');
-    // Node prints its own notices the same way; they aren't the site's logs.
+    // Node prints its own notices about modules the same way; they aren't the site's logs.
     if (!/^\(node:\d+\) /.test(line)) lines.push(line);
   };
   try {

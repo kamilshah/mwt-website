@@ -6,17 +6,19 @@
 //   PayPal order (PayPal-Request-Id from the work reference) → order-created recorded.
 // Nothing reaches PayPal until the work item and the details are both held. The donor's details go only to the
 // encrypted store: never to the work item, PayPal, a log or an answer. Logs carry fixed labels and status codes only.
-// The same submission arriving twice gets the same references, so there is one record and one order.
+// The same submission arriving twice gets the same references, so there is one record and one order
+// (lib/donation/submission.ts).
 // Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter and
 // the store are not connected yet (#164), so by default this answers 503 and nothing is created.
 
 import catalogueJson from '../../../content/funds.json' with { type: 'json' };
 import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../../lib/contact/turnstile.ts';
-import { CHECKOUT_FIELDS, checkoutDetails, holdDetails, readCheckoutInput, submissionRefs } from '../../../lib/donation/checkoutDetails.ts';
+import { CHECKOUT_FIELDS, checkoutDetails, holdDetails, readCheckoutInput } from '../../../lib/donation/checkoutDetails.ts';
 import { type LedgerFor, type StoreFor, UNAVAILABLE, json, logEvent, noLedger, noStore, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { recordEvent } from '../../../lib/donation/ledger.ts';
 import { type Catalogue, type PricedOrder, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
+import { submissionRefs } from '../../../lib/donation/submission.ts';
 import { type WorkItem, newWorkItem } from '../../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
@@ -121,7 +123,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
 
   // Durable state first: the work item, then the donor's details, exist before PayPal is asked for anything.
   const { order } = priced;
-  const ref = await submissionRefs(checkout.input.submissionId);
+  const ref = await submissionRefs(checkout.input.submissionId, order);
   const { workRef } = ref;
   let item: WorkItem;
   try {
@@ -136,9 +138,9 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return json(409, { ok: false, code: 'already-started', workRef, error: 'This donation has already been started. Please check whether it went through before trying again.' });
   }
   const held = await holdDetails(store, ref, checkoutDetails(checkout.input, order, DECLARATION_VERSION), deps.now()).catch(() => 'unavailable' as const);
-  if (held === 'different' || (held === 'held' && item.amountPence !== order.totalPence)) {
+  if (held === 'different') {
     log('repeat: details changed', 409);
-    return json(409, { ok: false, code: 'changed', error: 'Your details or basket changed after this donation was started. Please try again.' });
+    return json(409, { ok: false, code: 'changed', error: 'Your details changed after this donation was started. Please try again.' });
   }
   if (held !== 'held') {
     log('details store unavailable', 503);
@@ -149,6 +151,8 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return created(workRef, item.payment.orderId, order);
   }
 
+  // Two copies at the same moment both get here: the PayPal-Request-Id comes from the work reference, so PayPal
+  // answers both with one order.
   const paypal = await client.value.createOrder(workRef, order);
   if (!paypal.ok) {
     // A rejected order can never be paid; anything else leaves the item pending (no order id reached the browser,
