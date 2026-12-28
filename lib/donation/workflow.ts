@@ -5,7 +5,7 @@
 //
 // A work item holds operational metadata only: opaque references, amounts, states, attempt counts and times.
 // It never holds a donor's name, email, phone, address or declaration. Those travel separately, in a temporary
-// payload kept in the charity's own Google Workspace (docs/DONATION-WORKFLOW.md), referenced here by `payloadRef`.
+// payload, to be held encrypted in Cloudflare D1 (docs/DONATION-WORKFLOW.md), referenced here by `payloadRef`.
 //
 // Pure functions only, so the same rules run in Cloudflare Pages Functions, Node tests and (mirrored) Apps Script.
 // Relative imports only (no @/ alias), so Node can run it directly in tests.
@@ -89,7 +89,7 @@ export type WorkItem = {
   };
   recording: StageStatus;
   receipt: StageStatus;
-  /** Opaque reference to the temporary donor payload in the charity's Workspace, and whether it still exists. */
+  /** Opaque reference to the temporary donor payload, and whether it still exists. */
   payloadRef: string | null;
   payloadRemoved: boolean;
   audit: AuditEntry[];

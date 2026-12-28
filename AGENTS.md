@@ -80,7 +80,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 ## 7. Stop and ask when
 
 - Two specs disagree, or a spec is silent on something the task needs.
-- An open item is involved (for example the Fidya rate £6 vs £7, campaign expiry rules, or Gift Aid storage).
+- An open item is involved (for example campaign expiry rules or the minimum online gift).
 - The task touches donor data, payments, multi-channel reconciliation, analytics tags, the privacy policy, or religious text.
 - You would need to add a dependency, a remote image host, or a third-party script.
 - The task touches DNS, IONOS, custom domains, go-live or removing the WordPress site. First check the **launch gate** in `specs/11-plan-and-tasks.md` §5: until every gate item is ticked, remind the owner that the new site does not yet match today's website and do not change DNS or IONOS.

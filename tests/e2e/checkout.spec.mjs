@@ -112,7 +112,7 @@ test.describe('donation basket and checkout (T-051)', () => {
     const other = await context.newPage();
     await other.goto('/product/general-donation/');
     await add(other, '45');
-    await expect(card).toContainText('General Donation: £45.00 is in your basket.');
+    await expect(card).toContainText('You have £45.00 for General Donation in your basket.');
     await expect(card).not.toContainText('£30.00');
 
     await add(page, '30');
@@ -120,6 +120,90 @@ test.describe('donation basket and checkout (T-051)', () => {
     await other.getByRole('button', { name: /Remove/ }).click();
     await expect(card).not.toContainText('in your basket');
     await expect(card.getByRole('button', { name: 'Add to basket' })).toBeVisible();
+  });
+
+  test('a fund page says a new amount will replace the one in the basket (T-094)', async ({ page }) => {
+    for (const [path, fund, label, value, first, next] of [
+      ['/product/general-donation/', 'General Donation', 'Amount (£)', '20', '£20.00', '35'],
+      ['/product/fidya/', 'Fidyah', /^Number of days/, '3', null, '5'],
+    ]) {
+      await page.goto(path);
+      const card = page.locator('.add-to-basket');
+      await expect(card).not.toContainText('will replace it');
+      await page.getByLabel(label).fill(value);
+      await card.getByRole('button', { name: 'Add to basket' }).click();
+      await expect(card.locator('.add-to-basket__status')).toContainText('added to your basket.');
+      await expect(card).not.toContainText('will replace it');
+
+      await page.reload();
+      const note = card.getByText(/A new amount will replace it\.$/);
+      await expect(note).toContainText(`for ${fund} in your basket.`);
+      if (first) await expect(note).toContainText(`You have ${first}`);
+      await page.getByLabel(label).fill(next);
+      await card.getByRole('button', { name: 'Update basket' }).click();
+      await expect(card.locator('.add-to-basket__status')).toContainText(`${fund} updated from`);
+      await expect(note).toHaveCount(0);
+    }
+  });
+
+  test('the header shows the basket on every page without moving anything (T-095)', async ({ page, isMobile }) => {
+    const header = page.locator('.site-header');
+    const link = header.getByRole('link', { name: /^Basket \(/ });
+    const layout = () =>
+      page.evaluate(() =>
+        ['.site-header', '.site-header__brand', '.site-nav', 'main'].map((s) => {
+          const { x, y, width } = document.querySelector(s).getBoundingClientRect();
+          return [s, x, y + (s === 'main' ? window.scrollY : 0), width];
+        }),
+      );
+    const add = async (label, value) => {
+      await page.getByLabel(label).fill(value);
+      await page.getByRole('button', { name: 'Add to basket' }).click();
+    };
+
+    await page.goto('/product/general-donation/');
+    await expect(link).toHaveCount(0);
+    const before = await layout();
+    await add('Amount (£)', '20');
+    await expect(link).toHaveAccessibleName('Basket (1)');
+    expect(await layout()).toEqual(before);
+
+    await page.goto('/product/fidya/');
+    await add(/^Number of days/, '3');
+    await expect(link).toHaveAccessibleName('Basket (2)');
+
+    await page.goto('/about-us/');
+    if (isMobile) await expect(header.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect(link).toBeInViewport({ ratio: 1 });
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+    await link.click();
+    await expect(page).toHaveURL(/\/donate\/basket\/$/);
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('button', { name: /Remove/ }).first().click();
+    await expect(link).toHaveAccessibleName('Basket (1)');
+    await page.getByRole('button', { name: /Remove/ }).click();
+    await expect(link).toHaveCount(0);
+  });
+
+  test('the header still shows a basket the browser refuses to save (T-095)', async ({ page, isMobile }) => {
+    await page.addInitScript(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await page.goto('/product/general-donation/');
+    await page.getByLabel('Amount (£)').fill('20');
+    await page.getByRole('button', { name: 'Add to basket' }).click();
+    if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About us' }).click();
+    await expect(page).toHaveURL(/\/about-us\/$/);
+    await expect(page.locator('.site-header').getByRole('link', { name: 'Basket (1)' })).toBeVisible();
   });
 
   test('the basket page is kept out of search and the sitemap', async ({ page, request }) => {

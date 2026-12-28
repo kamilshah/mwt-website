@@ -251,6 +251,7 @@ blockquote p {
 
 .site-header__inner {
   position: relative;
+  z-index: 1; /* open menus cover the basket link */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -287,6 +288,49 @@ blockquote p {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--color-accent);
+}
+
+/* Basket link (components/donation/BasketLink.tsx): hangs below the header, so showing it moves nothing. */
+.basket-link {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+/* Above an open menu while it has keyboard focus, so focus is never hidden (WCAG 2.4.11). */
+.basket-link:focus-within {
+  z-index: 2;
+}
+
+.basket-link__tab {
+  padding: var(--space-1) var(--space-4);
+  border-radius: 0 0 var(--radius-input) var(--radius-input);
+  font-weight: 700;
+  color: var(--color-primary-deep);
+  background: var(--color-gold);
+  box-shadow: var(--shadow-raised);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.basket-link__tab:hover {
+  color: var(--color-primary-deep);
+  text-decoration: underline;
+}
+
+/* Drawn inside the gold: the usual green ring would be lost over the dark green banner. */
+.basket-link__tab:focus-visible {
+  outline-color: var(--color-primary-deep);
+  outline-offset: -5px;
+}
+
+/* Keeps anchors and focused fields clear of the link as well as the header. */
+html:has(.basket-link) {
+  scroll-padding-top: calc(var(--header-height) + var(--space-4) + 4rem);
 }
 
 /* Main navigation (components/layout/SiteNav.tsx) */
