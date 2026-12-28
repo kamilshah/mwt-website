@@ -143,7 +143,7 @@ These checks cover the delivery and recovery rules the owner accepted on #121 (`
 | R-08 | The result of sending the receipt is unknown | The receipt is never sent again automatically. The owner can see it and settle it |
 | R-09 | Leave a checkout unfinished | It is closed after 24 hours, with a record that has no address. The temporary details are then removed |
 | R-10 | Fail one step 3 times, then leave it for more than a day | The first alert comes after the third failure, then at most one a day. It reaches the right mailbox and holds no donor details. Alerts stop once the step is settled |
-| R-11 | Settle a failed step by hand | Only the owner and the Treasurer can open the menu. A reason must be chosen, and the time, person's role and reason are recorded. The payment and the permanent record don't change |
+| R-11 | Settle a failed step by hand | Only the owner can do it: anyone else is refused, including the Treasurer, who can open the Sheet to look. A reason must be chosen from the fixed list, and the time, the role (`owner`) and the reason code are recorded. The payment and the permanent record don't change |
 | R-12 | Start two recovery actions on one item at the same moment | Only one runs. Nothing is recorded, sent or charged twice |
 
 After UAT, delete all made-up donor and Gift Aid records from every place they were stored, and keep only results without personal details (owner, 2026-12-06, #150).
