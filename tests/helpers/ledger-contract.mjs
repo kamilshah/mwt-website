@@ -1,8 +1,9 @@
 // T-086 (#160): the behaviour every WorkLedger adapter must have (lib/donation/ledger.ts). The in-memory ledger
-// runs it in tests/unit/donation-ledger.test.mjs; a future Apps Script adapter must pass the same suite.
+// runs it in tests/unit/donation-ledger.test.mjs; the Apps Script adapter runs the same suite against the sandboxed
+// Donations.gs in tests/unit/donation-apps-script-ledger.test.mjs.
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { newWorkItem } from '../../lib/donation/workflow.ts';
+import { dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
 
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
 
@@ -68,5 +69,30 @@ export function ledgerContract(makeLedger) {
     assert.deepEqual((await ledger.due(100, 10)).map((i) => i.workRef), [ref(14), ref(11), ref(10)]);
     assert.deepEqual((await ledger.due(100, 2)).map((i) => i.workRef), [ref(14), ref(11)]);
     assert.deepEqual((await ledger.due(5000, 10)).map((i) => i.workRef), [ref(14), ref(11), ref(12), ref(10)]);
+  });
+
+  it('due lists abandoned steps and the record of a failed or cancelled payment, by the same rules as dueStage (T-091)', async () => {
+    const ledger = await makeLedger();
+    const all = [];
+    const make = async (n, payloadRef, patch) => {
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef, now: n }));
+      const next = { ...item, ...patch(item), version: item.version + 1 };
+      assert.equal((await ledger.update(ref(n), item.version, next)).ok, true);
+      all.push(next);
+    };
+    const pay = (item, state) => ({ ...item.payment, state, captureId: state === 'captured' ? 'SYNTH0CAPTURE01' : null });
+    const stage = (item, state, nextAttemptAt = null) => ({ ...item.recording, state, nextAttemptAt });
+    const P = 'DP-0000000000000001';
+    await make(20, P, (i) => ({ payment: pay(i, 'failed'), recording: stage(i, 'pending', 50) })); // the failed record is due
+    await make(21, P, (i) => ({ payment: pay(i, 'cancelled'), recording: stage(i, 'uncertain', 50) })); // looked up next
+    await make(22, P, (i) => ({ payment: pay(i, 'failed'), recording: stage(i, 'pending', 5000) })); // not yet
+    await make(23, P, (i) => ({ payment: pay(i, 'failed'), recording: stage(i, 'done') })); // recorded: finished, no receipt
+    await make(24, null, (i) => ({ payment: pay(i, 'failed') })); // no donor details to record: finished
+    await make(25, P, (i) => ({ payment: pay(i, 'captured'), recording: stage(i, 'in-progress') })); // the worker may have died
+    await make(26, P, (i) => ({ payment: pay(i, 'captured'), recording: stage(i, 'done'), receipt: stage(i, 'in-progress') }));
+    await make(27, P, (i) => ({ payment: pay(i, 'captured'), recording: stage(i, 'manual'), receipt: stage(i, 'done') })); // finished
+    const due = (await ledger.due(100, 50)).map((i) => i.workRef);
+    assert.deepEqual(due, [ref(20), ref(21), ref(25), ref(26)]);
+    assert.deepEqual(due, all.filter((i) => !workflowComplete(i) && dueStage(i, 100) !== null).map((i) => i.workRef));
   });
 }

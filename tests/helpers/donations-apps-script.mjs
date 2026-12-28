@@ -1,0 +1,127 @@
+// Runs integrations/google-sheet/Donations.gs in node:vm with stand-ins for the Google services it uses
+// (SpreadsheetApp, LockService, PropertiesService, Utilities, ContentService), modelled on giftaid-apps-script.mjs.
+// `fetch` is a fake web-app transport for lib/donation/appsScriptLedger.ts: it hands the request body to doPost
+// and returns the script's answer, so the Cloudflare-side adapter is tested against the real script. The script
+// itself is never changed or copied. No network, no Google calls.
+import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+export const LEDGER_URL = 'https://script.google.com/macros/s/test-deployment/exec';
+export const LEDGER_SECRET = 'test-donations-secret';
+
+/** A fake tab. Rows are arrays; getValues returns copies; deleting rows always throws. */
+function makeSheet(data) {
+  const sheet = {
+    data,
+    appendRow(row) {
+      if (sheet.failAppendAfter !== undefined && sheet.failAppendAfter-- <= 0) throw new Error('simulated Sheet failure');
+      data.push([...row]);
+    },
+    getDataRange: () => ({ getValues: () => data.map((r) => [...r]) }),
+    getLastRow: () => data.length,
+    getRange(row, col, numRows = 1, numCols = 1) {
+      return {
+        getValue: () => data[row - 1]?.[col - 1],
+        setValue: (v) => {
+          data[row - 1][col - 1] = v;
+        },
+        setValues: (values) => {
+          if (values.length !== numRows || values.some((r) => r.length !== numCols)) throw new Error('range size mismatch');
+          values.forEach((r, i) => r.forEach((v, j) => (data[row - 1 + i][col - 1 + j] = v)));
+        },
+      };
+    },
+    deleteRow: () => {
+      throw new Error('the script must never delete rows');
+    },
+    deleteRows: () => {
+      throw new Error('the script must never delete rows');
+    },
+    clear: () => {
+      throw new Error('the script must never clear a tab');
+    },
+    setFrozenRows: () => {},
+  };
+  return sheet;
+}
+
+/**
+ * Loads Donations.gs. `clock.now` is read on every call, so tests can move time on. `lock.available = false`
+ * makes tryLock fail (another execution holds the script lock).
+ */
+export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Date.UTC(2026, 11, 6, 12) }, lock = { available: true } } = {}) {
+  const sheets = {};
+  const lockLog = [];
+  const context = {
+    Date: class extends Date {
+      constructor(...a) {
+        super(...(a.length ? a : [clock.now]));
+      }
+      static now() {
+        return clock.now;
+      }
+    },
+    JSON,
+    Math,
+    String,
+    Number,
+    Object,
+    Array,
+    isFinite,
+    isNaN,
+    Utilities: {
+      computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
+    },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ WEBHOOK_SECRET: secret })[k] ?? null }) },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (name) => sheets[name] ?? null,
+        insertSheet: (name) => (sheets[name] = makeSheet([])),
+      }),
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: (ms) => {
+          lockLog.push(['try', ms]);
+          return lock.available;
+        },
+        waitLock: () => {
+          throw new Error('Donations.gs uses tryLock with a bounded wait');
+        },
+        releaseLock: () => lockLog.push(['release']),
+      }),
+    },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ setMimeType: () => ({ text }) }) },
+  };
+  vm.createContext(context);
+  vm.runInContext(readFileSync('integrations/google-sheet/Donations.gs', 'utf8'), context);
+
+  /** Raw doPost with a string body; returns the parsed answer and the raw text. */
+  const postRaw = (contents) => {
+    const text = context.doPost({ postData: { contents } }).text;
+    return { text, body: JSON.parse(text) };
+  };
+  const post = (body) => postRaw(JSON.stringify(body)).body;
+
+  /** A fake fetch for the adapter. `transport.before/after` can throw to simulate a lost request or a lost answer. */
+  const transport = { calls: 0, before: null, after: null };
+  const fetch = async (url, init) => {
+    transport.calls++;
+    if (url !== LEDGER_URL || init.method !== 'POST') throw new Error('unexpected request');
+    if (transport.before) transport.before(init);
+    const text = context.doPost({ postData: { contents: init.body } }).text;
+    if (transport.after) transport.after(text);
+    return { ok: true, status: 200, text: async () => text };
+  };
+
+  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock };
+}
+
+/** A signed request body, signed like lib/contact/sheet.ts signRecord. */
+export function signedBody(record, { secret = LEDGER_SECRET, ts, id = 'DR-00000000000000a1' }) {
+  const sig = createHmac('sha256', secret).update(`${ts}.${id}.${JSON.stringify(record)}`).digest('hex');
+  return { v: 1, ts, id, record, sig };
+}
+
+export const LEDGER_ENV = { DONATION_LEDGER_URL: LEDGER_URL, DONATION_LEDGER_SECRET: LEDGER_SECRET };
