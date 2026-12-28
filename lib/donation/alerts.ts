@@ -4,8 +4,8 @@
 // the attempt count and ISO timestamps. Nothing else, ever: no donor name, email, phone, address, declaration,
 // amount, or message from an external service.
 //
-// The recipient is not in the code or the repository: it is read from the DONATION_ALERT_TO environment variable
-// (the owner-approved operational recipient recorded in #121 and #150). Without it, nothing is sent.
+// Who gets an alert, sending it and remembering it are in alertRouting.ts (T-100, #192). No address is in the code
+// or the repository.
 //
 // When to alert (#121, #165): two separate things.
 // - DLQ entry: a work item enters the recovery (DLQ) view as soon as a stage has failed once and is unsettled
@@ -111,12 +111,4 @@ export function formatAlertEmail(alerts: readonly Alert[]): { subject: string; b
       ...lines,
     ].join('\n'),
   };
-}
-
-const RECIPIENT_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-
-/** The alert recipient from DONATION_ALERT_TO, or null when it is missing or not a single address. */
-export function alertRecipient(env: Record<string, string | undefined>): string | null {
-  const value = env.DONATION_ALERT_TO?.trim();
-  return value && RECIPIENT_RE.test(value) ? value : null;
 }

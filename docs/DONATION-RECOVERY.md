@@ -3,8 +3,8 @@
 What to do when an online donation's recording or receipt keeps failing. It builds on the work items, states and retry schedule in `docs/DONATION-WORKFLOW.md`.
 
 **Status:**
-- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
-- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), the Apps Script ledger adapter (being built separately), the email that delivers alerts, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
+- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
+- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), creating the alert tables and mailbox settings, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
 
 ## The rules that never change
 - **Never charge again.** A payment captured once stays captured. Nothing in recovery creates an order or requests a capture. Capture reconciliation only asks PayPal what already happened.
@@ -75,22 +75,32 @@ It isn't allowed for a stage that has never been attempted, for example the reco
 The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
 
 ## Alerts
-- **Recipient:** the `DONATION_ALERT_TO` environment variable, holding the owner-approved operational recipient recorded in #121 and #150. No address is written in the repository. If the variable is missing or isn't a single address, no alert is sent.
-- **Content:** only `workRef`, `stage`, `failure`, `attempts`, `lastChangeAt`, `nextAttemptAt` and `alertedAt`. There are no names, emails, addresses, amounts or PayPal references.
+- **Who gets them (owner, 22 Dec 2026, #150; T-100, #192).** Each alert has one category, from the `ALERT_ROUTES` table in `lib/donation/alertRouting.ts`. Each category has its own setting: a comma-separated list of mailboxes. No address is written in the repository.
+
+  | What is failing | Category | Setting | Goes to |
+  |---|---|---|---|
+  | A recording or receipt step | Donation / Gift Aid | `DONATION_ALERT_TO` | Accounts and Gift Aid mailboxes |
+  | PayPal, the ledger, the details store or the mail sender | Integration | `DONATION_INTEGRATION_ALERT_TO` | The info@ mailbox |
+  | Work items the ledger skips because it can't read them | Integration | `DONATION_INTEGRATION_ALERT_TO` | The info@ mailbox |
+
+  Each list holds 1 to 20 different addresses. If a list is missing or longer, or an entry isn't a plain address, a fixed label is logged and the other category still sends.
+- **Content:** only `workRef`, `stage`, `failure`, `attempts`, `lastChangeAt`, `nextAttemptAt` and `alertedAt`. There are no names, emails, addresses, amounts or PayPal references. An integration alert holds the part, a fixed failure category and a count.
 - **DLQ entry and alerts are separate things.**
   - **DLQ entry:** a work item enters the recovery (DLQ) view as soon as a stage has failed once and isn't settled. It stays there until the stage succeeds or the owner resolves it.
   - **First alert:** sent once a stage has failed **3 times** and is still unsettled, that is, still failing after the 15-minute retry (owner decision, 22 Dec 2026, #169 and #150). It replaces the earlier "alert on DLQ entry" default. The threshold is configurable (`AlertPolicy.threshold` in `DEFAULT_ALERT_POLICY`).
   - **Repeats:** while a stage stays unresolved, at most one repeat alert per work item and stage **per day** (owner decision, 22 Dec 2026). It is configurable (`repeatEveryMs`).
   - No alert once the stage is done or resolved.
-- **History:** every alert sent is kept as `{ workRef, stage, sentAt }`. This suppresses repeats and gives the owner a visible alert history.
+- **Integration alerts:** a part must fail in 3 runs in a row before the first alert, then at most one a day. Work items the ledger can't read are reported at once, because trying again won't mend them. The count comes from the ledger's `due` answer and is passed on by `processDue` (`unreadable`); the alert never says which rows.
+- **History (`lib/donation/d1AlertHistory.ts`, tables in `integrations/cloudflare-d1/donation-alerts/`):** the last time each alert was sent to each mailbox, by opaque reference and step. The mailbox is kept as a one-way hash. An alert is claimed there before it is sent, so a restart or two runs at once can't repeat it.
+- **If an alert email fails:** it is tried again on the next run, for that mailbox only. If its outcome is unknown, it counts as sent until the next daily alert. Either way the logs show `alert email failed` or `alert email uncertain`, and the work item stays in the recovery view.
+- **If the history can't be reached:** every run logs `alert history unavailable`. Donation alerts wait until it is back, because a repeat can't be ruled out. One integration alert says that the history is failing. The first run that finds it failing sends it, at any time of day, and then at most one goes out every 24 hours to each mailbox.
+  - **How the limit is kept:** before sending, the run asks the donations script (`alert.claim` in `Donations.gs`). Every copy of the website's server code asks that one place, and it doesn't use Cloudflare's database. It remembers 60 mailboxes, three full lists, so changing a list doesn't repeat the alert either, unless more than 60 different mailboxes are used within 24 hours.
+  - **If that alert fails to send:** it is tried again on the next run. If its outcome is unknown, it counts as sent for 24 hours.
+  - **When no alert goes out:** if the integration list is missing or malformed, nothing is sent and every run logs it. If the donations script can't be reached or isn't set up either, nothing is sent and every run logs `alert backup unavailable` or `alert backup not configured`. The next run that reaches it sends the alert. If the server stops between asking and sending, or can't tell the script that a send failed, the next alert comes 24 hours later. The logs still show the failure on every run.
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 
 ## Scheduler plan (planned, not built)
-An Apps Script time-driven trigger in the charity-owned project would run the processor every minute. Feasibility, quotas and locking are covered in `docs/DONATION-WORKFLOW.md`. The trigger would either:
-- call a signed Pages Function that runs `processDue`; or
-- run a mirrored processor in Apps Script under the script lock.
-
-The choice depends on the Apps Script ledger adapter, which is being built separately. Neither the trigger nor any change to the Apps Script files is part of T-091.
+An Apps Script time-driven trigger in the charity-owned project would run the processor every minute. Feasibility, quotas and locking are covered in `docs/DONATION-WORKFLOW.md`. The trigger calls a signed Pages Function that runs `processDue`. Running the processor inside Apps Script no longer fits, because the donor's details are held in Cloudflare D1 (OD-3), which the script can't read. This is story #188; the ledger adapter it uses is built (T-086).
 
 If an Apps Script quota is hit:
 - runs stop until the quota resets;
@@ -103,4 +113,4 @@ If quotas are hit repeatedly, the alternatives in `docs/DONATION-WORKFLOW.md` ne
 - Don't delete or edit the charity's permanent Sheet record to "clear" a failure.
 - Don't delete work items or alert history.
 - Don't put donor details in a reason, an issue, a pull request or a log.
-- Don't change the retry schedule or the alert recipient without the owner's approval.
+- Don't change the retry schedule or the alert mailboxes without the owner's approval.

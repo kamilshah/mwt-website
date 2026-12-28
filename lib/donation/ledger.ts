@@ -25,6 +25,8 @@ export interface WorkLedger {
   release(workRef: string, worker: string): Promise<void>;
   /** Unfinished items with work due at `now`, oldest first, at most `limit`. */
   due(now: number, limit: number): Promise<WorkItem[]>;
+  /** Stored items the last `due` skipped because they can't be read (T-100). Absent when a ledger can't have any. */
+  readonly unreadable?: number;
 }
 
 /** Reference implementation: the semantics every adapter must match. Used in tests and local development only. */
