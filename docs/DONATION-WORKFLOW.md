@@ -10,18 +10,19 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 | Stage | States | Rule |
 |---|---|---|
 | Payment | `pending` → `order-created` → `capture-pending` → `captured`; or `capture-unknown`, `failed`, `cancelled` | `captured` means PayPal's capture was verified **server-side** (status, amount, currency, order). The browser's word is never enough. Once captured, a payment stays captured: nothing later can undo it or charge again. |
-| Recording | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts only after the payment is captured. Writes the charity's permanent record in its Sheet (#162). |
+| Recording | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts once the payment is captured, and writes the charity's permanent record in its Sheet (#162). If the payment fails or is cancelled and there are donor details, it starts too and writes the failed/abandoned record instead (name, email and optional phone only, never the address; #120, #162). |
 | Receipt | `not-started` → `pending` → `in-progress` → `done`; or `uncertain`, `manual` | Starts only after the recording is settled. HTML email from the charity's own account (#163). |
 
 - **Idempotent:** applying an event that is already reflected returns the item unchanged (same version). A repeated request, a refreshed browser or a replayed webhook does nothing.
 - **Uncertain outcomes are reconciled, never repeated blindly:** a capture that timed out becomes `capture-unknown`, and the next step is to ask PayPal what happened (`dueStage` returns `reconcile-capture`). A Sheet write or email that timed out becomes `uncertain`, and the next step is a lookup before any second attempt.
 - **PayPal idempotency keys** come from the work reference (`DW-…-create`, `DW-…-capture`), so a repeated call to PayPal is the same call.
-- **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts and the manual-resolution workflow are #165.
-- **Audit:** every change adds an entry (time, event, `system` or `owner`).
+- **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts start after 3 failed attempts at a step and repeat at most once a day (owner, 2026-12-22). The processor, alerts, replay and manual resolution are in `docs/DONATION-RECOVERY.md` (#165). The full contract is in `specs/03` REQ-PAY-001, "Delivery and recovery".
+- **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
+- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code).
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
-- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is held only in the charity's own Google Workspace, referenced from the work item by `payloadRef`, and removed once payment, recording and receipt are all settled (`payloadRemovable`). It is not kept in Cloudflare storage, logs, alerts, analytics, URLs or CI.
+- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is to be held **encrypted in Cloudflare D1** (owner, OD-3 on #150, 2026-12-23; this replaces the earlier plan to use the charity's Google Workspace), referenced from the work item by `payloadRef`. It holds as few fields as possible, has a fixed expiry, and is removed only once nothing still needs it (`payloadRemovable`): for a captured payment, once recording and receipt are both settled; for a failed or cancelled payment, once its failed/abandoned record is confirmed or the owner has resolved it (audited). Until then the item stays active and isn't complete. It is never a permanent donor record, and is never written to logs, alerts, audit entries, analytics, URLs or CI. Not built yet: #189 and #194 cover the store, its deletion, and what remains in D1's backups, which must be evidenced before any real donor data is used.
 - **The charity's permanent record:** the donation and any Gift Aid declaration in the charity's Sheet. It is kept for six years, subject to the compliance review in #120. The workflow never deletes it. Removing the temporary payload doesn't touch it.
 - **Not changed here:** the existing four-year Gift Aid review in `GiftAid.gs`. Reconciling it with the six-year decision waits for #120.
 
@@ -34,7 +35,7 @@ Cloudflare code depends only on the `WorkLedger` interface:
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
 
-The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app (`integrations/google-sheet/Donations.gs`) on a restricted workflow Sheet in the charity's existing Google Workspace (see "Where it runs" below). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen because it needs no new database, queue or paid service, and keeps donor data in the charity's own Workspace, as decisions B1 to B5 require.
+The production adapter, `AppsScriptLedger` in `lib/donation/appsScriptLedger.ts`, makes one signed call per operation to an Apps Script web app (`integrations/google-sheet/Donations.gs`) on a restricted workflow Sheet in the charity's existing Google Workspace (see "Where it runs" below). It uses the same HMAC scheme as the Gift Aid Sheet (`lib/contact/sheet.ts`). It is chosen for the ledger because it needs no queue or paid service. The ledger holds no donor data. The charity's permanent record stays in its own Workspace, as decisions B1 to B5 require.
 
 ### Where it runs: access control and secret ownership (architecture choice for #160)
 Decided 2026-12-07 under the owner's direction on #168: use the minimum safe approach in the **existing** Workspace. Nothing here is provisioned yet.
@@ -91,7 +92,7 @@ These are engineering defaults, decided here with the reasons below (owner direc
 | `ledger.due` | at most 50 items per call | Keeps one processor run far inside the 6-minute script limit. The adapter clamps larger asks, and the processor asks again |
 | Lock wait | 10 seconds, then a fixed `busy` | `busy` means nothing ran (a certain failure), so it is safe to retry on the normal schedule |
 | Adapter timeout | 25 seconds | Longer than the lock wait plus a Sheet read and write, so a busy script answers `busy` first. A timeout is treated as uncertain, so the workflow looks up before repeating |
-| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped by `due`; every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner and Treasurer to resolve manually (#165). Counting such rows in alerts is part of #165 |
+| Corrupt or unreadable row (for example a hand-edited Item or Lease cell) | skipped by `due`; every other operation answers `corrupt-row` (certain: nothing was written) | The ledger never guesses, repairs or deletes a row it can't trust. The row stays in the Sheet as it was, for the owner to resolve manually (#165; only the owner can settle a step, #193). Counting such rows in alerts is part of #165 |
 
 **`Workflow` tab layout.** One row per work reference, updated in place. Rows are never deleted.
 
@@ -127,7 +128,7 @@ These are engineering defaults, decided here with the reasons below (owner direc
   - there can be 30 simultaneous executions per user;
   - email is limited to 1,500 recipients a day.
 - **Fit for this charity's volumes:** a one-minute processor that does nothing when no work is due uses a few seconds per run, well within 6 hours a day. Google also states that "All quotas are subject to elimination, reduction, or change at any time, without notice", so the processor must stay light, and the runbook (#165) must say what to do if a quota is hit.
-- **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, the alternatives (Cloudflare D1 or Queues) need the owner's approval before use (#160).
+- **Conclusion:** feasible for the expected volume. If trial testing shows otherwise, moving the **ledger** to Cloudflare D1 or Queues needs the owner's approval first (#160). OD-3 approved D1 for temporary donor details only.
 
 ## Not yet built
 - Creating the workflow Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
@@ -135,6 +136,6 @@ These are engineering defaults, decided here with the reasons below (owner direc
 - Recording (#162).
 - Receipts (#163).
 - Checkout wiring (#164).
-- The retry processor, alerts and manual resolution (#165).
+- The scheduler that runs the retry processor every minute, and alert delivery by email (#165; the processor, alerts and manual resolution themselves are built).
 
 Real Workspace testing waits for the isolated trial resources (#132). Live payments need the owner's separate approval (#129).

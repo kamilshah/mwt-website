@@ -444,7 +444,7 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
     await ledger.create(dueItem(REF, NOW));
     assert.equal((await ledger.claim(REF, 'w1', 1000, NOW)).ok, true);
     assert.deepEqual(await ledger.claim(REF, 'w2', 1000, NOW), { ok: false, reason: 'held' });
-    const res = await recordEvent(ledger, REF, { type: 'capture-verified', captureId: 'CAP-1', amountPence: 100, currency: 'GBP' }, NOW + 1);
+    const res = await recordEvent(ledger, REF, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 100, currency: 'GBP' }, NOW + 1);
     assert.equal(res.ok, true);
     assert.equal((await ledger.get(REF)).version, 2);
   });

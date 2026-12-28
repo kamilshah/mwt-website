@@ -55,33 +55,34 @@ NGO/Organization (charity no., url, email, logo only; no address), BreadcrumbLis
 Landing pages, mission alignment, policy links, speed.
 
 ## 6. Analytics and consent
-**Decision (owner, 2026-12-05; W7, T-060):** the website uses **Cloudflare Web Analytics**, which is cookieless and aggregate. It replaces the earlier PostHog plan (decided 2026-12-01). The constitution and task register record the change. PostHog is not to be built; T-022 to T-024 and T-027 are on hold.
+**Decision (owner, 2026-12-06, #138; confirmed 2026-12-09):** the website uses **Google Analytics 4 Standard** (free), and only after the visitor agrees. This replaces the 2026-12-05 choice of Cloudflare Web Analytics (W7) and the earlier PostHog plan. The constitution and task register record the change. T-022 to T-025 and T-027 are superseded. **Nothing is switched on yet.**
 
-### 6.1 Approach (build T-025, after the privacy check T-026)
-- **Tool:** Cloudflare Web Analytics, turned on for the production Pages project, either in the project's settings or with Cloudflare's beacon script. If it adds a script, the security policy (`public/_headers`) has to allow Cloudflare's analytics hosts; T-025 changes that and its test together [verify the exact hosts when building T-025].
-- **What it measures:** page views, visits, top pages, referrers, countries and device types, plus real-visitor Core Web Vitals. These are aggregate figures only: no cookies, no local storage, no per-visitor profile [verify against Cloudflare's current documentation in T-026].
-- **What it doesn't measure:** custom events, so there's no click-through rate, funnel, form-completion rate or calculator use. They are **not** rebuilt with another tool without a new decision.
-- **Production only:** analytics are on only for the production project (`mercywelfaretrust.com`), never for previews or the trial site.
-- **Privacy (T-026, before switching on):**
-  - confirm against UK PECR and GDPR that no consent banner is needed for cookieless aggregate analytics;
-  - add Cloudflare as a processor in the privacy policy (CEO approval);
-  - no personal data in page URLs: the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. T-083 checks this automatically: `tests/unit/url-privacy.test.mjs` (every form posts or has no named fields, so even a submission before scripts load carries no values; client code never navigates to or builds a URL; every form submission is a POST) and `tests/e2e/url-privacy.spec.mjs` (the contact form and checkout, submitted with synthetic values on the built site, leave them in no page address or request URL).
-- **GA4 and Google Ads:** deferred (§6.4).
+### 6.1 Approach (planned, #182, after the privacy check T-026)
+- **Consent first:** no analytics script loads, no cookie is set and no request is made until the visitor accepts. Declining or ignoring the choice means none. A visitor can change their mind at any time, and tracking then stops.
+- **What it measures, once accepted:** page views and the steps of the donation journey.
+- **Production only:** on `mercywelfaretrust.com`, never on previews or the trial site.
+- **Before switching on (T-026, #182):**
+  - check the design against UK PECR and GDPR;
+  - name Google as a processor in the privacy policy, with matching wording on cookies and consent (#177, approval needed);
+  - the owner approves the third-party script and the change to the security policy (`public/_headers`), which today allows neither;
+  - build and test the consent controls, then get privacy approval of what was built.
+- **No personal data in page URLs:** the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. T-083 checks this automatically: `tests/unit/url-privacy.test.mjs` (every form posts or has no named fields; client code never navigates to or builds a URL; every submission is a POST) and `tests/e2e/url-privacy.spec.mjs` (synthetic values submitted on the built site appear in no page address or request URL).
+- **Google Ads:** deferred (§6.4).
 
 ### 6.2 What is not collected
 Form contents, names, emails, phone numbers, addresses, donation amounts, Gift Aid details and payment details never reach analytics, and pages never put them in URLs. Server-side monitoring (§7.0) is separate: it records only fixed failure types.
 
-### 6.3 KPIs (available from Cloudflare Web Analytics)
+### 6.3 KPIs (from GA4, for visitors who accept)
 | KPI | Source |
 |---|---|
-| Visits, top pages, traffic sources | Web Analytics: visits, page views, referrers |
-| Real-visitor speed | Web Analytics: Core Web Vitals (p75 LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) |
-| Broken links | Cloudflare's 404 counts in Web Analytics, and Search Console |
+| Visits, top pages, traffic sources | GA4: users, page views, traffic sources |
+| Real-visitor speed | Search Console's Core Web Vitals report, and Lighthouse on each PR (p75 LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) |
+| Broken links | Search Console |
 | Completed donations by fund (after T-052 to T-058) | The Donations tab in the charity's Google Sheet (Treasurer), not analytics |
-| Contact queries | The weekly queries report (T-013), not analytics |
+| Contact enquiries | The charity's mailbox, which is their only record (#133), not analytics |
 
-### 6.4 Google Ads / GA4 (deferred)
-GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship until this table is confirmed.
+### 6.4 Google Ads and conversion events (deferred)
+Google Ads is **deferred**: no ads tag ships until this table is confirmed. GA4 itself follows §6.1.
 
 | Event | Trigger | Parameters allowed | Imported to Ads? |
 |---|---|---|---|
@@ -89,21 +90,20 @@ GA4 and Google Ads conversion mappings are **deferred**: no GA4 or ads tags ship
 | gift_aid_submitted | form success | none | `[TBD – deferred]` |
 | contact_submitted | form success | none | `[TBD – deferred]` |
 
-- Consent banner behaviour: `[TBD – deferred]`
+- Consent behaviour: §6.1 (planned, #182).
 - Prohibited parameters: any PII, address, postcode.
 
 ## 7. Monitoring
 Search Console, broken links, Core Web Vitals.
 
 ### 7.0 Production monitoring and alerts (T-035; built 2026-12-05, not yet set up)
-**Why it looks like this:** Cloudflare doesn't keep Pages Functions logs: they can only be watched live. Its Health Checks and their alerts need the Pro plan or above (<https://developers.cloudflare.com/pages/functions/debugging-and-logging/>, <https://developers.cloudflare.com/health-checks/>, read 2026-12-05). The site is on the Free plan, so monitoring combines a free external uptime check, failure events counted by the existing queries Apps Script, and Cloudflare's free deployment notifications. There is no new platform or database.
+**Why it looks like this:** Cloudflare doesn't keep Pages Functions logs: they can only be watched live. Its Health Checks and their alerts need the Pro plan or above (<https://developers.cloudflare.com/pages/functions/debugging-and-logging/>, <https://developers.cloudflare.com/health-checks/>, read 2026-12-05). The site is on the Free plan, so monitoring combines a free external uptime check, failure events counted by a small Apps Script, and Cloudflare's free deployment notifications. There is no new platform or database.
 
 | What | How | Alert when | Who gets it |
 |---|---|---|---|
 | **Site up** | External uptime monitor fetches `https://mercywelfaretrust.com/` every 5 minutes | Not HTTP 200 twice in a row | Maintainers (owner decision) |
 | **Functions up and forms set up** | The monitor fetches `/api/health` (`functions/api/health.ts`) and looks for `"contactForm":"ready"`, plus `"giftAidForm":"ready"` once the Gift Aid form is on | Not 200, or the keyword is missing: a setting was removed, or the functions aren't running | Maintainers |
-| **Repeated submission failures** | On a server-side failure (email not sent, Sheet not saved, spam check unreachable or misconfigured), the contact and Gift Aid functions send a signed **failure event** to the queries Apps Script (`lib/contact/opsEvent.ts`). It goes to an "Ops events" tab. `checkOpsAlerts` runs every hour (`integrations/google-sheet/Code.gs`) | **3 or more failures of one form in an hour**, or **any** "verification-misconfigured" (a wrong key breaks every submission). At most one alert per form every 6 hours | `ALERT_RECIPIENTS` (Script property), else `REPORT_RECIPIENTS` |
-| **Queries saved but not emailed** | The "Emailed" column and the weekly report (T-013) | Weekly count | `REPORT_RECIPIENTS` |
+| **Repeated submission failures** | On a server-side failure (email not sent, Sheet not saved, spam check unreachable or misconfigured), the contact and Gift Aid functions send a signed **failure event** to that Apps Script (`lib/contact/opsEvent.ts`), which stores no enquiries (#133). It goes to an "Ops events" tab. `checkOpsAlerts` runs every hour (`integrations/google-sheet/Code.gs`) | **3 or more failures of one form in an hour**, or **any** "verification-misconfigured" (a wrong key breaks every submission). At most one alert per form every 6 hours | `ALERT_RECIPIENTS` (Script property); no alert is sent without it |
 | **Deployments** | Cloudflare Notifications → Pages → "Deployment failed" (all plans) | A deployment fails | Maintainers |
 | **Spam pressure** | Turnstile analytics in the Cloudflare dashboard (solve and fail rates) | Checked weekly by hand. Rejected visitors deliberately send **no** event, so they can't flood the Sheet | IT Director |
 
@@ -131,11 +131,11 @@ So visitors, or attackers, can't make the functions write to the Sheet or use up
 
 **What happens on an alert:** see the runbook in `specs/09` §6.
 
-**Failed contact queries (T-035):** a query saved to the queries Sheet whose notification email failed is marked "Emailed: No", and the weekly report counts them (`integrations/google-sheet/Code.gs`, REQ-REPORT-001). Alerts for `/api/*` errors and an uptime monitor: `[TBD]` (needs a choice of service).
+**Failed contact queries (T-035, #133):** an enquiry whose email fails is not saved. The visitor is told it wasn't sent, and a failure event with no personal data is counted towards the alert above. The code for this is built (T-035), but **no monitoring is running yet**. The owner still has to choose the uptime monitor, set who gets alerts (`ALERT_RECIPIENTS`), deploy the failure-events script and run its setup, and turn on Cloudflare's deployment notifications (`specs/11` §5.4).
 
 ### 7.1 Per-PR quality report (tasks T-020, T-021, implemented)
 Job `report` in workflow *Build on Pass* (`.github/workflows/build-on-pass.yml`; it reuses the build and compares page weight with `main`'s cached weights; config `lighthouserc.cjs`, scripts `scripts/page-weight.mjs` and `scripts/quality-report.mjs`) posts one bot comment per PR, updated on every push, comparing the build with the base branch. Accessibility checks are `tests/e2e/a11y.spec.mjs`:
 - Lighthouse CI scores (performance, accessibility, SEO, best practices) for the home, donate, one fund, contact and about pages on mobile; fails below the budgets in the constitution §4 (mobile ≥ 90, LCP ≤ 2.5 s). Each page is run 3 times and both budgets are checked on the median of the 3 values (Lighthouse CI `aggregationMethod: 'median'`), so one slow run on a busy CI machine does not fail a PR; the comment shows those medians. (Before 2026-12-06 the check used `median-run`, the run nearest the median first paint and time to interactive, whose LCP alone could fail the home page: 2.89 s and 2.92 s on PRs that changed no page, against about 0.76 s on other runs.)
 - Page weight and JavaScript size per page, with the change against `main`.
 - Accessibility: axe-core checks inside the Playwright E2E tests; any serious or critical issue fails the PR.
-- The PR template asks which KPI (§6.3) the change aims to move, so it can be checked after release (in Cloudflare Web Analytics once T-025 is done; PostHog is superseded, §6).
+- The PR template asks which KPI (§6.3) the change aims to move, so it can be checked after release (in GA4 once #182 is done, §6).
