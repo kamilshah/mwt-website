@@ -47,6 +47,23 @@ describe('charity configuration (T-070)', () => {
     }
   });
 
+  it('gives emails the same colours as the design tokens in app/globals.css (T-085)', () => {
+    assert.deepEqual(site.EMAIL_THEME, charity.emailTheme);
+    const css = readFileSync(path.join(root, 'app/globals.css'), 'utf8');
+    const token = (name) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`).exec(css)?.[1];
+    const tokens = {
+      primary: 'color-primary',
+      accent: 'color-accent',
+      text: 'color-text',
+      mutedText: 'color-text-muted',
+      surface: 'color-surface',
+      surfaceTint: 'color-surface-tint',
+      onPrimary: 'color-on-primary',
+    };
+    assert.deepEqual(Object.keys(tokens).sort(), Object.keys(charity.emailTheme).sort());
+    for (const [key, name] of Object.entries(tokens)) assert.equal(charity.emailTheme[key], token(name), `emailTheme.${key} should equal --${name}`);
+  });
+
   it('derives the Open Graph locale from the configured locale instead of hard-coding it', () => {
     const ogLocale = charity.locale.replace('-', '_');
     for (const file of ['app/layout.tsx', 'lib/seo/metadata.ts']) {

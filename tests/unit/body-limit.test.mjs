@@ -231,7 +231,8 @@ function workingServices() {
     }
     if (url.includes('oauth2')) return { ok: true, status: 200, json: async () => ({ access_token: 'access' }) };
     calls.emails.push(decodeRaw(JSON.parse(init.body).raw));
-    return { ok: true, status: 200 };
+    // Gmail's documented answer to messages.send: a Message resource with its id (T-085 needs the id).
+    return { ok: true, status: 200, json: async () => ({ id: 'msg-1' }) };
   };
   return Object.assign(fn, { calls });
 }
