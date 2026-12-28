@@ -581,8 +581,6 @@ jobs:
           ESCALATE: ${{ needs.generate.outputs.escalate }}
           ROUNDS: ${{ needs.generate.outputs.rounds }}
         run: |
-          gh label create needs-human --color B60205 --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
-          gh pr edit "$PR_NUMBER" --add-label needs-human >/dev/null || true
           if [ "$ESCALATE" = "true" ] && [ "$MODE" = "fix" ]; then
             MSG="Unit tests are still failing after ${ROUNDS} automated fix rounds. Please review manually."
           elif [ "$ESCALATE" = "true" ]; then
