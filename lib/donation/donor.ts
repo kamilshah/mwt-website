@@ -3,7 +3,7 @@
 // donor opts out, updates and appeals by post. Overseas donors give their country; Gift Aid needs a UK home
 // address (HMRC). Gift Aid rules and messages come from lib/giftaid/validate.ts. Error messages are fixed
 // and never repeat what the donor typed.
-import { type GiftAidErrors, type GiftAidValues, normaliseGiftAid, validateGiftAid } from '../giftaid/validate';
+import { type GiftAidErrors, type GiftAidValues, normaliseGiftAid, validateGiftAid } from '../giftaid/validate.ts';
 
 export const UK = 'United Kingdom';
 
@@ -11,7 +11,7 @@ export type DonorValues = GiftAidValues & {
   /** UK, or the donor's country typed in when they choose "Another country". */
   country: string;
 };
-export type DonorField = keyof DonorValues | 'declaration';
+export type DonorField = keyof DonorValues | 'phone' | 'declaration';
 export type DonorErrors = Partial<Record<DonorField, string>>;
 
 export const EMPTY_DONOR: DonorValues = {
@@ -31,6 +31,19 @@ export function normaliseDonor(v: DonorValues): DonorValues {
   const base = normaliseGiftAid(v);
   // Overseas postal codes keep the donor's own format.
   return { ...base, country, postcode: country === UK ? base.postcode : v.postcode.replace(/\s+/g, ' ').trim() };
+}
+
+/** Phone is optional (owner, #126). Spaces are tidied; the donor's own format is kept. */
+export function normalisePhone(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+/** The problem with an optional phone number, or undefined. UK and overseas numbers, with or without an extension. */
+export function phoneError(phone: string): string | undefined {
+  if (!phone) return undefined;
+  const digits = phone.replace(/\D/g, '').length;
+  if (phone.length > 30 || digits < 7 || !/^\+?[\d ()./x-]+$/i.test(phone)) return 'Enter a phone number in the correct format, or leave it blank.';
+  return undefined;
 }
 
 export function validateDonor(v: DonorValues, { giftAid, declared }: { giftAid: boolean; declared: boolean }): DonorErrors {

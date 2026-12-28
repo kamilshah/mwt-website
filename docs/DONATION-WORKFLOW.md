@@ -148,7 +148,7 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
 Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
 
 ### Pricing (`lib/donation/pricing.ts`)
-- **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`. It sends no prices, totals, names or donor details; any other field is refused (400).
+- **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`, and the donor's part described in ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). It sends no prices, totals or fund names; any other field is refused (400).
 - **Checks:** unknown or repeated funds, amounts that are not whole pence from 1p to the basket limit, more lines than the basket allows, and other currencies are refused (422).
 - **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket.
 - **Prices:** fund names and codes come from `content/funds.json`, and the minimum gift and contribution from `content/checkout.json`. Amounts are integer pence throughout.
@@ -190,7 +190,7 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 ### Endpoints (`functions/api/donate/`)
 | Endpoint | What it does |
 |---|---|
-| `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, PayPal or Turnstile isn't configured. It prices the basket, then checks Turnstile server-side (action `donate`). It **stores the work item before calling PayPal**, creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. A rejected order is marked `failed`; a timeout leaves the item `pending` with no order id, so nothing can be charged against it. |
+| `POST /api/donate/order` (`functions/api/donate/order.ts`) | Same origin, at most 10,000 UTF-8 bytes, JSON only. It refuses with 503 before using the Turnstile token if the ledger, the details store, PayPal or Turnstile isn't configured. It prices the basket, checks the donor's details, then checks Turnstile server-side (action `donate`). It **stores the work item and the donor's details before calling PayPal** (T-097, #189), creates the order and records `order-created`. It returns `{ ok, workRef, orderId, totals }` with itemised server totals. A rejected order is marked `failed`; a timeout leaves the item `pending` with no order id, so nothing can be charged against it. |
 | `POST /api/donate/capture` (`functions/api/donate/capture.ts`) | Body `{ workRef, orderId }` only. **Idempotent:** an item that is already captured returns the same success with no PayPal call. One worker at a time holds the ledger lease; a concurrent request gets 202 "pending". `capture-pending` and `capture-unknown` items are reconciled with GET order **before** any capture; they are captured again only if PayPal shows the order approved and never captured, with the same `PayPal-Request-Id`. Otherwise it records `capture-requested`, captures, verifies and records `capture-verified` or `payment-failed`. A timeout records `capture-unknown` and returns 202 "pending". Responses: 200 captured, 202 pending, 402 declined, 409 not approved or closed, 404 unknown, 502 not verified, 503 unavailable. |
 | `POST /api/donate/webhook` (`functions/api/donate/webhook.ts`) | Verifies the signature with PayPal first. An unverified event gets 400 and is not processed. If PayPal can't be asked, or the item is busy, the answer is 503 so PayPal sends the event again. `PAYMENT.CAPTURE.COMPLETED` reconciles the item named by `custom_id` with GET order and the same checks; it never captures, and a replay is a no-op. Other event types get 200 and are ignored. |
 
@@ -230,6 +230,27 @@ Donor details wait here between checkout and the permanent record. The contract 
 - An export of the database holds whatever was in it when it was made, still encrypted. Don't make exports of this database.
 - So say "removed from the store, and from Cloudflare's recovery history after 7 days", never "fully deleted". Evidence from the trial site is recorded under #201 and in #120, and the privacy policy uses the same wording (#177).
 
+## Saving the donor's details at checkout (T-097, #189)
+`functions/api/donate/order.ts` saves the donor's details in the encrypted store before it asks PayPal for anything. The rules are in `lib/donation/checkoutDetails.ts`, which has nothing specific to this charity. It is not connected: the endpoint has no store or ledger until #164, so it still answers 503.
+
+**What the browser sends, besides the basket:**
+- `submissionId`: a random UUID the page makes for one attempt to donate. The page keeps it for a retry and makes a new one when the donor changes anything.
+- `donor`: `title`, `firstName`, `surname`, `email`, `phone`, `houseNameOrNumber`, `street`, `town`, `postcode` and `country`, all text. Title and phone may be blank.
+- `giftAid`, `declaration`, `emailUpdates` and `noPost`: true or false.
+
+A missing, extra or wrongly typed field is refused (400). The values are then checked with the form's own rules (`lib/donation/donor.ts`), plus an optional phone number of at most 30 characters. A problem is answered with 422 and a fixed message for each field; what the donor typed is never repeated.
+
+**What is stored:** `{ v, donor, order }`. `donor` is the checked details and the two contact preferences. `order` is the donation as the server priced it: fund lines, the donor's contribution, whether Gift Aid was claimed and the version of the wording the donor agreed to. The daily rate and days (#180) and the Gift Aid declaration's reference (#225) are added there by their own stories.
+
+**Order of work.** The work item is stored first, holding only the opaque reference to the details. Then the details are saved. If the save fails, PayPal is not called and the donor is asked to try again. If its outcome is unknown, the details are read back and must match before PayPal is called.
+
+**The same submission twice.** Both references come from a one-way hash of `submissionId`, so a repeat finds the same work item and details:
+- the same details and basket: the same PayPal order is returned, with one stored record;
+- different details or basket: 409 `changed`; the page starts again with a new `submissionId`;
+- the payment has already gone further: 409 `already-started` with the work reference, and never a second order.
+
+**Reading them back.** `storedDetailsSource(store)` is the recorder's details source. The payment date is the time the payment's outcome was verified, from the work item's own audit. If the store can't answer, it throws, so the step is tried again later.
+
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).
 
@@ -242,7 +263,7 @@ The recording step writes the charity's permanent record. It uses the same donat
 - steps: `{ status: 'done', ref }` (the work reference, `DW-` plus 16 hex characters), `{ status: 'failed', failure }` with a fixed category (`rejected`, `misconfigured`, `unavailable` and so on), or `{ status: 'uncertain' }` (look up before retrying);
 - lookups: `{ status: 'done', ref }`, `{ status: 'not-done' }` (nothing or only some lines recorded: repeating adds only the missing lines) or `{ status: 'failed', failure }` (could not tell, or a conflict).
 
-The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step (`lib/donation/d1Store.ts`). With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. The checkout wiring that fills the store (#189, #164) is not built here.
+The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step (`lib/donation/d1Store.ts`). With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. Checkout fills the store (T-097, #189); connecting the two is #164.
 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).

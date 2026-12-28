@@ -1,20 +1,24 @@
 // Cloudflare Pages Function: POST /api/donate/order (T-087, #161, REQ-PAY-001).
 // Creates a PayPal order for a basket, priced entirely on the server:
-//   same origin → body ≤ 10,000 bytes, JSON → only { lines, contribution, currency?, turnstileToken } →
-//   ledger and PayPal configured → price from content/funds.json and content/checkout.json (fail closed) →
-//   Turnstile (action "donate") → work item stored BEFORE PayPal is called → PayPal order (PayPal-Request-Id from
-//   the work reference) → order-created recorded.
-// The request carries no donor personal data. Logs carry fixed labels and status codes only.
-// Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter is not
-// connected yet (#164), so by default this answers 503 and nothing is created.
+//   same origin → body ≤ 10,000 bytes, JSON → only the known fields → ledger, details store and PayPal configured →
+//   price from content/funds.json and content/checkout.json (fail closed) → donor's details checked with the form's
+//   own rules → Turnstile (action "donate") → work item stored → donor's details stored encrypted (T-097, #189) →
+//   PayPal order (PayPal-Request-Id from the work reference) → order-created recorded.
+// Nothing reaches PayPal until the work item and the details are both held. The donor's details go only to the
+// encrypted store: never to the work item, PayPal, a log or an answer. Logs carry fixed labels and status codes only.
+// The same submission arriving twice gets the same references, so there is one record and one order.
+// Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter and
+// the store are not connected yet (#164), so by default this answers 503 and nothing is created.
 
 import catalogueJson from '../../../content/funds.json' with { type: 'json' };
 import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../../lib/contact/turnstile.ts';
-import { type LedgerFor, UNAVAILABLE, json, logEvent, noLedger, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
+import { CHECKOUT_FIELDS, checkoutDetails, holdDetails, readCheckoutInput, submissionRefs } from '../../../lib/donation/checkoutDetails.ts';
+import { type LedgerFor, type StoreFor, UNAVAILABLE, json, logEvent, noLedger, noStore, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { recordEvent } from '../../../lib/donation/ledger.ts';
-import { type Catalogue, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
-import { newWorkItem, newWorkRef } from '../../../lib/donation/workflow.ts';
+import { type Catalogue, type PricedOrder, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
+import { type WorkItem, newWorkItem } from '../../../lib/donation/workflow.ts';
+import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
 
 export type DonateEnv = PayPalEnv & {
@@ -25,20 +29,20 @@ export type DonateEnv = PayPalEnv & {
 export type OrderDeps = {
   fetch: PayPalFetch;
   ledgerFor: LedgerFor<DonateEnv>;
+  storeFor: StoreFor<DonateEnv>;
   now: () => number;
-  random: () => string;
   settings: PricingSettings;
   catalogue: Catalogue;
 };
 
-const ALLOWED_KEYS = new Set(['lines', 'contribution', 'currency', 'turnstileToken']);
+const ALLOWED_KEYS = new Set<string>(['lines', 'contribution', 'currency', 'turnstileToken', ...CHECKOUT_FIELDS]);
 const VERIFY_AGAIN = 'The verification check expired or did not work. Please complete it again and try again.';
 
 export const defaultOrderDeps = (): OrderDeps => ({
   fetch: fetch as unknown as PayPalFetch,
   ledgerFor: noLedger,
+  storeFor: noStore,
   now: () => Date.now(),
-  random: () => crypto.randomUUID(),
   settings: {
     onlinePayment: checkoutJson.onlinePayment === true,
     minimumGiftGbp: checkoutJson.minimumGiftGbp as number | null,
@@ -64,7 +68,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read your basket. Please try again.' });
   }
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some((k) => !ALLOWED_KEYS.has(k))) {
-    // Only the basket, the contribution choice and the verification token are accepted: no personal data here.
+    // Only the basket, the donor's own details and choices, and the verification token are accepted.
     log('rejected: unexpected fields', 400);
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read your basket. Please try again.' });
   }
@@ -72,8 +76,9 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   // Not set up: refuse before using the donor's verification token.
   const ledger = deps.ledgerFor(env);
   const config = paypalConfig(env);
-  if (!ledger || !config.ok || !env.TURNSTILE_SECRET_KEY) {
-    log(`not configured: ${!ledger ? 'ledger' : !config.ok ? `paypal ${config.reason}` : 'verification'}`, 503);
+  const store = deps.storeFor(env);
+  if (!ledger || !store || !config.ok || !env.TURNSTILE_SECRET_KEY) {
+    log(`not configured: ${!ledger ? 'ledger' : !store ? 'details store' : !config.ok ? `paypal ${config.reason}` : 'verification'}`, 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
 
@@ -86,6 +91,16 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     }
     log(`rejected: basket (${priced.error})`, 422);
     return json(422, { ok: false, code: priced.error, error: 'Please check the amounts in your basket and try again.' });
+  }
+
+  const checkout = readCheckoutInput(input as Record<string, unknown>);
+  if (!checkout.ok) {
+    if (checkout.reason === 'bad-shape') {
+      log('rejected: checkout fields', 400);
+      return json(400, { ok: false, code: 'bad-request', error: 'We could not read your details. Please try again.' });
+    }
+    log('rejected: donor details', 422);
+    return json(422, { ok: false, code: 'donor', error: 'Please check your details and try again.', errors: checkout.errors });
   }
 
   const token = turnstileToken(input);
@@ -104,15 +119,34 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
 
-  // Durable state first: the work item exists before PayPal is asked for anything.
+  // Durable state first: the work item, then the donor's details, exist before PayPal is asked for anything.
   const { order } = priced;
-  const workRef = newWorkRef(deps.random);
+  const ref = await submissionRefs(checkout.input.submissionId);
+  const { workRef } = ref;
+  let item: WorkItem;
   try {
-    const created = await ledger.create(newWorkItem({ workRef, amountPence: order.totalPence, payloadRef: null, now: deps.now() }));
-    if (!created.created) throw new Error('collision');
+    ({ item } = await ledger.create(newWorkItem({ ...ref, amountPence: order.totalPence, now: deps.now() })));
   } catch {
     log('ledger error: create', 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
+  }
+  if (item.payment.state !== 'pending' && item.payment.state !== 'order-created') {
+    // This submission has already gone further. The page asks for its outcome; it never starts another payment.
+    log('repeat: payment already started', 409);
+    return json(409, { ok: false, code: 'already-started', workRef, error: 'This donation has already been started. Please check whether it went through before trying again.' });
+  }
+  const held = await holdDetails(store, ref, checkoutDetails(checkout.input, order, DECLARATION_VERSION), deps.now()).catch(() => 'unavailable' as const);
+  if (held === 'different' || (held === 'held' && item.amountPence !== order.totalPence)) {
+    log('repeat: details changed', 409);
+    return json(409, { ok: false, code: 'changed', error: 'Your details or basket changed after this donation was started. Please try again.' });
+  }
+  if (held !== 'held') {
+    log('details store unavailable', 503);
+    return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
+  }
+  if (item.payment.orderId) {
+    log('repeat: same order', 200);
+    return created(workRef, item.payment.orderId, order);
   }
 
   const paypal = await client.value.createOrder(workRef, order);
@@ -133,10 +167,15 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   }
 
   log('order created', 200);
+  return created(workRef, paypal.value.orderId, order);
+}
+
+/** The answer for a created order: opaque references and the server's own totals. */
+function created(workRef: string, orderId: string, order: PricedOrder): Response {
   return json(200, {
     ok: true,
     workRef,
-    orderId: paypal.value.orderId,
+    orderId,
     totals: {
       currency: order.currency,
       lines: order.lines.map(({ slug, name, amountPence }) => ({ slug, name, amountPence })),

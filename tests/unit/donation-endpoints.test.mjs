@@ -8,14 +8,26 @@ import { handleCapture } from '../../functions/api/donate/capture.ts';
 import { handleOrder } from '../../functions/api/donate/order.ts';
 import { handleWebhook } from '../../functions/api/donate/webhook.ts';
 import { TURNSTILE_ACTIONS } from '../../lib/contact/turnstile.ts';
+import { parseCheckoutDetails, submissionRefs } from '../../lib/donation/checkoutDetails.ts';
+import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { paypalRequestId } from '../../lib/donation/workflow.ts';
-import { BASKET, CATALOGUE, READY_SETTINGS } from '../helpers/donation-fixtures.mjs';
+import { localD1 } from '../helpers/d1-sqlite.mjs';
+import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody } from '../helpers/donation-fixtures.mjs';
 import { ACCESS_TOKEN, CLIENT_SECRET, ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 const TURNSTILE_TOKEN = ['turnstile', 'SYNTHETIC', 'token'].join('-');
-const FORBIDDEN_IN_LOGS = [ACCESS_TOKEN, CLIENT_SECRET, TURNSTILE_TOKEN, 'SECRET-DETAIL-BODY', 'fund-a', 'Fund A', '2500', '35.70', 'WH-SYNTHETIC', 'sig-'];
+const FORBIDDEN_IN_LOGS = [ACCESS_TOKEN, CLIENT_SECRET, TURNSTILE_TOKEN, 'SECRET-DETAIL-BODY', 'fund-a', 'Fund A', '2500', '35.70', 'WH-SYNTHETIC', 'sig-', ...Object.values(DONOR)];
+
+const STORE_KEY = `1:${Buffer.alloc(32, 7).toString('base64')}`;
+/** The real encrypted store over a local database. */
+function detailsStore(db) {
+  const s = donationDetailsStore({ DONATION_STORE_DB: db, DONATION_STORE_KEY: STORE_KEY }, { parse: parseCheckoutDetails, gate: async () => null });
+  assert.equal(s.status, 'on');
+  return s.store;
+}
+const orderBody = (over) => ({ ...checkoutBody(over), turnstileToken: TURNSTILE_TOKEN });
 
 function post(path, body, { origin = ORIGIN, type = 'application/json', headers = {} } = {}) {
   const h = { 'content-type': type, ...headers };
@@ -23,11 +35,21 @@ function post(path, body, { origin = ORIGIN, type = 'application/json', headers 
   return new Request(`${ORIGIN}${path}`, { method: 'POST', headers: h, body: typeof body === 'string' ? body : JSON.stringify(body) });
 }
 
-/** One test world: fake PayPal, memory ledger, fake clock, deterministic references. */
+/** One test world: fake PayPal, memory ledger, encrypted store over a local database, fake clock. */
 function world(paypalOptions = {}) {
   const pp = fakePayPal(paypalOptions);
   const ledger = new MemoryLedger();
+  const db = localD1();
+  const realStore = detailsStore(db);
   const sequence = [];
+  const store = {
+    save: async (...a) => {
+      const r = await realStore.save(...a);
+      sequence.push(`store:save:${r.status}`);
+      return r;
+    },
+    read: (...a) => realStore.read(...a),
+  };
   const tracked = {
     create: async (item) => {
       sequence.push(`ledger:create:${item.payment.state}`);
@@ -44,12 +66,11 @@ function world(paypalOptions = {}) {
     return pp.fetch(url, init);
   };
   let clock = Date.UTC(2026, 11, 6, 12);
-  let n = 0;
   const deps = {
     fetch: fetchImpl,
     ledgerFor: () => tracked,
+    storeFor: () => store,
     now: () => (clock += 1000),
-    random: () => `${(++n).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`,
   };
   const orderDeps = { ...deps, settings: READY_SETTINGS, catalogue: CATALOGUE };
   const logs = [];
@@ -61,10 +82,12 @@ function world(paypalOptions = {}) {
   return {
     pp,
     ledger,
+    db,
+    store: realStore,
     sequence,
     logs,
     deps,
-    order: (body = { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN }, env = ENV, opts) =>
+    order: (body = orderBody(), env = ENV, opts) =>
       run(() => handleOrder(post('/api/donate/order', body, opts), env, orderDeps)),
     capture: (body, env = ENV, opts) => run(() => handleCapture(post('/api/donate/capture', body, opts), env, deps)),
     webhook: (event, headers, env = ENV) =>
@@ -107,7 +130,7 @@ describe('POST /api/donate/order', () => {
       contributionPercent: 2,
       totalPence: 3570,
     });
-    assert.deepEqual(w.sequence, ['ledger:create:pending', 'paypal:create']);
+    assert.deepEqual(w.sequence, ['ledger:create:pending', 'store:save:saved', 'paypal:create']);
     const item = await w.ledger.get(body.workRef);
     assert.deepEqual([item.payment.state, item.payment.orderId, item.amountPence, item.currency], ['order-created', body.orderId, 3570, 'GBP']);
     const [create] = w.pp.createCalls();
@@ -121,20 +144,20 @@ describe('POST /api/donate/order', () => {
 
   it('honours an unticked contribution', async () => {
     const w = world();
-    const res = await w.order({ lines: BASKET, contribution: false, turnstileToken: TURNSTILE_TOKEN });
+    const res = await w.order(orderBody({ contribution: false }));
     const body = await res.json();
     assert.equal(body.totals.contributionPence, 0);
     assert.equal(body.totals.totalPence, 3500);
   });
 
-  it('accepts no prices, totals or personal data from the browser', async () => {
+  it('accepts no prices, totals or unknown fields from the browser', async () => {
     const w = world();
     const email = ['donor', 'example.org'].join('@');
-    for (const extra of [{ totalPence: 1 }, { email }, { name: 'A Donor' }, { amount: '0.01' }]) {
-      const res = await w.order({ lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN, ...extra });
+    for (const extra of [{ totalPence: 1 }, { email }, { name: 'A Donor' }, { amount: '0.01' }, { workRef: 'DW-0000000000000001' }, { payloadRef: 'DP-0000000000000001' }]) {
+      const res = await w.order(orderBody(extra));
       assert.equal(res.status, 400, JSON.stringify(Object.keys(extra)));
     }
-    const tampered = await w.order({ lines: [{ slug: 'fund-a', amountPence: 2500, unitPrice: 1 }], contribution: true, turnstileToken: TURNSTILE_TOKEN });
+    const tampered = await w.order(orderBody({ lines: [{ slug: 'fund-a', amountPence: 2500, unitPrice: 1 }] }));
     assert.equal(tampered.status, 422);
     assert.equal(w.pp.calls.length, 0, 'nothing reached Turnstile or PayPal');
     assert.ok(w.logs.every((l) => !l.includes(email)));
@@ -150,7 +173,7 @@ describe('POST /api/donate/order', () => {
       [{ lines: BASKET, contribution: true, currency: 'EUR' }, 'unsupported-currency'],
     ];
     for (const [input, code] of cases) {
-      const res = await w.order({ ...input, turnstileToken: TURNSTILE_TOKEN });
+      const res = await w.order(orderBody(input));
       assert.equal(res.status, 422);
       assert.equal((await res.json()).code, code);
     }
@@ -164,7 +187,7 @@ describe('POST /api/donate/order', () => {
     assert.equal((await w.order('lines=x', ENV, { type: 'application/x-www-form-urlencoded' })).status, 400);
     assert.equal((await w.order('{not json', ENV)).status, 400);
     // 3,400 three-byte characters: under 10,000 UTF-16 units but over 10,000 bytes.
-    const big = { lines: BASKET, contribution: true, turnstileToken: '€'.repeat(3400) };
+    const big = { ...orderBody(), turnstileToken: '€'.repeat(3400) };
     assert.equal((await w.order(big)).status, 400);
     assert.equal(w.pp.calls.length, 0);
   });
@@ -174,10 +197,11 @@ describe('POST /api/donate/order', () => {
     const refuse = async () => {
       throw new Error('no call expected');
     };
-    const body = { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN };
+    const body = orderBody();
     // The real content (online payment off, fund codes null) is covered by the next test.
     const cases = [
       [ENV, { ledgerFor: () => null }], // not connected to the ledger adapter (#164): default
+      [ENV, { storeFor: () => null }], // nowhere to hold the donor's details
       [{ ...ENV, PAYPAL_MODE: 'live' }, {}], // live mode without the owner's approval
       [{ ...ENV, PAYPAL_LIVE_APPROVED: 'true' }, {}],
       [{ ...ENV, PAYPAL_CLIENT_SECRET: '' }, {}],
@@ -200,7 +224,7 @@ describe('POST /api/donate/order', () => {
   it('the real repository today refuses, naming missing settings only', async () => {
     const w = world();
     const { result: res, lines } = await captureLogs(() =>
-      handleOrder(post('/api/donate/order', { lines: [{ slug: 'general-donation', amountPence: 2500 }], contribution: true, turnstileToken: TURNSTILE_TOKEN }), ENV, {
+      handleOrder(post('/api/donate/order', orderBody({ lines: [{ slug: 'general-donation', amountPence: 2500 }] })), ENV, {
         ...w.deps,
         fetch: async () => {
           throw new Error('no call expected');
@@ -226,10 +250,10 @@ describe('POST /api/donate/order', () => {
       ['malformed', 'pending'],
     ]) {
       const w = world({ create });
-      const res = await w.order();
+      const body = orderBody();
+      const res = await w.order(body);
       assert.equal(res.status, 502, create);
-      // The first reference the fake random source yields (crypto.randomUUID shape, dashes removed, 16 hex).
-      const item = await w.ledger.get('DW-0000000100004000');
+      const item = await w.ledger.get((await submissionRefs(body.submissionId)).workRef);
       assert.equal(item.payment.state, state, create);
       assert.equal(item.payment.orderId, null);
       assertCleanLogs(w.logs);
@@ -250,7 +274,7 @@ describe('default wiring (no ledger adapter yet)', () => {
     };
     try {
       const { result } = await captureLogs(async () => [
-        await handleOrder(post('/api/donate/order', { lines: BASKET, contribution: true, turnstileToken: TURNSTILE_TOKEN }), ENV),
+        await handleOrder(post('/api/donate/order', orderBody()), ENV),
         await handleCapture(post('/api/donate/capture', { workRef: 'DW-0123456789abcdef', orderId: 'ORDER1' }), ENV),
         await handleWebhook(
           post('/api/donate/webhook', { event_type: 'PAYMENT.CAPTURE.COMPLETED' }, {

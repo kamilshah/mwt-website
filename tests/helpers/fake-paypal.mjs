@@ -120,7 +120,11 @@ export function fakePayPal({ capture = 'complete', create = 'ok', verify = 'SUCC
 export async function captureLogs(fn) {
   const lines = [];
   const original = console.error;
-  console.error = (...args) => lines.push(args.join(' '));
+  console.error = (...args) => {
+    const line = args.join(' ');
+    // Node prints its own notices the same way; they aren't the site's logs.
+    if (!/^\(node:\d+\) /.test(line)) lines.push(line);
+  };
   try {
     return { result: await fn(), lines };
   } finally {
