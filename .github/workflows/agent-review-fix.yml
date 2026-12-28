@@ -5,7 +5,7 @@
 # minimal fix (whole files as JSON), validates it strictly, pushes it with [skip-agent] [review-fix], and re-triggers CI.
 #
 # Safety:
-#   - max 2 review-fix rounds per branch, then label `needs-human`
+#   - max 2 review-fix rounds per branch, then stop and comment the reason on the PR
 #   - the model returns whole files as JSON; scripts/apply-agent-files.mjs only writes files under
 #     app/ components/ lib/ pages/ src/ public/ (no traversal, hidden paths or symlinks), and
 #     scripts/validate-agent-patch.mjs re-checks the actual working-tree changes afterwards
@@ -93,8 +93,6 @@ jobs:
           if [ "$ROUNDS" -ge "$MAX_REVIEW_ROUNDS" ]; then
             echo "Review-fix cap reached ($ROUNDS >= $MAX_REVIEW_ROUNDS); escalating."
             echo "agent_skip=true" >> "$GITHUB_ENV"
-            gh label create needs-human --color B60205 --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
-            gh pr edit "$PR_NUMBER" --add-label needs-human >/dev/null || true
             gh pr comment "$PR_NUMBER" --body "AI review still requests changes after ${ROUNDS} automated fix rounds. Please review manually." || true
           fi
 
@@ -115,8 +113,6 @@ jobs:
           fi
 
           escalate() {
-            gh label create needs-human --color B60205 --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
-            gh pr edit "$PR_NUMBER" --add-label needs-human >/dev/null || true
             gh pr comment "$PR_NUMBER" --body "$1" || true
             echo "fix_changed=false" >> "$GITHUB_ENV"
             exit 0
@@ -221,6 +217,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
-          gh label create needs-human --color B60205 --description "Agents stopped; human review required" --force >/dev/null 2>&1 || true
-          gh pr edit "$PR_NUMBER" --add-label needs-human >/dev/null || true
           gh pr comment "$PR_NUMBER" --body "Review-fix agent failed or its patch was rejected (see the workflow run log). Nothing was pushed. Needs human review." || true
