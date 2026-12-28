@@ -117,7 +117,7 @@ Each row of 08 redirect map returns 308 to the expected URL.
 | U-05 | Funds | All funds are listed. Names, summaries, amounts, daily rates and Zakat labels are right, and unconfirmed ones say so | REQ-FUNDS-001 | Treasurer |
 | U-06 | Calculators | Zakat, Fidyah and Gift Aid examples give the answers you expect | REQ-FUNDS-001, REQ-GA-001 | Treasurer |
 | U-07 | Basket | Add, change and remove funds; the total is right; the basket survives moving between pages | REQ-PAY-001 | Treasurer |
-| U-08 | Donation journey | In the sandbox: pay, cancel, fail, refresh and press twice. The donor sees the truth each time and is never charged twice. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
+| U-08 | Donation journey | In the sandbox: pay, cancel, fail, refresh and press twice. The donor sees the truth each time and is never charged twice. Then complete the failure and recovery checks in §6.1. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
 | U-09 | Contribution | The 2% box is clear, itemised and easy to untick, and isn't called PayPal's fee. **Not testable until it is built** | REQ-PAY-001 | CEO, Treasurer |
 | U-10 | Records | Each test donation appears once in the test Sheet, with the right fund, amounts and Gift Aid status. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
 | U-11 | Receipt | The receipt arrives, is correct and reads well. A failed receipt doesn't change the donation. **Not testable until it is built** | REQ-PAY-001 | Treasurer |
@@ -127,6 +127,24 @@ Each row of 08 redirect map returns 308 to the expected URL.
 | U-15 | Consent | Analytics stay off until accepted and stop when withdrawn. **Not testable until it is built (#182)** | `08` §6.1 | CEO |
 | U-16 | Accessibility | Use the main journeys by keyboard only, at 200% zoom and with a screen reader | constitution §4 (WCAG 2.2 AA) | IT Director |
 | U-17 | Old addresses | Important old web addresses reach the right page | REQ-SEO-001 | IT Director |
+
+### 6.1 Donation failures and recovery (part of U-08)
+These checks cover the delivery and recovery rules the owner accepted on #121 (`03` REQ-PAY-001, "Delivery and recovery"). **None is testable until T-087 to T-091 are built and joined up (#198).** The IT Director causes each failure on the trial site with test resources only (#132), and the Treasurer checks the result. Automated tests of the state rules (`tests/unit/donation-workflow.test.mjs`) support these checks but don't replace them.
+
+| # | Cause this | Expect |
+|---|---|---|
+| R-01 | The payment succeeds, but the record can't be saved | The donor is told the payment succeeded. The payment stays successful, and the failed recording is visible to the owner. No receipt goes out until the recording is settled |
+| R-02 | Let R-01 recover | Only the recording is tried again. The Sheet has the donation once, the receipt then goes out once, and PayPal shows one charge |
+| R-03 | The record is saved, but the receipt fails | The donation and its record don't change and aren't repeated. Only the receipt is tried again |
+| R-04 | Keep one step failing | Retries come after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, allowing about a minute for the timer. The item is never dropped |
+| R-05 | The payment's result is unknown, and PayPal did take the money | After 5 minutes PayPal is asked. The donation is recorded once and never charged again |
+| R-06 | The payment's result is unknown, and PayPal took nothing | The payment is marked failed. A failed record without an address is written before the temporary details are removed. No receipt is sent |
+| R-07 | The result of saving the record is unknown | The Sheet is checked before anything is tried again, and has the donation once |
+| R-08 | The result of sending the receipt is unknown | The receipt is never sent again automatically. The owner can see it and settle it |
+| R-09 | Leave a checkout unfinished | It is closed after 24 hours, with a record that has no address. The temporary details are then removed |
+| R-10 | Fail one step 3 times, then leave it for more than a day | The first alert comes after the third failure, then at most one a day. It reaches the right mailbox and holds no donor details. Alerts stop once the step is settled |
+| R-11 | Settle a failed step by hand | Only the owner and the Treasurer can open the menu. A reason must be chosen, and the time, person's role and reason are recorded. The payment and the permanent record don't change |
+| R-12 | Start two recovery actions on one item at the same moment | Only one runs. Nothing is recorded, sent or charged twice |
 
 After UAT, delete all made-up donor and Gift Aid records from every place they were stored, and keep only results without personal details (owner, 2026-12-06, #150).
 
