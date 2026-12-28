@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { BASKET_KEY, type CheckoutSettings } from '@/lib/donation/basket';
+import { CHECKOUT_SETTINGS } from '@/lib/donation/settings';
 import { DECLARATION } from '@/lib/giftaid/declaration';
 import AddToBasket from './AddToBasket';
 import Checkout from './Checkout';
@@ -88,6 +89,31 @@ describe('Checkout', () => {
     expect(screen.getByText(/Total to pay/)).toHaveTextContent('£50.00');
   });
 
+  it('takes £7.00 and refuses £6.99 for each fund with the real settings, on the fund page and in the basket (T-058)', () => {
+    const { unmount } = render(<AddToBasket slug="zakat" name="Zakat" knownSlugs={SLUGS} settings={CHECKOUT_SETTINGS} />);
+    const give = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Amount (£)'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add to basket' }));
+    };
+    give('6.99');
+    expect(screen.getByLabelText('Amount (£)')).toHaveAttribute('aria-invalid', 'true');
+    expect(stored()).toEqual([]);
+    give('7');
+    expect(stored()).toEqual([{ slug: 'zakat', amountPence: 700 }]);
+    unmount();
+
+    // The basket's total is well above £7, so this is the fund's own amount being checked.
+    seed([{ slug: 'zakat', amountPence: 2000 }, { slug: 'fidya', amountPence: 21000 }]);
+    render(<Checkout funds={FUNDS} settings={CHECKOUT_SETTINGS} />);
+    const zakat = screen.getByLabelText('Amount for Zakat in pounds');
+    fireEvent.change(zakat, { target: { value: '6.99' } });
+    expect(screen.getByText('Enter an amount of at least £7.00.')).toBeInTheDocument();
+    expect(stored()[0].amountPence).toBe(2000);
+    fireEvent.change(zakat, { target: { value: '7' } });
+    expect(zakat).toHaveAttribute('aria-invalid', 'false');
+    expect(stored()[0].amountPence).toBe(700);
+  });
+
   it('applies the minimum gift to each fund, but whole days to a fund priced by the day (T-058)', () => {
     seed([{ slug: 'zakat', amountPence: 2000 }, { slug: 'fidya', amountPence: 21000 }]);
     render(<Checkout funds={FUNDS} settings={{ ...TBD, minimumGiftGbp: 10 }} />);
@@ -139,7 +165,7 @@ describe('Checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter your country.');
     fireEvent.change(screen.getByLabelText('Country name'), { target: { value: 'Ireland' } });
-    fireEvent.change(screen.getByLabelText('Postal code (if you have one)'), { target: { value: 'D02 XY45' } });
+    fireEvent.change(screen.getByLabelText('Postal code (if you have one)'), { target: { value: 'TOKEN-FOXTROT' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByLabelText(/Boost my donation/));

@@ -79,6 +79,15 @@ describe('donation pricing (T-087)', () => {
     assert.deepEqual(priceOrder(basket([{ slug: 'fund-a', amountPence: 99 }]), READY, CATALOGUE), invalid('below-minimum'));
   });
 
+  it('takes £7.00 and refuses £6.99 for every real fund with the real minimum; Fidyah takes whole days instead (T-058)', () => {
+    const settings = { ...READY, minimumGiftGbp: checkout.minimumGiftGbp };
+    for (const { slug, dailyRateGbp } of funds.funds) {
+      assert.equal(priceOrder(basket([{ slug, amountPence: 700 }]), settings, funds).ok, true, slug);
+      assert.deepEqual(priceOrder(basket([{ slug, amountPence: 699 }]), settings, funds), invalid(dailyRateGbp ? 'not-whole-days' : 'below-minimum'), slug);
+    }
+    assert.deepEqual(priceOrder(basket([{ slug: 'zakat', amountPence: 5000 }, { slug: 'general-donation', amountPence: 699 }]), settings, funds), invalid('below-minimum'), 'the total is above £7, one fund is not');
+  });
+
   it('daily-rate funds take whole days from 1 to 366, as the basket calculator does', () => {
     assert.equal(priceOrder(basket([{ slug: 'daily', amountPence: 2100 }]), READY, CATALOGUE).ok, true);
     assert.deepEqual(priceOrder(basket([{ slug: 'daily', amountPence: 2000 }]), READY, CATALOGUE), invalid('not-whole-days'));
