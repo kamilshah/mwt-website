@@ -31,8 +31,8 @@ export function readInputs(env) {
   if (!MODES.includes(env.MODE)) throw new Error(`mode must be one of: ${MODES.join(', ')}`);
   const scriptId = env.SCRIPT_ID ?? '';
   const deploymentId = env.DEPLOYMENT_ID ?? '';
-  if (!ID.test(scriptId)) throw new Error(`${script.idVar} is missing or malformed (set it in the apps-script environment)`);
-  if (env.MODE !== 'check' && !ID.test(deploymentId)) throw new Error(`${script.deploymentVar} is missing or malformed (set it in the apps-script environment)`);
+  if (!ID.test(scriptId)) throw new Error(`${script.idVar} is missing or malformed (set it in the script's GitHub environment)`);
+  if (env.MODE !== 'check' && !ID.test(deploymentId)) throw new Error(`${script.deploymentVar} is missing or malformed (set it in the script's GitHub environment)`);
   let version;
   if (env.MODE === 'rollback') {
     version = Number(env.VERSION);

@@ -1,7 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import BasketLink from '@/components/donation/BasketLink';
 import SiteNav, { type NavItem } from '@/components/layout/SiteNav';
-import { PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { publishedGuides } from '@/lib/content/guides';
 import { CHARITY_LABEL, CHARITY_NUMBER, CONTACT_EMAIL, LOGO_ALT, LOGO_PATH, SITE_NAME, SITE_TAGLINE, logoSize } from '@/lib/site';
 
@@ -41,6 +42,7 @@ export default function SiteHeader() {
         </Link>
         <SiteNav items={navItems()} donate={{ href: '/donate/', label: 'Donate' }} />
       </div>
+      <BasketLink knownSlugs={FUNDS.map((f) => f.slug)} />
     </header>
   );
 }

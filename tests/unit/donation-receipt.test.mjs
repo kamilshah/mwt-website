@@ -50,7 +50,7 @@ function dueItem(amountPence = TOTAL) {
   item = applyEvent(item, { type: 'capture-requested' }, t - 1000);
   item = applyEvent(item, { type: 'capture-verified', captureId: CAPTURE, amountPence, currency: 'GBP' }, t);
   item = applyEvent(item, { type: 'stage-started', stage: 'recording' }, t + 1000);
-  return applyEvent(item, { type: 'stage-done', stage: 'recording', ref: 'R-1' }, t + 2000);
+  return applyEvent(item, { type: 'stage-done', stage: 'recording', ref: `${REF}-record` }, t + 2000);
 }
 
 function deepFreeze(value) {
@@ -62,7 +62,7 @@ function deepFreeze(value) {
 }
 
 /** A mock NotificationSender that records messages and answers with `result` (or throws it if it's an Error). */
-function mockSender(result = { status: 'sent', id: 'msg-1' }) {
+function mockSender(result = { status: 'sent', id: '18c0ffee00000001' }) {
   const messages = [];
   return {
     messages,
@@ -217,9 +217,9 @@ describe('receipt content (T-089)', () => {
 
 describe('receipt step (T-089)', () => {
   it('sends to the donor from the configured sender with the stable reference, and reports done with the message id', async () => {
-    const sender = mockSender({ status: 'sent', id: 'msg-1' });
+    const sender = mockSender({ status: 'sent', id: '18c0ffee00000001' });
     const outcome = await sendReceipt({ item: dueItem(), payload: PAYLOAD, sender, env: LIVE_ENV });
-    assert.deepEqual(outcome, { status: 'done', ref: 'msg-1' });
+    assert.deepEqual(outcome, { status: 'done', ref: '18c0ffee00000001' });
     assert.equal(sender.messages.length, 1);
     const [m] = sender.messages;
     assert.equal(m.to, DONOR_EMAIL);
@@ -228,7 +228,7 @@ describe('receipt step (T-089)', () => {
     assert.equal(m.reference, `${REF}-receipt`);
     assert.equal(m.reference, receiptKey(REF));
     assert.ok(!('from' in m), 'the sender, not the step, decides the sender identity');
-    assert.deepEqual(receiptEvent(outcome), { type: 'stage-done', stage: 'receipt', ref: 'msg-1' });
+    assert.deepEqual(receiptEvent(outcome), { type: 'stage-done', stage: 'receipt', ref: '18c0ffee00000001' });
   });
 
   it('uses the reference as the receipt ref when the provider returned no id', async () => {
@@ -245,9 +245,9 @@ describe('receipt step (T-089)', () => {
     assert.deepEqual(sender.messages.map((m) => m.reference), [`${REF}-receipt`, `${REF}-receipt`]);
     assert.equal(sender.messages[0].html, sender.messages[1].html, 'the same receipt');
 
-    const done = applyEvent(started, { type: 'stage-done', stage: 'receipt', ref: 'msg-1' }, CAPTURED_AT + 4000);
+    const done = applyEvent(started, { type: 'stage-done', stage: 'receipt', ref: '18c0ffee00000001' }, CAPTURED_AT + 4000);
     const again = mockSender();
-    assert.deepEqual(await sendReceipt({ item: done, payload: PAYLOAD, sender: again, env: LIVE_ENV }), { status: 'done', ref: 'msg-1' });
+    assert.deepEqual(await sendReceipt({ item: done, payload: PAYLOAD, sender: again, env: LIVE_ENV }), { status: 'done', ref: '18c0ffee00000001' });
     assert.equal(again.messages.length, 0);
   });
 
@@ -335,10 +335,10 @@ describe('receipt step (T-089)', () => {
     const fetch = async (url, init) => {
       if (url === GOOGLE_TOKEN_URL) return { ok: true, status: 200, json: async () => ({ access_token: 'access-token' }) };
       sends.push(JSON.parse(init.body).raw);
-      return { ok: true, status: 200, json: async () => ({ id: 'msg-9' }) };
+      return { ok: true, status: 200, json: async () => ({ id: '18c0ffee00000009' }) };
     };
     const sender = createGmailSender({ from: SENDER_EMAIL, env: { GMAIL_CLIENT_ID: 'c', GMAIL_CLIENT_SECRET: 's', GMAIL_REFRESH_TOKEN: 'r' }, fetch });
-    assert.deepEqual(await sendReceipt({ item: dueItem(), payload: PAYLOAD, sender, env: LIVE_ENV }), { status: 'done', ref: 'msg-9' });
+    assert.deepEqual(await sendReceipt({ item: dueItem(), payload: PAYLOAD, sender, env: LIVE_ENV }), { status: 'done', ref: '18c0ffee00000009' });
     const mime = Buffer.from(sends[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
     const decoded = [...mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((m) => Buffer.from(m[1].replace(/\r\n/g, ''), 'base64').toString('utf8'));
     assert.deepEqual([...mime.matchAll(/^Content-Type: ([^;\r\n]+)/gm)].map((m) => m[1]), ['multipart/alternative', 'text/plain', 'text/html']);
@@ -362,7 +362,7 @@ describe('trial restriction (T-089)', () => {
   it('sends to a listed test recipient, marked as a test', async () => {
     const sender = mockSender();
     const payload = { ...PAYLOAD, email: ` ${TESTER_EMAIL.toUpperCase()} ` };
-    assert.deepEqual(await sendReceipt({ item: dueItem(), payload, sender, env: TEST_ENV }), { status: 'done', ref: 'msg-1' });
+    assert.deepEqual(await sendReceipt({ item: dueItem(), payload, sender, env: TEST_ENV }), { status: 'done', ref: '18c0ffee00000001' });
     assert.equal(sender.messages[0].to, TESTER_EMAIL.toUpperCase());
     assert.equal(sender.messages[0].subject, `[TEST] ${RECEIPT_SUBJECT}`);
   });
