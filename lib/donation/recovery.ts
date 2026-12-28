@@ -6,6 +6,8 @@
 //   it never deletes the item, never changes the payment, and never touches the charity's permanent Sheet record.
 // - replayStage makes a failed, unsettled stage due now instead of at its scheduled retry. Only that stage; never
 //   the payment, and never a stage that is already done.
+// - closeUnresolvedOrder ends an item whose PayPal order could never be confirmed (T-098). Nobody can have been charged:
+//   the donor never got an order to approve.
 // - recoveryView lists the items in the recovery (DLQ) view as PII-free rows.
 //
 // Both actions take the item's lease under a new random id each time, so they cannot run while the processor or
@@ -33,7 +35,8 @@ export type RecoveryResult =
   | { ok: true; item: WorkItem }
   | { ok: false; reason: 'not-owner' | 'invalid-stage' | 'invalid-reason' | 'not-found' | 'busy' | 'not-allowed' | 'conflict' };
 
-type ActionInput = { ledger: WorkLedger; workRef: string; stage: unknown; actor: unknown; now: number; leaseMs?: number };
+type ItemInput = { ledger: WorkLedger; workRef: string; actor: unknown; now: number; leaseMs?: number };
+type ActionInput = ItemInput & { stage: unknown };
 
 const DEFAULT_LEASE_MS = 60_000;
 const isStage = (v: unknown): v is Stage => v === 'recording' || v === 'receipt';
@@ -50,11 +53,15 @@ async function underLease(input: ActionInput, act: (stage: Stage) => Promise<Rec
   if (input.actor !== 'owner') return { ok: false, reason: 'not-owner' };
   if (!isStage(input.stage)) return { ok: false, reason: 'invalid-stage' };
   const stage = input.stage;
+  return withLease(input, () => act(stage));
+}
+
+async function withLease(input: ItemInput, act: () => Promise<RecoveryResult>): Promise<RecoveryResult> {
   const holder = newLeaseHolder();
   const claim = await input.ledger.claim(input.workRef, holder, input.leaseMs ?? DEFAULT_LEASE_MS, input.now);
   if (!claim.ok) return { ok: false, reason: claim.reason === 'held' ? 'busy' : 'not-found' };
   try {
-    return await act(stage);
+    return await act();
   } catch (error) {
     if (error instanceof TransitionError) return { ok: false, reason: 'not-allowed' };
     throw error;
@@ -90,10 +97,23 @@ export async function replayStage(input: ActionInput): Promise<RecoveryResult> {
   });
 }
 
+/** Closes an item whose order stayed unknown. Owner only. It becomes a cancelled payment, so its abandoned record is due. */
+export async function closeUnresolvedOrder(input: ItemInput): Promise<RecoveryResult> {
+  if (input.actor !== 'owner') return { ok: false, reason: 'not-owner' };
+  return withLease(input, async () => {
+    const current = await input.ledger.get(input.workRef);
+    if (!current) return { ok: false, reason: 'not-found' };
+    if (current.payment.state !== 'order-unresolved') return { ok: false, reason: 'not-allowed' };
+    const r = await recordEvent(input.ledger, input.workRef, { type: 'payment-cancelled' }, input.now, 'owner');
+    return r.ok ? { ok: true, item: r.item } : { ok: false, reason: r.reason };
+  });
+}
+
 export type RecoveryRow = {
   workRef: string;
-  stage: Stage;
-  state: StageState;
+  /** `order`: the PayPal order could not be confirmed (T-098). */
+  stage: Stage | 'order';
+  state: StageState | 'order-unresolved';
   failure: FailureCategory | null;
   attempts: number;
   /** ISO timestamps. */
@@ -106,6 +126,10 @@ export function recoveryView(items: readonly WorkItem[]): RecoveryRow[] {
   const rows: RecoveryRow[] = [];
   for (const item of [...items].sort((a, b) => a.createdAt - b.createdAt || a.workRef.localeCompare(b.workRef))) {
     if (!inRecovery(item)) continue;
+    if (item.payment.state === 'order-unresolved') {
+      const attempts = item.audit.filter((e) => e.event === 'order-check-failed' || e.event === 'order-unresolved').length;
+      rows.push({ workRef: item.workRef, stage: 'order', state: 'order-unresolved', failure: null, attempts, nextAttemptAt: null, updatedAt: new Date(item.updatedAt).toISOString() });
+    }
     for (const stage of ['recording', 'receipt'] as const) {
       const s = item[stage];
       if (s.attempts === 0 || s.state === 'done' || s.state === 'manual') continue;

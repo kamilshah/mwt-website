@@ -14,6 +14,8 @@ export const WORKFLOW_VERSION = 1;
 
 export type PaymentState =
   | 'pending' // work item created; no PayPal order yet
+  | 'order-unknown' // creating the order timed out or its reply was unreadable: send the same request again (T-098)
+  | 'order-unresolved' // still unknown when re-sending had to stop: the owner closes it; never captured (T-098)
   | 'order-created' // PayPal order exists; donor has not approved it yet
   | 'capture-pending' // capture requested; outcome not yet known
   | 'capture-unknown' // capture outcome uncertain (timeout, 5xx): reconcile with PayPal before any retry
@@ -96,6 +98,10 @@ export type WorkItem = {
 };
 
 export type WorkflowEvent =
+  // T-098: the order's creation is unknown; a check that still couldn't tell; no more checks may be made.
+  | { type: 'order-unknown' }
+  | { type: 'order-check-failed' }
+  | { type: 'order-unresolved' }
   | { type: 'order-created'; orderId: string }
   | { type: 'capture-requested' }
   | { type: 'capture-unknown' }
@@ -134,6 +140,31 @@ export function retryDelayMs(attempts: number): number {
   return attempts <= RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempts - 1] : RETRY_STEADY_MS;
 }
 
+/**
+ * When an order whose creation is unknown is asked for again, counted from the work item's creation (T-098, #190): after
+ * 1, 6, 21 and 81 minutes (the owner's retry delays, one after another), and a last time after 5 hours.
+ * The same request with the same PayPal-Request-Id returns the first order, but only while PayPal remembers the id: "The
+ * server stores keys for 6 hours" (PayPal's Orders v2 API specification, github.com/paypal/paypal-rest-api-specifications,
+ * openapi/checkout_orders_v2.json, read 2026-12-28). So nothing is sent after ORDER_SEND_LIMIT_MS, half an hour before.
+ */
+export const ORDER_CHECKS_MS = [60_000, 360_000, 1_260_000, 4_860_000, 18_000_000] as const;
+export const ORDER_SEND_LIMIT_MS = 19_800_000;
+
+/** True while the create request may still be sent again for this item. */
+export function orderMaySend(item: WorkItem, now: number): boolean {
+  return now - item.createdAt < ORDER_SEND_LIMIT_MS;
+}
+
+/** True once the last check has come: if it can't tell either, the owner decides. */
+export function lastOrderCheck(item: WorkItem, now: number): boolean {
+  return now - item.createdAt >= ORDER_CHECKS_MS[ORDER_CHECKS_MS.length - 1];
+}
+
+/** A check is due when one of the times above has passed since the item last changed, or when sending must stop. */
+function orderCheckDue(item: WorkItem, now: number): boolean {
+  return !orderMaySend(item, now) || ORDER_CHECKS_MS.some((ms) => item.createdAt + ms <= now && item.createdAt + ms > item.updatedAt);
+}
+
 const WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
 
 export function isWorkRef(value: unknown): value is string {
@@ -149,10 +180,16 @@ export function isWorkRef(value: unknown): value is string {
 //   assumption about PayPal's id format, to be confirmed in the sandbox run (#132, T-058): letters only rule out a
 //   phone or card number being stored as an id.
 const STAGE_REF_RE = /^(?:DW-[0-9a-f]{16}(?:-[a-z]{1,16})?|[0-9a-f]{16})$/;
+const ORDER_ID_RE = /^[A-Z0-9-]{1,64}$/i;
 const CAPTURE_ID_RE = /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,32}$/;
 
 export function isStageRef(value: unknown): value is string {
   return typeof value === 'string' && STAGE_REF_RE.test(value);
+}
+
+/** The form of a PayPal order id. */
+export function isOrderId(value: unknown): value is string {
+  return typeof value === 'string' && ORDER_ID_RE.test(value);
 }
 
 export function isCaptureId(value: unknown): value is string {
@@ -236,7 +273,8 @@ export function payloadRemovable(item: WorkItem): boolean {
  * `in-progress` is also listed (T-091): while its worker holds the lease the processor skips it; once the lease has
  * expired (the worker died), the processor takes it over and looks it up before repeating anything.
  */
-export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | null {
+export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | 'reconcile-order' | null {
+  if (item.payment.state === 'order-unknown') return orderCheckDue(item, now) ? 'reconcile-order' : null;
   if (item.payment.state === 'capture-unknown' || item.payment.state === 'capture-pending') return 'reconcile-capture';
   const unsuccessful = paymentUnsuccessful(item);
   if (item.payment.state !== 'captured' && !unsuccessful) return null;
@@ -249,9 +287,12 @@ export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-captur
   return null;
 }
 
-/** An item is in the recovery (DLQ) view while a stage has failed at least once and is not settled. Never discarded. */
+/**
+ * An item is in the recovery (DLQ) view while a stage has failed at least once and is not settled, or while its order
+ * is unresolved (T-098). Never discarded.
+ */
 export function inRecovery(item: WorkItem): boolean {
-  return (['recording', 'receipt'] as const).some((stage) => item[stage].attempts > 0 && !stageSettled(item[stage]));
+  return item.payment.state === 'order-unresolved' || (['recording', 'receipt'] as const).some((stage) => item[stage].attempts > 0 && !stageSettled(item[stage]));
 }
 
 function withStage(item: WorkItem, stage: Stage, next: Partial<StageStatus>): WorkItem {
@@ -301,8 +342,19 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
   switch (event.type) {
     case 'order-created':
       if (p.state === 'order-created' && p.orderId === event.orderId) return item;
-      if (p.state !== 'pending') return fail();
+      if ((p.state !== 'pending' && p.state !== 'order-unknown') || !isOrderId(event.orderId)) return fail();
       return { ...item, payment: { ...p, state: 'order-created', orderId: event.orderId } };
+    case 'order-unknown':
+      if (p.state === 'order-unknown') return item;
+      if (p.state !== 'pending') return fail();
+      return { ...item, payment: { ...p, state: 'order-unknown' } };
+    case 'order-check-failed':
+      if (p.state !== 'order-unknown') return fail();
+      return { ...item }; // the same state; the audit entry and the time of the change decide when the next check is due
+    case 'order-unresolved':
+      if (p.state === 'order-unresolved') return item;
+      if (p.state !== 'order-unknown') return fail();
+      return { ...item, payment: { ...p, state: 'order-unresolved' } };
     case 'capture-requested':
       if (p.state === 'capture-pending') return item;
       if (p.state !== 'order-created' && p.state !== 'capture-unknown') return fail();
@@ -327,11 +379,11 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
     }
     case 'payment-failed':
       if (p.state === 'failed') return item;
-      if (PAYMENT_TERMINAL.includes(p.state)) return fail();
+      if (PAYMENT_TERMINAL.includes(p.state) || p.state === 'order-unresolved') return fail();
       return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'failed' } }, now);
     case 'payment-cancelled':
       if (p.state === 'cancelled') return item;
-      if (p.state !== 'pending' && p.state !== 'order-created') return fail();
+      if (p.state !== 'pending' && p.state !== 'order-created' && p.state !== 'order-unresolved') return fail();
       return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'cancelled' } }, now);
     case 'stage-started': {
       const s = item[event.stage];

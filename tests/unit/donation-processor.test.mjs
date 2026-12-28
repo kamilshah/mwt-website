@@ -11,12 +11,13 @@ const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 0, 1);
 const LEASE = 2 * MIN;
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
-const STEP_NAMES = ['reconcileCapture', 'record', 'recordUnsuccessful', 'lookupRecord', 'sendReceipt', 'lookupReceipt'];
+const STEP_NAMES = ['resendOrder', 'reconcileCapture', 'record', 'recordUnsuccessful', 'lookupRecord', 'sendReceipt', 'lookupReceipt'];
 
 /** Steps with call counters; each answer can be a value, a function of the call number, or a thrown error. */
 function fakeSteps(answers = {}) {
   const calls = Object.fromEntries(STEP_NAMES.map((n) => [n, 0]));
   const defaults = {
+    resendOrder: { status: 'unknown' },
     reconcileCapture: { status: 'unknown' },
     record: { status: 'done', ref: '000000000000ec01' },
     recordUnsuccessful: { status: 'done', ref: '000000000000ec0e' },
@@ -93,7 +94,7 @@ describe('processDue: retries on the agreed schedule (#165)', () => {
     assert.equal(item.recording.ref, '000000000000ec01');
     assert.equal(item.receipt.ref, '000000000000a5e1');
     assert.ok(workflowComplete(item));
-    assert.deepEqual(calls, { reconcileCapture: 0, record: 1, recordUnsuccessful: 0, lookupRecord: 0, sendReceipt: 1, lookupReceipt: 0 });
+    assert.deepEqual(calls, { resendOrder: 0, reconcileCapture: 0, record: 1, recordUnsuccessful: 0, lookupRecord: 0, sendReceipt: 1, lookupReceipt: 0 });
     assert.equal((await run(ledger, T0 + 7 * HOUR, steps)).results.length, 0, 'nothing more to do');
   });
 });
