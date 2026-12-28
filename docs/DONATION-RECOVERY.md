@@ -83,7 +83,7 @@ The audit records the time, `owner`, the event and the code. It never records fr
   | PayPal, the ledger, the details store or the mail sender | Integration | `DONATION_INTEGRATION_ALERT_TO` | The info@ mailbox |
   | Work items the ledger skips because it can't read them | Integration | `DONATION_INTEGRATION_ALERT_TO` | The info@ mailbox |
 
-  If a list is missing, or an entry isn't a plain address, a fixed label is logged and the other category still sends.
+  Each list holds 1 to 20 different addresses. If a list is missing or longer, or an entry isn't a plain address, a fixed label is logged and the other category still sends.
 - **Content:** only `workRef`, `stage`, `failure`, `attempts`, `lastChangeAt`, `nextAttemptAt` and `alertedAt`. There are no names, emails, addresses, amounts or PayPal references. An integration alert holds the part, a fixed failure category and a count.
 - **DLQ entry and alerts are separate things.**
   - **DLQ entry:** a work item enters the recovery (DLQ) view as soon as a stage has failed once and isn't settled. It stays there until the stage succeeds or the owner resolves it.
@@ -94,9 +94,9 @@ The audit records the time, `owner`, the event and the code. It never records fr
 - **History (`lib/donation/d1AlertHistory.ts`, tables in `integrations/cloudflare-d1/donation-alerts/`):** the last time each alert was sent to each mailbox, by opaque reference and step. The mailbox is kept as a one-way hash. An alert is claimed there before it is sent, so a restart or two runs at once can't repeat it.
 - **If an alert email fails:** it is tried again on the next run, for that mailbox only. If its outcome is unknown, it counts as sent until the next daily alert. Either way the logs show `alert email failed` or `alert email uncertain`, and the work item stays in the recovery view.
 - **If the history can't be reached:** every run logs `alert history unavailable`. Donation alerts wait until it is back, because a repeat can't be ruled out. One integration alert says that the history is failing. The first run that finds it failing sends it, at any time of day, and then at most one goes out every 24 hours to each mailbox.
-  - **How the limit is kept:** before sending, the run asks the donations script (`alert.claim` in `Donations.gs`). Every copy of the website's server code asks that one place, and it doesn't use Cloudflare's database.
+  - **How the limit is kept:** before sending, the run asks the donations script (`alert.claim` in `Donations.gs`). Every copy of the website's server code asks that one place, and it doesn't use Cloudflare's database. It remembers 60 mailboxes, three full lists, so changing a list doesn't repeat the alert either, unless more than 60 different mailboxes are used within 24 hours.
   - **If that alert fails to send:** it is tried again on the next run. If its outcome is unknown, it counts as sent for 24 hours.
-  - **When no alert goes out:** if the donations script can't be reached or isn't set up either, nothing is sent and every run logs `alert backup unavailable` or `alert backup not configured`. The next run that reaches it sends the alert. If the server stops between asking and sending, or can't tell the script that a send failed, the next alert comes 24 hours later. The logs still show the failure on every run.
+  - **When no alert goes out:** if the integration list is missing or malformed, nothing is sent and every run logs it. If the donations script can't be reached or isn't set up either, nothing is sent and every run logs `alert backup unavailable` or `alert backup not configured`. The next run that reaches it sends the alert. If the server stops between asking and sending, or can't tell the script that a send failed, the next alert comes 24 hours later. The logs still show the failure on every run.
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 
 ## Scheduler plan (planned, not built)

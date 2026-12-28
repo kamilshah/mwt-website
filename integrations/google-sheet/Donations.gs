@@ -54,7 +54,7 @@ var MAX_ITEM_CHARS = 40000; // one work item's JSON; a Sheet cell holds at most 
 var MAX_AUDIT = 400; // audit entries in one item; 400 of the longest entry still fit in MAX_ITEM_CHARS (tested)
 var MAX_DUE = 50; // items returned by one ledger.due, so a processor run stays far inside the 6-minute script limit
 var MAX_LEASE_MS = 60 * 60 * 1000; // longest lease: a step takes seconds, and a crashed worker blocks an item for at most 1 hour
-var MAX_ALERT_MAILBOXES = 20; // backup alert claims kept; a script property holds at most 9 KB, and these use under 3 KB
+var MAX_ALERT_CLAIMS = 60; // backup alert claims kept: three full lists of the 20 mailboxes the website allows. A script property holds at most 9 KB, and these use under 6 KB
 var MIN_ALERT_REPEAT_MS = 60 * 1000; // shortest and longest time between two backup alerts to one mailbox
 var MAX_ALERT_REPEAT_MS = 31 * 24 * 60 * 60 * 1000;
 var LOCK_WAIT_MS = 10000; // bounded wait for the script lock, shorter than the adapter's 25 s timeout, so "busy" arrives first
@@ -725,7 +725,11 @@ function saveAlertClaim_(claim) {
   var others = alertClaims_().filter(function (c) {
     return c.mailbox !== claim.mailbox;
   });
-  PropertiesService.getScriptProperties().setProperty('ALERT_CLAIMS', JSON.stringify(others.concat([claim]).slice(-MAX_ALERT_MAILBOXES)));
+  // Over the limit, the claims that ended first go first, so a live one is lost only if all of them are live.
+  others.sort(function (a, b) {
+    return b.until - a.until;
+  });
+  PropertiesService.getScriptProperties().setProperty('ALERT_CLAIMS', JSON.stringify([claim].concat(others).slice(0, MAX_ALERT_CLAIMS)));
 }
 
 function alertClaim_(r) {

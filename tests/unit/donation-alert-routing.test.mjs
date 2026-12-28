@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
-import { ALERT_ROUTES, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
+import { ALERT_ROUTES, MAX_CLAIMS_PER_RUN, MAX_MAILBOXES, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
 import { DEFAULT_ALERT_POLICY } from '../../lib/donation/alerts.ts';
 import { appsScriptAlertBackup } from '../../lib/donation/appsScriptLedger.ts';
 import { d1AlertHistory } from '../../lib/donation/d1AlertHistory.ts';
@@ -19,6 +19,7 @@ const T0 = Date.UTC(2026, 11, 28, 12);
 const box = (name) => [name, 'example.org'].join('@');
 const [ACCOUNTS, GIFT_AID, INFO] = ['accounts', 'giftaid', 'enquiries'].map(box);
 const ENV = { DONATION_ALERT_TO: `${ACCOUNTS}, ${GIFT_AID}`, DONATION_INTEGRATION_ALERT_TO: INFO };
+const listOf = (n, name = 'box') => Array.from({ length: n }, (_, i) => box(`${name}${i}`)).join(', ');
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
 
 /** Cloudflare D1's calls over Node's built-in SQLite. `down.on` makes every call fail. */
@@ -159,16 +160,16 @@ describe('who gets which alert (T-100, #192)', () => {
 
   it('a missing or malformed list is logged with a fixed label, and the other category still sends', async () => {
     const work = { items: [failing(1)], problems: [{ part: 'ledger', failure: 'corrupt-rows', rows: 1 }] };
-    for (const bad of [undefined, '', 'not-an-address', `${ACCOUNTS};${GIFT_AID}`]) {
+    for (const bad of [undefined, '', 'not-an-address', `${ACCOUNTS};${GIFT_AID}`, listOf(MAX_MAILBOXES + 1)]) {
       const w = world({ env: { ...ENV, DONATION_ALERT_TO: bad } });
       await w.run(work);
       assert.deepEqual(w.to(), [INFO]);
-      assert.deepEqual(w.logs, ['donation alerts not sent: DONATION_ALERT_TO is missing or not a list of addresses']);
+      assert.deepEqual(w.logs, ['donation alerts not sent: DONATION_ALERT_TO is missing or not a list of 1 to 20 addresses']);
     }
     const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
     await w.run(work);
     assert.deepEqual(w.to(), [ACCOUNTS]);
-    assert.deepEqual(w.logs, ['integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of addresses']);
+    assert.deepEqual(w.logs, ['integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of 1 to 20 addresses']);
   });
 
   it('a mailbox listed twice gets one email', () => {
@@ -298,6 +299,26 @@ describe('when the alert history can’t be reached (T-100, #192)', () => {
     assert.deepEqual(w.to(), [INFO]);
   });
 
+  it('the longest list allowed gets one each a day, also when the list is replaced part-way through', async () => {
+    const w = world({ env: { DONATION_INTEGRATION_ALERT_TO: listOf(MAX_MAILBOXES) } });
+    w.db.down.on = true;
+    for (let i = 0; i < 5; i++) await w.run({ now: T0 + i * MIN });
+    assert.equal(w.mail.length, MAX_MAILBOXES);
+    assert.equal(new Set(w.to()).size, MAX_MAILBOXES);
+    await w.run({ now: T0 + 5 * MIN, env: { DONATION_INTEGRATION_ALERT_TO: listOf(MAX_MAILBOXES, 'new') } });
+    assert.equal(w.mail.length, 2 * MAX_MAILBOXES);
+    await w.run({ now: T0 + 6 * MIN });
+    assert.equal(w.mail.length, 2 * MAX_MAILBOXES, 'the first list is still remembered');
+  });
+
+  it('a list that is too long sends nothing without the history, and says why', async () => {
+    const w = world({ env: { DONATION_INTEGRATION_ALERT_TO: listOf(MAX_MAILBOXES + 1) } });
+    w.db.down.on = true;
+    await w.run();
+    assert.deepEqual([w.mail.length, w.script.props.ALERT_CLAIMS], [0, undefined]);
+    assert.deepEqual(w.logs, ['alert history unavailable', 'integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of 1 to 20 addresses']);
+  });
+
   it('a send that definitely failed is tried again on the next run, for that mailbox only; an uncertain one is not', async () => {
     const w = world({ env: { DONATION_INTEGRATION_ALERT_TO: `${INFO}, ${ACCOUNTS}` } });
     w.db.down.on = true;
@@ -361,7 +382,7 @@ describe('when the alert history can’t be reached (T-100, #192)', () => {
     const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
     w.db.down.on = true;
     await w.run({ now: Date.UTC(2026, 11, 28) });
-    assert.deepEqual(w.logs, ['alert history unavailable', 'integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of addresses']);
+    assert.deepEqual(w.logs, ['alert history unavailable', 'integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of 1 to 20 addresses']);
   });
 
   it('claims made before the history failed are given back', async () => {

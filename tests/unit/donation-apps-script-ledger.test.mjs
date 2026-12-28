@@ -159,14 +159,22 @@ describe('Donations.gs backup alert claims (T-100, #192)', () => {
     }
   });
 
-  it('refuses anything but a hash, an id and a sensible period, and keeps at most 20 mailboxes', () => {
+  it('refuses anything but a hash, an id and a sensible period', () => {
     const { script, claim, release } = start();
     for (const over of [{ mailbox: ['a', 'example.org'].join('@') }, { claimId: 'x' }, { repeatEveryMs: 0 }, { repeatEveryMs: 32 * DAY }, { extra: 1 }]) assert.deepEqual(claim(A, over), bad);
     assert.deepEqual(release('x'), bad);
     assert.equal(script.props.ALERT_CLAIMS, undefined);
-    for (let i = 0; i < 30; i++) claim(A, { mailbox: i.toString(16).padStart(16, '0') });
-    assert.equal(JSON.parse(script.props.ALERT_CLAIMS).length, 20);
-    assert.ok(script.props.ALERT_CLAIMS.length < 3000);
+  });
+
+  it('keeps at most 60 claims, in under 6 KB, and drops ended ones before live ones', () => {
+    const { script, claim, release } = start();
+    const box = (i) => ({ mailbox: i.toString(16).padStart(16, '0') });
+    for (let i = 0; i < 60; i++) claim(A, box(i));
+    release(A, box(59)); // the newest, but ended
+    assert.deepEqual(claim(A, box(60)), yes);
+    assert.equal(JSON.parse(script.props.ALERT_CLAIMS).length, 60);
+    assert.ok(script.props.ALERT_CLAIMS.length < 6000);
+    for (let i = 0; i < 59; i++) assert.deepEqual(claim(B, box(i)), no, String(i));
   });
 });
 

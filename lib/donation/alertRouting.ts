@@ -89,16 +89,20 @@ export type AlertRunSummary = { sent: number; failed: number; uncertain: number 
 /** Claims in one run, so a long list can't use up a request's storage calls. The rest go out in the next run. */
 export const MAX_CLAIMS_PER_RUN = 20;
 
+/** The most mailboxes in one list. A longer list counts as malformed: the backup's limit holds for lists up to this long. */
+export const MAX_MAILBOXES = 20;
+
 const MAILBOX_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
-/** A category's mailboxes. Null when the list is missing or any entry isn't a plain address. */
+/** A category's mailboxes. Null when the list is missing or too long, or any entry isn't a plain address. */
 export function alertMailboxes(env: Record<string, string | undefined>, category: AlertCategory): string[] | null {
   const list = (env[ALERT_SETTINGS[category]] ?? '')
     .split(',')
     .map((v) => v.trim())
     .filter(Boolean);
-  if (list.length === 0 || list.some((v) => !MAILBOX_RE.test(v))) return null;
-  return [...new Set(list)];
+  const unique = [...new Set(list)];
+  if (unique.length === 0 || unique.length > MAX_MAILBOXES || unique.some((v) => !MAILBOX_RE.test(v))) return null;
+  return unique;
 }
 
 /** What the history stores instead of the address. */
@@ -119,7 +123,7 @@ function integrationEmail(alerts: readonly IntegrationAlert[]): { subject: strin
   };
 }
 
-const notSent = (category: AlertCategory) => `${category} alerts not sent: ${ALERT_SETTINGS[category]} is missing or not a list of addresses`;
+const notSent = (category: AlertCategory) => `${category} alerts not sent: ${ALERT_SETTINGS[category]} is missing or not a list of 1 to ${MAX_MAILBOXES} addresses`;
 
 const escapeHtml = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] ?? c);
 
