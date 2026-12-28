@@ -1,9 +1,11 @@
 // Cloudflare Pages Function: POST /api/donate/order (T-087, #161, REQ-PAY-001).
 // Creates a PayPal order for a basket, priced entirely on the server:
-//   same origin → body ≤ 10,000 bytes, JSON → only { lines, contribution, currency?, turnstileToken } →
+//   same origin → body ≤ 10,000 bytes, JSON → only { lines, contribution, currency?, submissionId,
+//   turnstileToken } →
 //   ledger and PayPal configured → price from content/funds.json and content/checkout.json (fail closed) →
 //   Turnstile (action "donate") → work item stored BEFORE PayPal is called → PayPal order (PayPal-Request-Id from
 //   the work reference) → order-created recorded.
+// The same submission arriving twice gets the same work item and PayPal order (lib/donation/submission.ts).
 // The request carries no donor personal data. Logs carry fixed labels and status codes only.
 // Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter is not
 // connected yet (#164), so by default this answers 503 and nothing is created.
@@ -13,8 +15,9 @@ import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../../lib/contact/turnstile.ts';
 import { type LedgerFor, UNAVAILABLE, json, logEvent, noLedger, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { recordEvent } from '../../../lib/donation/ledger.ts';
-import { type Catalogue, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
-import { newWorkItem, newWorkRef } from '../../../lib/donation/workflow.ts';
+import { type Catalogue, type PricedOrder, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
+import { isSubmissionId, submissionWorkRef } from '../../../lib/donation/submission.ts';
+import { type WorkItem, newWorkItem } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
 
 export type DonateEnv = PayPalEnv & {
@@ -26,19 +29,17 @@ export type OrderDeps = {
   fetch: PayPalFetch;
   ledgerFor: LedgerFor<DonateEnv>;
   now: () => number;
-  random: () => string;
   settings: PricingSettings;
   catalogue: Catalogue;
 };
 
-const ALLOWED_KEYS = new Set(['lines', 'contribution', 'currency', 'turnstileToken']);
+const ALLOWED_KEYS = new Set(['lines', 'contribution', 'currency', 'submissionId', 'turnstileToken']);
 const VERIFY_AGAIN = 'The verification check expired or did not work. Please complete it again and try again.';
 
 export const defaultOrderDeps = (): OrderDeps => ({
   fetch: fetch as unknown as PayPalFetch,
   ledgerFor: noLedger,
   now: () => Date.now(),
-  random: () => crypto.randomUUID(),
   settings: {
     onlinePayment: checkoutJson.onlinePayment === true,
     minimumGiftGbp: checkoutJson.minimumGiftGbp as number | null,
@@ -63,8 +64,8 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     log('rejected: unreadable body', 400);
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read your basket. Please try again.' });
   }
-  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some((k) => !ALLOWED_KEYS.has(k))) {
-    // Only the basket, the contribution choice and the verification token are accepted: no personal data here.
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some((k) => !ALLOWED_KEYS.has(k)) || !isSubmissionId((input as { submissionId?: unknown }).submissionId)) {
+    // Only the basket, the contribution choice, the page's random submission id and the verification token are accepted: no personal data here.
     log('rejected: unexpected fields', 400);
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read your basket. Please try again.' });
   }
@@ -104,17 +105,29 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
 
-  // Durable state first: the work item exists before PayPal is asked for anything.
+  // Durable state first: the work item exists before PayPal is asked for anything. The same submission arriving again
+  // finds the item it made before, and through it the same PayPal order.
   const { order } = priced;
-  const workRef = newWorkRef(deps.random);
+  const workRef = await submissionWorkRef((input as { submissionId: string }).submissionId, order);
+  let item: WorkItem;
   try {
-    const created = await ledger.create(newWorkItem({ workRef, amountPence: order.totalPence, payloadRef: null, now: deps.now() }));
-    if (!created.created) throw new Error('collision');
+    ({ item } = await ledger.create(newWorkItem({ workRef, amountPence: order.totalPence, payloadRef: null, now: deps.now() })));
   } catch {
     log('ledger error: create', 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
+  if (item.payment.state !== 'pending' && item.payment.state !== 'order-created') {
+    // This submission has already gone further. The page asks for its outcome; it never starts another payment.
+    log('repeat: payment already started', 409);
+    return json(409, { ok: false, code: 'already-started', workRef, error: 'This donation has already been started. Please check whether it went through before trying again.' });
+  }
+  if (item.payment.orderId) {
+    log('repeat: same order', 200);
+    return created(workRef, item.payment.orderId, order);
+  }
 
+  // Two copies at the same moment both get here: the PayPal-Request-Id comes from the work reference, so PayPal
+  // answers both with one order.
   const paypal = await client.value.createOrder(workRef, order);
   if (!paypal.ok) {
     // A rejected order can never be paid; anything else leaves the item pending (no order id reached the browser,
@@ -133,10 +146,15 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   }
 
   log('order created', 200);
+  return created(workRef, paypal.value.orderId, order);
+}
+
+/** The answer for a created order: opaque references and the server's own totals. */
+function created(workRef: string, orderId: string, order: PricedOrder): Response {
   return json(200, {
     ok: true,
     workRef,
-    orderId: paypal.value.orderId,
+    orderId,
     totals: {
       currency: order.currency,
       lines: order.lines.map(({ slug, name, amountPence }) => ({ slug, name, amountPence })),
