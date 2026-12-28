@@ -4,6 +4,7 @@
 // Synthetic data only; no network.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import checkout from '../../content/checkout.json' with { type: 'json' };
 import { handleCapture } from '../../functions/api/donate/capture.ts';
 import { handleOrder } from '../../functions/api/donate/order.ts';
 import { handleWebhook } from '../../functions/api/donate/webhook.ts';
@@ -673,6 +674,24 @@ describe('POST /api/donate/webhook', () => {
     w.pp.state.verify = 'MAYBE';
     assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED)).status, 503);
     assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
+  });
+
+  it('online payment switched off: an earlier payment is confirmed with read-only calls, and an uncaptured order stays uncaptured', async () => {
+    assert.equal(checkout.onlinePayment, false, 'the repository has online payment off');
+    const { w, workRef, orderId } = await uncertain();
+    const readOnly = (c) => c.method === 'GET' || c.url.endsWith('/v1/oauth2/token') || c.url.endsWith('/v1/notifications/verify-webhook-signature');
+    let before = w.pp.calls.length;
+    assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED)).status, 200);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'captured');
+    assert.ok(w.pp.calls.length > before && w.pp.calls.slice(before).every(readOnly));
+
+    const other = world();
+    const ids = await other.approvedOrder();
+    before = other.pp.calls.length;
+    await other.webhook(completedEvent(ids.workRef, ids.orderId), SIGNED);
+    assert.ok(other.pp.calls.length > before && other.pp.calls.slice(before).every(readOnly));
+    assert.equal(other.pp.orders.get(ids.orderId).capture, null);
+    assert.equal((await other.ledger.get(ids.workRef)).payment.state, 'order-created');
   });
 
   it('answers 503 (so PayPal retries) when the order lookup fails, and settles when PayPal sends the event again', async () => {
