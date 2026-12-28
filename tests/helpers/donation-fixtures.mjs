@@ -21,3 +21,7 @@ export function pricedFixture({ contribution = true } = {}) {
   if (!r.ok) throw new Error('fixture did not price');
   return r.order;
 }
+
+let submissions = 0;
+/** A page's random submission id: a new one each call. */
+export const newSubmissionId = () => `${(++submissions).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`;
