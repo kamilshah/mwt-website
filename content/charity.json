@@ -1,5 +1,5 @@
 {
-  "_source": "The charity's identity and public details (T-070, docs/TENANT-CONFIG.md). Read by lib/site.ts and checked by lib/tenant/config.ts when the site builds; a bad value fails the build. Everything here is already public on the website. Bank details: publishing approved by the owner on 2026-12-01 (constitution decision log); changes need the Treasurer's review.",
+  "_source": "The charity's identity and public details (T-070, docs/TENANT-CONFIG.md). Read by lib/site.ts and checked by lib/tenant/config.ts when the site builds; a bad value fails the build. Everything here is already public on the website. emailTheme: the colours of the charity's emails (the same values as the design tokens in app/globals.css; a test keeps them equal). Bank details: publishing approved by the owner on 2026-12-01 (constitution decision log); changes need the Treasurer's review.",
   "name": "Mercy Welfare Trust",
   "tagline": "Serving the needy since 2011",
   "locale": "en-GB",
@@ -18,5 +18,14 @@
     "sortCode": "09-01-28",
     "accountNumber": "94984715"
   },
-  "funds": { "donationCategorySlugs": ["zakat", "sadaqah"] }
+  "funds": { "donationCategorySlugs": ["zakat", "sadaqah"] },
+  "emailTheme": {
+    "primary": "#14532d",
+    "accent": "#15803d",
+    "text": "#1f2937",
+    "mutedText": "#4b5563",
+    "surface": "#ffffff",
+    "surfaceTint": "#f0fdf4",
+    "onPrimary": "#ffffff"
+  }
 }
