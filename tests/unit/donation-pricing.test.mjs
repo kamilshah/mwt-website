@@ -1,6 +1,6 @@
 // T-087 (#161, REQ-PAY-001): server-side pricing. The browser sends fund slugs and amounts only; names, codes,
 // the contribution and totals come from the catalogue and settings. Fails closed when settings are missing.
-// Synthetic catalogue and settings only (the real fund codes are all null, so real orders must refuse).
+// Synthetic catalogue and settings only (online payment is off, so real orders must refuse).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import funds from '../../content/funds.json' with { type: 'json' };
@@ -79,6 +79,15 @@ describe('donation pricing (T-087)', () => {
     assert.deepEqual(priceOrder(basket([{ slug: 'fund-a', amountPence: 99 }]), READY, CATALOGUE), invalid('below-minimum'));
   });
 
+  it('takes £7.00 and refuses £6.99 for every real fund with the real minimum; Fidyah takes whole days instead (T-058)', () => {
+    const settings = { ...READY, minimumGiftGbp: checkout.minimumGiftGbp };
+    for (const { slug, dailyRateGbp } of funds.funds) {
+      assert.equal(priceOrder(basket([{ slug, amountPence: 700 }]), settings, funds).ok, true, slug);
+      assert.deepEqual(priceOrder(basket([{ slug, amountPence: 699 }]), settings, funds), invalid(dailyRateGbp ? 'not-whole-days' : 'below-minimum'), slug);
+    }
+    assert.deepEqual(priceOrder(basket([{ slug: 'zakat', amountPence: 5000 }, { slug: 'general-donation', amountPence: 699 }]), settings, funds), invalid('below-minimum'), 'the total is above £7, one fund is not');
+  });
+
   it('daily-rate funds take whole days from 1 to 366, as the basket calculator does', () => {
     assert.equal(priceOrder(basket([{ slug: 'daily', amountPence: 2100 }]), READY, CATALOGUE).ok, true);
     assert.deepEqual(priceOrder(basket([{ slug: 'daily', amountPence: 2000 }]), READY, CATALOGUE), invalid('not-whole-days'));
@@ -113,14 +122,13 @@ describe('donation pricing (T-087)', () => {
     });
   });
 
-  it('refuses every fund in the real repository today (fund codes and Treasurer settings are not yet set)', () => {
+  it('refuses every fund in the real repository today, only because online payment is off', () => {
     const settings = { onlinePayment: checkout.onlinePayment, minimumGiftGbp: checkout.minimumGiftGbp, donorContributionPercent: checkout.donorContributionPercent };
     for (const fund of funds.funds) {
       const r = priceOrder(basket([{ slug: fund.slug, amountPence: 2100 }]), settings, funds);
       assert.equal(r.ok, false, fund.slug);
       assert.equal(r.reason, 'not-ready', fund.slug);
-      assert.ok(r.missing.includes('onlinePayment') && r.missing.includes(`fundCode:${fund.slug}`), fund.slug);
-      assert.ok(!r.missing.includes('donorContributionPercent'));
+      assert.deepEqual(r.missing, ['onlinePayment'], fund.slug);
     }
   });
 

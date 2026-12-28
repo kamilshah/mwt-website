@@ -1,15 +1,16 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { SAMPLE_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
+import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { BASKET_KEY, type CheckoutSettings } from '@/lib/donation/basket';
+import { CHECKOUT_SETTINGS } from '@/lib/donation/settings';
 import { DECLARATION } from '@/lib/giftaid/declaration';
 import AddToBasket from './AddToBasket';
 import Checkout from './Checkout';
 
-// T-051 (REQ-PAY-001). Synthetic donor values only; the postcode is assembled at runtime.
+// T-051 (REQ-PAY-001). Donor values are plain tokens, and the postcode isn't a real one.
 const DONOR_EMAIL = ['donor', 'example.org'].join('@');
 const FUNDS = [
   { slug: 'zakat', name: 'Zakat', path: '/product/zakat/' },
-  { slug: 'fidya', name: 'Fidyah', path: '/product/fidya/' },
+  { slug: 'fidya', name: 'Fidyah', path: '/product/fidya/', dailyRateGbp: 7 },
 ];
 const SLUGS = FUNDS.map((f) => f.slug);
 const TBD: CheckoutSettings = { suggestedAmountsGbp: null, minimumGiftGbp: null, processingFee: null, onlinePayment: false };
@@ -19,14 +20,14 @@ const seed = (lines: unknown) => window.localStorage.setItem(BASKET_KEY, JSON.st
 
 afterEach(() => window.localStorage.clear());
 
-function fillDetails({ postcode = SAMPLE_POSTCODE } = {}) {
+function fillDetails({ postcode = FORM_POSTCODE } = {}) {
   const values: Record<string, string> = {
-    'First name': 'Aisha',
-    Surname: 'Khan',
+    'First name': 'Token-Alpha',
+    Surname: 'Token-Bravo',
     'Email address (for your receipt)': DONOR_EMAIL,
-    'House name or number': 'Rose Cottage',
-    Street: 'Example Lane',
-    'Town or city': 'Example Town',
+    'House name or number': 'Token-Charlie',
+    Street: 'Token-Delta',
+    'Town or city': 'Token-Echo',
   };
   for (const [label, value] of Object.entries(values)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
   if (postcode) fireEvent.change(screen.getByLabelText('Postcode'), { target: { value: postcode } });
@@ -88,6 +89,50 @@ describe('Checkout', () => {
     expect(screen.getByText(/Total to pay/)).toHaveTextContent('£50.00');
   });
 
+  it('takes £7.00 and refuses £6.99 for each fund with the real settings, on the fund page and in the basket (T-058)', () => {
+    const { unmount } = render(<AddToBasket slug="zakat" name="Zakat" knownSlugs={SLUGS} settings={CHECKOUT_SETTINGS} />);
+    const give = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Amount (£)'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add to basket' }));
+    };
+    give('6.99');
+    expect(screen.getByLabelText('Amount (£)')).toHaveAttribute('aria-invalid', 'true');
+    expect(stored()).toEqual([]);
+    give('7');
+    expect(stored()).toEqual([{ slug: 'zakat', amountPence: 700 }]);
+    unmount();
+
+    // The basket's total is well above £7, so this is the fund's own amount being checked.
+    seed([{ slug: 'zakat', amountPence: 2000 }, { slug: 'fidya', amountPence: 21000 }]);
+    render(<Checkout funds={FUNDS} settings={CHECKOUT_SETTINGS} />);
+    const zakat = screen.getByLabelText('Amount for Zakat in pounds');
+    fireEvent.change(zakat, { target: { value: '6.99' } });
+    expect(screen.getByText('Enter an amount of at least £7.00.')).toBeInTheDocument();
+    expect(stored()[0].amountPence).toBe(2000);
+    fireEvent.change(zakat, { target: { value: '7' } });
+    expect(zakat).toHaveAttribute('aria-invalid', 'false');
+    expect(stored()[0].amountPence).toBe(700);
+  });
+
+  it('applies the minimum gift to each fund, but whole days to a fund priced by the day (T-058)', () => {
+    seed([{ slug: 'zakat', amountPence: 2000 }, { slug: 'fidya', amountPence: 21000 }]);
+    render(<Checkout funds={FUNDS} settings={{ ...TBD, minimumGiftGbp: 10 }} />);
+    const zakat = screen.getByLabelText('Amount for Zakat in pounds');
+    fireEvent.change(zakat, { target: { value: '9.99' } });
+    expect(screen.getByText('Enter an amount of at least £10.00.')).toBeInTheDocument();
+    fireEvent.change(zakat, { target: { value: '10' } });
+    expect(screen.queryByText('Enter an amount of at least £10.00.')).toBeNull();
+    const fidyah = screen.getByLabelText('Amount for Fidyah in pounds');
+    fireEvent.change(fidyah, { target: { value: '7' } });
+    expect(fidyah).toHaveAttribute('aria-invalid', 'false');
+    expect(stored()).toEqual([{ slug: 'zakat', amountPence: 1000 }, { slug: 'fidya', amountPence: 700 }]);
+    for (const bad of ['10', '0', '2569']) {
+      fireEvent.change(fidyah, { target: { value: bad } });
+      expect(screen.getByText('Enter an amount for whole days at £7.00 per day, from 1 to 366 days.')).toBeInTheDocument();
+    }
+    expect(stored()[1].amountPence).toBe(700);
+  });
+
   it('requires name, email and home address from every donor, never stores them, and explains that payment is not switched on yet', () => {
     seed([{ slug: 'zakat', amountPence: 4000 }]);
     render(<Checkout funds={FUNDS} settings={TBD} />);
@@ -109,7 +154,7 @@ describe('Checkout', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText(/Online payment is not switched on yet/)).toBeInTheDocument();
     const everything = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
-    for (const personal of ['Aisha', DONOR_EMAIL, 'Rose Cottage', SAMPLE_POSTCODE]) expect(everything).not.toContain(personal);
+    for (const personal of ['Token-Alpha', DONOR_EMAIL, 'Token-Charlie', FORM_POSTCODE]) expect(everything).not.toContain(personal);
   });
 
   it('takes an overseas address with its own postal code, but Gift Aid then asks for a UK address', () => {
@@ -120,7 +165,7 @@ describe('Checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter your country.');
     fireEvent.change(screen.getByLabelText('Country name'), { target: { value: 'Ireland' } });
-    fireEvent.change(screen.getByLabelText('Postal code (if you have one)'), { target: { value: 'D02 XY45' } });
+    fireEvent.change(screen.getByLabelText('Postal code (if you have one)'), { target: { value: 'TOKEN-FOXTROT' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByLabelText(/Boost my donation/));
@@ -144,7 +189,7 @@ describe('Checkout', () => {
     fireEvent.click(screen.getByLabelText(DECLARATION));
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(window.localStorage.getItem(BASKET_KEY)).not.toContain(SAMPLE_POSTCODE);
+    expect(window.localStorage.getItem(BASKET_KEY)).not.toContain(FORM_POSTCODE);
   });
 
   it('the fee box is ticked by default with the fee and total shown, and appears only once a rate is set', () => {

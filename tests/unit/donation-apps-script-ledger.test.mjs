@@ -112,6 +112,72 @@ describe('Donations.gs ledger: Workflow tab (#160)', () => {
   });
 });
 
+describe('Donations.gs backup alert claims (T-100, #192)', () => {
+  const [BOX, OTHER, A, B, C] = ['a1', 'a2', 'c1', 'c2', 'c3'].map((v) => v.padStart(16, '0'));
+  const DAY = 86_400_000;
+  const start = () => {
+    const script = loadDonationsScript({ clock: { now: NOW } });
+    const ask = (record) => script.post(signedBody(record, { ts: script.clock.now }));
+    return {
+      script,
+      claim: (claimId, over = {}) => ask({ op: 'alert.claim', mailbox: BOX, claimId, repeatEveryMs: DAY, ...over }),
+      release: (claimId, over = {}) => ask({ op: 'alert.release', mailbox: BOX, claimId, ...over }),
+    };
+  };
+  const yes = { ok: true, result: { claimed: true } };
+  const no = { ok: true, result: { claimed: false } };
+  const bad = { ok: false, error: 'bad-request' };
+
+  it('says yes once in each period for each mailbox, by the script’s own clock and under its lock', () => {
+    const { script, claim } = start();
+    assert.deepEqual(claim(A), yes);
+    assert.deepEqual(claim(B), no);
+    assert.deepEqual(claim(B, { mailbox: OTHER }), yes);
+    script.clock.now = NOW + DAY - 1;
+    assert.deepEqual(claim(B), no);
+    script.clock.now = NOW + DAY;
+    assert.deepEqual(claim(B), yes);
+    assert.equal(script.lockLog.length, 10);
+  });
+
+  it('a release ends only its own claim, and stops that claim if it arrives later', () => {
+    const { claim, release } = start();
+    claim(A);
+    release(B);
+    assert.deepEqual(claim(C), no, 'another run’s claim stays');
+    release(A);
+    assert.deepEqual(claim(A), no, 'the released claim can’t come back');
+    assert.deepEqual(claim(B), yes);
+  });
+
+  it('a hand-edited property can’t silence alerts', () => {
+    for (const value of ['not JSON', '{}', '[null,{"mailbox":1}]', JSON.stringify([{ mailbox: BOX, claimId: A, until: NOW + 30 * DAY }])]) {
+      const { script, claim } = start();
+      script.props.ALERT_CLAIMS = value;
+      assert.deepEqual(claim(B), yes, value);
+      assert.deepEqual(claim(A), no, 'then the limit holds again');
+    }
+  });
+
+  it('refuses anything but a hash, an id and a sensible period', () => {
+    const { script, claim, release } = start();
+    for (const over of [{ mailbox: ['a', 'example.org'].join('@') }, { claimId: 'x' }, { repeatEveryMs: 0 }, { repeatEveryMs: 32 * DAY }, { extra: 1 }]) assert.deepEqual(claim(A, over), bad);
+    assert.deepEqual(release('x'), bad);
+    assert.equal(script.props.ALERT_CLAIMS, undefined);
+  });
+
+  it('keeps at most 60 claims, in under 6 KB, and drops ended ones before live ones', () => {
+    const { script, claim, release } = start();
+    const box = (i) => ({ mailbox: i.toString(16).padStart(16, '0') });
+    for (let i = 0; i < 60; i++) claim(A, box(i));
+    release(A, box(59)); // the newest, but ended
+    assert.deepEqual(claim(A, box(60)), yes);
+    assert.equal(JSON.parse(script.props.ALERT_CLAIMS).length, 60);
+    assert.ok(script.props.ALERT_CLAIMS.length < 6000);
+    for (let i = 0; i < 59; i++) assert.deepEqual(claim(B, box(i)), no, String(i));
+  });
+});
+
 describe('Donations.gs signed requests (#160)', () => {
   const record = { op: 'ledger.get', workRef: REF };
 
@@ -493,9 +559,21 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
       assert.deepEqual(script.sheets.Workflow.data, before, 'no partial write: row and lease cells unchanged');
       // due stays consistent with the docs: the corrupt row is skipped and left in place; the valid one is listed.
       assert.deepEqual((await ledger.due(NOW + 1, 50)).map((i) => i.workRef), [REF]);
+      assert.equal(ledger.unreadable, 1, 'counted for an alert (T-100)');
       assert.deepEqual(script.sheets.Workflow.data, before);
     });
   }
+
+  it('due counts unreadable rows afresh each time and says nothing else about them (T-100)', async () => {
+    const { script, ledger } = await corrupted(corruptions['an extra (personal) field']);
+    const answer = script.post(signedBody({ op: 'ledger.due', now: NOW + 1, limit: 50 }, { ts: NOW }));
+    assert.deepEqual(Object.keys(answer.result).sort(), ['items', 'unreadable']);
+    assert.doesNotMatch(JSON.stringify(answer), new RegExp(BROKEN));
+    await ledger.due(NOW + 1, 50);
+    script.sheets.Workflow.data.splice(1, 1);
+    await ledger.due(NOW + 1, 50);
+    assert.equal(ledger.unreadable, 0);
+  });
 
   it('answers the fixed "corrupt-row" and echoes no row contents', async () => {
     const { script } = await corrupted(corruptions['an extra (personal) field']);

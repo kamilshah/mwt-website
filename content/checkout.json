@@ -1,7 +1,7 @@
 {
-  "_source": "Checkout settings owned by the Treasurer (specs/04 §3, REQ-PAY-001). null means [TBD – Treasurer]: suggested amount buttons stay hidden, the minimum gift is 1p and the processing-fee box is not shown. onlinePayment stays false until PayPal checkout is built and approved (T-052 to T-058). donorContributionPercent: the optional donor contribution, a flat percentage of the donation worked out on the server (never described as PayPal's fee): owner decision 2026-12-06 (#131, #161); Treasurer to review. The server refuses to create PayPal orders while onlinePayment is false, minimumGiftGbp is null or a fund code is null. Change only through a pull request the Treasurer reviews.",
+  "_source": "Checkout settings owned by the Treasurer (specs/04 §3, REQ-PAY-001). null means [TBD – Treasurer]: suggested amount buttons stay hidden and the processing-fee box is not shown. minimumGiftGbp: owner for the Treasurer, 2026-12-28 (#150); checked for each fund's amount, except a fund priced by the day. onlinePayment stays false until PayPal checkout is built and approved (T-052 to T-058). donorContributionPercent: the optional donor contribution, a flat percentage of the donation worked out on the server (never described as PayPal's fee): owner decision 2026-12-06 (#131, #161); Treasurer to review. The server refuses to create PayPal orders while onlinePayment is false, minimumGiftGbp is null or a fund code is null. Change only through a pull request the Treasurer reviews.",
   "suggestedAmountsGbp": null,
-  "minimumGiftGbp": null,
+  "minimumGiftGbp": 7,
   "processingFee": null,
   "onlinePayment": false,
   "donorContributionPercent": 2

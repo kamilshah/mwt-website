@@ -9,6 +9,7 @@
 // Relative imports only, so Node can run it in tests and Cloudflare can run it in a function.
 
 import { signRecord } from '../contact/sheet.ts';
+import type { AlertBackup } from './alertRouting.ts';
 import type { ClaimResult, UpdateResult, WorkLedger } from './ledger.ts';
 import type { FailureCategory, WorkItem } from './workflow.ts';
 
@@ -201,6 +202,7 @@ const invalid = () => new DonationScriptError('invalid-response', true);
 /** WorkLedger backed by the donations Sheet. Same semantics as MemoryLedger (tests/helpers/ledger-contract.mjs). */
 export class AppsScriptLedger implements WorkLedger {
   private readonly call: DonationScriptCall;
+  unreadable = 0;
 
   constructor(call: DonationScriptCall) {
     this.call = call;
@@ -243,9 +245,31 @@ export class AppsScriptLedger implements WorkLedger {
     // The script returns at most MAX_DUE (50) items per call; a processor asks again for the rest.
     if (!Number.isSafeInteger(limit) || limit < 1) return [];
     const r = await this.call({ op: 'ledger.due', now, limit: Math.min(limit, MAX_DUE) });
-    if (isObject(r) && Array.isArray(r.items) && r.items.every(isWorkItem)) return r.items as WorkItem[];
+    if (isObject(r) && Array.isArray(r.items) && r.items.every(isWorkItem) && isCount(r.unreadable)) {
+      this.unreadable = r.unreadable as number;
+      return r.items as WorkItem[];
+    }
     throw invalid();
   }
+}
+
+/**
+ * The backup for the alert history (T-100): the donations script remembers the claim, apart from Cloudflare's database.
+ * Null when the script isn't configured.
+ */
+export function appsScriptAlertBackup(env: DonationScriptEnv, fetchImpl: DonationScriptFetch, options: DonationScriptOptions = {}): AlertBackup | null {
+  const call = donationScriptCaller(env, fetchImpl, options);
+  if (!call) return null;
+  return {
+    async claim(mailbox, claimId, repeatEveryMs) {
+      const r = await call({ op: 'alert.claim', mailbox, claimId, repeatEveryMs });
+      if (isObject(r) && typeof r.claimed === 'boolean') return r.claimed;
+      throw invalid();
+    },
+    async release(mailbox, claimId) {
+      await call({ op: 'alert.release', mailbox, claimId });
+    },
+  };
 }
 
 export type LedgerSetup = { status: 'on'; ledger: WorkLedger } | { status: 'off' };

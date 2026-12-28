@@ -1,7 +1,7 @@
-// T-087: synthetic catalogue and settings for the donation tests. The real content/funds.json has no fund codes
-// yet (all null) and content/checkout.json has online payment off, so real order creation refuses; these fixtures
-// stand in for approved Treasurer settings. The codes below are made up and never used outside tests.
+// T-087: synthetic catalogue and settings for the donation tests. The real content/checkout.json has
+// online payment off, so real order creation refuses; these fixtures stand in for settings with it switched on. The codes below are made up and never used outside tests.
 import { priceOrder } from '../../lib/donation/pricing.ts';
+import { FORM_POSTCODE } from './privacy-samples.mjs';
 
 export const CATALOGUE = {
   funds: [
@@ -22,6 +22,33 @@ export function pricedFixture({ contribution = true } = {}) {
   return r.order;
 }
 
+/** Exactly the fields checkout sends, holding plain tokens that pass the form's checks. The email is put together at runtime, and the postcode isn't a real one. */
+export const DONOR = {
+  title: 'Mr',
+  firstName: 'Token-Alpha',
+  surname: 'Token-Bravo',
+  email: ['donor', 'example.org'].join('@'),
+  phone: '999 999 999 999',
+  houseNameOrNumber: 'Token-Charlie',
+  street: 'Token-Delta',
+  town: 'Token-Echo',
+  postcode: FORM_POSTCODE,
+  country: 'United Kingdom',
+};
+
 let submissions = 0;
 /** A page's random submission id: a new one each call. */
 export const newSubmissionId = () => `${(++submissions).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`;
+
+/** A complete order request, as checkout sends it. `turnstileToken` is added by the test. */
+export const checkoutBody = (over = {}) => ({
+  lines: BASKET,
+  contribution: true,
+  submissionId: newSubmissionId(),
+  donor: DONOR,
+  giftAid: true,
+  declaration: true,
+  emailUpdates: true,
+  noPost: false,
+  ...over,
+});

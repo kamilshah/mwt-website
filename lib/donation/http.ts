@@ -2,7 +2,9 @@
 // Logs carry fixed labels and status codes only: never a basket, a token, a PayPal body or donor details.
 // Relative imports only.
 
+import type { CheckoutDetails } from './checkoutDetails.ts';
 import type { WorkLedger } from './ledger.ts';
+import type { TemporaryStore } from './temporaryStore.ts';
 
 /** Largest request body the donation endpoints read, in UTF-8 bytes as received (#149). */
 export const MAX_DONATE_BODY_BYTES = 10_000;
@@ -42,3 +44,7 @@ export async function readJsonBody(request: Request, limit = MAX_DONATE_BODY_BYT
  */
 export type LedgerFor<E> = (env: E) => WorkLedger | null;
 export const noLedger = (): WorkLedger | null => null;
+
+/** Where donor details wait, encrypted, until recorded (d1Store.ts). Not connected yet (#164): no store, no order. */
+export type StoreFor<E> = (env: E) => TemporaryStore<CheckoutDetails> | null;
+export const noStore = (): TemporaryStore<CheckoutDetails> | null => null;

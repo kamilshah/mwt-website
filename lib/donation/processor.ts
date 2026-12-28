@@ -60,6 +60,8 @@ export type ProcessSummary = {
   worker: string;
   counts: Partial<Record<ProcessOutcome, number>>;
   results: { workRef: string; step: Stage | 'reconcile-capture' | null; outcome: ProcessOutcome }[];
+  /** Stored items the ledger skipped because it can't read them: the count for an integration alert (T-100). */
+  unreadable: number;
 };
 
 export type ProcessOptions = {
@@ -139,13 +141,15 @@ export async function processDue(options: ProcessOptions): Promise<ProcessSummar
   const worker = (options.newWorkerId ?? newWorkerId)();
   if (typeof worker !== 'string' || worker.length === 0) throw new TypeError('invalid worker id');
   const grace = options.captureGraceMs ?? DEFAULT_CAPTURE_GRACE_MS;
-  const summary: ProcessSummary = { worker, counts: {}, results: [] };
+  const summary: ProcessSummary = { worker, counts: {}, results: [], unreadable: 0 };
   const note = (workRef: string, step: ProcessSummary['results'][number]['step'], outcome: ProcessOutcome) => {
     summary.counts[outcome] = (summary.counts[outcome] ?? 0) + 1;
     summary.results.push({ workRef, step, outcome });
   };
 
-  for (const listed of await ledger.due(now, limit)) {
+  const listedItems = await ledger.due(now, limit);
+  summary.unreadable = ledger.unreadable ?? 0;
+  for (const listed of listedItems) {
     const workRef = listed.workRef;
     const claim = await ledger.claim(workRef, worker, leaseMs);
     if (!claim.ok) {

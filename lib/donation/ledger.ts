@@ -29,6 +29,8 @@ export interface WorkLedger {
    * times it is compared with were written by callers. It only lists: the lease decides who may act (T-103).
    */
   due(now: number, limit: number): Promise<WorkItem[]>;
+  /** Stored items the last `due` skipped because they can't be read (T-100). Absent when a ledger can't have any. */
+  readonly unreadable?: number;
 }
 
 /** Reference implementation: the semantics every adapter must match. Used in tests and local development only. */

@@ -505,7 +505,7 @@ describe('processDue: summary is PII-free (#165)', () => {
     const { steps } = fakeSteps({ record: { status: 'failed', failure: 'not-a-category' } });
     const summary = await run(ledger, T0, steps);
     assert.match(summary.worker, /^W-[0-9a-f]{32}$/, 'the run id is random and opaque');
-    assert.deepEqual({ ...summary, worker: 'W' }, { worker: 'W', counts: { failed: 1 }, results: [{ workRef: ref(1), step: 'recording', outcome: 'failed' }] });
+    assert.deepEqual({ ...summary, worker: 'W' }, { worker: 'W', counts: { failed: 1 }, results: [{ workRef: ref(1), step: 'recording', outcome: 'failed' }], unreadable: 0 });
     assert.equal((await ledger.get(ref(1))).recording.lastFailure, 'invalid-response', 'unknown categories are normalised');
   });
 });
