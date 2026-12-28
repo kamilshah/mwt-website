@@ -1217,6 +1217,11 @@ select[aria-invalid='true'] {
   margin-top: var(--space-4);
 }
 
+/* Space kept below the confirmation when it is scrolled into view (T-093). */
+.add-to-basket__status {
+  scroll-margin-bottom: var(--space-4);
+}
+
 .amount-buttons {
   display: flex;
   flex-wrap: wrap;
