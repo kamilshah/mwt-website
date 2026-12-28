@@ -15,8 +15,8 @@ describe('checkout settings (content/checkout.json)', () => {
     assert.equal(settings.onlinePayment, false, 'online payment stays off until T-052 to T-058');
   });
 
-  it('holds the £10 minimum gift with its source cited (owner for the Treasurer, 2026-12-28, #150)', () => {
-    assert.equal(settings.minimumGiftGbp, 10);
+  it('holds the £7 minimum gift with its source cited (owner for the Treasurer, 2026-12-28, #150)', () => {
+    assert.equal(settings.minimumGiftGbp, 7);
     assert.match(settings._source, /minimumGiftGbp: owner for the Treasurer, 2026-12-28 \(#150\)/);
   });
 
