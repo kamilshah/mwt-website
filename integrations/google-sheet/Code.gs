@@ -178,16 +178,13 @@ function setup() {
 }
 
 /**
- * Run once from the Apps Script editor: creates a long random WEBHOOK_SECRET (if none exists) and shows it
- * in the execution log, so you can copy it into Cloudflare as SHEETS_WEBHOOK_SECRET. Only editors of this
- * script can see the log. Run it again after deleting the property to rotate the secret.
+ * Run once from the Apps Script editor: creates a long random WEBHOOK_SECRET (if none exists) as a script
+ * property. The secret is never logged or returned: copy it from Project Settings -> Script properties straight
+ * into Cloudflare as SHEETS_WEBHOOK_SECRET. To rotate it, delete the property and run this again.
  */
 function generateSecret() {
   var props = PropertiesService.getScriptProperties();
-  var secret = props.getProperty('WEBHOOK_SECRET');
-  if (!secret) {
-    secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-    props.setProperty('WEBHOOK_SECRET', secret);
-  }
-  Logger.log('Copy this into Cloudflare as SHEETS_WEBHOOK_SECRET: ' + secret);
+  var exists = Boolean(props.getProperty('WEBHOOK_SECRET'));
+  if (!exists) props.setProperty('WEBHOOK_SECRET', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+  Logger.log((exists ? 'WEBHOOK_SECRET already exists.' : 'WEBHOOK_SECRET created.') + ' Copy it from Project Settings -> Script properties.');
 }

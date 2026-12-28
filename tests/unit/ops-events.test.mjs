@@ -2,7 +2,7 @@
 // Apps Script sends from them (integrations/google-sheet/Code.gs, checkOpsAlerts). Events and alerts must never
 // carry personal data, and only server-side failures are reported.
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, it } from 'node:test';
 import vm from 'node:vm';
@@ -28,6 +28,7 @@ function loadAppsScript({ props = { WEBHOOK_SECRET: SECRET, ALERT_RECIPIENTS: 'o
   };
   const store = { ...props };
   const sent = [];
+  const logged = [];
   const context = {
     Date: class extends Date {
       constructor(...a) {
@@ -38,17 +39,18 @@ function loadAppsScript({ props = { WEBHOOK_SECRET: SECRET, ALERT_RECIPIENTS: 'o
       }
     },
     JSON, Math, String, Number, Object,
-    Utilities: { computeHmacSha256Signature: (m, k) => [...createHmac('sha256', k).update(m).digest()].map((b) => (b > 127 ? b - 256 : b)) },
+    Utilities: { getUuid: () => randomUUID(), computeHmacSha256Signature: (m, k) => [...createHmac('sha256', k).update(m).digest()].map((b) => (b > 127 ? b - 256 : b)) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => store[k] ?? null, setProperty: (k, v) => (store[k] = v) }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => tabs[n] ?? null, insertSheet: (n) => tab(n), getUrl: () => 'u' }) },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ setMimeType: () => ({ text }) }) },
+    Logger: { log: (text) => logged.push(String(text)) },
     MailApp: { sendEmail: (m) => sent.push(m) },
   };
   vm.createContext(context);
   vm.runInContext(readFileSync('integrations/google-sheet/Code.gs', 'utf8'), context);
   const post = (body) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { context, post, tabs, sent, store };
+  return { context, post, tabs, sent, store, logged };
 }
 
 /** What the website sends for one failure. */
@@ -163,5 +165,18 @@ describe('the Apps Script stores events and alerts on repeats (T-035)', () => {
     sheet.appendRow([new Date(now - 24 * HOUR), 'E-new', 'contact', 'email-failed', '500']);
     gs.context.purgeOldOpsEvents();
     assert.deepEqual(sheet.rows.slice(1).map((r) => r[1]), ['E-new']);
+  });
+});
+
+describe('generateSecret (#133)', () => {
+  it('saves a long random secret as a script property and never logs or returns it', () => {
+    const { context, store, logged } = loadAppsScript({ props: {} });
+    assert.equal(context.generateSecret(), undefined);
+    const secret = store.WEBHOOK_SECRET;
+    assert.match(secret, /^[0-9a-f]{64}$/);
+    assert.equal(context.generateSecret(), undefined);
+    assert.equal(store.WEBHOOK_SECRET, secret, 'a second run keeps the secret');
+    assert.equal(logged.length, 2);
+    for (const line of logged) assert.ok(!line.includes(secret), 'the secret is not in the log');
   });
 });
