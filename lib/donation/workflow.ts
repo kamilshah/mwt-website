@@ -270,6 +270,17 @@ function stageAllowed(item: WorkItem, stage: Stage): boolean {
 }
 
 /**
+ * True when the owner may settle `stage` by hand: it may run for this payment, isn't settled, and has started at
+ * least once. A stage that is due but was never attempted is refused: settling an untouched recording would let the
+ * receipt go out with nothing to show that the permanent record exists.
+ */
+export function manuallyResolvable(item: WorkItem, stage: Stage): boolean {
+  const s = item[stage];
+  if (!stageAllowed(item, stage) || stageSettled(s) || s.state === 'not-started') return false;
+  return s.state !== 'pending' || s.attempts > 0;
+}
+
+/**
  * Applies one event. Returns the same object (unchanged, same version) when the event is already reflected, so a
  * repeated request, retry or webhook replay is a no-op; returns a new item with version + 1 otherwise; throws
  * TransitionError when the event is not allowed from the current state.
@@ -372,7 +383,7 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
       if (event.reason !== undefined && !reasonFits(event.reason, event.stage)) return fail();
       const s = item[event.stage];
       if (s.state === 'manual') return item;
-      if (!stageAllowed(item, event.stage) || s.state === 'done' || s.state === 'not-started') return fail();
+      if (!manuallyResolvable(item, event.stage)) return fail();
       const resolved = withStage(item, event.stage, { state: 'manual', nextAttemptAt: null });
       if (event.stage === 'recording' && p.state === 'captured' && resolved.receipt.state === 'not-started') return withStage(resolved, 'receipt', { state: 'pending', nextAttemptAt: now });
       return resolved;

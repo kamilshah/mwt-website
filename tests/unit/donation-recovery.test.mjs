@@ -76,6 +76,46 @@ describe('resolveManually (#165)', () => {
     assert.deepEqual(await resolveManually({ ledger: fresh, workRef: 'DW-ffffffffffffffff', stage: 'receipt', reason: 'other', actor: 'owner', now: T0 }), { ok: false, reason: 'not-found' });
   });
 
+  it('is refused for a recording that is due but was never attempted: no receipt becomes due, nothing changes (#169 review)', async () => {
+    let cancelled = newWorkItem({ workRef: REF, amountPence: 1500, payloadRef: 'P-1', now: T0 });
+    cancelled = applyEvent(cancelled, { type: 'payment-cancelled' }, T0);
+    for (const item of [captured(), cancelled]) {
+      assert.deepEqual([item.recording.state, item.recording.attempts], ['pending', 0]);
+      const ledger = new MemoryLedger();
+      await ledger.create(item);
+      for (const reason of ['recorded-manually', 'duplicate-of-existing-record', 'other']) {
+        assert.deepEqual(await resolveManually({ ledger, workRef: REF, stage: 'recording', reason, actor: 'owner', now: T0 + MIN }), { ok: false, reason: 'not-allowed' });
+        assert.throws(() => applyEvent(item, { type: 'stage-resolved-manually', stage: 'recording', reason }, T0 + MIN, 'owner'), TransitionError);
+      }
+      const after = await ledger.get(REF);
+      assert.deepEqual(after, item, 'state, version and audit unchanged');
+      assert.equal(after.receipt.state, 'not-started');
+    }
+  });
+
+  it('is refused for a receipt that is due but was never attempted', () => {
+    let item = applyEvent(captured(), { type: 'stage-started', stage: 'recording' }, T0);
+    item = applyEvent(item, { type: 'stage-done', stage: 'recording', ref: REF }, T0);
+    assert.deepEqual([item.receipt.state, item.receipt.attempts], ['pending', 0]);
+    assert.throws(() => applyEvent(item, { type: 'stage-resolved-manually', stage: 'receipt', reason: 'other' }, T0, 'owner'), TransitionError);
+  });
+
+  it('is allowed once the recording has been attempted: failed, uncertain, or left in progress by a run that died', async () => {
+    const started = applyEvent(captured(), { type: 'stage-started', stage: 'recording' }, T0);
+    const attempted = {
+      failed: applyEvent(started, { type: 'stage-failed', stage: 'recording', failure: 'rejected' }, T0),
+      uncertain: applyEvent(started, { type: 'stage-uncertain', stage: 'recording' }, T0),
+      'in progress': started,
+    };
+    for (const [name, item] of Object.entries(attempted)) {
+      const ledger = new MemoryLedger();
+      await ledger.create(item);
+      const r = await resolveManually({ ledger, workRef: REF, stage: 'recording', reason: 'recorded-manually', actor: 'owner', now: T0 + MIN });
+      assert.equal(r.ok, true, name);
+      assert.deepEqual([r.item.recording.state, r.item.receipt.state], ['manual', 'pending'], name);
+    }
+  });
+
   it('cannot run while a worker holds the item', async () => {
     const ledger = await receiptFailing();
     await ledger.claim(REF, 'processor', MIN, T0);
@@ -137,6 +177,62 @@ describe('replayStage (#165)', () => {
     assert.throws(() => applyEvent(unpaid, { type: 'stage-replay-requested', stage: 'recording' }, T0, 'owner'), TransitionError);
     unpaid = applyEvent(unpaid, { type: 'order-created', orderId: 'O' }, T0);
     assert.throws(() => applyEvent(unpaid, { type: 'stage-replay-requested', stage: 'recording' }, T0, 'owner'), TransitionError);
+  });
+});
+
+describe('overlapping owner actions (#165, #169 review)', () => {
+  const resolve = (ledger) => resolveManually({ ledger, workRef: REF, stage: 'receipt', reason: 'receipt-sent-manually', actor: 'owner', now: T0 + MIN });
+  const replay = (ledger) => replayStage({ ledger, workRef: REF, stage: 'receipt', actor: 'owner', now: T0 + MIN });
+
+  for (const [name, first, second] of [
+    ['two resolutions', resolve, resolve],
+    ['two replays', replay, replay],
+    ['a resolution, then a replay', resolve, replay],
+    ['a replay, then a resolution', replay, resolve],
+  ]) {
+    it(`${name}: the second is refused while the first is inside`, async () => {
+      const ledger = await receiptFailing(5);
+      const read = ledger.get.bind(ledger);
+      let reads = 0;
+      let inside;
+      let letGo;
+      const entered = new Promise((done) => (inside = done));
+      const gate = new Promise((done) => (letGo = done));
+      ledger.get = async (ref) => {
+        reads++;
+        inside();
+        await gate;
+        return read(ref);
+      };
+      const running = first(ledger);
+      await entered; // the first action holds the lease and has begun its protected work
+      const refused = second(ledger);
+      // A second action that got in would wait at the gate for ever, so give it a turn and then open the gate.
+      await new Promise((done) => setImmediate(done));
+      const readsWhileHeld = reads;
+      letGo();
+      assert.deepEqual(await refused, { ok: false, reason: 'busy' });
+      assert.equal(readsWhileHeld, 1, 'the second never reached the item');
+      assert.equal((await running).ok, true);
+      const owner = (await read(REF)).audit.filter((a) => a.actor === 'owner');
+      assert.equal(owner.length, 1);
+    });
+  }
+
+  it('every action uses its own random lease holder and releases it, also when refused', async () => {
+    const ledger = await receiptFailing(5);
+    const claimed = [];
+    const released = [];
+    const claim = ledger.claim.bind(ledger);
+    const release = ledger.release.bind(ledger);
+    ledger.claim = async (ref, holder, ...rest) => (claimed.push(holder), claim(ref, holder, ...rest));
+    ledger.release = async (ref, holder) => (released.push(holder), release(ref, holder));
+    await replay(ledger);
+    await replayStage({ ledger, workRef: REF, stage: 'recording', actor: 'owner', now: T0 + MIN }); // refused: already done
+    await resolve(ledger);
+    assert.equal(new Set(claimed).size, 3);
+    for (const holder of claimed) assert.match(holder, /^R-[0-9a-f]{32}$/);
+    assert.deepEqual(released, claimed);
   });
 });
 

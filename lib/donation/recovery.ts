@@ -8,13 +8,13 @@
 //   the payment, and never a stage that is already done.
 // - recoveryView lists the items in the recovery (DLQ) view as PII-free rows.
 //
-// Both actions take the item's lease, so they cannot run while the processor is working on the same item. Who the
+// Both actions take the item's lease under a new random id each time, so they cannot run while the processor or
+// another owner action is working on the same item. Who the
 // owner is (authentication of the recovery view) is decided by the caller; these functions refuse any other actor.
 // Relative imports only.
 
 import { type WorkLedger, recordEvent } from './ledger.ts';
 import {
-  paymentUnsuccessful,
   type FailureCategory,
   type ResolutionReason,
   type Stage,
@@ -23,6 +23,7 @@ import {
   TransitionError,
   inRecovery,
   isResolutionReason,
+  manuallyResolvable,
   reasonFits,
 } from './workflow.ts';
 
@@ -34,15 +35,23 @@ export type RecoveryResult =
 
 type ActionInput = { ledger: WorkLedger; workRef: string; stage: unknown; actor: unknown; now: number; leaseMs?: number };
 
-const OWNER_WORKER = 'owner-recovery';
 const DEFAULT_LEASE_MS = 60_000;
 const isStage = (v: unknown): v is Stage => v === 'recording' || v === 'receipt';
+
+/**
+ * A new, unguessable lease holder for each action. The ledger lets a holder renew its own lease, so two overlapping
+ * actions sharing an id could both work on one item. It says nothing about who is asking: `actor` is checked first.
+ */
+function newLeaseHolder(): string {
+  return `R-${crypto.randomUUID().replace(/-/g, '')}`;
+}
 
 async function underLease(input: ActionInput, act: (stage: Stage) => Promise<RecoveryResult>): Promise<RecoveryResult> {
   if (input.actor !== 'owner') return { ok: false, reason: 'not-owner' };
   if (!isStage(input.stage)) return { ok: false, reason: 'invalid-stage' };
   const stage = input.stage;
-  const claim = await input.ledger.claim(input.workRef, OWNER_WORKER, input.leaseMs ?? DEFAULT_LEASE_MS, input.now);
+  const holder = newLeaseHolder();
+  const claim = await input.ledger.claim(input.workRef, holder, input.leaseMs ?? DEFAULT_LEASE_MS, input.now);
   if (!claim.ok) return { ok: false, reason: claim.reason === 'held' ? 'busy' : 'not-found' };
   try {
     return await act(stage);
@@ -50,13 +59,13 @@ async function underLease(input: ActionInput, act: (stage: Stage) => Promise<Rec
     if (error instanceof TransitionError) return { ok: false, reason: 'not-allowed' };
     throw error;
   } finally {
-    await input.ledger.release(input.workRef, OWNER_WORKER);
+    await input.ledger.release(input.workRef, holder);
   }
 }
 
 /**
  * Settles `stage` by hand. Owner only; needs a captured payment (or, for the recording, a failed or cancelled one), an
- * unsettled stage that has started, and a reason
+ * unsettled stage that has started at least once (a stage that is due but never attempted is refused), and a reason
  * code that fits the stage (for example `receipt-sent-manually` only for the receipt).
  */
 export async function resolveManually(input: ActionInput & { reason: unknown }): Promise<RecoveryResult> {
@@ -67,8 +76,7 @@ export async function resolveManually(input: ActionInput & { reason: unknown }):
   return underLease(input, async (stage) => {
     const current = await input.ledger.get(input.workRef);
     if (!current) return { ok: false, reason: 'not-found' };
-    const s = current[stage].state;
-    if (!(current.payment.state === 'captured' || (stage === 'recording' && paymentUnsuccessful(current))) || s === 'done' || s === 'manual' || s === 'not-started') return { ok: false, reason: 'not-allowed' };
+    if (!manuallyResolvable(current, stage)) return { ok: false, reason: 'not-allowed' };
     const r = await recordEvent(input.ledger, input.workRef, { type: 'stage-resolved-manually', stage, reason }, input.now, 'owner');
     return r.ok ? { ok: true, item: r.item } : { ok: false, reason: r.reason };
   });

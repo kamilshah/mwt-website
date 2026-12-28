@@ -27,7 +27,7 @@ Details:
 - **Every run has its own lease id.** `processDue` makes a new random id (`W-` plus 32 hex characters) for each run and never takes one from its caller or the scheduler. The ledger lets a lease holder renew its own lease, so two overlapping runs sharing an id could both work on one item. With a unique id per run, a second run gets `held` and skips the item. The id is in the run summary, which is safe to log.
 - **Answers are checked before anything is stored.** A recording or receipt reference must be the work reference, the receipt key (`DW-…-receipt`) or a 16-hex-character provider message id. A PayPal capture id must be 10 to 32 upper-case letters and digits with at least one letter; this format is an assumption to confirm in the sandbox run (#132). Free text, an email-like value, a phone or card number is never stored or logged. A "done" carrying a malformed reference counts as `uncertain` (looked up next time, never treated as success). A lookup or reconciliation answering that way counts as not known, so the step is neither repeated nor marked done. The workflow refuses the same values, so no other path can store them.
 - **Lease length must be longer than the slowest step, including its timeout.** Otherwise another run could take the item over while the first is still working.
-- **Capture reconciliation waits 5 minutes after the last change (PROPOSED default).** That way a capture still completing is never marked failed. After that:
+- **Capture reconciliation waits 5 minutes after the last change (owner decision, 22 Dec 2026).** That way a capture still completing is never marked failed. After that:
   - PayPal says captured, with a matching amount: the payment is recorded as captured and recording starts.
   - PayPal says not captured: the payment is marked failed and nobody was charged.
   - PayPal can't say yet: it's asked again on the next run.
@@ -57,7 +57,7 @@ What each failure usually means:
 - is for the owner only;
 - keeps the attempt count;
 - never touches the payment or a stage that's already done;
-- isn't allowed while a run holds the item: wait a minute and try again.
+- isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
 ## Manual resolution
 `resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
@@ -69,6 +69,8 @@ What each failure usually means:
 | `receipt-sent-manually` | receipt | You sent the receipt yourself from the charity's mailbox. |
 | `receipt-not-required` | receipt | No receipt should be sent (for example the donor asked not to have one). |
 | `other` | either | Anything else. Write the details in the charity's own restricted records, never in the work item. |
+
+It isn't allowed for a stage that has never been attempted, for example the recording of a payment captured a moment ago: let the processor try it first. Otherwise a receipt could go out with nothing to show that the donation was recorded. It also isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
 The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
 
