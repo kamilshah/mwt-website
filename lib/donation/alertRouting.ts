@@ -17,8 +17,10 @@ export type AlertCategory = 'donation' | 'integration';
 /** A part the donation work depends on. */
 export type Part = 'paypal' | 'ledger' | 'details-store' | 'mail-sender';
 
-/** The one mapping from what is failing to who is told. */
-export const ALERT_ROUTES: Record<Stage | Part, AlertCategory> = {
+export type AlertRoutes = Record<Stage | Part, AlertCategory>;
+
+/** The one mapping from what is failing to who is told. sendAlerts reads it for every alert. */
+export const ALERT_ROUTES: AlertRoutes = {
   recording: 'donation',
   receipt: 'donation',
   paypal: 'integration',
@@ -63,9 +65,12 @@ export type AlertRunOptions = {
   label: string;
   replyTo: string;
   now: number;
-  /** How often this runs; used only to keep to one alert a day while the history can't be reached. */
+  /** How often this runs; used only for the daily alert while the history can't be reached. */
   runEveryMs: number;
   policy?: AlertPolicy;
+  routes?: AlertRoutes;
+  /** When this running copy last sent each mailbox the daily alert without the history. A new copy starts empty. */
+  backupMemory?: Map<string, number>;
   /** Fixed labels only. */
   log: (label: string) => void;
 };
@@ -74,6 +79,14 @@ export type AlertRunSummary = { sent: number; failed: number; uncertain: number 
 
 /** Claims in one run, so a long list can't use up a request's storage calls. The rest go out in the next run. */
 export const MAX_CLAIMS_PER_RUN = 20;
+
+/**
+ * Without the history, runs can't know what earlier ones sent. The daily alert is therefore tried in the first few
+ * runs of each day, and this copy remembers that it sent it. So late or missed runs don't lose the alert, and it can
+ * never go out more often than this in a day, even if every run starts afresh.
+ */
+export const BACKUP_RUNS = 5;
+const thisCopy = new Map<string, number>();
 
 const MAILBOX_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
@@ -105,12 +118,15 @@ function integrationEmail(alerts: readonly IntegrationAlert[]): { subject: strin
   };
 }
 
+const notSent = (category: AlertCategory) => `${category} alerts not sent: ${ALERT_SETTINGS[category]} is missing or not a list of addresses`;
+
 const escapeHtml = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] ?? c);
 
 /** Sends the alerts that are due. It never throws, so a problem with alerts can't stop donation work. */
 export async function sendAlerts(options: AlertRunOptions): Promise<AlertRunSummary> {
   const { items, problems, history, now, runEveryMs, log } = options;
   const policy = options.policy ?? DEFAULT_ALERT_POLICY;
+  const routes = options.routes ?? ALERT_ROUTES;
   const summary: AlertRunSummary = { sent: 0, failed: 0, uncertain: 0 };
 
   const deliver = async (to: string, email: { subject: string; body: string }): Promise<SendResult['status']> => {
@@ -129,7 +145,7 @@ export async function sendAlerts(options: AlertRunOptions): Promise<AlertRunSumm
   const sendCategory = async <T>(category: AlertCategory, due: readonly T[], keyOf: (a: T) => Omit<AlertKey, 'mailbox'>, format: (a: readonly T[]) => { subject: string; body: string }) => {
     if (due.length === 0) return;
     const mailboxes = alertMailboxes(options.env, category);
-    if (!mailboxes) return log(`${category} alerts not sent: ${ALERT_SETTINGS[category]} is missing or not a list of addresses`);
+    if (!mailboxes) return log(notSent(category));
     for (const to of mailboxes) {
       const mailbox = await mailboxKey(to);
       const claimed: { alert: T; claim: AlertClaim }[] = [];
@@ -168,13 +184,23 @@ export async function sendAlerts(options: AlertRunOptions): Promise<AlertRunSumm
       if (count >= policy.threshold && !integration.some((a) => a.step === p.part)) integration.push({ step: p.part, part: p.part, failure: p.failure, count });
     }
     // Integration first: a failing part usually explains the donations behind it.
-    await sendCategory('integration', integration, (a) => ({ subject: 'system', step: a.step }), integrationEmail);
-    await sendCategory<Alert>('donation', donation, (a) => ({ subject: a.workRef, step: a.stage }), formatAlertEmail);
+    const categories = Object.keys(ALERT_SETTINGS) as AlertCategory[];
+    for (const c of categories) await sendCategory(c, integration.filter((a) => routes[a.part] === c), (a) => ({ subject: 'system', step: a.step }), integrationEmail);
+    for (const c of categories) await sendCategory<Alert>(c, donation.filter((a) => routes[a.stage] === c), (a) => ({ subject: a.workRef, step: a.stage }), formatAlertEmail);
   } catch {
-    // Without the history a repeat can't be ruled out, so nothing goes out every run. One run a day still says so.
+    // Without the history a repeat can't be ruled out, so nothing goes out every run. A daily alert still says so.
     log('alert history unavailable');
-    const mailboxes = now % policy.repeatEveryMs < runEveryMs ? alertMailboxes(options.env, 'integration') : null;
-    for (const to of mailboxes ?? []) await deliver(to, integrationEmail([{ step: 'details-store', part: 'details-store', failure: 'alert-history', count: 1 }]));
+    const memory = options.backupMemory ?? thisCopy;
+    const intoTheDay = now % policy.repeatEveryMs;
+    if (intoTheDay >= BACKUP_RUNS * runEveryMs) return summary;
+    const category = routes['details-store'];
+    const mailboxes = alertMailboxes(options.env, category);
+    if (!mailboxes) log(notSent(category));
+    for (const to of mailboxes ?? []) {
+      if ((memory.get(to) ?? -1) >= now - intoTheDay) continue;
+      const status = await deliver(to, integrationEmail([{ step: 'details-store', part: 'details-store', failure: 'alert-history', count: 1 }]));
+      if (status !== 'failed') memory.set(to, now);
+    }
   }
   return summary;
 }

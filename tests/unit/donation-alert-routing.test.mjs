@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
-import { ALERT_ROUTES, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
+import { ALERT_ROUTES, BACKUP_RUNS, MAX_CLAIMS_PER_RUN, alertMailboxes, mailboxKey, sendAlerts } from '../../lib/donation/alertRouting.ts';
+import { DEFAULT_ALERT_POLICY } from '../../lib/donation/alerts.ts';
 import { d1AlertHistory } from '../../lib/donation/d1AlertHistory.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { processDue } from '../../lib/donation/processor.ts';
@@ -55,6 +56,7 @@ function world({ env = ENV } = {}) {
   const db = localDb();
   const mail = [];
   const logs = [];
+  const backupMemory = new Map(); // one running copy of the server
   const outcome = { of: () => ({ status: 'sent', id: 'm' }) };
   return {
     db,
@@ -79,6 +81,7 @@ function world({ env = ENV } = {}) {
         replyTo: INFO,
         now: T0,
         runEveryMs: MIN,
+        backupMemory,
         log: (l) => logs.push(l),
         ...over,
       }),
@@ -95,6 +98,19 @@ describe('who gets which alert (T-100, #192)', () => {
       'details-store': 'integration',
       'mail-sender': 'integration',
     });
+  });
+
+  it('the table decides where every alert goes: changing an entry changes the mailbox', async () => {
+    const problems = ['paypal', 'ledger', 'details-store', 'mail-sender'].map((part) => ({ part, failure: 'timeout' }));
+    const policy = { ...DEFAULT_ALERT_POLICY, threshold: 1 };
+    for (const step of Object.keys(ALERT_ROUTES)) {
+      const work = step === 'recording' || step === 'receipt' ? { items: [failing(1, step)] } : { problems: problems.filter((p) => p.part === step) };
+      for (const category of ['donation', 'integration']) {
+        const w = world();
+        await w.run({ ...work, policy, routes: { ...ALERT_ROUTES, [step]: category } });
+        assert.deepEqual(w.to(), category === 'donation' ? [ACCOUNTS, GIFT_AID] : [INFO], `${step} to ${category}`);
+      }
+    }
   });
 
   it('a failing recording or receipt goes to every donation mailbox and nobody else', async () => {
@@ -245,6 +261,41 @@ describe('when the alert history can’t be reached (T-100, #192)', () => {
     w.db.down.on = false;
     await w.run({ items: [failing(1)], now: start + DAY + MIN });
     assert.deepEqual(w.to().slice(1), [ACCOUNTS, GIFT_AID], 'the donation alert goes out once it is back');
+  });
+
+  it('late or missed runs don’t lose the daily alert, and a send that failed is tried again', async () => {
+    const start = Date.UTC(2026, 11, 28);
+    // The first run of the day comes exactly on a minute, or late, or after others were missed.
+    for (const first of [MIN, MIN + 30_000, (BACKUP_RUNS - 1) * MIN, BACKUP_RUNS * MIN - 1]) {
+      const w = world();
+      w.db.down.on = true;
+      for (let t = start + first; t < start + DAY; t += 7 * MIN) await w.run({ now: t });
+      assert.deepEqual(w.to(), [INFO], String(first));
+    }
+    const w = world({ env: { DONATION_INTEGRATION_ALERT_TO: `${INFO}, ${ACCOUNTS}` } });
+    w.db.down.on = true;
+    w.outcome.of = (m) => (m.to === INFO ? { status: 'failed', failure: 'unavailable', diagnostic: { stage: 'network', httpStatus: null } } : { status: 'sent', id: 'm' });
+    await w.run({ now: start });
+    w.outcome.of = () => ({ status: 'sent', id: 'm' });
+    for (let i = 1; i < 10; i++) await w.run({ now: start + i * MIN });
+    assert.deepEqual(w.to(), [INFO, ACCOUNTS, INFO], 'only the failed one again');
+    await w.run({ now: start + DAY });
+    assert.equal(w.mail.length, 5, 'both again the next day');
+  });
+
+  it('never more than BACKUP_RUNS a day, even if every run starts afresh', async () => {
+    const w = world();
+    w.db.down.on = true;
+    const start = Date.UTC(2026, 11, 28);
+    for (let t = start; t < start + DAY; t += MIN) await w.run({ now: t, backupMemory: new Map() });
+    assert.equal(w.mail.length, BACKUP_RUNS);
+  });
+
+  it('a missing integration list is logged then too', async () => {
+    const w = world({ env: { DONATION_ALERT_TO: ACCOUNTS } });
+    w.db.down.on = true;
+    await w.run({ now: Date.UTC(2026, 11, 28) });
+    assert.deepEqual(w.logs, ['alert history unavailable', 'integration alerts not sent: DONATION_INTEGRATION_ALERT_TO is missing or not a list of addresses']);
   });
 
   it('claims made before the history failed are given back', async () => {

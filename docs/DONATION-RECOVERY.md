@@ -3,8 +3,8 @@
 What to do when an online donation's recording or receipt keeps failing. It builds on the work items, states and retry schedule in `docs/DONATION-WORKFLOW.md`.
 
 **Status:**
-- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
-- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), the Apps Script ledger adapter (being built separately), the email that delivers alerts, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
+- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
+- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), creating the alert tables and mailbox settings, and the owner's screen for the recovery view. Until they exist, nothing here runs against real data, sends email or takes a payment.
 
 ## The rules that never change
 - **Never charge again.** A payment captured once stays captured. Nothing in recovery creates an order or requests a capture. Capture reconciliation only asks PayPal what already happened.
@@ -93,15 +93,11 @@ The audit records the time, `owner`, the event and the code. It never records fr
 - **Integration alerts:** a part must fail in 3 runs in a row before the first alert, then at most one a day. Work items the ledger can't read are reported at once, because trying again won't mend them. The count comes from the ledger's `due` answer and is passed on by `processDue` (`unreadable`); the alert never says which rows.
 - **History (`lib/donation/d1AlertHistory.ts`, tables in `integrations/cloudflare-d1/donation-alerts/`):** the last time each alert was sent to each mailbox, by opaque reference and step. The mailbox is kept as a one-way hash. An alert is claimed there before it is sent, so a restart or two runs at once can't repeat it.
 - **If an alert email fails:** it is tried again on the next run, for that mailbox only. If its outcome is unknown, it counts as sent until the next daily alert. Either way the logs show `alert email failed` or `alert email uncertain`, and the work item stays in the recovery view.
-- **If the history can't be reached:** nothing is sent every run. One integration alert goes out each day, and every run logs `alert history unavailable`.
+- **If the history can't be reached:** every run logs `alert history unavailable`, and nothing is sent every run. A daily integration alert is tried in the first five runs after midnight UTC, until one is sent. Each running copy of the website's server code remembers that it sent it. Without the history, a new copy can't know, so on such a day the mailbox can get up to five. A failure that starts later in the day is in the logs at once and in an alert the next day.
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 
 ## Scheduler plan (planned, not built)
-An Apps Script time-driven trigger in the charity-owned project would run the processor every minute. Feasibility, quotas and locking are covered in `docs/DONATION-WORKFLOW.md`. The trigger would either:
-- call a signed Pages Function that runs `processDue`; or
-- run a mirrored processor in Apps Script under the script lock.
-
-The choice depends on the Apps Script ledger adapter, which is being built separately. Neither the trigger nor any change to the Apps Script files is part of T-091.
+An Apps Script time-driven trigger in the charity-owned project would run the processor every minute. Feasibility, quotas and locking are covered in `docs/DONATION-WORKFLOW.md`. The trigger calls a signed Pages Function that runs `processDue`. Running the processor inside Apps Script no longer fits, because the donor's details are held in Cloudflare D1 (OD-3), which the script can't read. This is story #188; the ledger adapter it uses is built (T-086).
 
 If an Apps Script quota is hit:
 - runs stop until the quota resets;
