@@ -15,9 +15,11 @@ import { reportFailure } from '../../lib/contact/opsEvent.ts';
 import type { SheetEnv } from '../../lib/contact/sheet.ts';
 import { type GiftAidSheetEnv, giftAidSheetConfigured, saveDeclaration } from '../../lib/giftaid/sheet.ts';
 import { declared, normaliseGiftAid, validateGiftAid } from '../../lib/giftaid/validate.ts';
+import { type RateLimitEnv, checkRateLimit } from '../../lib/security/rateLimit.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
 
 export type GiftAidEnv = GmailEnv &
+  RateLimitEnv &
   GiftAidSheetEnv &
   /** The failure-events webhook (T-035); never used for declarations. */
   SheetEnv & {
@@ -36,11 +38,12 @@ type Fetch = (
 
 const MAX_BODY_BYTES = 10_000;
 const UNAVAILABLE = 'Our online Gift Aid form is temporarily unavailable.';
+const LIMITED = 'Too many declarations have been sent just now. Please try again later.';
 
-function json(status: number, body: unknown): Response {
+function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
   });
 }
 
@@ -115,6 +118,15 @@ export async function handleGiftAid(
     logEvent('rejected: validation', 422);
     return json(422, { ok: false, errors });
   }
+
+  // How often the form can be used (T-112). If the counter is missing or failing, the declaration is still saved,
+  // because Turnstile has passed.
+  const rate = await checkRateLimit(request, env, 'gift-aid', now().getTime());
+  if (rate.status === 'limited') {
+    logEvent('rejected: rate limit', 429);
+    return json(429, { ok: false, code: 'limited', error: LIMITED }, { 'Retry-After': String(rate.retryAfterSeconds) });
+  }
+  if (rate.status === 'unavailable') logEvent('rate limit unavailable');
 
   // The Sheet is the record of the declaration: nothing is emailed unless it was saved.
   const saved = await saveDeclaration({ ...values, declarationVersion: DECLARATION_VERSION }, env, fetchImpl, () => now().getTime());

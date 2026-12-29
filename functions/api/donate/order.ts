@@ -2,7 +2,7 @@
 // Creates a PayPal order for a basket, priced entirely on the server:
 //   same origin → body ≤ 10,000 bytes, JSON → only the known fields → ledger, details store and PayPal configured →
 //   price from content/funds.json and content/checkout.json (fail closed) → donor's details checked with the form's
-//   own rules → Turnstile (action "donate") → work item stored → donor's details stored encrypted (T-097, #189) →
+//   own rules → Turnstile (action "donate") → rate limit (T-112) → work item stored → donor's details stored encrypted (T-097, #189) →
 //   PayPal order (PayPal-Request-Id from the work reference) → order-created recorded.
 // Nothing reaches PayPal until the work item and the details are both held. The donor's details go only to the
 // encrypted store: never to the work item, PayPal, a log or an answer. Logs carry fixed labels and status codes only.
@@ -22,8 +22,9 @@ import { declarationRef, submissionRefs } from '../../../lib/donation/submission
 import { type WorkItem, newWorkItem, orderMaySend } from '../../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
+import { type RateLimitEnv, checkRateLimit } from '../../../lib/security/rateLimit.ts';
 
-export type DonateEnv = PayPalEnv & {
+export type DonateEnv = PayPalEnv & RateLimitEnv & {
   /** Cloudflare Turnstile secret key. Required: without it no order is created. */
   TURNSTILE_SECRET_KEY?: string;
 };
@@ -113,6 +114,19 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     const rejected = check.outcome === 'rejected';
     log(`${rejected ? 'rejected' : 'unavailable'}: verification (${check.reason})`, rejected ? 403 : 503);
     return rejected ? json(403, { ok: false, code: 'verification', error: VERIFY_AGAIN }) : json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
+  }
+
+  // How often orders can be created (T-112). Live payments need a working counter; the sandbox runs without one.
+  const rate = await checkRateLimit(request, env, 'donate-order', deps.now());
+  if (rate.status === 'limited') {
+    log('rejected: rate limit', 429);
+    const refused = json(429, { ok: false, code: 'limited', error: 'Too many donations have been started just now. Nothing has been charged. Please try again later.' });
+    refused.headers.set('Retry-After', String(rate.retryAfterSeconds));
+    return refused;
+  }
+  if (rate.status === 'unavailable' || (rate.status === 'off' && config.mode === 'live')) {
+    log(`rate limit ${rate.status}`, 503);
+    return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
 
   const client = createPayPalClient(env, deps.fetch);

@@ -6,6 +6,7 @@ import { handleContact } from '../../functions/api/contact.ts';
 import { escapeHtml, renderContactEmail } from '../../lib/contact/emailTemplate.ts';
 import { base64Url, buildMimeMessage, headerValue } from '../../lib/contact/gmail.ts';
 import { resetOpsThrottle } from '../../lib/contact/opsEvent.ts';
+import { rateLimitDb, rateLimitEnv } from '../helpers/d1-rate-limits.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
 // Synthetic values only, assembled at runtime (no real person, no literal address in the repo).
@@ -386,7 +387,10 @@ describe('email template', () => {
 
 describe('enquiries stay in the mailbox (REQ-DATA-001, #133) and copy to the sender (T-012)', () => {
   const SHEET_ENV = { ...ENV, SHEETS_WEBHOOK_URL: 'https://script.google.com/macros/s/abc/exec', SHEETS_WEBHOOK_SECRET: 'sheet-secret' };
-  const COPY_ENV = { ...SHEET_ENV, CONTACT_COPY_ENABLED: 'true', TURNSTILE_SECRET_KEY: 'ts-secret' };
+  const COPY_ENV = { ...SHEET_ENV, CONTACT_COPY_ENABLED: 'true', TURNSTILE_SECRET_KEY: 'ts-secret', ...rateLimitEnv() };
+  beforeEach(() => {
+    COPY_ENV.RATE_LIMIT_DB = rateLimitDb(); // every test starts with no counts
+  });
 
   /** Routes Turnstile, Google token, Gmail send and the Sheet; records Gmail messages and Sheet bodies. */
   function google({ gmailStatus = 200, sheetOk = true, failCopy = false } = {}) {
@@ -467,6 +471,43 @@ describe('enquiries stay in the mailbox (REQ-DATA-001, #133) and copy to the sen
       assert.equal(res.status, 200);
       assert.equal(g.mails.length, 1, JSON.stringify(Object.keys(env)));
     }
+  });
+
+  it('sends the message but no copy while the rate limit is not set up or not working (T-112)', async () => {
+    const broken = rateLimitDb();
+    broken.fail.match = /./;
+    for (const limits of [{ RATE_LIMIT_DB: undefined, RATE_LIMIT_KEY: undefined }, { RATE_LIMIT_KEY: undefined }, rateLimitEnv(broken)]) {
+      const g = google();
+      const res = await handleContact(request({ ...VALID, sendCopy: true }), { ...COPY_ENV, ...limits }, g);
+      assert.deepEqual([res.status, await res.json()], [200, { ok: true }]);
+      assert.equal(g.mails.length, 1);
+    }
+    assertNoPiiLogged();
+  });
+
+  it('refuses a sixth message in ten minutes, sending nothing and logging no address (T-112)', async () => {
+    const env = { ...COPY_ENV, ...rateLimitEnv() };
+    const g = google();
+    const send = () => {
+      const r = request(VALID);
+      r.headers.set('cf-connecting-ip', '192.0.2.1');
+      return handleContact(r, env, g);
+    };
+    const all = await Promise.all(Array.from({ length: 6 }, send));
+    const refused = all.filter((r) => r.status === 429);
+    assert.ok(refused.length >= 1);
+    assert.equal(g.mails.length, 6 - refused.length);
+    assert.ok(Number(refused[0].headers.get('retry-after')) > 0);
+    assert.equal((await refused[0].json()).code, 'limited');
+    assertNoPiiLogged();
+  });
+
+  it('counts nothing when the spam check or the details are refused (T-112)', async () => {
+    const limits = rateLimitEnv();
+    const env = { ...COPY_ENV, ...limits };
+    assert.equal((await handleContact(request({ ...VALID, turnstileToken: undefined }), env, google())).status, 403);
+    assert.equal((await handleContact(request({ ...VALID, name: '' }), env, google())).status, 422);
+    assert.equal(limits.RATE_LIMIT_DB.calls, 0);
   });
 
   it('a failed copy does not fail the submission', async () => {

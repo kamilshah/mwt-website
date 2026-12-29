@@ -14,10 +14,11 @@ import type { SheetEnv } from '../../lib/contact/sheet.ts';
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
 import { createGmailSender, diagnosticStatus } from '../../lib/notify/sender.ts';
+import { type RateLimitEnv, checkRateLimit } from '../../lib/security/rateLimit.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
 
-export type ContactEnv = GmailEnv & SheetEnv & {
-  /** "true" allows "Email me a copy" (also needs TURNSTILE_SECRET_KEY, so the form cannot be used to send spam). */
+export type ContactEnv = GmailEnv & SheetEnv & RateLimitEnv & {
+  /** "true" allows "Email me a copy" (also needs Turnstile and the rate limit, so the form cannot be used to send spam). */
   CONTACT_COPY_ENABLED?: string;
   /** Inbox that receives enquiries. */
   CONTACT_TO_EMAIL?: string;
@@ -33,11 +34,12 @@ const MAX_BODY_BYTES = 20_000;
 /** Fixed visitor messages: they never include anything internal (T-045). */
 const VERIFY_AGAIN = 'The verification check expired or did not work. Please complete it again and resend.';
 const UNAVAILABLE = 'Our contact form is temporarily unavailable. Please try again later.';
+const LIMITED = 'Too many messages have been sent just now. Please try again later.';
 
-function json(status: number, body: unknown): Response {
+function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
   });
 }
 
@@ -112,6 +114,14 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     return json(422, { ok: false, errors });
   }
 
+  // How often the form can be used (T-112). If the counter is missing or failing, the message still goes, because
+  // Turnstile has passed, but no copy is sent to an address the visitor typed.
+  const rate = await checkRateLimit(request, env, 'contact');
+  if (rate.status === 'limited') {
+    logEvent('rejected: rate limit', 429);
+    return json(429, { ok: false, code: 'limited', error: LIMITED }, { 'Retry-After': String(rate.retryAfterSeconds) });
+  }
+  if (rate.status === 'unavailable') logEvent('rate limit unavailable');
 
   const copyRequested = wantsCopy(input);
   const visitor = values.email.trim();
@@ -141,9 +151,9 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
     return json(502, { ok: false, error: 'We could not send your message right now.' });
   }
 
-  // 2. Copy to the visitor: only when asked, enabled, and the spam check is on (it passed above).
+  // 2. Copy to the visitor: only when asked, enabled, and both the spam check and the rate limit passed above.
   let copySent = false;
-  if (copyRequested && env.CONTACT_COPY_ENABLED === 'true' && env.TURNSTILE_SECRET_KEY) {
+  if (copyRequested && env.CONTACT_COPY_ENABLED === 'true' && rate.status === 'allowed') {
     // The visitor only ever sees the public address (AGENTS.md rule 2), whatever CONTACT_TO_EMAIL is.
     const copy = renderCopyEmail(values, CONTACT_EMAIL);
     const copyResult = await sender.send({ to: visitor, replyTo: CONTACT_EMAIL, subject: subjectFor(request.url, COPY_SUBJECT), html: copy.html, text: copy.text });

@@ -125,7 +125,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 - **Acceptance criteria (draft):**
   - The form uses the email address the visitor already enters; a copy is sent only if they tick "Email me a copy".
   - The copy repeats only what they typed (escaped), states that it came from the Mercy Welfare Trust website, and gives info@mercywelfaretrust.com for replies.
-  - Abuse protection: copies are sent only after the spam check (Turnstile) passes, and rate limiting is in place.
+  - Abuse protection: copies are sent only after the spam check (Turnstile) and the rate limit pass (T-112, `docs/RATE-LIMITING.md`).
 
 ### REQ-REPORT-001 – Weekly report to the accounts team (Gift Aid counts, in the Gift Aid Sheet’s script)
 - **Story:** As the accounts team, I want a weekly email summarising what came in through the website, so that we can process Gift Aid and contact donors without checking the spreadsheet every day.

@@ -14,6 +14,7 @@ import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { submissionRefs } from '../../lib/donation/submission.ts';
 import { applyEvent, paypalRequestId } from '../../lib/donation/workflow.ts';
+import { rateLimitDb, rateLimitEnv } from '../helpers/d1-rate-limits.mjs';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
 import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody, newSubmissionId, pricedFixture } from '../helpers/donation-fixtures.mjs';
 import { ACCESS_TOKEN, CLIENT_SECRET, ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
@@ -284,6 +285,58 @@ describe('POST /api/donate/order', () => {
   it('adds the donate Turnstile action alongside the forms’ actions', () => {
     assert.deepEqual(TURNSTILE_ACTIONS, { contact: 'contact', giftAid: 'gift-aid', donate: 'donate' });
     assert.equal(new Set(Object.values(TURNSTILE_ACTIONS)).size, Object.keys(TURNSTILE_ACTIONS).length);
+  });
+});
+
+describe('POST /api/donate/order: rate limit (T-112)', () => {
+  const LIVE = { ...ENV, PAYPAL_MODE: 'live', PAYPAL_LIVE_APPROVED: 'true' };
+  const nothingStarted = (w) => {
+    assert.equal(w.pp.createCalls().length, 0);
+    assert.equal(w.db.rows().length, 0);
+    assert.ok(!w.sequence.some((s) => s.startsWith('ledger:create')));
+  };
+
+  it('refuses an eleventh order in ten minutes, before anything is stored or sent to PayPal', async () => {
+    const w = world();
+    const env = { ...ENV, ...rateLimitEnv() };
+    for (let i = 0; i < 10; i++) assert.equal((await w.order(orderBody(), env)).status, 200);
+    const refused = await w.order(orderBody(), env);
+    assert.equal(refused.status, 429);
+    assert.ok(Number(refused.headers.get('retry-after')) > 0);
+    const body = await refused.json();
+    assert.equal(body.code, 'limited');
+    assert.match(body.error, /Nothing has been charged/);
+    assert.equal(w.pp.createCalls().length, 10);
+    assert.equal(w.db.rows().length, 10);
+    assertCleanLogs(w.logs);
+  });
+
+  it('makes no order while the counter is failing', async () => {
+    const w = world();
+    const db = rateLimitDb();
+    db.fail.match = /./;
+    assert.equal((await w.order(orderBody(), { ...ENV, ...rateLimitEnv(db) })).status, 503);
+    nothingStarted(w);
+    assertCleanLogs(w.logs);
+  });
+
+  it('makes no live order until the rate limit is set up; the sandbox works without it', async () => {
+    const w = world();
+    assert.equal((await w.order(orderBody(), LIVE)).status, 503);
+    nothingStarted(w);
+    assert.match(w.logs.at(-1), /rate limit off/);
+    assert.equal((await w.order(orderBody(), ENV)).status, 200);
+  });
+
+  it('never limits capture: a donor over the limit can still complete a payment', async () => {
+    const w = world();
+    const env = { ...ENV, ...rateLimitEnv() };
+    const { workRef, orderId } = await (await w.order(orderBody(), env)).json();
+    for (let i = 0; i < 10; i++) await w.order(orderBody(), env);
+    const before = env.RATE_LIMIT_DB.calls;
+    w.pp.approve(orderId);
+    assert.equal((await w.capture({ workRef }, env)).status, 200);
+    assert.equal(env.RATE_LIMIT_DB.calls, before);
   });
 });
 

@@ -3,6 +3,7 @@
 // values, names of people or anything personal: only "ready" or "not-configured" per part. Never cached.
 import { gmailConfigured } from '../../lib/contact/gmail.ts';
 import { sheetConfigured } from '../../lib/contact/sheet.ts';
+import { rateLimitState } from '../../lib/security/rateLimit.ts';
 import { type GiftAidEnv, giftAidConfigured } from './gift-aid.ts';
 import type { ContactEnv } from './contact.ts';
 
@@ -17,6 +18,7 @@ export function healthReport(env: HealthEnv) {
     contactForm: state(Boolean(env.TURNSTILE_SECRET_KEY && env.CONTACT_TO_EMAIL && env.CONTACT_FROM_EMAIL && gmailConfigured(env))),
     giftAidForm: state(giftAidConfigured(env)),
     failureAlerts: state(sheetConfigured(env)),
+    rateLimit: state(rateLimitState(env) === 'on'),
   };
 }
 

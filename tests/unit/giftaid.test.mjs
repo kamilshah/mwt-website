@@ -6,6 +6,7 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { handleGiftAid } from '../../functions/api/gift-aid.ts';
+import { rateLimitDb, rateLimitEnv } from '../helpers/d1-rate-limits.mjs';
 import { DECLARATION, DECLARATION_NOTES, DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { declarationDate, renderDonorConfirmation, renderInternalNotice } from '../../lib/giftaid/emailTemplate.ts';
 import { saveDeclaration } from '../../lib/giftaid/sheet.ts';
@@ -190,6 +191,29 @@ describe('POST /api/gift-aid', () => {
     assert.deepEqual(Object.keys((await res.json()).errors).sort(), ['declaration', 'postcode']);
     assert.equal(f.sheet.length + f.emails.length, 0);
     assertNoPersonalData(logs.join('\n'));
+  });
+});
+
+describe('POST /api/gift-aid: rate limit (T-112)', () => {
+  it('refuses a sixth declaration in ten minutes without saving or emailing it', async () => {
+    const env = { ...ENV, ...rateLimitEnv() };
+    const f = fakeFetch();
+    const answers = [];
+    for (let i = 0; i < 6; i++) answers.push(await handleGiftAid(request(VALID), env, f, () => NOW));
+    assert.deepEqual(answers.map((r) => r.status), [200, 200, 200, 200, 200, 429]);
+    assert.equal(f.sheet.length, 5);
+    assert.equal(f.emails.length, 10);
+    assert.ok(Number(answers[5].headers.get('retry-after')) > 0);
+  });
+
+  it('still saves a declaration when the counter fails, and counts nothing refused earlier', async () => {
+    const db = rateLimitDb();
+    assert.equal((await handleGiftAid(request(VALID), { ...ENV, ...rateLimitEnv(db) }, fakeFetch({ turnstile: false }), () => NOW)).status, 403);
+    assert.equal(db.calls, 0);
+    db.fail.match = /./;
+    const f = fakeFetch();
+    assert.equal((await handleGiftAid(request(VALID), { ...ENV, ...rateLimitEnv(db) }, f, () => NOW)).status, 200);
+    assert.equal(f.sheet.length, 1);
   });
 });
 

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { handleHealth } from '../../functions/api/health.ts';
+import { RATE_KEY, rateLimitDb } from '../helpers/d1-rate-limits.mjs';
 
 const SECRET_VALUES = {
   TURNSTILE_SECRET_KEY: 'ts-secret-value',
@@ -15,6 +16,7 @@ const SECRET_VALUES = {
   GIFTAID_SHEETS_WEBHOOK_URL: 'https://script.google.com/macros/s/giftaid/exec',
   GIFTAID_SHEETS_WEBHOOK_SECRET: 'giftaid-secret-value',
   GIFTAID_NOTIFY_EMAIL: ['giftaid', 'example.net'].join('@'),
+  RATE_LIMIT_KEY: RATE_KEY,
 };
 const get = (env, method = 'GET') => handleHealth(new Request('https://mercywelfaretrust.com/api/health', { method }), env);
 
@@ -22,15 +24,17 @@ describe('GET /api/health (T-035)', () => {
   it('reports every part not configured when nothing is set', async () => {
     const res = await get({});
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { status: 'ok', contactForm: 'not-configured', giftAidForm: 'not-configured', failureAlerts: 'not-configured' });
+    assert.deepEqual(await res.json(), { status: 'ok', contactForm: 'not-configured', giftAidForm: 'not-configured', failureAlerts: 'not-configured', rateLimit: 'not-configured' });
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-robots-tag'), 'noindex');
   });
 
   it('reports ready when everything is set, and never includes a setting value', async () => {
-    const res = await get(SECRET_VALUES);
+    const db = rateLimitDb();
+    const res = await get({ ...SECRET_VALUES, RATE_LIMIT_DB: db });
+    assert.equal(db.calls, 0, 'the database is never asked');
     const text = await res.text();
-    assert.deepEqual(JSON.parse(text), { status: 'ok', contactForm: 'ready', giftAidForm: 'ready', failureAlerts: 'ready' });
+    assert.deepEqual(JSON.parse(text), { status: 'ok', contactForm: 'ready', giftAidForm: 'ready', failureAlerts: 'ready', rateLimit: 'ready' });
     for (const value of Object.values(SECRET_VALUES)) assert.ok(!text.includes(value), 'value leaked');
   });
 

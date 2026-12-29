@@ -46,7 +46,7 @@ Cloudflare → Workers & Pages → the project → **Settings → Variables and 
 `/api/health` then reports `"failureAlerts":"ready"`. The runbook for each alert is in `specs/09` §6.
 
 ## "Email me a copy" (T-012)
-Visitors can tick "Email me a copy" to get a copy of their own message, sent through the same Gmail setup as the contact form. It needs Gmail (`docs/GMAIL-SETUP.md`), Turnstile (`docs/TURNSTILE-SETUP.md`) and rate limiting (#134). To switch it on, set `CONTACT_COPY_ENABLED` to `true` in both places:
+Visitors can tick "Email me a copy" to get a copy of their own message, sent through the same Gmail setup as the contact form. It needs Gmail (`docs/GMAIL-SETUP.md`), Turnstile (`docs/TURNSTILE-SETUP.md`) and rate limiting (`docs/RATE-LIMITING.md`): without a working rate limit no copy is sent, even when the box is ticked. To switch it on, set `CONTACT_COPY_ENABLED` to `true` in both places:
 - **Cloudflare**, as a Text variable: the function may send copies.
 - **GitHub** → Settings → Secrets and variables → Actions → Variables: the form shows the box from the next deployment, when `TURNSTILE_SITE_KEY` is also set.
 
