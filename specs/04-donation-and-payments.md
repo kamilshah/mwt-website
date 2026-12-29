@@ -12,11 +12,11 @@
 > Inherits all rules in `specs/constitution.md`. Never include a UK street address or postcode; use `info@mercywelfaretrust.com` as the only public email and `https://mercywelfaretrust.com` as the canonical domain.
 
 ## 1. Giving channels
-Online checkout was designed with the owner on 2026-12-02 (`03` REQ-PAY-001) and is **being built, switched off** (T-051 to T-058); nothing goes live until the Treasurer supplies the PayPal keys and amounts (T-058). JustGiving and MuslimGiving stay deferred.
+Online checkout was designed with the owner on 2026-12-02 (`03` REQ-PAY-001) and is **built and switched off** (T-051 to T-058), apart from the `/donate/thank-you` page (T-055) and refunds (#178). The sandbox trial (#201) comes next. Nothing goes live until the Treasurer supplies the PayPal keys and amounts (T-058). JustGiving and MuslimGiving stay deferred.
 
 | Channel | Purpose | Reference format | Receipt process |
 |---|---|---|---|
-| PayPal (website) | One-off online gifts to one or more funds (basket); PayPal or card (owner, 2026-12-02, REQ-PAY-001; planned, T-051 to T-058) | PayPal capture ID, recorded per fund line in the Donations tab | charity receipt email from Apps Script plus PayPal's own receipt |
+| PayPal (website) | One-off online gifts to one or more funds (basket); PayPal or card (owner, 2026-12-02, REQ-PAY-001; built and switched off) | PayPal capture ID, recorded per fund line in the Donations tab | charity receipt email from its own connected account (§3) plus PayPal's own receipt |
 | Bank transfer / standing order (Santander UK) | One-off or monthly giving | fund name as the reference (Treasurer, 2026-12-02); account details on `/bank-transfer/` (`lib/site.ts` `BANK_DETAILS`, approved 2026-12-01) | email `info@mercywelfaretrust.com` |
 | JustGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 | MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
@@ -49,8 +49,8 @@ Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051 and T-10
 1. Selection: amount buttons (figures `[TBD – Treasurer]`) or "Other"; Fidyah and Kaffarah by the £7-per-day calculator.
 2. Basket: several funds, kept in the browser (fund slug and amount only).
 3. Checkout (`/donate/basket/`): optional title, name, email and home address with country (all required, owner 2026-12-02), optional phone number (owner 2026-12-06), unticked email marketing opt-in, unticked "no post" opt-out (updates and appeals by post otherwise), optional Gift Aid declaration (`05` §2–§3), 2% contribution box ticked by default. The next step shows the contribution and total from the server beside the PayPal and card buttons (owner 2026-12-06, #131; built, T-104, and hidden while online payment is off).
-4. Server: amounts recalculated from `content/funds.json`, PayPal order created, captured and verified; one row per fund line written to the Donations tab; HTML receipt emailed from the charity's own connected account through `NotificationSender` (#126; planned).
-   - Order creation, capture and verification are built (T-087, #161; `docs/DONATION-WORKFLOW.md`) but off until they are connected to the ledger adapter (#164) and online payment is switched on. The optional donor contribution is `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review), worked out on the server and never described as PayPal's fee. Sandbox by default; live only with `PAYPAL_MODE=live` and the owner's `PAYPAL_LIVE_APPROVED=true` (#129).
+4. Server: amounts recalculated from `content/funds.json`, PayPal order created, captured and verified; one row per fund line written to the Donations tab; HTML receipt emailed from the charity's own connected account through `NotificationSender` (#126; built, T-088 and T-089).
+   - Order creation, capture and verification are built (T-087, #161; `docs/DONATION-WORKFLOW.md`) and connected to the ledger and the encrypted store (T-106). They stay off until their settings exist and online payment is switched on. The optional donor contribution is `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review), worked out on the server and never described as PayPal's fee. Sandbox by default; live only with `PAYPAL_MODE=live` and the owner's `PAYPAL_LIVE_APPROVED=true` (#129).
 5. Confirmation: the basket page itself says the donation is paid, with the funds and amounts (T-104). A separate `/donate/thank-you` page is planned (T-055).
 - **Live payments need two independent switches (owner, 2026-12-06, #129).** Sandbox is the default. The live PayPal API is used only when all of these hold; any other combination is a configuration error and no PayPal call is made, with the one exception below for checking earlier payments:
   - online payment is on: `onlinePayment` is `true` in `content/checkout.json`, changed only through a pull request the Treasurer reviews;
@@ -71,7 +71,7 @@ Draft wording: `02-content-migration.md` §5a (`/100-donation-policy`). Link it 
 
 ## 6. Reconciliation and reporting
 - CSV columns: date, channel, fund code, amount, Gift Aid flag, reference (no donor PII)
-- Online donations (planned): the private Donations tab also holds donor name, email, home address and country, email marketing consent, postal opt-out, fee covered and the PayPal capture ID (owner, 2026-12-02), and the phone number if given (owner, 2026-12-06). Retention: `05` §5; reports and exports drawn from it stay counts and totals only (REQ-REPORT-001).
+- Online donations (built and switched off): the private Donations tab also holds donor name, email, home address and country, email marketing consent, postal opt-out, fee covered and the PayPal capture ID (owner, 2026-12-02), and the phone number if given (owner, 2026-12-06). Retention: `05` §5; reports and exports drawn from it stay counts and totals only (REQ-REPORT-001).
 - Frequency and owner:
 
 ## 7. Open questions
