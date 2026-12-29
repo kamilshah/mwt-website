@@ -158,7 +158,7 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
 - **Trial restriction (server-side):**
   - `RECEIPT_MODE`: receipts go to any donor only when it is exactly `live`. Unset or any other value means restricted. Setting it to `live` needs the owner's approval.
   - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
-- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. **Not built yet:** the owner's menu for settling an uncertain receipt (#193). Isolated trial testing needs the test mailbox and OAuth client (#132).
+- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. The owner settles an uncertain receipt from the "Donation recovery" menu (T-101, #193). Isolated trial testing needs the test mailbox and OAuth client (#132).
 
 ## PayPal order, capture and webhook (T-087, #161)
 Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
