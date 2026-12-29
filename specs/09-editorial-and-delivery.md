@@ -71,7 +71,7 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 - [x] CSpell — `npm run spellcheck` (the same all-files command CI runs, so `.gs` and other files are checked locally too)
 - [x] Type check, lint, build — `npm run typecheck`, `npm run lint`, `npm run build`
 - [x] Unit and component tests — `npm test` (Vitest + `node:test` in `tests/unit/`)
-- [x] End-to-end tests — `npm run test:e2e` locally (builds first); in CI the `e2e` job runs `npx playwright test` on the build job's artifact, so the tested site is the deployed site
+- [x] End-to-end tests — `npm run test:e2e` locally (builds first); in CI the `e2e` job runs `npx playwright test` on the build job's artifact, so the tested site is the deployed site. The donation journeys (T-106) are the exception: checkout is switched off on the deployed site, so they use a second local build of the same code with it switched on (`tests/e2e/journey-site.mjs`), which is never packaged or deployed
 - [x] Spec lint — `npm run spec:lint` (also part of `npm test`)
 - [x] Image upload check — `npm run images:check`
 - [x] Content page check — `npm run content:check` (front matter and body rules)

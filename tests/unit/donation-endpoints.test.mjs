@@ -16,6 +16,7 @@ import { submissionRefs } from '../../lib/donation/submission.ts';
 import { applyEvent, paypalRequestId } from '../../lib/donation/workflow.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
 import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody, newSubmissionId, pricedFixture } from '../helpers/donation-fixtures.mjs';
+import { LEDGER_ENV } from '../helpers/donations-apps-script.mjs';
 import { ACCESS_TOKEN, CLIENT_SECRET, ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
@@ -203,7 +204,7 @@ describe('POST /api/donate/order', () => {
     const body = orderBody();
     // The real content (online payment off) is covered by the next test.
     const cases = [
-      [ENV, { ledgerFor: () => null }], // not connected to the ledger adapter (#164): default
+      [ENV, { ledgerFor: () => null }], // the donations Sheet isn't configured
       [ENV, { storeFor: () => null }], // nowhere to hold the donor's details
       [{ ...ENV, PAYPAL_MODE: 'live' }, {}], // live mode without the owner's approval
       [{ ...ENV, PAYPAL_LIVE_APPROVED: 'true' }, {}],
@@ -373,8 +374,8 @@ describe('POST /api/donate/order: the same submission twice', () => {
   });
 });
 
-describe('default wiring (no ledger adapter yet)', () => {
-  it('every endpoint answers 503 before any network call, as deployed today', async () => {
+describe('default wiring', () => {
+  it('with the donations Sheet not configured, every endpoint answers 503 before any network call, as deployed today', async () => {
     const original = globalThis.fetch;
     globalThis.fetch = async () => {
       throw new Error('no network call may be made');
@@ -400,6 +401,22 @@ describe('default wiring (no ledger adapter yet)', () => {
       assert.deepEqual(result.map((r) => r.status), [503, 503, 503]);
     } finally {
       globalThis.fetch = original;
+    }
+  });
+
+  it('an order needs the donations Sheet and the encrypted store, each set properly (T-106)', async () => {
+    const store = { DONATION_STORE_DB: localD1(), DONATION_STORE_KEY: `1:${Buffer.alloc(32, 7).toString('base64')}` };
+    const fetch = async () => assert.fail('no network call may be made');
+    for (const [env, missing] of [
+      [store, 'ledger'],
+      [{ ...LEDGER_ENV, ...store, DONATION_LEDGER_URL: 'https://example.org/exec' }, 'ledger'],
+      [{ ...LEDGER_ENV, ...store, DONATION_LEDGER_SECRET: undefined }, 'ledger'],
+      [LEDGER_ENV, 'details store'],
+      [{ ...LEDGER_ENV, ...store, DONATION_STORE_KEY: '1:short' }, 'details store'],
+      [{ ...LEDGER_ENV, ...store, DONATION_STORE_DB: undefined }, 'details store'],
+    ]) {
+      const { result, lines } = await captureLogs(() => handleOrder(post('/api/donate/order', orderBody()), { ...ENV, ...env }, { fetch, settings: READY_SETTINGS }));
+      assert.deepEqual([result.status, lines], [503, [`[donate/order] not configured: ${missing} (status 503)`]]);
     }
   });
 });
