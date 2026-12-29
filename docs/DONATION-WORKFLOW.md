@@ -214,7 +214,7 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 - **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
 - **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
 - **PayPal's script in the browser** (`lib/donation/paypalScript.ts`, `components/donation/usePayPalScript.ts`; T-105): loaded on the basket page only, and only while online payment is on (`specs/09` §7). If it can't be loaded within 15 seconds, the donor is told and offered bank transfer.
-- **Not built here:** checkout wiring and the connection to the ledger adapter (#164). The receipt step (#163) and the retry processor (#165) are built but not connected. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
+- **Not built here:** the connection of these functions to the ledger adapter (#164). The checkout page (T-104) and the scheduled run, with the receipt step and the retry processor (T-096), are built. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
 
 ## The encrypted temporary store (T-102, #194)
 Donor details wait here between checkout and the permanent record. The contract is `lib/donation/temporaryStore.ts` and the Cloudflare D1 adapter is `lib/donation/d1Store.ts`. Neither contains anything specific to this charity, so both can move to another project or be replaced by another store. No database or key exists yet: the owner creates them before the trial.
@@ -410,10 +410,9 @@ The four new columns are added after "Claimed in" on the first online row; exist
 
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
-- Checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
+- Connecting the order, capture and webhook functions (#161) to the ledger adapter and the encrypted store (#164). Until then they answer 503.
 - Saving the Gift Aid declaration made at checkout (#225). Recording only stores its reference.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
-- Checkout wiring (#164).
 - Setting up the scheduler (T-096, #188; built, `docs/DONATION-RECOVERY.md`). It stays off until the owner starts it.
 - Sending the alerts on a schedule. The alerts and their delivery by email (T-100) are built, but the scheduler doesn't send them.
 
