@@ -93,7 +93,7 @@ export default function TurnstileWidget({
           <p>The verification check could not load. Check your connection, then try it again.</p>
           <button
             type="button"
-            className="button button--ghost"
+            className="button"
             onClick={() => {
               setFailed(false);
               setAttempt((n) => n + 1);

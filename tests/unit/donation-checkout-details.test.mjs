@@ -15,7 +15,7 @@ import { submissionRefs } from '../../lib/donation/submission.ts';
 import { applyEvent } from '../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
-import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody, pricedFixture } from '../helpers/donation-fixtures.mjs';
+import { BASKET, CATALOGUE, DONOR, NO_RATE, READY_SETTINGS, checkoutBody, pricedFixture } from '../helpers/donation-fixtures.mjs';
 import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
 import { ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
 import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
@@ -82,8 +82,8 @@ describe('checkout: saving the donor’s details (T-097, #189)', () => {
         donor: { ...DONOR, emailUpdates: true, noPost: false },
         order: {
           lines: [
-            { slug: 'fund-a', name: 'Fund A', code: 'SYN-A', amountPence: 2500 },
-            { slug: 'fund-b', name: 'Fund B', code: 'SYN-B', amountPence: 1000 },
+            { slug: 'fund-a', name: 'Fund A', code: 'SYN-A', amountPence: 2500, ...NO_RATE },
+            { slug: 'fund-b', name: 'Fund B', code: 'SYN-B', amountPence: 1000, ...NO_RATE },
           ],
           contributionPence: 70,
           giftAid: { claimed: true, wording: DECLARATION_VERSION },
@@ -306,8 +306,8 @@ describe('the recorder’s details source (T-097, #189)', () => {
   };
 
   /** Places an order and moves its payment to the given outcome. */
-  async function paid(w, body, outcome) {
-    const { body: made, status } = await w.order(body);
+  async function paid(w, body, outcome, over) {
+    const { body: made, status } = await w.order(body, over);
     assert.equal(status, 200);
     let item = await w.ledger.get(made.workRef);
     if (outcome === 'capture-verified') {
@@ -323,7 +323,7 @@ describe('the recorder’s details source (T-097, #189)', () => {
     assert.deepEqual(await storedDetailsSource(w.store)(item), {
       donor: { ...DONOR, emailUpdates: true, noPost: false },
       paymentDate: NOW + 2,
-      lines: BASKET.map((l, i) => ({ ...l, name: CATALOGUE.funds[i].name, code: CATALOGUE.funds[i].code })),
+      lines: BASKET.map((l, i) => ({ ...l, name: CATALOGUE.funds[i].name, code: CATALOGUE.funds[i].code, ...NO_RATE })),
       contributionPence: 70,
       giftAid: { claimed: true, reference: null },
     });
@@ -360,6 +360,33 @@ describe('the recorder’s details source (T-097, #189)', () => {
     assert.equal(script.sheets.Donations.data.length, 1 + 2 * BASKET.length);
   });
 
+  it('a rate that changes after checkout never alters the donation, its record or a retry (T-111, #180)', async () => {
+    const w = world();
+    const secret = 'test-giftaid-secret';
+    const script = loadDonationsScript({ clock: { now: NOW } });
+    const ga = loadGiftAidScript({ secret, now: NOW, rows: [], donations: null });
+    script.context.setup();
+    const { recorder } = donationRecorder(
+      { ...LEDGER_ENV, GIFTAID_SHEETS_WEBHOOK_URL: GIFTAID_URL, GIFTAID_SHEETS_WEBHOOK_SECRET: secret },
+      (url, init) => (url === GIFTAID_URL ? ga.fetch(url, init) : script.fetch(url, init)),
+      { now: () => NOW, details: storedDetailsSource(w.store) },
+    );
+    const at = (dailyRateGbp) => ({ catalogue: { funds: [...CATALOGUE.funds, { slug: 'daily', name: 'Daily Fund', code: 'SYN-D', dailyRateGbp }] } });
+    const body = checkoutBody({ lines: [{ slug: 'daily', amountPence: 2800 }, BASKET[0]] });
+    const today = at(7);
+    const item = await paid(w, body, 'capture-verified', today);
+    today.catalogue.funds.at(-1).dailyRateGbp = 14; // 2800 would now be 2 days
+
+    const { lines } = await storedDetailsSource(w.store)(item);
+    assert.deepEqual(lines.map((l) => [l.slug, l.amountPence, l.dailyRatePence, l.days]), [['daily', 2800, 700, 4], ['fund-a', 2500, null, null]]);
+    for (let i = 0; i < 2; i++) assert.deepEqual(await recorder.record(item), { status: 'done', ref: item.workRef });
+    const [headers, ...rows] = script.sheets.Donations.data;
+    const cells = (name) => rows.map((r) => r[headers.indexOf(name)]);
+    assert.deepEqual([cells('Fund slug'), cells('Amount (£)'), cells('Daily rate (£)'), cells('Days')], [['daily', 'fund-a'], [28, 25], [7, ''], [4, '']]);
+
+    assert.equal((await w.order(body, today)).status, 409, 'the same form at the new rate is a new donation');
+  });
+
   it('refuses anything over the longest values', () => {
     for (const [field, value] of Object.entries(LONGEST)) {
       const r = readCheckoutInput(checkoutBody({ giftAid: false, declaration: false, donor: { ...LONGEST, [field]: `${value}${field === 'email' ? 'g' : 'x'}` } }));
@@ -389,6 +416,13 @@ describe('stored contents are checked when read back (T-097, #189)', () => {
       (c) => (c.order.lines = []),
       (c) => (c.order.lines[0].amountPence = 0),
       (c) => (c.order.lines[0].code = null),
+      (c) => delete c.order.lines[0].days,
+      (c) => (c.order.lines[0].days = 5),
+      (c) => (c.order.lines[0].dailyRatePence = 500),
+      (c) => Object.assign(c.order.lines[0], { dailyRatePence: 500, days: 4 }),
+      (c) => Object.assign(c.order.lines[0], { dailyRatePence: 5000, days: 0.5 }),
+      (c) => Object.assign(c.order.lines[0], { dailyRatePence: '500', days: 5 }),
+      (c) => Object.assign(c.order.lines[0], { amountPence: 367, dailyRatePence: 1, days: 367 }),
       (c) => (c.order.contributionPence = -1),
       (c) => (c.order.giftAid.wording = null),
       (c) => (c.order.giftAid.claimed = false),

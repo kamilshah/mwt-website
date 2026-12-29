@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   addLine,
   BASKET_KEY,
-  coverFeePence,
   formatPence,
   giftAidPence,
   loadBasket,
@@ -58,28 +57,10 @@ describe('basket lines', () => {
   });
 });
 
-describe('Gift Aid and the processing fee', () => {
+describe('Gift Aid', () => {
   it('Gift Aid is 25% of the donations', () => {
     expect(giftAidPence(2000)).toBe(500);
     expect(giftAidPence(1001)).toBe(250);
-  });
-
-  it('offers no fee until the Treasurer sets the rate', () => {
-    expect(coverFeePence(2000, null)).toBeNull();
-  });
-
-  it('adds enough that the charity still receives the full donation after a percentage plus fixed fee', () => {
-    const fee = { percent: 2.9, fixedGbp: 0.3 };
-    const extra = coverFeePence(2000, fee)!;
-    const gross = 2000 + extra;
-    const charged = Math.round(gross * 0.029 + 30);
-    expect(gross - charged).toBeGreaterThanOrEqual(2000);
-    expect(gross - charged).toBeLessThanOrEqual(2001);
-  });
-
-  it('refuses nonsense rates', () => {
-    expect(coverFeePence(2000, { percent: 100, fixedGbp: 0 })).toBeNull();
-    expect(coverFeePence(2000, { percent: -1, fixedGbp: 0 })).toBeNull();
   });
 });
 

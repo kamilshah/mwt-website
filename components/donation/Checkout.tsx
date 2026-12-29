@@ -1,15 +1,16 @@
 'use client';
 
 // T-051: the basket and checkout form (REQ-PAY-001). Name, email and home address are required from every donor
-// (owner, 2026-12-02) for receipts and, unless they opt out, updates and appeals by post. Payment is not built yet (T-052): the form checks the
-// details and then explains how to give today. Personal details stay in this component's memory only:
-// they are never written to browser storage, put in a URL or sent anywhere by this page.
+// (owner, 2026-12-02) for receipts and, unless they opt out, updates and appeals by post. While online payment is off, the
+// form checks the details and explains how to give today, and sends nothing. While it is on (T-104, #196), the details
+// go to the site's own order endpoint, and the next step shows the server's total with PayPal's buttons.
+// Personal details stay in this component's memory: never in browser storage or a URL.
 import Link from 'next/link';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import TurnstileWidget, { TURNSTILE_SITE_KEY } from '@/components/forms/TurnstileWidget';
 import {
   type BasketLine,
   type CheckoutSettings,
-  coverFeePence,
   formatPence,
   giftAidPence,
   parseAmount,
@@ -19,9 +20,11 @@ import {
 } from '@/lib/donation/basket';
 import { DECLARATION, DECLARATION_NOTES, RETENTION_NOTE } from '@/lib/giftaid/declaration';
 import { GIFT_AID_TITLES } from '@/lib/giftaid/validate';
-import { type DonorErrors, type DonorField, type DonorValues, EMPTY_DONOR, normaliseDonor, UK, validateDonor } from '@/lib/donation/donor';
-import { CONTACT_EMAIL, SITE_NAME } from '@/lib/site';
+import { type DonorErrors, type DonorField, type DonorValues, EMPTY_DONOR, normaliseDonor, normalisePhone, phoneError, UK, validateDonor } from '@/lib/donation/donor';
+import { SITE_NAME } from '@/lib/site';
+import { ContactLink, OrderReview, PayPalFailed, PaymentChecking, PaymentNotice, PaymentPaid } from './PaymentSteps';
 import { useBasket } from './useBasket';
+import { ASK_AFTER_MS, useDonation } from './useDonation';
 import { usePayPalScript } from './usePayPalScript';
 
 type FundRef = { slug: string; name: string; path: string; dailyRateGbp?: number };
@@ -44,6 +47,17 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return copy;
 }
 
+/** What is wrong with one fund's amount, or null. The server checks the same (lib/donation/pricing.ts). */
+function amountProblem(pence: number | null, minPence: number, dailyRateGbp?: number): string | null {
+  // A fund priced by the day has no minimum gift, but must be whole days.
+  const ratePence = dailyRateGbp ? toPence(dailyRateGbp) : null;
+  if (ratePence) {
+    const whole = pence !== null && pence >= ratePence && pence % ratePence === 0 && pence <= ratePence * 366;
+    return whole ? null : `Enter an amount for whole days at ${formatPence(ratePence)} per day, from 1 to 366 days.`;
+  }
+  return pence !== null && pence >= minPence ? null : `Enter an amount of at least ${formatPence(minPence)}.`;
+}
+
 export default function Checkout({ funds, settings }: { funds: FundRef[]; settings: CheckoutSettings }) {
   const { lines, ready, update } = useBasket(funds.map((f) => f.slug));
   const [values, setValues] = useState<DonorValues>(EMPTY_DONOR);
@@ -52,19 +66,39 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
   const [noPost, setNoPost] = useState(false);
   const [giftAid, setGiftAid] = useState(false);
   const [declaration, setDeclaration] = useState(false);
-  // Owner's decision (2026-12-02): ticked by default, with the fee and total always shown by the button.
-  const [coverFee, setCoverFee] = useState(true);
+  const [phone, setPhone] = useState('');
+  // Owner's decision (2026-12-06, #131): ticked by default, one tap to untick.
+  const [contribution, setContribution] = useState(true);
+  const [token, setToken] = useState('');
+  const [resetSignal, setResetSignal] = useState(0);
+  const [needsCheck, setNeedsCheck] = useState(false);
+  const onToken = useCallback((t: string) => {
+    setToken(t);
+    if (t) setNeedsCheck(false);
+  }, []);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
-  const paypal = usePayPalScript(settings.onlinePayment);
+  const online = settings.onlinePayment;
+  const paypal = usePayPalScript(online);
+  const { step, notice, sending, ...donation } = useDonation({ online, funds: funds.map((f) => f.slug), onPaid: () => update([]), onDetails: setErrors });
+
+  // Problems are listed at the top of a long form, and the form comes back after another step: take the reader there.
+  const summary = useRef<HTMLDivElement>(null);
+  const basketHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (Object.keys(errors).length) summary.current?.focus();
+  }, [errors]);
+  const lastStep = useRef(step.name);
+  useEffect(() => {
+    if (step.name === 'form' && lastStep.current !== 'form' && !notice) basketHeading.current?.focus();
+    lastStep.current = step.name;
+  }, [step.name, notice]);
 
   const fundsBySlug = new Map(funds.map((f) => [f.slug, f]));
   const minPence = settings.minimumGiftGbp ? toPence(settings.minimumGiftGbp) : 1;
-  const donation = totalPence(lines);
-  const fee = coverFeePence(donation, settings.processingFee);
-  const total = donation + (coverFee && fee ? fee : 0);
+  const basketTotal = totalPence(lines);
 
   const set = (key: keyof DonorValues) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [key]: e.target.value }));
@@ -73,15 +107,10 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
   function changeAmount(line: BasketLine, text: string) {
     setEdits((e) => ({ ...e, [line.slug]: text }));
-    // A fund priced by the day has no minimum gift, but must be whole days: the server checks the same (lib/donation/pricing.ts).
-    const dailyRate = fundsBySlug.get(line.slug)?.dailyRateGbp;
-    const ratePence = dailyRate ? toPence(dailyRate) : null;
-    const pence = parseAmount(text, ratePence ?? minPence);
-    if (pence === null || (ratePence && (pence % ratePence !== 0 || pence > ratePence * 366))) {
-      const message = ratePence
-        ? `Enter an amount for whole days at ${formatPence(ratePence)} per day, from 1 to 366 days.`
-        : `Enter an amount of at least ${formatPence(minPence)}.`;
-      setLineErrors((e) => ({ ...e, [line.slug]: message }));
+    const pence = parseAmount(text);
+    const problem = amountProblem(pence, minPence, fundsBySlug.get(line.slug)?.dailyRateGbp);
+    if (problem || pence === null) {
+      setLineErrors((e) => ({ ...e, [line.slug]: problem ?? '' }));
       return;
     }
     setLineErrors((e) => without(e, line.slug));
@@ -96,14 +125,54 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const found: Errors = validateDonor(normaliseDonor(values), { giftAid, declared: declaration });
+    if (sending) return;
+    const donor = normaliseDonor(values);
+    const found: Errors = validateDonor(donor, { giftAid, declared: declaration });
+    const badPhone = phoneError(normalisePhone(phone));
+    if (badPhone) found.phone = badPhone;
+    // A basket saved before the minimum gift or a daily rate changed can hold an amount that is refused today.
+    const stale = Object.fromEntries(
+      lines.flatMap((l) => {
+        const problem = amountProblem(l.amountPence, minPence, fundsBySlug.get(l.slug)?.dailyRateGbp);
+        return problem ? [[l.slug, problem]] : [];
+      }),
+    );
+    const badLines = { ...stale, ...lineErrors };
+    setLineErrors(badLines);
     if (!lines.length) found.basket = 'Your basket is empty. Add a fund before you check out.';
-    else if (Object.keys(lineErrors).length) found.basket = 'Check the amounts in your basket.';
+    else if (Object.keys(badLines).length) found.basket = 'Check the amounts in your basket.';
     setErrors(found);
-    setChecked(Object.keys(found).length === 0);
+    const good = Object.keys(found).length === 0;
+    setChecked(good);
+    if (!good || !online) return;
+    if (TURNSTILE_SITE_KEY && !token) {
+      setNeedsCheck(true);
+      return;
+    }
+    const answers = { lines, contribution, donor: { ...donor, phone: normalisePhone(phone) }, giftAid, declaration: giftAid && declaration, emailUpdates: marketing, noPost };
+    void donation.start(answers, token).then(() => {
+      // A verification token can only be used once.
+      setToken('');
+      setResetSignal((n) => n + 1);
+    });
   }
 
   if (!ready) return <p>Loading your basket…</p>;
+
+  if (step.name === 'review')
+    return (
+      <OrderReview
+        order={step.order}
+        paypal={paypal}
+        notice={notice}
+        onApprove={() => donation.approved(step.order)}
+        onCancel={donation.cancelled}
+        onError={donation.paypalProblem}
+        onBack={donation.backToForm}
+      />
+    );
+  if (step.name === 'checking') return <PaymentChecking asking={step.tries < ASK_AFTER_MS.length} onAsk={() => donation.askNow(step.workRef, step.order)} />;
+  if (step.name === 'paid') return <PaymentPaid order={step.order} />;
 
   const errorList = Object.entries(errors) as [DonorField | 'basket', string][];
   const describe = (key: DonorField) => (errors[key] ? `checkout-${key}-error` : undefined);
@@ -132,7 +201,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
   return (
     <form onSubmit={onSubmit} noValidate className="checkout">
       {errorList.length > 0 ? (
-        <div role="alert" className="error-summary">
+        <div role="alert" className="error-summary" ref={summary} tabIndex={-1}>
           <h2>There is a problem</h2>
           <ul>
             {errorList.map(([key, msg]) => (
@@ -145,7 +214,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
       ) : null}
 
       <section className="card" aria-labelledby="basket-heading">
-        <h2 id="basket-heading">Your donations</h2>
+        <h2 id="basket-heading" ref={basketHeading} tabIndex={-1}>Your donations</h2>
         {lines.length ? (
           <>
             <ul className="basket">
@@ -189,7 +258,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
               })}
             </ul>
             <p className="basket__total">
-              Donations: <strong>{formatPence(donation)}</strong>
+              Donations: <strong>{formatPence(basketTotal)}</strong>
             </p>
           </>
         ) : (
@@ -219,6 +288,22 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
           {fieldError('title')}
         </div>
         {DETAIL_FIELDS.map(input)}
+        <div className="field">
+          <label htmlFor="checkout-phone">Phone number (optional)</label>
+          <input
+            id="checkout-phone"
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setChecked(false);
+            }}
+            aria-invalid={!!errors.phone}
+            aria-describedby={describe('phone')}
+          />
+          {fieldError('phone')}
+        </div>
         <fieldset className="checkout__address">
           <legend>Your home address</legend>
           <div className="field">
@@ -257,7 +342,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
         <div className="field field--checkbox">
           <input id="checkout-giftaid" type="checkbox" checked={giftAid} onChange={(e) => setGiftAid(e.target.checked)} />
           <label htmlFor="checkout-giftaid">
-            Boost my donation by 25% with Gift Aid{donation ? ` (adds ${formatPence(giftAidPence(donation))} at no cost to me)` : ''}
+            Boost my donation by 25% with Gift Aid{basketTotal ? ` (adds ${formatPence(giftAidPence(basketTotal))} at no cost to me)` : ''}
           </label>
         </div>
         {giftAid ? (
@@ -284,36 +369,45 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
 
       <section className="card checkout__pay" aria-labelledby="pay-heading">
         <h2 id="pay-heading">Payment</h2>
-        {fee ? (
+        {online && settings.donorContributionPercent ? (
           <div className="field field--checkbox">
-            <input id="checkout-fee" type="checkbox" checked={coverFee} onChange={(e) => setCoverFee(e.target.checked)} />
-            <label htmlFor="checkout-fee">
-              Add {formatPence(fee)} to cover the payment processing fee, so the charity receives your full donation
+            <input id="checkout-contribution" type="checkbox" checked={contribution} onChange={(e) => setContribution(e.target.checked)} />
+            <label htmlFor="checkout-contribution">
+              Add {settings.donorContributionPercent}% to my donation as a contribution to processing costs
             </label>
           </div>
         ) : null}
-        <p className="checkout__total">
-          Total to pay: <strong>{formatPence(total)}</strong>
-          {fee && coverFee ? ` (donations ${formatPence(donation)} + processing fee ${formatPence(fee)})` : ''}
-        </p>
+        {online ? (
+          <p>You will see your total on the next step, before you pay.</p>
+        ) : (
+          <p className="checkout__total">
+            Total to pay: <strong>{formatPence(basketTotal)}</strong>
+          </p>
+        )}
+        <PaymentNotice notice={notice} />
+        {online && paypal !== 'failed' ? <TurnstileWidget onToken={onToken} resetSignal={resetSignal} action="donate" /> : null}
+        {needsCheck ? (
+          <p role="alert" className="field-error">
+            Please complete the verification check.
+          </p>
+        ) : null}
         {paypal === 'failed' ? null : (
-          <button type="submit" className="button button--large">
-            Continue to payment
+          <button type="submit" className="button button--large" aria-disabled={sending}>
+            {sending ? 'Please wait…' : 'Continue to payment'}
           </button>
         )}
         <div role="status" aria-live="polite">
+          {sending ? <p className="note">Preparing your payment…</p> : null}
           {paypal === 'failed' ? (
             <p className="note">
-              We can’t reach PayPal at the moment, so you can’t pay online. Nothing has been charged. You can try again later, or
-              give now by <Link href="/bank-transfer/">bank transfer or standing order</Link>, using each fund’s name as the
-              reference. For help, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+              <PayPalFailed />
             </p>
           ) : null}
-          {checked && !settings.onlinePayment ? (
+          {checked && !online ? (
             <p className="note">
               Thank you. Online payment is not switched on yet, so nothing has been sent or charged. You can give now by{' '}
               <Link href="/bank-transfer/">bank transfer or standing order</Link>, using each fund’s name as the reference. For
-              help, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+              help, email <ContactLink />.
             </p>
           ) : null}
         </div>

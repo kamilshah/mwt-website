@@ -6,13 +6,14 @@
 // Relative imports only, so Node can run it in tests and Cloudflare can run it in a function.
 
 import { type DonorErrors, normaliseDonor, normalisePhone, phoneError, validateDonor } from './donor.ts';
-import type { PricedOrder } from './pricing.ts';
+import { type PricedLine, type PricedOrder, validDailyRate } from './pricing.ts';
 import type { DetailsSource, DonorDetails } from './recording.ts';
 import { isSubmissionId } from './submission.ts';
 import type { DetailsRef, TemporaryStore } from './temporaryStore.ts';
 import type { WorkItem, WorkflowEvent } from './workflow.ts';
 
-export type StoredLine = { slug: string; name: string; code: string; amountPence: number };
+/** Includes the daily rate and days used, so later steps never work them out from today's rate (T-111, #180). */
+export type StoredLine = PricedLine;
 
 export type CheckoutDetails = {
   v: 1;
@@ -92,7 +93,7 @@ export function checkoutDetails(input: CheckoutInput, order: PricedOrder, wordin
     v: 1,
     donor: input.donor,
     order: {
-      lines: order.lines.map(({ slug, name, code, amountPence }) => ({ slug, name, code, amountPence })),
+      lines: order.lines.map((l) => ({ ...l })),
       contributionPence: order.contributionPence,
       giftAid: { claimed: input.giftAid, wording: input.giftAid ? wording : null },
     },
@@ -109,8 +110,9 @@ export function parseCheckoutDetails(value: unknown): CheckoutDetails | null {
   const { lines, giftAid } = order;
   if (!Array.isArray(lines) || lines.length === 0 || !isPence(order.contributionPence, 0)) return null;
   for (const l of lines) {
-    if (!isRecord(l) || !hasExactly(l, ['slug', 'name', 'code', 'amountPence']) || !isPence(l.amountPence, 1)) return null;
+    if (!isRecord(l) || !hasExactly(l, ['slug', 'name', 'code', 'amountPence', 'dailyRatePence', 'days']) || !isPence(l.amountPence, 1)) return null;
     if (typeof l.slug !== 'string' || typeof l.name !== 'string' || typeof l.code !== 'string') return null;
+    if (!validDailyRate(l as StoredLine)) return null;
   }
   if (!isRecord(giftAid) || !hasExactly(giftAid, ['claimed', 'wording'])) return null;
   if (giftAid.claimed === true ? typeof giftAid.wording !== 'string' : !(giftAid.claimed === false && giftAid.wording === null)) return null;

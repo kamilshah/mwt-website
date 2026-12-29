@@ -91,7 +91,7 @@ var DONATION_HEADERS = [
   'PayPal order ID', 'Title', 'First name', 'Surname', 'Email', 'Phone', 'House name or number', 'Street', 'Town or city',
   'Postcode', 'Country', 'Email updates', 'No post', 'Fund', 'Fund code', 'Fund slug', 'Amount (£)', 'Currency',
   'Donor fee contribution (£)', 'Donation total (£)', 'PayPal fee (£)', 'Net amount received (£)', 'Gift Aid',
-  'Gift Aid declaration', 'Channel', 'Notes',
+  'Gift Aid declaration', 'Channel', 'Notes', 'Daily rate (£)', 'Days',
 ];
 var DN = {
   ref: DONATION_HEADERS.indexOf('Donation reference'),
@@ -110,11 +110,14 @@ var DN = {
   total: DONATION_HEADERS.indexOf('Donation total (£)'),
   giftAid: DONATION_HEADERS.indexOf('Gift Aid'),
   giftAidRef: DONATION_HEADERS.indexOf('Gift Aid declaration'),
+  dailyRate: DONATION_HEADERS.indexOf('Daily rate (£)'),
+  days: DONATION_HEADERS.indexOf('Days'),
 };
 var OUTCOME_STATUS = { completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned' };
 var PENDING_RECONCILIATION = '[pending reconciliation]';
 var CHANNEL = 'PayPal (website)'; // specs/03 REQ-PAY-001
 var MAX_LINES = 20;
+var MAX_DAYS = 366; // the most days a daily-rate donation can cover, as at checkout
 
 var WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
 var HEX16_RE = /^[0-9a-f]{16}$/;
@@ -159,7 +162,7 @@ var OPS = {
   'alert.claim': ['op', 'mailbox', 'claimId', 'repeatEveryMs'],
   'alert.release': ['op', 'mailbox', 'claimId'],
 };
-var LINE_KEYS = ['slug', 'name', 'code', 'amountPence'];
+var LINE_KEYS = ['slug', 'name', 'code', 'amountPence', 'dailyRatePence', 'days'];
 var GIFT_AID_KEYS = ['claimed', 'reference'];
 
 function json_(obj) {
@@ -303,8 +306,15 @@ function validLine_(l) {
     typeof l.slug === 'string' && l.slug.length <= 60 && FUND_SLUG_RE.test(l.slug) &&
     typeof l.name === 'string' && l.name.length >= 1 && l.name.length <= 120 && !CONTROL_RE.test(l.name) &&
     (l.code === null || (typeof l.code === 'string' && FUND_CODE_RE.test(l.code))) &&
-    isWholeNumber_(l.amountPence, 1)
+    isWholeNumber_(l.amountPence, 1) &&
+    validDailyRate_(l)
   );
+}
+
+/** The daily rate and days used at checkout (T-111, #180): both null, or together exactly the line's amount. */
+function validDailyRate_(l) {
+  if (l.dailyRatePence === null || l.days === null) return l.dailyRatePence === l.days;
+  return isWholeNumber_(l.dailyRatePence, 1) && isWholeNumber_(l.days, 1) && l.days <= MAX_DAYS && l.dailyRatePence * l.days === l.amountPence;
 }
 
 /** A capture (completed) or a failed/abandoned payment, with fund lines that add up to the amount charged. */
@@ -665,6 +675,8 @@ function immutableCells_(r, line, index) {
     [DN.total, first ? pounds_(r.amountPence) : ''],
     [DN.giftAid, r.giftAid.claimed ? 'Yes' : 'No'],
     [DN.giftAidRef, r.giftAid.reference ? cell_(r.giftAid.reference) : ''],
+    [DN.dailyRate, line.days === null ? '' : pounds_(line.dailyRatePence)],
+    [DN.days, line.days === null ? '' : line.days],
   ];
 }
 
@@ -718,6 +730,8 @@ function donationRow_(r, line, index, donor) {
     r.giftAid.reference ? cell_(r.giftAid.reference) : '',
     CHANNEL,
     '',
+    line.days === null ? '' : pounds_(line.dailyRatePence),
+    line.days === null ? '' : line.days,
   ];
 }
 
