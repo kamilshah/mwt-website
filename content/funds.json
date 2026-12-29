@@ -27,6 +27,7 @@
       "zakatEligible": null,
       "amountRule": "£7 per day (£210 for 30 days)",
       "dailyRateGbp": 7,
+      "suggestedDays": 30,
       "availability": "ongoing"
     },
     {
@@ -62,6 +63,7 @@
       "code": "F07",
       "zakatEligible": null,
       "amountRule": "£7 per day",
+      "dailyRateGbp": 7,
       "availability": "ongoing"
     },
     {

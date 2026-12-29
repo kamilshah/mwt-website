@@ -49,7 +49,7 @@ function makeSheet(data) {
 /**
  * Loads Donations.gs. `clock.now` is read on every call, so tests can move time on. `lock.available = false`
  * makes tryLock fail (another execution holds the script lock). `answer` is the button pressed in a Yes/No dialog, and
- * `ui: false` means no Sheet is open to show one. `props`, `dialogs` and `logged` record what generateSecret did.
+ * `ui: false` means no Sheet is open to show one. `props`, `dialogs` and `logged` record what the script did.
  */
 export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Date.UTC(2026, 11, 6, 12) }, lock = { available: true }, answer = 'NO', ui = true } = {}) {
   const props = secret ? { WEBHOOK_SECRET: secret } : {};
@@ -58,6 +58,14 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
   const log = (...a) => logged.push(a.join(' '));
   const sheets = {};
   const lockLog = [];
+  // The recovery menu (T-101): who is signed in, the menu's items, and what the person does in each dialog in turn: text
+  // for a prompt, 'YES' or 'NO' for a question, null to close it. With none left, a question gets `answer`.
+  const user = { email: '' };
+  const menu = [];
+  const answers = [];
+  // The one-minute trigger (T-096): `outgoing.answer` decides what the website's reply is.
+  const outgoing = { calls: [], answer: () => ({ code: 200, text: '{}' }) };
+  const triggers = [];
   const context = {
     Date: class extends Date {
       constructor(...a) {
@@ -78,23 +86,49 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     Logger: { log },
     console: { log, info: log, warn: log, error: log },
     Utilities: {
+      formatDate: (d) => new Date(d).toISOString(),
       getUuid: () => randomUUID(),
       computeHmacSha256Signature: (msg, key) => [...createHmac('sha256', key).update(msg).digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => (props[k] = v) }) },
+    Session: { getActiveUser: () => ({ getEmail: () => user.email }) },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        outgoing.calls.push({ url, options });
+        const { code, text } = outgoing.answer(outgoing.calls.length);
+        return { getResponseCode: () => code, getContentText: () => text };
+      },
+    },
+    ScriptApp: {
+      getProjectTriggers: () => [...triggers],
+      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: (name) => ({ timeBased: () => ({ everyMinutes: (minutes) => ({ create: () => triggers.push({ minutes, getHandlerFunction: () => name }) }) }) }),
+    },
     SpreadsheetApp: {
+      flush: () => {},
       getUi: () => {
         if (!ui) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.');
         return {
-          Button: { YES: 'YES', NO: 'NO', OK: 'OK', CLOSE: 'CLOSE' },
-          ButtonSet: { YES_NO: 'YES_NO', OK: 'OK' },
+          Button: { YES: 'YES', NO: 'NO', OK: 'OK', CANCEL: 'CANCEL', CLOSE: 'CLOSE' },
+          ButtonSet: { YES_NO: 'YES_NO', OK: 'OK', OK_CANCEL: 'OK_CANCEL' },
+          createMenu: (name) => {
+            const builder = { addItem: (label, fn) => (menu.push([name, label, fn]), builder), addToUi: () => {} };
+            return builder;
+          },
+          prompt: (title, text, buttons) => {
+            dialogs.push({ title, text, buttons });
+            const typed = answers.shift() ?? null;
+            return { getSelectedButton: () => (typed === null ? 'CLOSE' : 'OK'), getResponseText: () => typed ?? '' };
+          },
           alert: (title, text, buttons) => {
             dialogs.push({ title, text, buttons });
-            return buttons === 'YES_NO' ? answer : 'OK';
+            if (buttons !== 'YES_NO') return 'OK';
+            return answers.length > 0 ? (answers.shift() ?? 'CLOSE') : answer;
           },
         };
       },
       getActiveSpreadsheet: () => ({
+        getSpreadsheetTimeZone: () => 'Europe/London',
         getSheetByName: (name) => sheets[name] ?? null,
         insertSheet: (name) => (sheets[name] = makeSheet([])),
       }),
@@ -134,7 +168,7 @@ export function loadDonationsScript({ secret = LEDGER_SECRET, clock = { now: Dat
     return { ok: true, status: 200, text: async () => text };
   };
 
-  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props, dialogs, logged };
+  return { context, post, postRaw, fetch, transport, sheets, lockLog, clock, lock, props, outgoing, triggers, dialogs, logged, user, menu, answers };
 }
 
 /** A signed request body, signed like lib/contact/sheet.ts signRecord. */

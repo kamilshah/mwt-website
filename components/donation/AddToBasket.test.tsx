@@ -112,6 +112,21 @@ describe('AddToBasket confirmation (T-093)', () => {
     expect(stored()).toEqual([]);
   });
 
+  it('starts with the fund’s suggested days, or with none, so no total is ever chosen for the donor (T-080)', () => {
+    const { unmount } = render(<AddToBasket slug="fidya" name="Fidyah" dailyRateGbp={7} suggestedDays={30} knownSlugs={SLUGS} settings={TBD} />);
+    expect(screen.getByText('Total: £210.00')).toBeInTheDocument();
+    unmount();
+    render(<AddToBasket slug="kaffarah" name="Kaffarah" dailyRateGbp={7} knownSlugs={[...SLUGS, 'kaffarah']} settings={TBD} />);
+    const days = screen.getByLabelText('Number of days (£7 per day)');
+    expect(days).toHaveValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to basket' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a whole number of days from 1 to 366.');
+    expect(stored()).toEqual([]);
+    fireEvent.change(days, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to basket' }));
+    expect(stored()).toEqual([{ slug: 'kaffarah', amountPence: 2100 }]);
+  });
+
   it('uses the new amount everywhere when the browser refuses to save it over an older basket', () => {
     seed(2000);
     const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

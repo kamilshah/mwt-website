@@ -18,7 +18,7 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 - **PayPal idempotency keys** come from the work reference (`DW-…-create`, `DW-…-capture`), so a repeated call to PayPal is the same call.
 - **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts start after 3 failed attempts at a step and repeat at most once a day (owner, 2026-12-22). The processor, alerts, replay and manual resolution are in `docs/DONATION-RECOVERY.md` (#165). The full contract is in `specs/03` REQ-PAY-001, "Delivery and recovery".
 - **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
-- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code).
+- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code). A repeated event that changes nothing adds none, except the owner's request to retry a stage, which is recorded every time.
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
@@ -31,7 +31,8 @@ Cloudflare code depends only on the `WorkLedger` interface:
 - `create` is idempotent;
 - `update` is compare-and-set on the version;
 - `claim` gives one worker an expiring lease, timed only by the ledger's own clock (T-103);
-- `due` lists the work that's due.
+- `due` lists the work that's due;
+- `settled` lists finished work whose temporary donor details are still to be removed (T-096).
 
 `MemoryLedger` is the reference implementation for tests. `tests/helpers/ledger-contract.mjs` is the contract every adapter must pass.
 
@@ -70,7 +71,7 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
   - an item's JSON is at most 40,000 characters;
   - an item holds at most 400 audit entries;
   - a lease lasts at most 1 hour;
-  - `ledger.due` returns at most 50 items per call.
+  - `ledger.due` and `ledger.settled` return at most 50 items per call, oldest first. `start` begins the list that many items on and wraps round, so items past the first 50 can be reached (T-096).
 - **Stored rows are checked again on every read.** A row isn't trusted because it was valid when written: people can edit the Sheet, and the schema can tighten. Before `get`, `create` (on an existing reference), `update`, `claim` or `release` returns or changes a row, the script checks:
   - the stored item against the complete current schema: exact keys, states, the audit-event allowlist (including the retry processor and owner-recovery events from #169, and a fixed resolution code only on an owner's manual resolution), at most 400 audit entries and the size limit;
   - that the item's reference and version match the row's Work reference and Version cells;
@@ -157,7 +158,7 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
 - **Trial restriction (server-side):**
   - `RECEIPT_MODE`: receipts go to any donor only when it is exactly `live`. Unset or any other value means restricted. Setting it to `live` needs the owner's approval.
   - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
-- **Not built yet:** calling the step from the retry processor, reading the payload from the temporary encrypted store (OD-3, #194), and the operator view and manual resolution (#165). Isolated trial testing needs the test mailbox and OAuth client (#132).
+- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. **Not built yet:** the owner's menu for settling an uncertain receipt (#193). Isolated trial testing needs the test mailbox and OAuth client (#132).
 
 ## PayPal order, capture and webhook (T-087, #161)
 Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
@@ -165,7 +166,7 @@ Built and tested with a mocked PayPal only. **Switched off:** the functions answ
 ### Pricing (`lib/donation/pricing.ts`)
 - **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`, and the donor's part described in ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). It sends no prices, totals or fund names; any other field is refused (400).
 - **Checks:** unknown or repeated funds, amounts that are not whole pence from 1p to the basket limit, more lines than the basket allows, and other currencies are refused (422).
-- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket.
+- **Minimum and days:** each line must be at least the minimum gift, except a fund with a daily rate (Fidyah and Kaffarah), which must be a whole number of days from 1 to 366, as in the basket.
 - **Prices:** fund names and codes come from `content/funds.json`, and the minimum gift and contribution from `content/checkout.json`. Amounts are integer pence throughout.
 - **Donor contribution:** `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review) of the donation. It is itemised as its own line and removed when the donor unticks it.
   - It is a gift to the charity. It is never described as, or calculated as, PayPal's fee.
@@ -297,7 +298,7 @@ PayPal may have made the order even though its answer was lost. Making another w
 - **While `onlinePayment` is off,** nothing is sent. The item waits, and becomes `order-unresolved` at its last check.
 - **The donor's next try:** sending the same form again returns the order once it is known. After the limit, or once the item is unresolved, the answer is 409 `expired`: nothing was charged, and they can start again.
 
-Not built: the owner's menu for closing one (#193), the schedule that runs the checks (#188), and expiring checkouts that nobody finished (#191).
+The scheduled run (T-096, #188) makes the checks. The owner closes one from the "Donation recovery" menu (T-101, #193). Not built: expiring checkouts that nobody finished (#191).
 
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).
@@ -410,11 +411,10 @@ The four new columns are added after "Claimed in" on the first online row; exist
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
 - Checkout wiring (#164). The PayPal server functions (#161) are built but off until they are connected to the ledger adapter (#164).
-- Connecting the recording steps to the retry processor (#165): it calls `recordUnsuccessful(item)` for a failed or cancelled payment whose recording stage is due, `record(item)` for a capture, and `lookupRecord(item)` for an uncertain one. The `details` source reads the encrypted store (#194) and comes with the checkout wiring (#189, #164).
 - Saving the Gift Aid declaration made at checkout (#225). Recording only stores its reference.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
-- Running the receipt step from the retry processor with the payload from the temporary encrypted store (#163, #165, #194).
 - Checkout wiring (#164).
-- The scheduler that runs the retry processor every minute, which also sends the alerts (#188; the processor, alerts, their delivery by email (T-100) and manual resolution are built).
+- Setting up the scheduler (T-096, #188; built, `docs/DONATION-RECOVERY.md`). It stays off until the owner starts it.
+- Sending the alerts on a schedule. The alerts and their delivery by email (T-100) are built, but the scheduler doesn't send them.
 
 Real Workspace testing waits for the isolated trial resources (#132). Live payments need the owner's separate approval (#129).
