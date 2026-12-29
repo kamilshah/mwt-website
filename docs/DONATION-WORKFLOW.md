@@ -165,7 +165,7 @@ Built and tested with a mocked PayPal only. **Switched off:** the functions answ
 ### Pricing (`lib/donation/pricing.ts`)
 - **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`, and the donor's part described in ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). It sends no prices, totals or fund names; any other field is refused (400).
 - **Checks:** unknown or repeated funds, amounts that are not whole pence from 1p to the basket limit, more lines than the basket allows, and other currencies are refused (422).
-- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah) must be a whole number of days from 1 to 366, as in the basket.
+- **Minimum and days:** each line must be at least the minimum gift. A fund with a daily rate (Fidyah and Kaffarah) must be a whole number of days from 1 to 366, as in the basket.
 - **Prices:** fund names and codes come from `content/funds.json`, and the minimum gift and contribution from `content/checkout.json`. Amounts are integer pence throughout.
 - **Donor contribution:** `donorContributionPercent` (2%, owner decision 2026-12-06, #131 and #161; Treasurer to review) of the donation. It is itemised as its own line and removed when the donor unticks it.
   - It is a gift to the charity. It is never described as, or calculated as, PayPal's fee.

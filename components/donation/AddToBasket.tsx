@@ -1,6 +1,6 @@
 'use client';
 
-// T-051: add one fund to the donation basket from its page. Funds with a daily rate (Fidyah) take a number of
+// T-051: add one fund to the donation basket from its page. Funds with a daily rate (Fidyah, Kaffarah) take a number of
 // days; the others take an amount, with suggested amount buttons once the Treasurer has approved the figures.
 import Link from 'next/link';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ type Props = {
   slug: string;
   name: string;
   dailyRateGbp?: number;
+  suggestedDays?: number;
   knownSlugs: readonly string[];
   settings: CheckoutSettings;
 };
@@ -24,11 +25,11 @@ function confirmation(name: string, { before, pence }: LastPress): string {
   return `${name} updated from ${formatPence(before)} to ${formatPence(pence)}.`;
 }
 
-export default function AddToBasket({ slug, name, dailyRateGbp, knownSlugs, settings }: Props) {
+export default function AddToBasket({ slug, name, dailyRateGbp, suggestedDays, knownSlugs, settings }: Props) {
   const id = useId();
   const { lines, update, saved } = useBasket(knownSlugs);
   const [amount, setAmount] = useState('');
-  const [days, setDays] = useState('30');
+  const [days, setDays] = useState(suggestedDays ? String(suggestedDays) : '');
   const [error, setError] = useState({ press: 0, message: '' });
   const [last, setLast] = useState<LastPress | null>(null);
   const field = useRef<HTMLInputElement>(null);
