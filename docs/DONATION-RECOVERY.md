@@ -4,7 +4,8 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 
 **Status:**
 - **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), manual resolution, replay and the recovery view (`lib/donation/recovery.ts`), and the owner's menu in the ledger Sheet (`integrations/google-sheet/Donations.gs`, T-101). All tests use stand-ins for Google and email, a fake clock and synthetic references.
-- **Planned:** the scheduler wiring (an Apps Script time-driven trigger, or a Pages Function it invokes), and creating the alert tables, the mailbox settings and the menu's owner setting. Until they exist, nothing here runs against real data, sends email or takes a payment.
+- **Built, not switched on:** the scheduler (T-096, see ["The scheduler"](#the-scheduler-t-096-188)). Until the owner sets it up, no waiting work is done and no email is sent.
+- **Planned:** sending the alerts on a schedule and creating the alert tables, the mailbox settings and the menu's owner setting.
 
 ## The rules that never change
 - **Never charge again.** A payment captured once stays captured. Nothing in recovery requests a capture. Capture reconciliation only asks PayPal what already happened. The one request that is sent again is creating an order whose first answer was lost (T-098), with the same request ID. An order takes no money until the donor approves it.
@@ -31,7 +32,7 @@ Details:
   - PayPal says captured, with a matching amount: the payment is recorded as captured and recording starts.
   - PayPal says not captured: the payment is marked failed and nobody was charged.
   - PayPal can't say yet: it's asked again on the next run.
-  - The capture doesn't match the work item: it's refused and reported as `needs-owner`. Check it in PayPal.
+  - The capture doesn't match the work item: it's never accepted. The scheduled run logs the work reference; check it in PayPal.
 
 Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.
 
@@ -83,6 +84,8 @@ This is **Retry a step now** in the menu. `replayStage` makes a failed, unsettle
 - never touches the payment or a stage that's already done;
 - isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
+Retrying an `uncertain` receipt doesn't send it again (see ["The scheduler"](#the-scheduler-t-096-188)). Look in the charity's Sent folder. If the receipt isn't there, send it yourself. Then settle the step with `receipt-sent-manually`.
+
 ## Manual resolution
 This is **Settle a step by hand** in the menu, which describes each reason in words. `resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
 
@@ -126,8 +129,31 @@ This is **Settle a step by hand** in the menu, for a step shown as "PayPal order
   - **When no alert goes out:** if the integration list is missing or malformed, nothing is sent and every run logs it. If the donations script can't be reached or isn't set up either, nothing is sent and every run logs `alert backup unavailable` or `alert backup not configured`. The next run that reaches it sends the alert. If the server stops between asking and sending, or can't tell the script that a send failed, the next alert comes 24 hours later. The logs still show the failure on every run.
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 
-## Scheduler plan (planned, not built)
-An Apps Script time-driven trigger in the charity-owned project would run the processor every minute. Feasibility, quotas and locking are covered in `docs/DONATION-WORKFLOW.md`. The trigger calls a signed Pages Function that runs `processDue`. Running the processor inside Apps Script no longer fits, because the donor's details are held in Cloudflare D1 (OD-3), which the script can't read. This is story #188; the ledger adapter it uses is built (T-086).
+## The scheduler (T-096, #188)
+**Off by default.** Once the owner starts it, a one-minute trigger in `Donations.gs` does the waiting work: checks of orders that timed out and of unconfirmed captures, recording, receipts and removing donor details that are no longer needed. The donor's details are in Cloudflare (OD-3), which the script can't read, so the script asks the website to do each piece.
+
+1. **The trigger** (`processDonations`) looks at its own ledger. With nothing waiting it stops there.
+2. **The call:** `POST /api/donate/run` (`functions/api/donate/run.ts`), signed with a secret used for nothing else. The website refuses a request that isn't signed or is more than 5 minutes old. The request names no donation, so repeating it can only do work that is already due.
+3. **One piece of work** (`lib/donation/run.ts`). The website picks one waiting item at random, from lists of up to 50 that start at a random position each time. So items that keep failing can't hold up the others, even when there are more than 50 of them. A check, recording or receipt is done under the item's lease (5 minutes), so runs that overlap don't repeat it. Removing details takes no lease: the store's guard decides each time, and removing them twice has the same result as once.
+4. **Again while there is or may be more:** the trigger calls again, at most 10 times and for at most 40 seconds a minute.
+
+**Why one item a call:** Cloudflare's free plan allows [50 outgoing requests a call, and counts each redirect](https://developers.cloudflare.com/workers/platform/limits/). Every Apps Script answer comes through a redirect. The largest step uses about half of the 50 (tested to stay under 30). The free plan also allows 10 ms of processor time a call; that is measured in the trial (#201).
+
+**The steps:**
+- **Order check:** sends a timed-out create request again with the same id, at the times in ["An order whose creation timed out"](DONATION-WORKFLOW.md#an-order-whose-creation-timed-out-t-098-190). PayPal then returns the first order instead of making a second. While `onlinePayment` is off nothing is sent, and the order is left for the owner after the last check.
+- **Capture check:** reads the order from PayPal 5 minutes after the last change. It never captures. If PayPal's answer doesn't match the donation, or PayPal can't say yet, nothing changes: it asks again each minute for the first hour and then once an hour, and logs a fixed label with the work reference.
+- **Recording and receipt:** fund lines, contribution and Gift Aid choice come from the details saved at checkout, never from today's prices. An uncertain receipt is never sent again, because the website can't search the Sent folder; it waits for the owner.
+- **Removing details:** once payment, recording and receipt are settled, through the store's guard, which looks the permanent record up first. A refused removal is tried again for an hour and then once an hour.
+
+It runs even while `onlinePayment` is off, so that earlier payments are finished (`specs/04` §3). It never captures a payment, and the order check above is the only create request it can send.
+
+**Setting it up** (owner only; the trial site first, #132 and #201):
+1. In the Apps Script editor, run `generateRunSecret`. Copy the secret shown into Cloudflare as `DONATION_RUN_SECRET`. It must differ from `DONATION_LEDGER_SECRET`, or the website refuses to run.
+2. In the script's properties, set `RUN_URL` to the site's address followed by `/api/donate/run`.
+3. In Cloudflare, set `DONATION_PROCESSING` to `on`. With any other setting missing, nothing runs.
+4. In the editor, run `startProcessing`. Google asks for permission to call other websites and manage triggers.
+
+**To stop it:** run `stopProcessing`, or set `DONATION_PROCESSING` to anything else. Waiting work stays in the ledger.
 
 If an Apps Script quota is hit:
 - runs stop until the quota resets;

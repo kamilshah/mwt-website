@@ -15,8 +15,7 @@
 //   owner resolves it (recovery.ts).
 // - The summary it returns holds opaque work references and fixed codes only, so it is safe to log.
 //
-// The scheduler that calls it (an Apps Script time-driven trigger, or a Pages Function it invokes) is planned: see
-// docs/DONATION-RECOVERY.md. Pure apart from the injected ledger and steps. Relative imports only.
+// One scheduled run calls it through run.ts (T-096, docs/DONATION-RECOVERY.md). Pure apart from the injected ledger and steps. Relative imports only.
 
 import { type WorkLedger, recordEvent } from './ledger.ts';
 import { type FailureCategory, type Stage, type WorkItem, type WorkflowEvent, TransitionError, dueStage, isCaptureId, isOrderId, isStageRef, lastOrderCheck, orderMaySend } from './workflow.ts';
