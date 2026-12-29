@@ -7,7 +7,7 @@ import Checkout from './Checkout';
 // T-105 (#197, REQ-PAY-001): PayPal's script loads only while online payment is on, and the donor is told when it can't.
 // jsdom never fetches the script; the tests fire its load and error events.
 const FUNDS = [{ slug: 'zakat', name: 'Zakat', path: '/product/zakat/' }];
-const settings = (onlinePayment: boolean): CheckoutSettings => ({ suggestedAmountsGbp: null, minimumGiftGbp: null, processingFee: null, onlinePayment });
+const settings = (onlinePayment: boolean): CheckoutSettings => ({ suggestedAmountsGbp: null, minimumGiftGbp: null, onlinePayment });
 const scripts = () => [...document.querySelectorAll<HTMLScriptElement>(`script[src^="${PAYPAL_SDK_URL}"]`)];
 const FALLBACK = /We can’t reach PayPal at the moment/;
 

@@ -15,7 +15,8 @@
  *      ledger.update   compare-and-set on the item's version
  *      ledger.claim    exclusive, expiring lease for one worker, timed by this script's own clock only (T-103)
  *      ledger.release  end a lease (only its holder can)
- *      ledger.due      unfinished items with work due, oldest first
+ *      ledger.due      unfinished items with work due, oldest first, from a given position and wrapping round
+ *      ledger.settled  finished items whose temporary details the website still has to remove (T-096)
  *    Work items are operational metadata only: opaque references, amounts, states, counts and times. The
  *    script refuses any item with fields other than the known ones, so no personal data can be stored in the
  *    "Workflow" tab. One row per work reference; rows are updated in place and never deleted.
@@ -36,12 +37,21 @@
  *      alert.claim     says yes at most once in each period for one mailbox, given as a one-way hash
  *      alert.release   undoes that claim after a send that definitely failed
  *    Kept in the script property ALERT_CLAIMS: hashes, random ids and times only. No tab and no donor data.
- *  - setup: creates the tabs and headers. No triggers yet (the retry processor is #165).
+ *  - setup: creates the tabs and headers.
+ *  - processDonations (T-096, #188): the one-minute trigger. When its own ledger has work, it asks the website to do it,
+ *    one item per signed call. The request holds no donation data, and nothing is logged. Off until startProcessing is
+ *    run and both RUN_ properties are set; stopProcessing ends it.
+ *  - generateRunSecret: creates RUN_SECRET for Cloudflare (DONATION_RUN_SECRET) and shows it once, never in a log.
+ *  - "Donation recovery" menu (T-101, #193): shows failing steps to anyone who can open the menu; only the account in
+ *    RECOVERY_OWNER can retry a step or settle it by hand. The same rules as lib/donation/recovery.ts (tested).
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET). Shows it once to the signed-in
  *    editor, never in the execution log, and asks before replacing one that exists (T-103).
  *
  * Script properties (Project Settings -> Script properties):
  *   WEBHOOK_SECRET   the same long random value as DONATION_LEDGER_SECRET in Cloudflare (required)
+ *   RECOVERY_OWNER   the Google account of the owner, the only one that can act from the recovery menu
+ *   RUN_URL          the website's address for due work, ending in /api/donate/run
+ *   RUN_SECRET       the same value as DONATION_RUN_SECRET in Cloudflare; never the same as WEBHOOK_SECRET
  *   ALERT_CLAIMS     written by alert.claim; it can be deleted at any time (one alert may then be repeated)
  */
 
@@ -145,7 +155,8 @@ var OPS = {
   'ledger.update': ['op', 'workRef', 'expectedVersion', 'item'],
   'ledger.claim': ['op', 'workRef', 'worker', 'leaseMs'],
   'ledger.release': ['op', 'workRef', 'worker'],
-  'ledger.due': ['op', 'now', 'limit'],
+  'ledger.due': ['op', 'now', 'limit', 'start'],
+  'ledger.settled': ['op', 'now', 'limit', 'start'],
   'donation.record': ['op', 'workRef', 'outcome', 'captureId', 'orderId', 'paymentDate', 'amountPence', 'contributionPence', 'lines', 'giftAid', 'donor'],
   'donation.lookup': ['op', 'workRef', 'outcome', 'captureId'],
   'alert.claim': ['op', 'mailbox', 'claimId', 'repeatEveryMs'],
@@ -346,7 +357,8 @@ function validRequest_(r) {
     case 'ledger.release':
       return validWorkRef_(r.workRef) && validWorker_(r.worker);
     case 'ledger.due':
-      return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE;
+    case 'ledger.settled':
+      return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE && isWholeNumber_(r.start, 0);
     case 'donation.record':
       return validRecord_(r);
     case 'donation.lookup':
@@ -473,6 +485,12 @@ function dueStage_(item, now) {
   return null;
 }
 
+// The same rule as removalDue in lib/donation/workflow.ts (checked by the shared contract tests).
+function removalDue_(item, now) {
+  var age = now - item.updatedAt;
+  return item.payloadRef !== null && !item.payloadRemoved && workflowComplete_(item) && (age < 3600000 || age % 3600000 < 300000);
+}
+
 // ---- Ledger operations (all called under the script lock) ------------------------------------------------
 
 function ledgerCreate_(r) {
@@ -529,6 +547,20 @@ function ledgerRelease_(r) {
 // clock. This only lists work. A caller with a wrong clock may list an item early or late, but can't act on one that
 // another worker holds: ledgerClaim_ decides that by this script's clock.
 function ledgerDue_(r) {
+  return listed_(r, function (item) {
+    return !workflowComplete_(item) && dueStage_(item, r.now) !== null;
+  });
+}
+
+function ledgerSettled_(r) {
+  return {
+    items: listed_(r, function (item) {
+      return removalDue_(item, r.now);
+    }).items,
+  };
+}
+
+function listed_(r, wanted) {
   var rows = workflowRows_();
   var due = [];
   var unreadable = 0;
@@ -544,13 +576,15 @@ function ledgerDue_(r) {
       unreadable++;
       continue;
     }
-    if (!workflowComplete_(item) && dueStage_(item, r.now) !== null) due.push(item);
+    if (wanted(item)) due.push(item);
   }
   due.sort(function (a, b) {
     if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
     return a.workRef < b.workRef ? -1 : a.workRef > b.workRef ? 1 : 0;
   });
-  return { items: due.slice(0, r.limit), unreadable: unreadable };
+  // From `start`, wrapping round to the oldest: with more than r.limit items, each can still be reached (T-096).
+  var from = due.length ? r.start % due.length : 0;
+  return { items: due.slice(from).concat(due.slice(0, from)).slice(0, r.limit), unreadable: unreadable };
 }
 
 // ---- Permanent donation record (Donations tab) -------------------------------------------------------------
@@ -794,6 +828,7 @@ var HANDLERS = {
   'ledger.claim': ledgerClaim_,
   'ledger.release': ledgerRelease_,
   'ledger.due': ledgerDue_,
+  'ledger.settled': ledgerSettled_,
   'donation.record': donationRecord_,
   'donation.lookup': donationLookup_,
   'alert.claim': alertClaim_,
@@ -830,6 +865,321 @@ function doPost(e) {
     if (err instanceof CorruptRow_) return fail_('corrupt-row');
     return fail_('error');
   }
+}
+
+// ---- Recovery menu (T-101, #193) --------------------------------------------------------------------------
+// The menu shows opaque references, fixed codes, counts, times and PayPal ids: the ledger holds no donor details.
+
+var RECOVERY_MENU = 'Donation recovery';
+var MAX_RECOVERY_ROWS = 15; // shown at once, so a dialog stays readable; the rest follow as these are settled
+var STEP_NAMES = { order: 'PayPal order', recording: 'recording', receipt: 'receipt' };
+// Which step each reason may settle: RESOLUTION_REASONS in lib/donation/workflow.ts (tested). Wording: the runbook.
+var REASON_CHOICES = [
+  { code: 'recorded-manually', stages: ['recording'], text: 'I added the donation to the Sheet myself' },
+  { code: 'duplicate-of-existing-record', stages: ['recording'], text: 'The Sheet already has this donation' },
+  { code: 'receipt-sent-manually', stages: ['receipt'], text: 'I sent the receipt myself' },
+  { code: 'receipt-not-required', stages: ['receipt'], text: 'No receipt should be sent' },
+  { code: 'other', stages: ['recording', 'receipt'], text: 'Another reason, written down in the charity\u2019s own restricted records' },
+];
+var RECOVERY_ANSWERS = {
+  'not-owner': 'Only the owner\u2019s account can do this. Nothing was changed.',
+  busy: 'Something else is working on this donation. Nothing was changed. Try again in a few minutes.',
+  'corrupt-row': 'This row can\u2019t be read, so nothing was changed.',
+};
+var RECOVERY_REFUSED = 'This step can\u2019t be changed now. It may have moved on. Nothing was changed. Open the list again.';
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu(RECOVERY_MENU)
+    .addItem('Show what needs attention', 'showRecovery')
+    .addItem('Retry a step now', 'retryStep')
+    .addItem('Settle a step by hand', 'settleStep')
+    .addToUi();
+}
+
+/** True only for the account in RECOVERY_OWNER. False when Google doesn't say who is using the menu. */
+function isRecoveryOwner_() {
+  var owner = PropertiesService.getScriptProperties().getProperty('RECOVERY_OWNER');
+  var user = Session.getActiveUser().getEmail();
+  if (typeof owner !== 'string' || typeof user !== 'string') return false;
+  owner = owner.trim().toLowerCase();
+  // Exactly one address: a list, or anything else, lets nobody act.
+  return /^[^\s@,;]+@[^\s@,;]+$/.test(owner) && user.trim().toLowerCase() === owner;
+}
+
+/** Every failed, unsettled step and every order PayPal never confirmed (T-098), oldest donation first, and the Sheet rows that can't be read. */
+function recoveryList_() {
+  var rows = workflowRows_();
+  var items = [];
+  var unreadable = [];
+  for (var i = 1; i < rows.length; i++) {
+    try {
+      items.push(storedRow_(rows[i]).item);
+    } catch (err) {
+      if (!(err instanceof CorruptRow_)) throw err;
+      unreadable.push(i + 1);
+    }
+  }
+  items.sort(function (a, b) {
+    if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+    return a.workRef < b.workRef ? -1 : a.workRef > b.workRef ? 1 : 0;
+  });
+  var steps = [];
+  items.forEach(function (item) {
+    if (item.payment.state === 'order-unresolved') steps.push({ item: item, stage: 'order' });
+    ['recording', 'receipt'].forEach(function (stage) {
+      if (item[stage].attempts > 0 && !stageSettled_(item[stage])) steps.push({ item: item, stage: stage });
+    });
+  });
+  return { steps: steps, unreadable: unreadable };
+}
+
+function when_(ms) {
+  return ms === null ? 'none' : Utilities.formatDate(new Date(ms), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'd MMM yyyy HH:mm');
+}
+
+/** An unconfirmed order shown like a step. Its attempts are the checks made, as in recoveryView (recovery.ts). */
+function orderStep_(item) {
+  var checks = item.audit.filter(function (e) {
+    return e.event === 'order-check-failed' || e.event === 'order-unresolved';
+  });
+  return { state: 'order-unresolved', lastFailure: null, attempts: checks.length, nextAttemptAt: null };
+}
+
+function recoveryText_(list) {
+  var lines = list.steps.slice(0, MAX_RECOVERY_ROWS).map(function (row, i) {
+    var s = row.stage === 'order' ? orderStep_(row.item) : row.item[row.stage];
+    var p = row.item.payment;
+    return [
+      i + 1 + '. ' + row.item.workRef + ': ' + STEP_NAMES[row.stage] + ', ' + s.state,
+      '   Failure: ' + (s.lastFailure || 'not known') + '. Attempts: ' + s.attempts + '.',
+      '   Last change: ' + when_(row.item.updatedAt) + '. Next attempt: ' + when_(s.nextAttemptAt) + '.',
+      '   PayPal: ' + (p.captureId || p.orderId || 'none'),
+    ].join('\n');
+  });
+  if (list.steps.length > MAX_RECOVERY_ROWS) lines.push('And ' + (list.steps.length - MAX_RECOVERY_ROWS) + ' more.');
+  if (list.unreadable.length > 0) lines.push('Workflow rows that can\u2019t be read, left as they are: ' + list.unreadable.slice(0, MAX_RECOVERY_ROWS).join(', ') + (list.unreadable.length > MAX_RECOVERY_ROWS ? ' and more' : '') + '.');
+  return lines.join('\n\n');
+}
+
+/** Menu: the list. It changes nothing, so anyone who can use the menu may look. */
+function showRecovery() {
+  var ui = SpreadsheetApp.getUi();
+  ui.alert(RECOVERY_MENU, recoveryText_(recoveryList_()) || 'Nothing needs attention.', ui.ButtonSet.OK);
+}
+
+/** Asks for a number from 1 to `count`. Null when cancelled; anything else typed counts as cancelled, after saying so. */
+function askNumber_(ui, title, text, count) {
+  var answer = ui.prompt(title, text, ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return null;
+  var typed = answer.getResponseText().trim();
+  if (/^[1-9][0-9]?$/.test(typed) && Number(typed) <= count) return Number(typed);
+  ui.alert(title, 'That isn\u2019t a number from the list. Nothing was changed.', ui.ButtonSet.OK);
+  return null;
+}
+
+function recoveryDialog_(title, action) {
+  var ui = SpreadsheetApp.getUi();
+  if (!isRecoveryOwner_()) return ui.alert(title, RECOVERY_ANSWERS['not-owner'], ui.ButtonSet.OK);
+  var list = recoveryList_();
+  if (action === 'replay') {
+    // Asking PayPal again could create a second order, so an unconfirmed one can only be settled.
+    var retryable = list.steps.filter(function (row) {
+      return row.stage !== 'order';
+    });
+    if (retryable.length === 0 && list.steps.length > 0) return ui.alert(title, 'There is no step to retry. A PayPal order that was never confirmed can only be settled by hand.', ui.ButtonSet.OK);
+    list.steps = retryable;
+  }
+  if (list.steps.length === 0) return ui.alert(title, recoveryText_(list) || 'Nothing needs attention.', ui.ButtonSet.OK);
+  var n = askNumber_(ui, title, 'Type the number of the step.\n\n' + recoveryText_(list), Math.min(list.steps.length, MAX_RECOVERY_ROWS));
+  if (n === null) return;
+  var row = list.steps[n - 1];
+  var reason = null;
+  var ask = 'Try the ' + STEP_NAMES[row.stage] + ' of ' + row.item.workRef + ' again now?';
+  if (row.stage === 'order') {
+    action = 'close';
+    ask = 'Close the PayPal order of ' + row.item.workRef + '?\n\nPayPal never confirmed it, so the donor had nothing to approve and was not charged. The payment is marked cancelled.\n\nThis can\u2019t be undone.';
+  } else if (action === 'resolve') {
+    var choices = REASON_CHOICES.filter(function (c) {
+      return c.stages.indexOf(row.stage) !== -1;
+    });
+    var text = choices.map(function (c, i) {
+      return i + 1 + '. ' + c.text;
+    });
+    var r = askNumber_(ui, title, 'Why is the ' + STEP_NAMES[row.stage] + ' of ' + row.item.workRef + ' settled? Type a number.\n\n' + text.join('\n'), choices.length);
+    if (r === null) return;
+    reason = choices[r - 1];
+    ask = 'Settle the ' + STEP_NAMES[row.stage] + ' of ' + row.item.workRef + '?\n\nReason: ' + reason.text + '.\n\nThis can\u2019t be undone, and the system won\u2019t try this step again.';
+  }
+  if (ui.alert(title, ask, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  var result = recoveryAct_({ action: action, workRef: row.item.workRef, stage: row.stage, reason: reason && reason.code });
+  var done = { resolve: 'Settled. The reason is in the donation\u2019s history.', replay: 'Done. It is tried at the next run.', close: 'Closed. The unfinished donation is recorded at the next run.' }[action];
+  ui.alert(title, result.ok ? done : RECOVERY_ANSWERS[result.reason] || RECOVERY_REFUSED, ui.ButtonSet.OK);
+}
+
+/** Menu: makes one failed step due now. */
+function retryStep() {
+  recoveryDialog_('Retry a step now', 'replay');
+}
+
+/** Menu: settles one step by hand, with a fixed reason. */
+function settleStep() {
+  recoveryDialog_('Settle a step by hand', 'resolve');
+}
+
+/**
+ * One owner action. The rules and refusals are those of resolveManually, replayStage and closeUnresolvedOrder in
+ * lib/donation/recovery.ts. The account is checked again here, and the row is read again under the script lock, so
+ * nothing the dialog showed is trusted.
+ */
+function recoveryAct_(a) {
+  if (!isRecoveryOwner_()) return { ok: false, reason: 'not-owner' };
+  var isStage = a.stage === 'recording' || a.stage === 'receipt';
+  if (a.action === 'resolve') {
+    var fits = REASON_CHOICES.some(function (c) {
+      return c.code === a.reason && (!isStage || c.stages.indexOf(a.stage) !== -1);
+    });
+    if (!fits) return { ok: false, reason: 'invalid-reason' };
+  } else if (a.action !== 'replay' && a.action !== 'close') return { ok: false, reason: 'not-allowed' };
+  if (!isStage && a.action !== 'close') return { ok: false, reason: 'invalid-stage' };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) return { ok: false, reason: 'busy' };
+  try {
+    var now = Date.now();
+    var rows = workflowRows_();
+    var at = findRow_(rows, a.workRef);
+    if (at === -1) return { ok: false, reason: 'not-found' };
+    var stored = storedRow_(rows[at]);
+    if (stored.lease && stored.lease.until > now) return { ok: false, reason: 'busy' };
+    var item = stored.item;
+    var entry = a.action === 'close' ? closeOrder_(item, now) : a.action === 'resolve' ? settleItem_(item, a.stage, a.reason, now) : retryItem_(item, a.stage, now);
+    if (entry === 'refused') return { ok: false, reason: 'not-allowed' };
+    item.version += 1;
+    item.updatedAt = now;
+    item.audit.push(entry);
+    if (!validItem_(item)) return { ok: false, reason: 'not-allowed' }; // for example a full history: nothing is written
+    writeRow_(at, workflowRow_(item, null));
+    SpreadsheetApp.flush(); // written before the lock is released
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof CorruptRow_) return { ok: false, reason: 'corrupt-row' };
+    throw err;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** A step may run for a captured payment, or the recording alone for a failed or cancelled one (stageAllowed). */
+function stageAllowed_(item, stage) {
+  return item.payment.state === 'captured' || (stage === 'recording' && paymentUnsuccessful_(item));
+}
+
+/** The audit entry after changing `item`, or 'refused' (manuallyResolvable and stage-resolved-manually in workflow.ts). */
+function settleItem_(item, stage, reason, now) {
+  var s = item[stage];
+  if (!stageAllowed_(item, stage) || stageSettled_(s) || s.state === 'not-started') return 'refused';
+  if (s.state === 'pending' && s.attempts === 0) return 'refused'; // never tried: let the system try first
+  s.state = 'manual';
+  s.nextAttemptAt = null;
+  if (stage === 'recording' && item.payment.state === 'captured' && item.receipt.state === 'not-started') {
+    item.receipt.state = 'pending';
+    item.receipt.nextAttemptAt = now;
+  }
+  return { at: now, event: 'stage-resolved-manually', actor: 'owner', reason: reason };
+}
+
+/** The same for a retry (stage-replay-requested in workflow.ts). A step already due keeps its time; the request is still recorded. */
+function retryItem_(item, stage, now) {
+  var s = item[stage];
+  if (!stageAllowed_(item, stage) || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return 'refused';
+  if (s.nextAttemptAt === null || s.nextAttemptAt > now) s.nextAttemptAt = now;
+  return { at: now, event: 'stage-replay-requested', actor: 'owner' };
+}
+
+/** The same for ending an unconfirmed order (payment-cancelled in workflow.ts): its abandoned record is then due. */
+function closeOrder_(item, now) {
+  if (item.payment.state !== 'order-unresolved') return 'refused';
+  item.payment.state = 'cancelled';
+  if (item.payloadRef !== null && !item.payloadRemoved && item.recording.state === 'not-started') {
+    item.recording.state = 'pending';
+    item.recording.nextAttemptAt = now;
+  }
+  return { at: now, event: 'payment-cancelled', actor: 'owner' };
+}
+
+// ---- The one-minute trigger (T-096, #188) -----------------------------------------------------------------
+
+var RUN_URL_RE = /^https:\/\/[^\/?#@\s]+\/api\/donate\/run$/;
+var RUN_FOR_MS = 40 * 1000; // no new call after this, so one run ends before the next minute's in the usual case
+var MAX_RUN_CALLS = 10;
+
+/**
+ * Asks the website to do the due work, one item per call, while it says there is more. Reads the ledger without the
+ * script lock: the website's own calls back to this script need that lock, and the website checks everything again.
+ */
+function processDonations() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty('RUN_URL');
+  var secret = props.getProperty('RUN_SECRET');
+  if (!url || !RUN_URL_RE.test(url) || !secret) return;
+  var started = Date.now();
+  var ask = { now: started, limit: 1, start: 0 };
+  if (ledgerDue_(ask).items.length === 0 && ledgerSettled_(ask).items.length === 0) return;
+  for (var i = 0; i < MAX_RUN_CALLS && Date.now() - started < RUN_FOR_MS; i++) if (!callRun_(url, secret)) return;
+}
+
+/** One signed call. True when the website did its part and there may be more to do. */
+function callRun_(url, secret) {
+  var ts = Date.now();
+  var id = 'RN-' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  var record = { op: 'donation.run' };
+  try {
+    var res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ v: 1, ts: ts, id: id, record: record, sig: expectedSignature_(secret, ts, id, record) }),
+      muteHttpExceptions: true,
+      followRedirects: false,
+    });
+    return res.getResponseCode() === 200 && JSON.parse(res.getContentText()).more === true;
+  } catch (err) {
+    return false; // the work stays in the ledger for the next minute
+  }
+}
+
+function runTriggers_() {
+  return ScriptApp.getProjectTriggers().filter(function (t) {
+    return t.getHandlerFunction() === 'processDonations';
+  });
+}
+
+/** Run from the Apps Script editor to start processing every minute. Running it again changes nothing. */
+function startProcessing() {
+  if (runTriggers_().length === 0) ScriptApp.newTrigger('processDonations').timeBased().everyMinutes(1).create();
+}
+
+/** Run from the Apps Script editor to stop. Waiting work stays in the ledger. */
+function stopProcessing() {
+  runTriggers_().forEach(function (t) {
+    ScriptApp.deleteTrigger(t);
+  });
+}
+
+/**
+ * Run from the Apps Script editor with the Sheet open in another tab: creates RUN_SECRET and shows it once, in a dialog
+ * on the Sheet, to copy into Cloudflare as DONATION_RUN_SECRET. It asks before replacing one that exists.
+ */
+function generateRunSecret() {
+  var ui = SpreadsheetApp.getUi(); // first, so that with no dialog to show, nothing changes
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('RUN_SECRET')) {
+    var answer = ui.alert('Replace the processing secret?', 'If you replace it, donation work waits until Cloudflare has the new one.', ui.ButtonSet.YES_NO);
+    if (answer !== ui.Button.YES) return;
+  }
+  var secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  props.setProperty('RUN_SECRET', secret);
+  ui.alert('Copy this into Cloudflare as DONATION_RUN_SECRET. It is shown only once.', secret, ui.ButtonSet.OK);
 }
 
 /** Run once from the Apps Script editor after pasting: creates the tabs and headers. */

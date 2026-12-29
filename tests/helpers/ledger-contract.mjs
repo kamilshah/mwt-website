@@ -113,6 +113,69 @@ export function ledgerContract(makeLedger) {
     assert.deepEqual(due, all.filter((i) => !workflowComplete(i) && dueStage(i, 100) !== null).map((i) => i.workRef));
   });
 
+  it('due and settled can start further on and wrap round, so every item is reachable however short the list (T-096)', async () => {
+    const ledger = await makeLedger();
+    for (let n = 50; n < 57; n++) {
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef: 'DP-0000000000000001', now: n }));
+      const payment = { ...item.payment, state: n < 53 ? 'capture-unknown' : 'failed' };
+      const recording = { ...item.recording, state: n < 53 ? 'not-started' : 'done' };
+      assert.equal((await ledger.update(ref(n), item.version, { ...item, payment, recording, version: item.version + 1 })).ok, true);
+    }
+    for (const [list, all] of [['due', [50, 51, 52]], ['settled', [53, 54, 55, 56]]]) {
+      const at = async (limit, start) => (await ledger[list](1000, limit, start)).map((i) => i.workRef);
+      for (let start = 0; start < 10; start++) {
+        const turned = [...all.slice(start % all.length), ...all.slice(0, start % all.length)].map(ref);
+        assert.deepEqual(await at(2, start), turned.slice(0, 2), `${list} ${start}`);
+        assert.deepEqual(await at(10, start), turned);
+      }
+      assert.deepEqual(await at(10), all.map(ref));
+    }
+  });
+
+  it('with 56 items waiting, both lists hold 50 and a later start reaches the newest (T-096)', async () => {
+    const ledger = await makeLedger();
+    const lists = { due: [], settled: [] };
+    for (let n = 100; n < 212; n++) {
+      const stuck = n < 156;
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef: 'DP-0000000000000001', now: n }));
+      const payment = { ...item.payment, state: stuck ? 'capture-unknown' : 'failed' };
+      const recording = { ...item.recording, state: stuck ? 'not-started' : 'done' };
+      assert.equal((await ledger.update(ref(n), item.version, { ...item, payment, recording, version: item.version + 1 })).ok, true);
+      lists[stuck ? 'due' : 'settled'].push(ref(n));
+    }
+    for (const [list, all] of Object.entries(lists)) {
+      assert.equal(all.length, 56);
+      const at = async (start) => (await ledger[list](1000, 50, start)).map((i) => i.workRef);
+      assert.deepEqual(await at(0), all.slice(0, 50), `${list}: the oldest 50, without the newest`);
+      assert.deepEqual(await at(55), [all[55], ...all.slice(0, 49)], `${list}: the newest, then round to the oldest`);
+      const reached = new Set();
+      for (let start = 0; start < 56; start++) for (const workRef of await at(start)) reached.add(workRef);
+      assert.deepEqual([...reached].sort(), [...all].sort(), `${list}: every item`);
+    }
+  });
+
+  it('settled lists finished items whose details are still held, freely for an hour and then hourly (T-096)', async () => {
+    const ledger = await makeLedger();
+    const HOUR = 3_600_000;
+    const P = 'DP-0000000000000001';
+    const make = async (n, payloadRef, patch) => {
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef, now: n }));
+      assert.equal((await ledger.update(ref(n), item.version, { ...item, ...patch(item), version: item.version + 1 })).ok, true);
+    };
+    const paid = (i, recording, receipt, more = {}) => ({ payment: { ...i.payment, state: 'captured', captureId: 'SYNTH0CAPTURE01' }, recording: { ...i.recording, state: recording }, receipt: { ...i.receipt, state: receipt }, ...more });
+    await make(41, P, (i) => paid(i, 'done', 'manual'));
+    await make(40, P, (i) => ({ payment: { ...i.payment, state: 'failed' }, recording: { ...i.recording, state: 'done' } }));
+    await make(42, P, (i) => paid(i, 'done', 'done', { payloadRemoved: true }));
+    await make(43, null, (i) => paid(i, 'done', 'done'));
+    await make(44, P, (i) => paid(i, 'done', 'pending'));
+    await make(45, P, (i) => paid(i, 'done', 'done', { updatedAt: 10 * HOUR }));
+    const at = async (now, limit = 10) => (await ledger.settled(now, limit)).map((i) => i.workRef);
+    assert.deepEqual(await at(1000, 1), [ref(40)]);
+    assert.deepEqual(await at(HOUR), [ref(40), ref(41), ref(45)]);
+    assert.deepEqual(await at(2 * HOUR + 60_000), [ref(40), ref(41), ref(45)]);
+    assert.deepEqual(await at(2 * HOUR + 600_000), [ref(45)], 'between the hourly tries');
+  });
+
   it('an order whose creation is unknown is due at each check and once sending must stop, and an unresolved one never (T-098)', async () => {
     const ledger = await makeLedger();
     const store = async (item) => {

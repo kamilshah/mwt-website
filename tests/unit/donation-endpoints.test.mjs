@@ -537,7 +537,9 @@ describe('POST /api/donate/capture', () => {
       { workRef, orderId, paid: true },
       { workRef: 'DW-x', orderId },
       { workRef, orderId: '../x' },
-      { workRef },
+      { workRef, orderId: '' },
+      { workRef, orderId: null },
+      { orderId },
     ]) {
       assert.equal((await w.capture(body)).status, 400, JSON.stringify(Object.keys(body)));
     }
@@ -546,6 +548,25 @@ describe('POST /api/donate/capture', () => {
     assert.equal((await w.capture({ workRef, orderId }, ENV, { origin: 'https://example.com' })).status, 403);
     assert.equal(w.pp.captureCalls().length, 0);
     assert.equal((await w.ledger.get(workRef)).payment.state, 'order-created');
+  });
+
+  it('the work reference alone completes an approved payment, or reports its outcome, and never charges twice (T-104, #196)', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    for (let i = 0; i < 3; i++) {
+      const res = await w.capture({ workRef });
+      assert.deepEqual([res.status, await res.json()], [200, { ok: true, status: 'captured', workRef }]);
+    }
+    assert.equal(w.pp.captureCalls().length, 1);
+    assert.equal(w.pp.orders.get(orderId).capture.status, 'COMPLETED');
+    const { result: off } = await captureLogs(() => handleCapture(post('/api/donate/capture', { workRef }), ENV, { ...w.deps, onlinePayment: false }));
+    assert.equal(off.status, 200, 'still reported once online payment is off');
+
+    const other = world();
+    const made = await (await other.order()).json();
+    const early = await other.capture({ workRef: made.workRef });
+    assert.deepEqual([early.status, (await early.json()).code], [409, 'not-approved'], 'not approved: nothing is charged');
+    assert.equal((await other.capture({ workRef: 'DW-ffffffffffffffff' })).status, 404);
   });
 
   it('online payment switched off after the order was made: no PayPal call of any kind, in sandbox or live mode', async () => {

@@ -43,6 +43,15 @@ describe('canonical fund catalogue (specs/04 §2)', () => {
     assert.deepEqual(fidya.legacySlugs, ['fidya-6-day']);
   });
 
+  it('prices Kaffarah at £7 per day, by the number of days, as Fidyah is (T-080, #130)', () => {
+    const kaffarah = bySlug('kaffarah');
+    assert.equal(kaffarah.dailyRateGbp, 7);
+    assert.equal(kaffarah.suggestedDays, undefined, 'the donor starts with an empty box');
+    assert.equal(bySlug('fidya').suggestedDays, 30);
+    assert.equal(kaffarah.amountRule, '£7 per day');
+    assert.deepEqual(funds.filter((f) => f.dailyRateGbp).map((f) => f.slug), ['fidya', 'kaffarah'], 'and no other fund has a daily rate');
+  });
+
   it('records the silver nisab as 612.36g with a dated £ value and a refresh note', () => {
     const { nisab } = bySlug('zakat');
     assert.equal(nisab.silverGrams, 612.36);

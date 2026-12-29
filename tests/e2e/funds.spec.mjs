@@ -27,6 +27,15 @@ test.describe('funds catalogue (REQ-FUNDS-001)', () => {
     await expect(headings).toHaveText(eligible);
   });
 
+  test('Kaffarah is given by the number of days at £7 per day (T-080)', async ({ page }) => {
+    await page.goto('/product/kaffarah/');
+    const give = page.getByRole('region', { name: 'Give to Kaffarah' });
+    await expect(give.getByLabel('Number of days (£7 per day)')).toHaveValue('');
+    await give.getByLabel('Number of days (£7 per day)').fill('3');
+    await expect(give.getByText('Total: £21.00')).toBeVisible();
+    await expect(give.getByLabel(/^Amount/)).toHaveCount(0);
+  });
+
   test('Fidyah is £7 per day, £210 for 30 days', async ({ page }) => {
     await page.goto('/donate/');
     await page.locator('main').getByRole('link', { name: 'Fidyah', exact: true }).click();

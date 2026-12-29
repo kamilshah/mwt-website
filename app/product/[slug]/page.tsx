@@ -170,6 +170,7 @@ export default async function FundPage({ params }: Props) {
           slug={fund.slug}
           name={fund.name}
           dailyRateGbp={fund.dailyRateGbp}
+          suggestedDays={fund.suggestedDays}
           knownSlugs={FUNDS.map((f) => f.slug)}
           settings={CHECKOUT_SETTINGS}
         />

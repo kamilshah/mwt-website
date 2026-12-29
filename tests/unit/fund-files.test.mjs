@@ -8,7 +8,7 @@ import data from '../../content/funds.json' with { type: 'json' };
 import { fundFile, fundFrontMatter, matter, needsMatter } from '../helpers/funds.mjs';
 
 const EDITOR_FIELDS = ['summary', 'image', 'gallery', 'source'];
-const TREASURER_FIELDS = ['name', 'slug', 'legacySlugs', 'code', 'zakatEligible', 'amountRule', 'dailyRateGbp', 'availability', 'nisab'];
+const TREASURER_FIELDS = ['name', 'slug', 'legacySlugs', 'code', 'zakatEligible', 'amountRule', 'dailyRateGbp', 'suggestedDays', 'availability', 'nisab'];
 
 /** The website editor's config, parsed with the same YAML reader the site uses for front matter. */
 const cms = matter ? matter(`---\n${readFileSync('public/admin/config.yml', 'utf8')}\n---\n`).data : {};

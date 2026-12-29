@@ -85,7 +85,7 @@ describe('donation pricing (T-087)', () => {
     assert.deepEqual(priceOrder(basket([{ slug: 'fund-a', amountPence: 99 }]), READY, CATALOGUE), invalid('below-minimum'));
   });
 
-  it('takes £7.00 and refuses £6.99 for every real fund with the real minimum; Fidyah takes whole days instead (T-058)', () => {
+  it('takes £7.00 and refuses £6.99 for every real fund with the real minimum; Fidyah and Kaffarah take whole days instead (T-058)', () => {
     const settings = { ...READY, minimumGiftGbp: checkout.minimumGiftGbp };
     for (const { slug, dailyRateGbp } of funds.funds) {
       assert.equal(priceOrder(basket([{ slug, amountPence: 700 }]), settings, funds).ok, true, slug);

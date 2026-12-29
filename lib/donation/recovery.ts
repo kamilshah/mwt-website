@@ -89,7 +89,7 @@ export async function resolveManually(input: ActionInput & { reason: unknown }):
   });
 }
 
-/** Makes a failed, unsettled stage due now. Owner only. The payment and any settled stage are never touched. */
+/** Makes a failed, unsettled stage due now. Owner only, and always audited, also when the stage was already due. The payment and any settled stage are never touched. */
 export async function replayStage(input: ActionInput): Promise<RecoveryResult> {
   return underLease(input, async (stage) => {
     const r = await recordEvent(input.ledger, input.workRef, { type: 'stage-replay-requested', stage }, input.now, 'owner');
