@@ -164,7 +164,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
     - Given a payment is captured, then the page says so, even if recording or the receipt is still to come, and only then clears the basket. It says a receipt will be sent, never that it was.
     - Given the donor cancels, or PayPal declines, then the page says nothing was charged and keeps the basket and details.
     - Given the outcome isn't clear, then the page says "We're checking your payment. Please don't pay again", and never that it failed. After a refresh or in a second tab it finds the outcome from an opaque reference alone.
-    - A double press, a refresh or the back button never leads to a second charge.
+    - A double press, a refresh, the back button or a second tab never leads to a second order or charge for the same donation. Before payment, the page goes on with the order already made.
   - **Security.** PayPal's script loads only on `/donate/basket/`, and only that page's security policy allows PayPal's domains (`09` §7).
   - **Delivery and recovery (owner, 2026-12-06 and 2026-12-22, #121; built in stages, `docs/DONATION-WORKFLOW.md`).**
     - Payment, recording and receipt are three separate outcomes. Given a payment is captured, when recording or the receipt fails, then the donation stays successful, the failure is visible, and only the failed step is retried.
