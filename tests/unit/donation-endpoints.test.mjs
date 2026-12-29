@@ -647,6 +647,27 @@ describe('POST /api/donate/capture', () => {
     }
     assert.equal(w.pp.calls.length, calls);
   });
+
+  it('takes no money while the encrypted store is missing or malformed, and still reports a payment already taken (T-106)', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const { storeFor: _, ...deps } = w.deps; // the real connection
+    const store = { DONATION_STORE_DB: localD1(), DONATION_STORE_KEY: `1:${Buffer.alloc(32, 7).toString('base64')}` };
+    const capture = (env) => captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, orderId }), { ...ENV, ...env }, deps));
+    const calls = w.pp.calls.length;
+    const bad = [{}, { ...store, DONATION_STORE_DB: undefined }, { ...store, DONATION_STORE_KEY: undefined }, { ...store, DONATION_STORE_KEY: '1:short' }];
+    for (const env of bad) {
+      const { result, lines } = await capture(env);
+      assert.deepEqual([result.status, lines], [503, ['[donate/capture] not configured: details store (status 503)']]);
+    }
+    assert.equal(w.pp.calls.length, calls, 'PayPal is not contacted');
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'order-created');
+
+    assert.equal((await capture(store)).result.status, 200);
+    const after = w.pp.calls.length;
+    for (const env of bad) assert.equal((await capture(env)).result.status, 200);
+    assert.equal(w.pp.calls.length, after);
+  });
 });
 
 describe('POST /api/donate/webhook', () => {

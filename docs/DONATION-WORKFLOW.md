@@ -214,7 +214,11 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 - **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
 - **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
 - **PayPal's script in the browser** (`lib/donation/paypalScript.ts`, `components/donation/usePayPalScript.ts`; T-105): loaded on the basket page only, and only while online payment is on (`specs/09` §7). If it can't be loaded within 15 seconds, the donor is told and offered bank transfer.
-- **Connections (T-106):** `connectedLedger` and `connectedStore` in `lib/donation/http.ts` give the functions the donations Sheet's ledger and the encrypted store from the Cloudflare settings. A missing or malformed setting means no connection, and so a 503. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
+- **Connections (T-106):** `connectedLedger` and `connectedStore` in `lib/donation/http.ts` make the connections from the Cloudflare settings. A missing or malformed setting means no connection.
+  - **Order** needs PayPal, the verification check, the ledger and the store. Without any one it answers 503 and contacts nothing.
+  - **Capture** needs PayPal, the ledger and the store, so no money is taken while the donor's details couldn't be read. Without the ledger or PayPal it answers 503 and contacts nothing. Without the store it never contacts PayPal: it reports a payment already captured, from the ledger alone, and otherwise answers 503.
+  - **Webhook** needs PayPal and the ledger, and answers 503 without them. It doesn't need the store: it never takes money or reads the donor's details, and a payment PayPal has already taken must be noted even while the store is down.
+- **Late captures:** a capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
 
 ## The encrypted temporary store (T-102, #194)
 Donor details wait here between checkout and the permanent record. The contract is `lib/donation/temporaryStore.ts` and the Cloudflare D1 adapter is `lib/donation/d1Store.ts`. Neither contains anything specific to this charity, so both can move to another project or be replaced by another store. No database or key exists yet: the owner creates them before the trial.
