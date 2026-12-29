@@ -266,6 +266,7 @@ A missing, extra or wrongly typed field is refused (400). The values are then ch
 - the same details and basket: the same PayPal order is returned, with one stored record;
 - different details: 409 `changed`; the page starts again with a new `submissionId`;
 - a changed basket: a different donation with its own record and order. It never gets the earlier basket's order;
+- the checkout was closed: 409 `expired`, and they can start again;
 - the payment has already gone further: 409 `already-started` with the work reference, and never a second order.
 
 **Reading them back.** `storedDetailsSource(store)` is the recorder's details source. The payment date is the time the payment's outcome was verified, from the work item's own audit. If the store can't answer, it throws, so the step is tried again later.
@@ -282,7 +283,23 @@ PayPal may have made the order even though its answer was lost. Making another w
 - **While `onlinePayment` is off,** nothing is sent. The item waits, and becomes `order-unresolved` at its last check.
 - **The donor's next try:** sending the same form again returns the order once it is known. After the limit, or once the item is unresolved, the answer is 409 `expired`: nothing was charged, and they can start again.
 
-The scheduled run (T-096, #188) makes the checks. Not built: the owner's menu for closing one (#193), and expiring checkouts that nobody finished (#191).
+The scheduled run (T-096, #188) makes the checks. Not built: the owner's menu for closing one (#193).
+
+## A checkout that nobody finished (T-099, #191)
+A checkout still `pending` or `order-created` is closed 24 hours after it started (owner, 22 December 2026; `CHECKOUT_EXPIRY_MS` in `lib/donation/workflow.ts`, with the same number in `Donations.gs`). The scheduled run (T-096) does it, under the item's lease. While it can't be closed, it is tried again at the start of each hour.
+
+| What is found | What happens |
+|---|---|
+| PayPal shows a verified payment | It carries on as a paid donation. It is never marked abandoned. |
+| PayPal shows the order, and nothing was captured | The payment becomes `cancelled`. The abandoned record is written, with no address. Only then are the donor's details removed. |
+| PayPal no longer has the order | The same, but only while the item is `order-created`. Every capture request is recorded before it is sent, so an order in that state was never captured. An item that did ask for a capture stays `capture-unknown`. |
+| PayPal can't be reached, or its answer doesn't match the donation | Nothing changes. |
+| No order was ever made | It is closed without asking PayPal: there is no order id to ask about, and none reached the donor. If their details were never saved either, there is no record to write. |
+
+- **Why 24 hours is safe:** PayPal's [specification](https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/checkout_orders_v2.json) gives a donor 6 hours to reach PayPal and 6 more to approve and pay, unless PayPal has set a longer time for the account. How PayPal answers for an old order is checked in the trial (#201).
+- **An order whose creation timed out** follows the section above first. Once found, it is closed like any other. If it is never found, only the owner closes it.
+- **If the donor comes back:** the capture endpoint answers 409 `closed`, and the order endpoint 409 `expired`. Nothing is charged, and they can start again. No email is sent.
+- **A repeat that comes too late to create an order** (5 hours 30 minutes) is refused before any details are saved.
 
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).

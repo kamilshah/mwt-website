@@ -107,7 +107,8 @@ export type WorkflowEvent =
   | { type: 'capture-unknown' }
   | { type: 'capture-verified'; captureId: string; amountPence: number; currency: 'GBP' }
   | { type: 'payment-failed' }
-  | { type: 'payment-cancelled' }
+  // T-099: `detailsHeld: false` only for a checkout whose donor details were never saved, so there is nothing to record.
+  | { type: 'payment-cancelled'; detailsHeld?: false }
   | { type: 'stage-started'; stage: Stage }
   | { type: 'stage-uncertain'; stage: Stage }
   | { type: 'stage-done'; stage: Stage; ref: string }
@@ -163,6 +164,18 @@ export function lastOrderCheck(item: WorkItem, now: number): boolean {
 /** A check is due when one of the times above has passed since the item last changed, or when sending must stop. */
 function orderCheckDue(item: WorkItem, now: number): boolean {
   return !orderMaySend(item, now) || ORDER_CHECKS_MS.some((ms) => item.createdAt + ms <= now && item.createdAt + ms > item.updatedAt);
+}
+
+/**
+ * A checkout that never reached an outcome is closed 24 hours after it started (owner, 22 December 2026, #191). While it
+ * can't be closed, it is tried in the first five minutes of each later hour. PayPal's specification (as above) gives a
+ * donor 6 hours to reach PayPal and 6 more to approve, so by then an order can no longer be paid.
+ */
+export const CHECKOUT_EXPIRY_MS = 86_400_000;
+
+function checkoutExpired(item: WorkItem, now: number): boolean {
+  const age = now - item.createdAt;
+  return age >= CHECKOUT_EXPIRY_MS && age % 3_600_000 < 300_000;
 }
 
 const WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
@@ -283,13 +296,15 @@ export function removalDue(item: WorkItem, now: number): boolean {
 }
 
 /**
- * Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. A stage left
+ * Work due now: a stage pending (or retry due), a capture whose outcome must be reconciled, an order to ask for again
+ * (T-098), or a checkout to close (T-099). A stage left
  * `in-progress` is also listed (T-091): while its worker holds the lease the processor skips it; once the lease has
  * expired (the worker died), the processor takes it over and looks it up before repeating anything.
  */
-export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | 'reconcile-order' | null {
+export function dueStage(item: WorkItem, now: number): Stage | 'reconcile-capture' | 'reconcile-order' | 'close-checkout' | null {
   if (item.payment.state === 'order-unknown') return orderCheckDue(item, now) ? 'reconcile-order' : null;
   if (item.payment.state === 'capture-unknown' || item.payment.state === 'capture-pending') return 'reconcile-capture';
+  if (item.payment.state === 'pending' || item.payment.state === 'order-created') return checkoutExpired(item, now) ? 'close-checkout' : null;
   const unsuccessful = paymentUnsuccessful(item);
   if (item.payment.state !== 'captured' && !unsuccessful) return null;
   for (const stage of ['recording', 'receipt'] as const) {
@@ -398,6 +413,10 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
     case 'payment-cancelled':
       if (p.state === 'cancelled') return item;
       if (p.state !== 'pending' && p.state !== 'order-created' && p.state !== 'order-unresolved') return fail();
+      if (event.detailsHeld === false) {
+        if (p.state !== 'pending') return fail(); // an order is only ever created after the details are saved
+        return { ...item, payment: { ...p, state: 'cancelled' }, payloadRef: null };
+      }
       return unsuccessfulRecordDue({ ...item, payment: { ...p, state: 'cancelled' } }, now);
     case 'stage-started': {
       const s = item[event.stage];

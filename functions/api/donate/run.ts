@@ -103,6 +103,9 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
       if (!orderId) return { status: 'unknown' };
       const order = await paypal.getOrder(orderId);
       if (!order.ok) {
+        // PayPal no longer has it. That means "never captured" only while no capture was ever asked for, which is
+        // recorded before it is sent (lib/donation/payment.ts). Otherwise it stays unknown (T-099).
+        if (order.notFound && item.payment.state === 'order-created') return { status: 'not-captured' };
         log(`paypal check ${order.failure}`);
         return { status: 'unknown' };
       }
@@ -112,6 +115,11 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
       if (found.outcome === 'failed' || found.outcome === 'approved' || found.outcome === 'not-approved') return { status: 'not-captured' };
       log(`paypal check: ${found.outcome} ${item.workRef}`);
       return { status: 'unknown' };
+    },
+    async detailsHeld({ workRef, payloadRef }) {
+      if (!payloadRef) return 'never-saved';
+      const { status } = await store.read({ workRef, payloadRef });
+      return status === 'found' ? 'held' : status === 'missing' ? 'never-saved' : 'unknown';
     },
     record: (item) => recorder.record(item),
     recordUnsuccessful: (item) => recorder.recordUnsuccessful(item),

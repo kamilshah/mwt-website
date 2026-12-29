@@ -2,6 +2,7 @@
 // encrypted store over a local database, a mocked PayPal and a mocked Gmail, with one clock. Synthetic data only.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { handleCapture } from '../../functions/api/donate/capture.ts';
 import { MAX_RUN_BYTES, handleRun } from '../../functions/api/donate/run.ts';
 import { GMAIL_SEND_URL, GOOGLE_TOKEN_URL } from '../../lib/contact/gmail.ts';
 import { signRecord } from '../../lib/contact/sheet.ts';
@@ -66,14 +67,14 @@ function world() {
   };
   const { ledger } = appsScriptLedger(LEDGER_ENV, script.fetch, { now: () => clock.now });
   const { store } = donationDetailsStore(env, { parse: parseCheckoutDetails, gate: async () => null });
-  const w = { clock, script, ga, pp, mail, env, ledger, store, count, logs: [], start: 0, pick: 0 };
-  /** A checkout with its details saved; `events` take the payment further. */
+  const w = { clock, fetch, script, ga, pp, mail, env, ledger, store, count, logs: [], start: 0, pick: 0 };
+  /** A checkout with its details saved; `events` take the payment further. `first` null: no order was made. */
   w.donation = async (n, events = [], orderId = `ORDER${n}`, first = { type: 'order-created', orderId }) => {
     const payloadRef = `DP-${n.toString(16).padStart(16, '0')}`;
     const order = { currency: 'GBP', lines: [{ slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500 }], contributionPence: 50, donationPence: 2500, contributionPercent: 2, totalPence: 2550 };
     const details = checkoutDetails({ submissionId: '', donor: { ...DONOR, emailUpdates: true, noPost: false }, giftAid: true }, order, 'v1');
     assert.equal((await store.save({ workRef: ref(n), payloadRef }, details, clock.now)).status, 'saved');
-    const item = [first, ...events].reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
+    const item = [first, ...events].filter(Boolean).reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
     await ledger.create(item);
     return item;
   };
@@ -259,6 +260,154 @@ describe('the scheduled run: an order whose creation timed out (T-096, T-098)', 
     assert.equal(w.pp.calls.length, 0);
     assert.equal((await w.item(1)).payment.state, 'order-unresolved');
     assert.equal(await w.held(1), 'found', 'its details are kept');
+  });
+});
+
+describe('the scheduled run: closing an unfinished checkout after 24 hours (T-099, #191)', () => {
+  const DAY = 24 * HOUR;
+  /** An order the donor never completed, as PayPal holds it. */
+  const unfinished = async (w, n, status = 'CREATED', capture = null) => {
+    w.pp.orders.set(`ORDER${n}`, { id: `ORDER${n}`, status, workRef: ref(n), amountPence: 2550, capture });
+    return w.donation(n);
+  };
+  const paypalPaths = (w) => w.pp.calls.map((c) => `${c.method} ${new URL(c.url).pathname}`).filter((p) => !p.includes('oauth2'));
+
+  it('not before 24 hours; then PayPal is asked, the record is written without an address, and only then the details go', async () => {
+    for (const status of ['CREATED', 'PAYER_ACTION_REQUIRED', 'APPROVED', 'VOIDED']) {
+      const w = world();
+      await unfinished(w, 1, status);
+      w.clock.now = T0 + DAY - 1;
+      assert.deepEqual(await w.run(), { status: 200, ok: true, more: false });
+      assert.equal(w.pp.calls.length, 0);
+      w.clock.now = T0 + DAY;
+      assert.deepEqual(await w.run(), { status: 200, ok: true, more: true });
+      assert.deepEqual(paypalPaths(w), ['GET /v2/checkout/orders/ORDER1'], 'read only');
+      assert.deepEqual(states(await w.item(1)), ['cancelled', 'pending', 'not-started', false]);
+      assert.deepEqual([w.rows(), await w.held(1)], [0, 'found']);
+      await w.run();
+      assert.deepEqual(states(await w.item(1)), ['cancelled', 'done', 'not-started', false]);
+      assert.deepEqual([w.rows(), await w.held(1)], [1, 'found'], 'recorded before the details go');
+      const row = JSON.stringify(w.script.sheets.Donations.data[1]);
+      for (const kept of ['Abandoned', DONOR.email]) assert.ok(row.includes(kept));
+      for (const gone of [DONOR.street, DONOR.postcode, DONOR.town]) assert.ok(!row.includes(gone));
+      await w.run();
+      assert.equal(await w.held(1), 'removed');
+      const calls = w.pp.calls.length;
+      for (const at of [DAY + MIN, DAY + HOUR, 30 * DAY]) {
+        w.clock.now = T0 + at;
+        assert.deepEqual(await w.run(), { status: 200, ok: true, more: false });
+      }
+      assert.deepEqual([w.rows(), w.mail.sent.length, w.pp.calls.length], [1, 0, calls], 'once, and no email');
+      assert.equal(w.ga.sheets.Donations?.data.length ?? 1, 1, 'never fed to the Gift Aid Sheet');
+    }
+  });
+
+  it('PayPal shows a payment after all: it carries on as a paid donation', async () => {
+    const w = world();
+    await unfinished(w, 1, 'COMPLETED', { id: 'SYNTH0CAPTURE01', status: 'COMPLETED' });
+    w.clock.now = T0 + DAY;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['captured', 'done', 'done', true]);
+    assert.ok(JSON.stringify(w.script.sheets.Donations.data[1]).includes('Completed'));
+    assert.equal(w.mail.sent.length, 1);
+    assert.equal(w.pp.captureCalls().length, 0);
+  });
+
+  it('PayPal can’t be reached, or its answer doesn’t match: nothing is closed, and it is asked again an hour later', async () => {
+    const down = (w) => (url, init) => (url.includes('/v2/checkout/orders/') ? Promise.reject(new Error('down')) : w.fetch(url, init));
+    const noToken = (w) => (url, init) => (url.includes('/v1/oauth2/token') ? new Response('{}', { status: 404 }) : w.fetch(url, init));
+    for (const [fetchOver, amountPence] of [[down, 2550], [noToken, 2550], [null, 9999]]) {
+      const w = world();
+      await unfinished(w, 1, 'COMPLETED', { id: 'SYNTH0CAPTURE01', status: 'COMPLETED' });
+      w.pp.orders.get('ORDER1').amountPence = amountPence;
+      w.clock.now = T0 + DAY;
+      assert.equal((await w.run(fetchOver ? { fetchOver: fetchOver(w) } : {})).status, 200);
+      assert.deepEqual(states(await w.item(1)), ['order-created', 'not-started', 'not-started', false]);
+      const calls = w.pp.calls.length;
+      w.clock.now += 30 * MIN;
+      await w.run();
+      assert.equal(w.pp.calls.length, calls);
+      w.pp.orders.set('ORDER1', { id: 'ORDER1', status: 'CREATED', workRef: ref(1), amountPence: 2550, capture: null });
+      w.clock.now += 30 * MIN;
+      await w.runAll();
+      assert.deepEqual(states(await w.item(1)), ['cancelled', 'done', 'not-started', true]);
+    }
+  });
+
+  it('PayPal no longer has the order: closed, but only while no capture was ever asked for', async () => {
+    const w = world();
+    await w.donation(1);
+    await w.donation(2, [{ type: 'capture-requested' }, { type: 'capture-unknown' }]);
+    w.clock.now = T0 + DAY;
+    for (let i = 0; i < 6; i++) await w.run();
+    w.pick = 0.99;
+    for (let i = 0; i < 6; i++) await w.run();
+    assert.equal((await w.item(1)).payment.state, 'cancelled');
+    assert.equal((await w.item(2)).payment.state, 'capture-unknown', 'it may have been paid');
+    assert.equal(await w.held(2), 'found');
+  });
+
+  it('no order was ever made: closed and recorded without asking PayPal', async () => {
+    const w = world();
+    await w.donation(1, [], undefined, null);
+    w.clock.now = T0 + DAY;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['cancelled', 'done', 'not-started', true]);
+    assert.equal(w.pp.calls.length, 0);
+    assert.equal(w.rows(), 1);
+  });
+
+  it('its details were never saved: closed with nothing to record; while the store can’t say, it stays open', async () => {
+    const w = world();
+    await w.ledger.create(newWorkItem({ workRef: ref(1), payloadRef: 'DP-0000000000000001', amountPence: 2550, now: T0 }));
+    w.clock.now = T0 + DAY;
+    const prepare = () => {
+      throw new Error('down');
+    };
+    await w.run({ envOver: { DONATION_STORE_DB: { prepare } } });
+    assert.equal((await w.item(1)).payment.state, 'pending');
+    await w.runAll();
+    const item = await w.item(1);
+    assert.deepEqual([item.payment.state, item.payloadRef, item.recording.state], ['cancelled', null, 'not-started']);
+    assert.equal(w.rows(), 0);
+    w.clock.now += DAY;
+    assert.deepEqual(await w.run(), { status: 200, ok: true, more: false });
+  });
+
+  it('the record can’t be written: the details are kept and it is tried again', async () => {
+    const w = world();
+    await unfinished(w, 1);
+    w.clock.now = T0 + DAY;
+    await w.run();
+    await w.run({ envOver: { DONATION_STORE_KEY: `2:${Buffer.alloc(32, 9).toString('base64')}` } });
+    assert.deepEqual([(await w.item(1)).recording.attempts, await w.held(1), w.rows()], [1, 'found', 0]);
+    w.clock.now += MIN;
+    await w.runAll();
+    assert.deepEqual(states(await w.item(1)), ['cancelled', 'done', 'not-started', true]);
+  });
+
+  it('a donor who comes back to a closed checkout can’t be charged', async () => {
+    const w = world();
+    await unfinished(w, 1, 'APPROVED');
+    w.clock.now = T0 + DAY;
+    await w.runAll();
+    const calls = w.pp.calls.length;
+    const origin = 'https://mercywelfaretrust.com';
+    const request = new Request(`${origin}/api/donate/capture`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ workRef: ref(1), orderId: 'ORDER1' }) });
+    const { result } = await captureLogs(() => handleCapture(request, PAYPAL_ENV, { fetch: w.pp.fetch, ledgerFor: () => w.ledger, now: () => w.clock.now, onlinePayment: true }));
+    assert.deepEqual([result.status, (await result.json()).code], [409, 'closed']);
+    assert.equal(w.pp.calls.length, calls);
+  });
+
+  it('an order that timed out is checked first, and closed only once it is found', async () => {
+    const w = world();
+    await w.timedOut(1);
+    w.clock.now = T0 + MIN;
+    await w.run({ deps: { onlinePayment: true } });
+    assert.equal((await w.item(1)).payment.state, 'order-created');
+    w.clock.now = T0 + DAY;
+    await w.runAll();
+    assert.equal((await w.item(1)).payment.state, 'cancelled');
   });
 });
 

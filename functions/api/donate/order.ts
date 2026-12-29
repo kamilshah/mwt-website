@@ -132,14 +132,21 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     log('ledger error: create', 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
-  if (item.payment.state === 'order-unresolved') {
-    log('repeat: order unresolved', 409);
+  if (item.payment.state === 'order-unresolved' || item.payment.state === 'cancelled') {
+    log('repeat: checkout closed', 409);
     return json(409, { ok: false, code: 'expired', error: NOT_COMPLETED });
   }
   if (!['pending', 'order-unknown', 'order-created'].includes(item.payment.state)) {
     // This submission has already gone further. The page asks for its outcome; it never starts another payment.
     log('repeat: payment already started', 409);
     return json(409, { ok: false, code: 'already-started', workRef, error: 'This donation has already been started. Please check whether it went through before trying again.' });
+  }
+  if (!item.payment.orderId && !orderMaySend(item, deps.now())) {
+    // PayPal may have forgotten this request's id, so sending it again could make a second order (T-098). Nothing is
+    // saved for it either: the checkout is about to be closed (T-099).
+    if (item.payment.state === 'order-unknown') return checking(workRef, log, 'repeat: order unknown');
+    log('repeat: too late', 409);
+    return json(409, { ok: false, code: 'expired', error: NOT_COMPLETED });
   }
   const held = await holdDetails(store, ref, checkoutDetails(checkout.input, order, DECLARATION_VERSION), deps.now()).catch(() => 'unavailable' as const);
   if (held === 'different') {
@@ -153,13 +160,6 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   if (item.payment.orderId) {
     log('repeat: same order', 200);
     return created(workRef, item.payment.orderId, order);
-  }
-
-  if (!orderMaySend(item, deps.now())) {
-    // PayPal may have forgotten this request's id, so sending it again could make a second order (T-098).
-    if (item.payment.state === 'order-unknown') return checking(workRef, log, 'repeat: order unknown');
-    log('repeat: too late', 409);
-    return json(409, { ok: false, code: 'expired', error: NOT_COMPLETED });
   }
 
   // Two copies at the same moment both get here: the PayPal-Request-Id comes from the work reference, so PayPal

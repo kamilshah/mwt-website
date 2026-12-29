@@ -8,6 +8,8 @@
 //   an order can't take money until the donor approves it and it is captured.
 // - An order whose creation is unknown is asked for again with the same request, only while PayPal still remembers the
 //   request's id (T-098). After that the owner closes it.
+// - A checkout that never reached an outcome is closed after 24 hours, only once PayPal confirms that nothing was captured
+//   or there never was an order (T-099).
 // - Only the due stage runs. A recorded donation is never recorded again to repair a failed receipt.
 // - An uncertain stage (a timeout, or a worker that died mid-step) is looked up first, and the step runs again only
 //   when the lookup says it was not done.
@@ -36,6 +38,8 @@ export type ProcessorSteps = {
   /** Sends the SAME create request again, with the same PayPal-Request-Id (orderRecovery.ts, T-098). */
   resendOrder(item: WorkItem): Promise<OrderOutcome>;
   reconcileCapture(item: WorkItem): Promise<ReconcileOutcome>;
+  /** Whether the donor details of a checkout without an order were saved at all (T-099). Reads the temporary store only. */
+  detailsHeld(item: WorkItem): Promise<'held' | 'never-saved' | 'unknown'>;
   record(item: WorkItem): Promise<StepOutcome>;
   /**
    * Writes the charity's failed/abandoned record for a payment that failed or was cancelled (#162: name, email and
@@ -60,6 +64,8 @@ export type ProcessOutcome =
   | 'captured' // reconciliation found a verified capture
   | 'not-captured' // reconciliation found no capture: the payment is marked failed, nobody was charged
   | 'capture-unknown' // reconciliation could not tell yet; asked again on the next run
+  | 'checkout-closed' // nothing was captured within the time limit: cancelled, nobody was charged (T-099)
+  | 'checkout-unknown' // can't be closed yet; tried again within the hour
   | 'capture-wait' // a capture may still be in flight; not reconciled yet
   | 'needs-owner' // the stored state refused the outcome (for example a capture that does not match): left for the owner
   | 'skipped-held' // another worker holds the lease
@@ -192,7 +198,9 @@ export async function processDue(options: ProcessOptions): Promise<ProcessSummar
           ? await reconcileOrder(item, steps, now, record)
           : step === 'reconcile-capture'
             ? await reconcile(item, steps, now, grace, record)
-            : await runStage(item, step, steps, record);
+            : step === 'close-checkout'
+              ? await closeCheckout(item, steps, record)
+              : await runStage(item, step, steps, record);
       note(workRef, step, outcome);
     } catch (error) {
       if (error instanceof StoreError) note(workRef, step, 'error');
@@ -236,6 +244,24 @@ async function reconcile(
     return 'not-captured';
   }
   // A capture whose amount, currency or id does not match is refused by the workflow (TransitionError): needs-owner.
+  await record({ type: 'capture-verified', captureId: found.captureId, amountPence: found.amountPence, currency: found.currency });
+  return 'captured';
+}
+
+async function closeCheckout(item: WorkItem, steps: ProcessorSteps, record: (e: WorkflowEvent) => Promise<WorkItem>): Promise<ProcessOutcome> {
+  if (!item.payment.orderId) {
+    // No order id was ever stored, so none reached the donor and nothing can have been charged. There is nothing to ask PayPal about.
+    const held = item.payloadRef === null ? 'never-saved' : await attempt(() => steps.detailsHeld(item), 'unknown');
+    if (held !== 'held' && held !== 'never-saved') return 'checkout-unknown';
+    await record(held === 'held' ? { type: 'payment-cancelled' } : { type: 'payment-cancelled', detailsHeld: false });
+    return 'checkout-closed';
+  }
+  const found = checkReconcile(await attempt(() => steps.reconcileCapture(item), { status: 'unknown' }));
+  if (found.status === 'unknown') return 'checkout-unknown';
+  if (found.status === 'not-captured') {
+    await record({ type: 'payment-cancelled' });
+    return 'checkout-closed';
+  }
   await record({ type: 'capture-verified', captureId: found.captureId, amountPence: found.amountPence, currency: found.currency });
   return 'captured';
 }

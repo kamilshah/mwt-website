@@ -11,7 +11,7 @@ const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 0, 1);
 const LEASE = 2 * MIN;
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
-const STEP_NAMES = ['resendOrder', 'reconcileCapture', 'record', 'recordUnsuccessful', 'lookupRecord', 'sendReceipt', 'lookupReceipt'];
+const STEP_NAMES = ['resendOrder', 'reconcileCapture', 'detailsHeld', 'record', 'recordUnsuccessful', 'lookupRecord', 'sendReceipt', 'lookupReceipt'];
 
 /** Steps with call counters; each answer can be a value, a function of the call number, or a thrown error. */
 function fakeSteps(answers = {}) {
@@ -19,6 +19,7 @@ function fakeSteps(answers = {}) {
   const defaults = {
     resendOrder: { status: 'unknown' },
     reconcileCapture: { status: 'unknown' },
+    detailsHeld: 'held',
     record: { status: 'done', ref: '000000000000ec01' },
     recordUnsuccessful: { status: 'done', ref: '000000000000ec0e' },
     lookupRecord: { status: 'not-done' },
@@ -94,7 +95,7 @@ describe('processDue: retries on the agreed schedule (#165)', () => {
     assert.equal(item.recording.ref, '000000000000ec01');
     assert.equal(item.receipt.ref, '000000000000a5e1');
     assert.ok(workflowComplete(item));
-    assert.deepEqual(calls, { resendOrder: 0, reconcileCapture: 0, record: 1, recordUnsuccessful: 0, lookupRecord: 0, sendReceipt: 1, lookupReceipt: 0 });
+    assert.deepEqual(calls, { resendOrder: 0, reconcileCapture: 0, detailsHeld: 0, record: 1, recordUnsuccessful: 0, lookupRecord: 0, sendReceipt: 1, lookupReceipt: 0 });
     assert.equal((await run(ledger, T0 + 7 * HOUR, steps)).results.length, 0, 'nothing more to do');
   });
 });
@@ -479,7 +480,7 @@ describe('processDue: capture reconciliation only reads, never charges (#165)', 
     assert.equal((await ledger.get(ref(1))).payment.state, 'capture-unknown');
   });
 
-  it('the processor only ever touches the six injected steps: there is nothing it could call to charge', async () => {
+  it('the processor only ever touches the injected steps: there is nothing it could call to charge', async () => {
     const ledger = new MemoryLedger();
     await unknownCapture(ledger, 1);
     await capturedItem(ledger, 2);
@@ -508,5 +509,66 @@ describe('processDue: summary is PII-free (#165)', () => {
     assert.match(summary.worker, /^W-[0-9a-f]{32}$/, 'the run id is random and opaque');
     assert.deepEqual({ ...summary, worker: 'W' }, { worker: 'W', counts: { failed: 1 }, results: [{ workRef: ref(1), step: 'recording', outcome: 'failed' }], unreadable: 0 });
     assert.equal((await ledger.get(ref(1))).recording.lastFailure, 'invalid-response', 'unknown categories are normalised');
+  });
+});
+
+describe('processDue: closing a checkout without an outcome (T-099, #191)', () => {
+  const late = T0 + 24 * HOUR;
+  const checkout = async (events = [], payloadRef = 'P-1') => {
+    const ledger = new MemoryLedger();
+    await ledger.create(events.reduce((i, e) => applyEvent(i, e, T0), newWorkItem({ workRef: ref(1), amountPence: 2500, payloadRef, now: T0 })));
+    return ledger;
+  };
+  const ordered = [{ type: 'order-created', orderId: 'ORDER-1' }];
+
+  it('an answer that isn’t clear closes nothing', async () => {
+    const answers = [new Error('down'), { status: 'unknown' }, null, {}, { status: 'captured', captureId: 'not an id', amountPence: 2500, currency: 'GBP' }];
+    for (const reconcileCapture of answers) {
+      const ledger = await checkout(ordered);
+      const { steps, calls } = fakeSteps({ reconcileCapture });
+      assert.deepEqual((await run(ledger, late, steps)).counts, { 'checkout-unknown': 1 });
+      assert.equal((await ledger.get(ref(1))).payment.state, 'order-created');
+      assert.equal(calls.record + calls.recordUnsuccessful, 0);
+    }
+    for (const detailsHeld of [new Error('down'), 'unknown', null, true]) {
+      const ledger = await checkout();
+      assert.deepEqual((await run(ledger, late, fakeSteps({ detailsHeld }).steps)).counts, { 'checkout-unknown': 1 });
+      assert.equal((await ledger.get(ref(1))).payment.state, 'pending');
+    }
+  });
+
+  it('a capture for another amount is never accepted and never closed', async () => {
+    const ledger = await checkout(ordered);
+    const { steps } = fakeSteps({ reconcileCapture: { status: 'captured', captureId: 'SYNTH0CAPTURE9X1', amountPence: 1, currency: 'GBP' } });
+    assert.deepEqual((await run(ledger, late, steps)).counts, { 'needs-owner': 1 });
+    assert.equal((await ledger.get(ref(1))).payment.state, 'order-created');
+  });
+
+  it('nothing is done while another worker, such as the capture endpoint, holds the item', async () => {
+    const clock = { now: late };
+    const ledger = new MemoryLedger(() => clock.now);
+    await ledger.create(applyEvent(newWorkItem({ workRef: ref(1), amountPence: 2500, payloadRef: 'P-1', now: T0 }), ordered[0], T0));
+    assert.equal((await ledger.claim(ref(1), 'capture-worker', MIN)).ok, true);
+    const { steps, calls } = fakeSteps({ reconcileCapture: { status: 'not-captured' } });
+    assert.deepEqual((await run(ledger, late, steps)).counts, { 'skipped-held': 1 });
+    assert.equal(calls.reconcileCapture, 0);
+  });
+
+  it('with no donor details at all there is nothing to record', async () => {
+    for (const [payloadRef, asked] of [[null, 0], ['P-1', 1]]) {
+      const ledger = await checkout([], payloadRef);
+      const { steps, calls } = fakeSteps({ detailsHeld: 'never-saved' });
+      assert.deepEqual((await run(ledger, late, steps)).counts, { 'checkout-closed': 1 });
+      const item = await ledger.get(ref(1));
+      assert.deepEqual([item.payment.state, item.payloadRef, item.recording.state], ['cancelled', null, 'not-started']);
+      assert.ok(workflowComplete(item));
+      assert.equal(calls.detailsHeld, asked);
+      assert.equal(calls.reconcileCapture + calls.recordUnsuccessful, 0);
+    }
+  });
+
+  it('only a checkout without an order can be closed as having no details', async () => {
+    const item = await (await checkout(ordered)).get(ref(1));
+    assert.throws(() => applyEvent(item, { type: 'payment-cancelled', detailsHeld: false }, late));
   });
 });

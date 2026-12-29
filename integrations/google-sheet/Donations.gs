@@ -456,10 +456,19 @@ function orderCheckDue_(item, now) {
   });
 }
 
+// T-099: the same time as CHECKOUT_EXPIRY_MS in lib/donation/workflow.ts, and the same rule as checkoutExpired (tested).
+var CHECKOUT_EXPIRY_MS = 86400000;
+
+function checkoutExpired_(item, now) {
+  var age = now - item.createdAt;
+  return age >= CHECKOUT_EXPIRY_MS && age % 3600000 < 300000;
+}
+
 function dueStage_(item, now) {
   var p = item.payment.state;
   if (p === 'order-unknown') return orderCheckDue_(item, now) ? 'reconcile-order' : null;
   if (p === 'capture-unknown' || p === 'capture-pending') return 'reconcile-capture';
+  if (p === 'pending' || p === 'order-created') return checkoutExpired_(item, now) ? 'close-checkout' : null;
   var unsuccessful = paymentUnsuccessful_(item);
   if (p !== 'captured' && !unsuccessful) return null;
   var stages = ['recording', 'receipt'];
