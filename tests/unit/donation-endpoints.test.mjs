@@ -335,6 +335,18 @@ describe('POST /api/donate/order: the same submission twice', () => {
     assert.equal(w.ledger.items.size, 1);
   });
 
+  it('after the checkout was closed: told that nothing was charged and to start again (T-099)', async () => {
+    const w = world();
+    const body = orderBody();
+    const [, made] = await read(await w.order(body));
+    const item = await w.ledger.get(made.workRef);
+    await w.ledger.update(item.workRef, item.version, applyEvent(item, { type: 'payment-cancelled' }, item.updatedAt + 1));
+    const [status, answer] = await read(await w.order(body));
+    assert.deepEqual([status, answer.code, answer.orderId], [409, 'expired', undefined]);
+    assert.match(answer.error, /nothing has been charged\. Please start again/);
+    assert.equal(w.pp.createCalls().length, 1);
+  });
+
   it('after the payment has gone further: refused with the reference, and nothing new is created', async () => {
     for (const events of [[{ type: 'capture-requested' }], [{ type: 'payment-failed' }], [{ type: 'capture-requested' }, { type: 'capture-verified', captureId: 'SYNTH0CAPTURE01', amountPence: 3570, currency: 'GBP' }]]) {
       const w = world();

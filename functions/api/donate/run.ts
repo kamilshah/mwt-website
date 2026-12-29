@@ -11,6 +11,7 @@
 
 import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { type GmailEnv, type GmailFetch, gmailConfigured } from '../../../lib/contact/gmail.ts';
+import { TEST_SUBJECT_PREFIX } from '../../../lib/contact/environment.ts';
 import { signRecord } from '../../../lib/contact/sheet.ts';
 import { type DonationScriptFetch, appsScriptLedger } from '../../../lib/donation/appsScriptLedger.ts';
 import { type CheckoutDetails, parseCheckoutDetails, storedDetailsSource } from '../../../lib/donation/checkoutDetails.ts';
@@ -19,13 +20,16 @@ import { json, logEvent, readJsonBody } from '../../../lib/donation/http.ts';
 import type { WorkLedger } from '../../../lib/donation/ledger.ts';
 import { resendOrderStep } from '../../../lib/donation/orderRecovery.ts';
 import type { ProcessorSteps } from '../../../lib/donation/processor.ts';
-import { type ReceiptEnv, sendReceipt } from '../../../lib/donation/receipt.ts';
+import { type ReceiptEnv, confirmThenReceipt, receiptLive, recipientAllowed, sendReceipt } from '../../../lib/donation/receipt.ts';
 import { type DonationRecorder, type RecorderEnv, donationRecorder } from '../../../lib/donation/recording.ts';
 import { runOnce } from '../../../lib/donation/run.ts';
 import { type TemporaryStore, donationSettlementGate, removeSettledDetails } from '../../../lib/donation/temporaryStore.ts';
-import { type NotificationSender, createGmailSender } from '../../../lib/notify/sender.ts';
+import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
+import { DONOR_SUBJECT, renderDonorConfirmation } from '../../../lib/giftaid/emailTemplate.ts';
+import { type NotificationMessage, type NotificationSender, createGmailSender } from '../../../lib/notify/sender.ts';
 import { type PayPalClient, type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
 import { assessCapture } from '../../../lib/paypal/verify.ts';
+import { CONTACT_EMAIL } from '../../../lib/site.ts';
 
 export type RunEnv = PayPalEnv &
   RecorderEnv &
@@ -94,6 +98,24 @@ function connect(env: RunEnv, deps: RunDeps): Parts | string {
   return { ledger: ledger.ledger, recorder, paypal: paypal.value, store: store.store, sender };
 }
 
+/** The Gift Aid form's own confirmation email, for a declaration made at checkout (T-110). */
+function declarationMessage(workRef: string, date: number, { donor, order }: CheckoutDetails, env: RunEnv, log: (label: string) => void): NotificationMessage | null {
+  const { reference, wording } = order.giftAid;
+  if (!reference) return null;
+  if (wording !== DECLARATION_VERSION) {
+    // The email quotes the wording. After a change it would quote words this donor never saw.
+    log(`declaration email not sent: the wording has changed ${workRef}`);
+    return null;
+  }
+  return {
+    to: donor.email,
+    replyTo: CONTACT_EMAIL,
+    subject: receiptLive(env) ? DONOR_SUBJECT : `${TEST_SUBJECT_PREFIX}${DONOR_SUBJECT}`,
+    ...renderDonorConfirmation({ values: donor, reference, date: new Date(date) }),
+    reference: `${workRef}-declaration`,
+  };
+}
+
 function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv, onlinePayment: boolean, log: (label: string) => void): ProcessorSteps {
   return {
     resendOrder: resendOrderStep({ paypal, store, onlinePayment }),
@@ -103,6 +125,9 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
       if (!orderId) return { status: 'unknown' };
       const order = await paypal.getOrder(orderId);
       if (!order.ok) {
+        // PayPal no longer has it. That means "never captured" only while no capture was ever asked for, which is
+        // recorded before it is sent (lib/donation/payment.ts). Otherwise it stays unknown (T-099).
+        if (order.notFound && item.payment.state === 'order-created') return { status: 'not-captured' };
         log(`paypal check ${order.failure}`);
         return { status: 'unknown' };
       }
@@ -113,6 +138,11 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
       log(`paypal check: ${found.outcome} ${item.workRef}`);
       return { status: 'unknown' };
     },
+    async detailsHeld({ workRef, payloadRef }) {
+      if (!payloadRef) return 'never-saved';
+      const { status } = await store.read({ workRef, payloadRef });
+      return status === 'found' ? 'held' : status === 'missing' ? 'never-saved' : 'unknown';
+    },
     record: (item) => recorder.record(item),
     recordUnsuccessful: (item) => recorder.recordUnsuccessful(item),
     lookupRecord: (item) => recorder.lookupRecord(item),
@@ -121,18 +151,31 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
       const stored = await store.read({ workRef: item.workRef, payloadRef: item.payloadRef });
       if (stored.status !== 'found') return { status: 'failed', failure: stored.status === 'failed' ? 'unavailable' : 'invalid-response' };
       const { donor, order } = stored.contents;
-      const sent = await sendReceipt({
-        item,
-        sender,
-        env,
-        payload: {
-          name: [donor.title, donor.firstName, donor.surname].filter(Boolean).join(' '),
-          email: donor.email,
-          lines: order.lines.map((l) => ({ ...l, fundSlug: l.slug })),
-          contributionPence: order.contributionPence,
-          giftAidRef: null, // the declaration made at checkout gets its reference with #225
-        },
-      });
+      const receipt = (giftAidRef: string | null) =>
+        sendReceipt({
+          item,
+          sender,
+          env,
+          payload: {
+            name: [donor.title, donor.firstName, donor.surname].filter(Boolean).join(' '),
+            email: donor.email,
+            lines: order.lines.map((l) => ({ ...l, fundSlug: l.slug })),
+            contributionPence: order.contributionPence,
+            giftAidRef,
+          },
+        });
+      const { reference } = order.giftAid;
+      // Without Gift Aid there is only the receipt. A donor who may not be emailed in a trial gets neither email.
+      const sent =
+        reference && recipientAllowed(donor.email, env)
+          ? await confirmThenReceipt({
+              state: () => recorder.declarationState(item, reference),
+              message: () => declarationMessage(item.workRef, item.createdAt, stored.contents, env, log),
+              sender,
+              confirmed: () => recorder.declarationConfirmed(item, reference),
+              receipt,
+            })
+          : await receipt(null);
       // The workflow starts a receipt only once the recording is settled, so this can't happen here. Nothing was sent.
       return sent.status === 'not-ready' ? { status: 'failed', failure: 'rejected' } : sent;
     },

@@ -44,7 +44,7 @@ async function world(create) {
       w.other.push(name);
       return { status: 'failed', failure: 'unavailable' };
     };
-    const steps = { resendOrder: resendOrderStep({ paypal: client.value, store, onlinePayment }), reconcileCapture: no('reconcileCapture'), record: no('record'), recordUnsuccessful: no('recordUnsuccessful'), lookupRecord: no('lookupRecord'), sendReceipt: no('sendReceipt'), lookupReceipt: no('lookupReceipt') };
+    const steps = { resendOrder: resendOrderStep({ paypal: client.value, store, onlinePayment }), reconcileCapture: no('reconcileCapture'), detailsHeld: no('detailsHeld'), record: no('record'), recordUnsuccessful: no('recordUnsuccessful'), lookupRecord: no('lookupRecord'), sendReceipt: no('sendReceipt'), lookupReceipt: no('lookupReceipt') };
     return (await processDue({ ledger, now: at, leaseMs: 60_000, limit: 10, steps })).results.map((r) => r.outcome);
   };
   ({ workRef: w.workRef } = await submissionRefs(body.submissionId, pricedFixture()));
@@ -132,9 +132,11 @@ describe('an order whose creation timed out (T-098, #190)', () => {
 
   it('a donation left pending is not sent late either', async () => {
     const w = await world('timeout');
-    const pending = newWorkItem({ workRef: w.workRef, amountPence: 3570, payloadRef: (await w.item()).payloadRef, now: w.at });
+    const { payloadRef } = await w.item();
+    const pending = newWorkItem({ workRef: w.workRef, amountPence: 3570, payloadRef, now: w.at });
     w.ledger.items.set(w.workRef, pending);
     w.now = w.at + ORDER_SEND_LIMIT_MS;
+    w.store.save = () => assert.fail('nothing is saved for a checkout that is too old (T-099)');
     assert.equal((await w.send()).code, 'expired');
     assert.equal(w.pp.createCalls().length, 1);
   });

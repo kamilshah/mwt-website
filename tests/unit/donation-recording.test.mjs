@@ -154,18 +154,29 @@ describe('donation recording: a verified capture (#162)', () => {
     assert.equal(JSON.stringify(t.rows()), before);
   });
 
-  it('records the Gift Aid association (flag and reference); a declaration cannot be attached to a second donation', async () => {
+  it('records the Gift Aid association (flag and reference); a second donation may use a declaration only when it is the same donor’s (T-110)', async () => {
     const t = setup();
     const ga = { claimed: true, reference: 'GA-0000abcd' };
     const a = await stored(t, capturedItem(1000));
     assert.equal((await t.recorder.record(a, details([line(0, 1000)], 0, ga))).status, 'done');
     assert.deepEqual([t.rows()[0][t.col('Gift Aid')], t.rows()[0][t.col('Gift Aid declaration')]], ['Yes', 'GA-0000abcd']);
     const b = await stored(t, capturedItem(1000));
-    assert.deepEqual(await t.recorder.record(b, details([line(0, 1000)], 0, ga)), { status: 'failed', failure: 'rejected' });
+    const other = { ...DONOR, email: ['other', 'example.org'].join('@'), surname: 'Token-Foxtrot' };
+    assert.deepEqual(await t.recorder.record(b, details([line(0, 1000)], 0, ga, other)), { status: 'failed', failure: 'rejected' });
+    assert.deepEqual([t.rows().length, t.gaRows().length], [1, 1]);
+    // The Gift Aid Sheet checks it too, whatever the donations Sheet allowed.
+    const feed = { op: 'donation.append', workRef: b.workRef, captureId: b.payment.captureId, paymentDate: NOW, lines: [{ fund: FUNDS[0].name, amountPence: 1000 }], donor: { email: other.email, surname: other.surname, postcode: other.postcode }, giftAid: ga };
+    assert.deepEqual(t.ga.post(signedBody(feed, { secret: GA_SECRET, ts: NOW, id: 'GD-00000000000000a1' })), { ok: true, result: { ok: false, reason: 'conflict' } });
+    // The same person: the same surname and postcode with another email, or the same email in capitals.
+    assert.equal((await t.recorder.record(b, details([line(0, 1000)], 0, ga, { ...DONOR, email: other.email }))).status, 'done');
+    const t2 = setup();
+    for (const over of [{}, { email: EMAIL.toUpperCase(), surname: other.surname }]) {
+      assert.equal((await t2.recorder.record(await stored(t2, capturedItem(1000)), details([line(0, 1000)], 0, ga, { ...DONOR, ...over }))).status, 'done');
+    }
     const c = await stored(t, capturedItem(1000));
     assert.equal((await t.recorder.record(c, details([line(0, 1000)], 0, { claimed: true, reference: null }))).status, 'done', 'Gift Aid ticked, reference not yet known');
-    assert.deepEqual([t.rows()[1][t.col('Gift Aid')], t.rows()[1][t.col('Gift Aid declaration')]], ['Yes', '']);
-    assert.equal(t.rows().length, 2);
+    assert.deepEqual([t.rows()[2][t.col('Gift Aid')], t.rows()[2][t.col('Gift Aid declaration')]], ['Yes', '']);
+    assert.deepEqual([t.rows().length, t.gaRows().length], [3, 3]);
   });
 
   it('an exact duplicate request or webhook replay appends nothing', async () => {

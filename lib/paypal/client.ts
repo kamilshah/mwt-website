@@ -36,7 +36,8 @@ export type PayPalFetch = (
   init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
 
-export type PayPalResult<T> = { ok: true; value: T } | { ok: false; failure: FailureCategory };
+/** `notFound`: only from getOrder, when PayPal itself answered that it has no such order (404). */
+export type PayPalResult<T> = { ok: true; value: T } | { ok: false; failure: FailureCategory; notFound?: true };
 
 export type PayPalConfig =
   | { ok: true; mode: 'sandbox' | 'live'; baseUrl: string }
@@ -112,7 +113,7 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetchImpl(`${baseUrl}${path}`, { ...init, signal: controller.signal });
-      if (!res.ok) return { ok: false, failure: categorise(res.status) };
+      if (!res.ok) return { ok: false, failure: categorise(res.status), ...(res.status === 404 && { notFound: true as const }) };
       try {
         const data = res.json ? await res.json() : undefined;
         return data && typeof data === 'object' ? { ok: true, value: data } : { ok: false, failure: 'invalid-response' };
@@ -140,8 +141,9 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
 
   async function authed(path: string, method: string, extra: Record<string, string>, body?: string): Promise<PayPalResult<unknown>> {
     const t = await token();
-    if (!t.ok) return t;
-    return call(path, { method, headers: { Authorization: `Bearer ${t.value}`, 'Content-Type': 'application/json', Accept: 'application/json', ...extra }, body });
+    if (!t.ok) return { ok: false, failure: t.failure };
+    const reply = await call(path, { method, headers: { Authorization: `Bearer ${t.value}`, 'Content-Type': 'application/json', Accept: 'application/json', ...extra }, body });
+    return reply.ok || method === 'GET' ? reply : { ok: false, failure: reply.failure };
   }
 
   return {

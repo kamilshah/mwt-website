@@ -16,7 +16,7 @@ What to do when an online donation's recording or receipt keeps failing. It buil
 ## How the processor works
 Each run lists the work that is due, oldest first, up to a limit. For each item it:
 1. takes the item's lease under this run's own random id, and skips the item if another run holds it;
-2. re-reads the item and does only the one step that's due: ask again about an unknown order, reconcile an unknown capture, record the donation, or send the receipt;
+2. re-reads the item and does only the one step that's due: ask again about an unknown order, reconcile an unknown capture, close an unfinished checkout, record the donation, or send the receipt;
 3. records what happened (`stage-started`, then done, failed or uncertain);
 4. releases the lease, even if the step threw an error.
 
@@ -85,7 +85,7 @@ This is **Retry a step now** in the menu. `replayStage` makes a failed, unsettle
 - never touches the payment or a stage that's already done;
 - isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
-Retrying an `uncertain` receipt doesn't send it again (see ["The scheduler"](#the-scheduler-t-096-188)). Look in the charity's Sent folder. If the receipt isn't there, send it yourself. Then settle the step with `receipt-sent-manually`.
+Retrying an `uncertain` receipt doesn't send it again (see ["The scheduler"](#the-scheduler-t-096-188)). Look in the charity's Sent folder. If the receipt isn't there, send it yourself. For a donation with Gift Aid, also look for the declaration's confirmation (reference `DW-…-declaration`), and send it if it is missing. Then settle the step with `receipt-sent-manually`.
 
 ## Manual resolution
 This is **Settle a step by hand** in the menu, which describes each reason in words. `resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
@@ -131,7 +131,7 @@ This is **Settle a step by hand** in the menu, for a step shown as "PayPal order
 - **On an alert:** find the row in the recovery view, check the failure category (see Triage), fix the cause, then replay or resolve manually. Don't reply to a donor from the alert. It has no donor details, by design.
 
 ## The scheduler (T-096, #188)
-**Off by default.** Once the owner starts it, a one-minute trigger in `Donations.gs` does the waiting work: checks of orders that timed out and of unconfirmed captures, recording, receipts and removing donor details that are no longer needed. The donor's details are in Cloudflare (OD-3), which the script can't read, so the script asks the website to do each piece.
+**Off by default.** Once the owner starts it, a one-minute trigger in `Donations.gs` does the waiting work: checks of orders that timed out and of unconfirmed captures, closing checkouts that nobody finished, recording, receipts and removing donor details that are no longer needed. The donor's details are in Cloudflare (OD-3), which the script can't read, so the script asks the website to do each piece.
 
 1. **The trigger** (`processDonations`) looks at its own ledger. With nothing waiting it stops there.
 2. **The call:** `POST /api/donate/run` (`functions/api/donate/run.ts`), signed with a secret used for nothing else. The website refuses a request that isn't signed or is more than 5 minutes old. The request names no donation, so repeating it can only do work that is already due.
@@ -143,7 +143,9 @@ This is **Settle a step by hand** in the menu, for a step shown as "PayPal order
 **The steps:**
 - **Order check:** sends a timed-out create request again with the same id, at the times in ["An order whose creation timed out"](DONATION-WORKFLOW.md#an-order-whose-creation-timed-out-t-098-190). PayPal then returns the first order instead of making a second. While `onlinePayment` is off nothing is sent, and the order is left for the owner after the last check.
 - **Capture check:** reads the order from PayPal 5 minutes after the last change. It never captures. If PayPal's answer doesn't match the donation, or PayPal can't say yet, nothing changes: it asks again each minute for the first hour and then once an hour, and logs a fixed label with the work reference.
+- **Closing an unfinished checkout:** 24 hours after it started, once PayPal confirms that nothing was captured ([the rules](DONATION-WORKFLOW.md#a-checkout-that-nobody-finished-t-099-191)). Until then it asks again once an hour. Someone needs to look only if the log keeps showing `close-checkout: checkout-unknown` for the same reference.
 - **Recording and receipt:** fund lines, contribution and Gift Aid choice come from the details saved at checkout, never from today's prices. An uncertain receipt is never sent again, because the website can't search the Sent folder; it waits for the owner.
+- **Gift Aid declaration:** for a donor who ticked Gift Aid, recording saves the declaration first, and the receipt step sends its confirmation email first (T-110, [the rules](DONATION-WORKFLOW.md#the-gift-aid-declaration-made-at-checkout-t-110-225)). A recording that keeps failing as `rejected` can mean that the declaration's row was changed by hand: check it in the Gift Aid Sheet.
 - **Removing details:** once payment, recording and receipt are settled, through the store's guard, which looks the permanent record up first. A refused removal is tried again for an hour and then once an hour.
 
 It runs even while `onlinePayment` is off, so that earlier payments are finished (`specs/04` §3). It never captures a payment, and the order check above is the only create request it can send.

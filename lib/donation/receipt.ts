@@ -18,7 +18,8 @@ import funds from '../../content/funds.json' with { type: 'json' };
 import { escapeHtml, singleLine } from '../contact/emailTemplate.ts';
 import { TEST_SUBJECT_PREFIX } from '../contact/environment.ts';
 import { EMAIL_BRAND } from '../notify/brand.ts';
-import type { NotificationSender } from '../notify/sender.ts';
+import type { NotificationMessage, NotificationSender } from '../notify/sender.ts';
+import type { DeclarationState } from './recording.ts';
 import { LOCALE } from '../site.ts';
 import { type DailyRate, validDailyRate } from './pricing.ts';
 import { type FailureCategory, type StageState, type WorkItem, type WorkflowEvent, isWorkRef } from './workflow.ts';
@@ -316,4 +317,37 @@ export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayloa
   if (result.status === 'sent') return { status: 'done', ref: result.id ?? key };
   if (result.status === 'failed') return { status: 'failed', failure: result.failure };
   return { status: 'uncertain' };
+}
+
+// ---- The confirmation of a Gift Aid declaration made at checkout (T-110, #225) ------------------------------
+// Sent in this step, before the receipt. The email itself is given by the caller (for MWT, the Gift Aid form's own).
+// It goes out at most once:
+// - a definite failure fails the step before the receipt is sent, so the usual retries cover both emails;
+// - once it may have gone out, that is noted in the Gift Aid Sheet, and a retry sends the receipt alone;
+// - if it can't be noted and the receipt then fails, the step is uncertain: the owner looks, and nothing is sent again.
+
+export type ConfirmationSteps = {
+  /** What the Gift Aid Sheet holds: the donation's reference, and whether the confirmation is still to be sent. */
+  state: () => Promise<DeclarationState>;
+  /** The confirmation email, or null when there is none to send. */
+  message: () => NotificationMessage | null;
+  sender: NotificationSender;
+  /** Notes that it went out. False when that isn't certain. */
+  confirmed: () => Promise<boolean>;
+  /** Sends the receipt, with the donation's Gift Aid reference. */
+  receipt: (giftAidRef: string | null) => Promise<ReceiptOutcome>;
+};
+
+export async function confirmThenReceipt(steps: ConfirmationSteps): Promise<ReceiptOutcome> {
+  const found = await steps.state();
+  if (found.status === 'failed') return found;
+  const message = found.confirmationOwed ? steps.message() : null;
+  let noted = true;
+  if (message) {
+    const sent = await steps.sender.send(message).catch(() => ({ status: 'uncertain' as const }));
+    if (sent.status === 'failed') return { status: 'failed', failure: sent.failure };
+    noted = await steps.confirmed();
+  }
+  const receipt = await steps.receipt(found.reference);
+  return receipt.status === 'failed' && !noted ? { status: 'uncertain' } : receipt;
 }

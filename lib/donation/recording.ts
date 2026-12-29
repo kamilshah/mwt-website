@@ -8,6 +8,8 @@
 //   claim). It writes one row per fund line in the donations Sheet, then one row per fund line in the Gift Aid
 //   Sheet's Donations tab, where matchDonations and exportGiftAidClaim use it like an offline row. Both scripts are
 //   idempotent by capture and line number, so a retry never adds a second row.
+// - When the donor made a Gift Aid declaration at checkout, record(item) saves it in the Gift Aid Sheet first, once, so
+//   both donation rows carry its reference (T-110, #225). An unpaid checkout never saves one.
 // - recordUnsuccessful(item) records a failed or abandoned payment (name, email and optional phone; never the
 //   address). It is never fed to the Gift Aid Sheet: no money was received.
 // - lookupRecord(item) says what is already recorded, for a capture and for a failed or abandoned payment, so a
@@ -56,6 +58,9 @@ export type DonorDetails = {
   noPost: boolean;
 };
 
+/** The Gift Aid declaration the donor made at checkout: its own fixed reference, its wording, and when it was made. */
+export type CheckoutDeclaration = { reference: string; wording: string; declaredAt: number };
+
 /** What the server knows about the payment, besides the work item. */
 export type DonationDetails = {
   donor: DonorDetails;
@@ -64,8 +69,11 @@ export type DonationDetails = {
   lines: DonationLine[];
   /** The donor's optional processing-fee contribution, in pence (part of the amount charged; never the PayPal fee). */
   contributionPence: number;
-  /** Gift Aid association only: the declaration itself lives in the Gift Aid Sheet. */
-  giftAid: { claimed: boolean; reference: string | null };
+  /**
+   * Gift Aid association: the declaration itself lives in the Gift Aid Sheet. With `declaration`, it is saved there
+   * before the donation is recorded, and the reference the Sheet answers with is used.
+   */
+  giftAid: { claimed: boolean; reference: string | null; declaration?: CheckoutDeclaration };
 };
 
 /** Where the recorder finds a work item's donor, fund lines and Gift Aid association (null: not known). */
@@ -75,12 +83,15 @@ export type DetailsSource = (item: WorkItem) => Promise<DonationDetails | null>;
 export type StepOutcome = { status: 'done'; ref: string } | { status: 'failed'; failure: FailureCategory } | { status: 'uncertain' };
 /** What a lookup found, as the processor expects. A partial record is not-done: repeating it adds only missing lines. */
 export type LookupOutcome = { status: 'done'; ref: string } | { status: 'not-done' } | { status: 'failed'; failure: FailureCategory };
+/** The reference recorded with a donation, and whether its confirmation email is still to be sent. */
+export type DeclarationState = { status: 'found'; reference: string | null; confirmationOwed: boolean } | { status: 'failed'; failure: FailureCategory };
 
 /** Request id for one signed call to the Gift Aid Sheet's donations feed, e.g. GD-1a2b3c4d5e6f7a8b (GiftAid.gs). */
 export function newGiftAidFeedRequestId(): string {
   return `GD-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 }
 
+const isDeclarationRef = (v: unknown): v is string => typeof v === 'string' && /^GA-[0-9a-f]{8}$/.test(v);
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const failed = (failure: FailureCategory): { status: 'failed'; failure: FailureCategory } => ({ status: 'failed', failure });
 
@@ -136,16 +147,23 @@ export class DonationRecorder {
     this.record = this.record.bind(this);
     this.recordUnsuccessful = this.recordUnsuccessful.bind(this);
     this.lookupRecord = this.lookupRecord.bind(this);
+    this.declarationState = this.declarationState.bind(this);
+    this.declarationConfirmed = this.declarationConfirmed.bind(this);
   }
 
   /**
    * Records a verified capture: one row per fund line in the donations Sheet, then the same lines in the Gift Aid
-   * Sheet's Donations tab. Refuses (without a call) anything not captured. Done only when both are written.
+   * Sheet's Donations tab. A declaration made at checkout is saved before either. Refuses (without a call) anything
+   * not captured. Done only when all are written.
    */
   async record(item: WorkItem, given?: DonationDetails): Promise<StepOutcome> {
     if (item.payment.state !== 'captured' || !item.payment.captureId) return failed('rejected');
-    const details = await this.resolve(item, given);
-    if ('status' in details) return details;
+    const resolved = await this.resolve(item, given);
+    if ('status' in resolved) return resolved;
+    if (!linesAddUp(item, resolved)) return failed('rejected');
+    const saved = await this.saveDeclaration(item, resolved, item.payment.captureId);
+    if ('status' in saved) return saved;
+    const details = { ...resolved, giftAid: saved };
     const written = await this.write(item, details, 'completed', item.payment.captureId);
     if (written.status !== 'done') return written;
     return this.feedGiftAid(item, details, item.payment.captureId);
@@ -178,6 +196,63 @@ export class DonationRecorder {
       return g === 'conflict' ? failed('rejected') : g === 'not-done' ? { status: 'not-done' } : failed('invalid-response');
     } catch (err) {
       return lookupError(err);
+    }
+  }
+
+  /**
+   * The Gift Aid association to record. Saves the checkout's declaration first, if there is one. The script saves a
+   * reference once, so a repeat is safe, and it may answer with the donor's earlier declaration instead (DD-4).
+   */
+  private async saveDeclaration(item: WorkItem, { donor, giftAid }: DonationDetails, captureId: string): Promise<{ claimed: boolean; reference: string | null } | StepOutcome> {
+    const { claimed, reference, declaration } = giftAid;
+    if (!claimed || !declaration) return { claimed, reference };
+    try {
+      const r = await this.giftAid({
+        op: 'declaration.save',
+        workRef: item.workRef,
+        captureId,
+        reference: declaration.reference,
+        declaredAt: declaration.declaredAt,
+        declaration: {
+          title: donor.title,
+          firstName: donor.firstName,
+          surname: donor.surname,
+          houseNameOrNumber: donor.houseNameOrNumber,
+          street: donor.street,
+          town: donor.town,
+          postcode: donor.postcode,
+          email: donor.email,
+          declarationVersion: declaration.wording,
+        },
+      });
+      if (isObject(r) && r.ok === true && (r.reference === null || isDeclarationRef(r.reference))) return { claimed, reference: r.reference };
+      if (isObject(r) && r.ok === false && (r.reason === 'conflict' || r.reason === 'layout')) return failed('rejected');
+      return { status: 'uncertain' };
+    } catch (err) {
+      return fromError(err);
+    }
+  }
+
+  /** For the receipt step: what the Gift Aid Sheet holds for a recorded donation's declaration. */
+  async declarationState(item: WorkItem, reference: string): Promise<DeclarationState> {
+    if (!item.payment.captureId) return failed('rejected');
+    try {
+      const r = await this.giftAid({ op: 'declaration.lookup', workRef: item.workRef, captureId: item.payment.captureId, reference });
+      if (isObject(r) && (r.reference === null || isDeclarationRef(r.reference)) && typeof r.confirmationOwed === 'boolean')
+        return { status: 'found', reference: r.reference, confirmationOwed: r.confirmationOwed };
+      return failed('invalid-response');
+    } catch (err) {
+      return failed(err instanceof DonationScriptError ? err.failure : 'unavailable');
+    }
+  }
+
+  /** Notes that the confirmation email went out. False when that isn't certain. */
+  async declarationConfirmed(item: WorkItem, reference: string): Promise<boolean> {
+    try {
+      const r = await this.giftAid({ op: 'declaration.confirmed', workRef: item.workRef, captureId: item.payment.captureId, reference });
+      return isObject(r) && r.ok === true;
+    } catch {
+      return false;
     }
   }
 

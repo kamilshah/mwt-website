@@ -11,7 +11,7 @@ import { holdDetails, parseCheckoutDetails, readCheckoutInput, storedDetailsSour
 import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { MemoryLedger } from '../../lib/donation/ledger.ts';
 import { donationRecorder } from '../../lib/donation/recording.ts';
-import { submissionRefs } from '../../lib/donation/submission.ts';
+import { declarationRef, submissionRefs } from '../../lib/donation/submission.ts';
 import { applyEvent } from '../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
@@ -86,7 +86,7 @@ describe('checkout: saving the donor’s details (T-097, #189)', () => {
             { slug: 'fund-b', name: 'Fund B', code: 'SYN-B', amountPence: 1000, ...NO_RATE },
           ],
           contributionPence: 70,
-          giftAid: { claimed: true, wording: DECLARATION_VERSION },
+          giftAid: { claimed: true, wording: DECLARATION_VERSION, reference: await declarationRef(refs.workRef) },
         },
       },
     });
@@ -100,7 +100,7 @@ describe('checkout: saving the donor’s details (T-097, #189)', () => {
     const body = checkoutBody({ giftAid: false, declaration: false, donor: { ...DONOR, country: 'Example Country', postcode: '', phone: '', title: '' } });
     assert.equal((await w.order(body)).status, 200);
     const { contents } = await w.store.read(await submissionRefs(body.submissionId, pricedFixture()));
-    assert.deepEqual(contents.order.giftAid, { claimed: false, wording: null });
+    assert.deepEqual(contents.order.giftAid, { claimed: false, wording: null, reference: null });
     assert.equal(contents.donor.country, 'Example Country');
   });
 
@@ -325,7 +325,7 @@ describe('the recorder’s details source (T-097, #189)', () => {
       paymentDate: NOW + 2,
       lines: BASKET.map((l, i) => ({ ...l, name: CATALOGUE.funds[i].name, code: CATALOGUE.funds[i].code, ...NO_RATE })),
       contributionPence: 70,
-      giftAid: { claimed: true, reference: null },
+      giftAid: { claimed: true, reference: null, declaration: { reference: await declarationRef(item.workRef), wording: DECLARATION_VERSION, declaredAt: NOW } },
     });
   });
 
@@ -426,6 +426,9 @@ describe('stored contents are checked when read back (T-097, #189)', () => {
       (c) => (c.order.contributionPence = -1),
       (c) => (c.order.giftAid.wording = null),
       (c) => (c.order.giftAid.claimed = false),
+      (c) => (c.order.giftAid.reference = null),
+      (c) => (c.order.giftAid.reference = 'GA-1'),
+      (c) => delete c.order.giftAid.reference,
     ])
       assert.equal(change(fn), null, String(fn));
   });

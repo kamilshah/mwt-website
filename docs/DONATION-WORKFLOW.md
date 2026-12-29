@@ -158,7 +158,7 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
 - **Trial restriction (server-side):**
   - `RECEIPT_MODE`: receipts go to any donor only when it is exactly `live`. Unset or any other value means restricted. Setting it to `live` needs the owner's approval.
   - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
-- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. The owner settles an uncertain receipt from the "Donation recovery" menu (T-101, #193). Isolated trial testing needs the test mailbox and OAuth client (#132).
+- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). For a donation with Gift Aid it first sends the [declaration's confirmation](#the-gift-aid-declaration-made-at-checkout-t-110-225), if that is still owed. It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. The owner settles an uncertain receipt from the "Donation recovery" menu (T-101, #193). Isolated trial testing needs the test mailbox and OAuth client (#132).
 
 ## PayPal order, capture and webhook (T-087, #161)
 Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
@@ -276,7 +276,7 @@ Donor details wait here between checkout and the permanent record. The contract 
 
 A missing, extra or wrongly typed field is refused (400). The values are then checked with the form's own rules (`lib/donation/donor.ts`), plus an optional phone number of at most 30 characters. A problem is answered with 422 and a fixed message for each field; what the donor typed is never repeated.
 
-**What is stored:** `{ v, donor, order }`. `donor` is the checked details and the two contact preferences. `order` is the donation as the server priced it: fund lines, the donor's contribution, whether Gift Aid was claimed and the version of the wording the donor agreed to. Each line holds the daily rate and days it was priced at, so recording, a retry and the receipt never work them out from today's rate (T-111, #180). They are checked again when read back: rate × days must equal the amount. The Gift Aid declaration's reference (#225) is added by its own story.
+**What is stored:** `{ v, donor, order }`. `donor` is the checked details and the two contact preferences. `order` is the donation as the server priced it: fund lines, the donor's contribution, whether Gift Aid was claimed, the version of the wording the donor agreed to, and the declaration's own `GA-` reference (T-110). Each line holds the daily rate and days it was priced at, so recording, a retry and the receipt never work them out from today's rate (T-111, #180). They are checked again when read back: rate × days must equal the amount.
 
 **Order of work.** The work item is stored first, holding only the opaque reference to the details. Then the details are saved. If the save fails, PayPal is not called and the donor is asked to try again. If its outcome is unknown, the details are read back and must match before PayPal is called.
 
@@ -284,6 +284,7 @@ A missing, extra or wrongly typed field is refused (400). The values are then ch
 - the same details and basket: the same PayPal order is returned, with one stored record;
 - different details: 409 `changed`; the page starts again with a new `submissionId`;
 - a changed basket: a different donation with its own record and order. It never gets the earlier basket's order;
+- the checkout was closed: 409 `expired`, and they can start again;
 - the payment has already gone further: 409 `already-started` with the work reference, and never a second order.
 
 **Reading them back.** `storedDetailsSource(store)` is the recorder's details source. The payment date is the time the payment's outcome was verified, from the work item's own audit. If the store can't answer, it throws, so the step is tried again later.
@@ -300,7 +301,23 @@ PayPal may have made the order even though its answer was lost. Making another w
 - **While `onlinePayment` is off,** nothing is sent. The item waits, and becomes `order-unresolved` at its last check.
 - **The donor's next try:** sending the same form again returns the order once it is known. After the limit, or once the item is unresolved, the answer is 409 `expired`: nothing was charged, and they can start again.
 
-The scheduled run (T-096, #188) makes the checks. The owner closes one from the "Donation recovery" menu (T-101, #193). Not built: expiring checkouts that nobody finished (#191).
+The scheduled run (T-096, #188) makes the checks. The owner closes one from the "Donation recovery" menu (T-101, #193).
+
+## A checkout that nobody finished (T-099, #191)
+A checkout still `pending` or `order-created` is closed 24 hours after it started (owner, 22 December 2026; `CHECKOUT_EXPIRY_MS` in `lib/donation/workflow.ts`, with the same number in `Donations.gs`). The scheduled run (T-096) does it, under the item's lease. While it can't be closed, it is tried again at the start of each hour.
+
+| What is found | What happens |
+|---|---|
+| PayPal shows a verified payment | It carries on as a paid donation. It is never marked abandoned. |
+| PayPal shows the order, and nothing was captured | The payment becomes `cancelled`. The abandoned record is written, with no address. Only then are the donor's details removed. |
+| PayPal no longer has the order | The same, but only while the item is `order-created`. Every capture request is recorded before it is sent, so an order in that state was never captured. An item that did ask for a capture stays `capture-unknown`. |
+| PayPal can't be reached, or its answer doesn't match the donation | Nothing changes. |
+| No order was ever made | It is closed without asking PayPal: there is no order id to ask about, and none reached the donor. If their details were never saved either, there is no record to write. |
+
+- **Why 24 hours is safe:** PayPal's [specification](https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/checkout_orders_v2.json) gives a donor 6 hours to reach PayPal and 6 more to approve and pay, unless PayPal has set a longer time for the account. How PayPal answers for an old order is checked in the trial (#201).
+- **An order whose creation timed out** follows the section above first. Once found, it is closed like any other. If it is never found, only the owner closes it.
+- **If the donor comes back:** the capture endpoint answers 409 `closed`, and the order endpoint 409 `expired`. Nothing is charged, and they can start again. No email is sent.
+- **A repeat that comes too late to create an order** (5 hours 30 minutes) is refused before any details are saved.
 
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).
@@ -325,7 +342,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
   - the number of lines differs;
   - a capture is already recorded under another work reference;
   - a different capture, or a different outcome, is recorded for the work reference;
-  - a Gift Aid reference is already attached to another donation.
+  - a Gift Aid reference is already attached to another donor's donation. The same donor (the same email, or the same surname and postcode) may use one declaration for several donations (DD-4, T-110).
 - **Lookups never over-report.** `donation.lookup` answers `none`, `partial`, `complete` or `conflict`. A duplicate record key, rows that disagree on the line count, a line number beyond the count, or any of the conflicts above is `conflict`, never `complete`. It is `complete` only when every line from 1 to the count is there exactly once.
 - Once the temporary details have been deleted, `lookupRecord` still reports the donation as recorded: it needs no donor details.
 
@@ -402,19 +419,32 @@ These are review gates before production use, not blockers to building and testi
 | Online record key | `<capture ID>#<line>`: the duplicate check (new column, after "Claimed in") |
 | Online donation reference | Work reference (`DW-…`) |
 | Online lines | Number of fund lines in the donation |
-| Online checkout declaration | The `GA-` reference given at checkout, if any (one donation per reference) |
+| Online checkout declaration | The `GA-` reference of the declaration, if any. Several donations by the same donor may share one (DD-4, T-110) |
 
 The four new columns are added after "Claimed in" on the first online row; existing columns never move. If one of those positions already holds something else, the script refuses (`layout`) and writes nothing.
 
-**For the Treasurer to review (later gate):** the mapping above; whether every completed online donation should be sent (as now, so "Last donation date" also moves for donations without Gift Aid, which `matchDonations` will highlight as unmatched when the donor has no declaration) or only those with Gift Aid; and whether the fee contribution is ever claimable.
+**For the Treasurer to review (later gate):** the mapping above; the declarations below; whether every completed online donation should be sent (as now, so "Last donation date" also moves for donations without Gift Aid, which `matchDonations` will highlight as unmatched when the donor has no declaration) or only those with Gift Aid; and whether the fee contribution is ever claimable.
 
+## The Gift Aid declaration made at checkout (T-110, #225)
+Built and tested with stand-ins; not deployed. When a donor ticks Gift Aid and pays, their declaration is saved in the Gift Aid Sheet's `Declarations` tab before the donation is recorded, so both donation rows carry its reference. A payment that failed, was cancelled or was abandoned saves none.
+
+- **Reference and date:** the `GA-` reference is worked out from the work reference and kept with the stored details, so a retry uses the same one. "Received" is when the donor started that checkout, which is when they made the declaration.
+- **What is written:** the form's own fields and wording version, status `Active`. Three columns are added after "Notes": "Online donation reference", "Online PayPal reference" and "Online confirmation email" (when it went out). If one of them already holds something else, the script refuses (`layout`) and writes nothing.
+- **Saved once:** `declaration.save` checks the reference under the script lock. A repeat adds nothing. The same reference with any other detail is a `conflict`: nothing is written, and the recording waits for the owner. That includes a correction made by hand before a lost answer was retried.
+- **A repeat donor (owner, DD-4, 28 December 2026):** an active declaration with the same name, address and email is reused, and nothing is added. Letter case, extra spaces and the title don't count. A cancelled one is never reused. If any of those details differs, the new declaration is saved, and `matchDonations` highlights the donor's donations as "Several matches" for the Treasurer.
+- **A row added by hand** whose reference isn't in the website's form is reused too, but the donation rows then hold no reference. `matchDonations` still fills it in.
+- **If it can't be saved,** the recording is retried on the usual schedule. The payment is never affected.
+- **Confirmation email:** the Gift Aid form's own email, sent by the receipt step just before the receipt (`confirmThenReceipt` in `lib/donation/receipt.ts`), under the same trial restriction. It goes out at most once. If it is refused, neither email has gone and both are tried again. If it may have gone out, it isn't sent again and the receipt still goes.
+- **No confirmation is sent** for a reused declaration (the donor already had one), for one cancelled in the meantime, or if the declaration's wording changed after the checkout (logged with a fixed label), because the email would quote words the donor never saw. If the owner settles the receipt by hand, the confirmation isn't sent either: a blank "Online confirmation email" shows it.
+- **Not sent for a checkout declaration:** the copy that the form sends to the Gift Aid mailbox. The Sheet holds the record.
+
+The form's own path, matching, the review, cancellation and the claim export are unchanged.
 
 **Not changed here:** `specs/03` REQ-PAY-001 and `specs/05` §5 describe the 4-year review that is in force today for donor details in the Donations tab. The owner's six-year decision (#160, #162) replaces that, pending the #120 compliance reconciliation. This work implements no deletion or review at all.
 
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
 - Connecting the order, capture and webhook functions (#161) to the ledger adapter and the encrypted store (#164). Until then they answer 503.
-- Saving the Gift Aid declaration made at checkout (#225). Recording only stores its reference.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
 - Setting up the scheduler (T-096, #188; built, `docs/DONATION-RECOVERY.md`). It stays off until the owner starts it.
 - Sending the alerts on a schedule. The alerts and their delivery by email (T-100) are built, but the scheduler doesn't send them.

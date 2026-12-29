@@ -25,6 +25,9 @@
  *    so matchDonations and exportGiftAidClaim treat it exactly like an offline row. Additive: a separate request id
  *    form (GD-…) with the same signature, freshness and lock; declarations are unaffected. Idempotent by PayPal
  *    capture id and line number (four columns added after "Claimed in"). Answers carry counts only.
+ *  - Checkout declarations (T-110, #225): the donations workflow saves the declaration made at checkout, after the
+ *    payment, through the same signed feed. Additive: one row in the "Declarations" tab with the form's own fields, and
+ *    three columns added after "Notes". Saved once per reference; a repeat donor's matching declaration is reused.
  *  - setup: creates the tabs, headers and the timed triggers.
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare.
  *
@@ -392,6 +395,9 @@ var FEED_LOCK_MS = 10000;
 var FEED_OPS = {
   'donation.append': ['op', 'workRef', 'captureId', 'paymentDate', 'lines', 'donor', 'giftAid'],
   'donation.lookup': ['op', 'workRef', 'captureId'],
+  'declaration.save': ['op', 'workRef', 'captureId', 'reference', 'declaredAt', 'declaration'],
+  'declaration.lookup': ['op', 'workRef', 'captureId', 'reference'],
+  'declaration.confirmed': ['op', 'workRef', 'captureId', 'reference'],
 };
 var FEED_LINE_KEYS = ['fund', 'amountPence'];
 var FEED_DONOR_KEYS = ['email', 'surname', 'postcode'];
@@ -432,6 +438,7 @@ function feedValid_(r) {
   if (typeof r.workRef !== 'string' || !FEED_WORK_REF_RE.test(r.workRef)) return false;
   if (typeof r.captureId !== 'string' || !FEED_CAPTURE_RE.test(r.captureId)) return false;
   if (r.op === 'donation.lookup') return true;
+  if (r.op.indexOf('declaration.') === 0) return onlineDeclarationValid_(r);
   if (!feedWhole_(r.paymentDate, 0)) return false;
   if (!Array.isArray(r.lines) || r.lines.length < 1 || r.lines.length > FEED_MAX_LINES) return false;
   for (var i = 0; i < r.lines.length; i++) {
@@ -522,6 +529,13 @@ function feedLayout_(sheet) {
   return true;
 }
 
+/** The same email, or the same surname and postcode, as matchDonations compares them. */
+function feedSameDonor_(row, donor) {
+  if (plain_(row[DONATION_COL.email]) === plain_(donor.email)) return true;
+  var postcode = postcode_(donor.postcode);
+  return postcode !== '' && plain_(row[DONATION_COL.surname]) === plain_(donor.surname) && postcode_(row[DONATION_COL.postcode]) === postcode;
+}
+
 /**
  * Appends the missing lines of one completed online donation. A repeat appends nothing; after a partial failure
  * only the missing lines are added. The same line with different details, or a capture under another donation
@@ -533,10 +547,11 @@ function feedAppend_(r) {
   var rows = sheet.getDataRange().getValues();
   var found = feedState_(rows, r);
   if (found.state === 'conflict' || (found.count && found.lines !== r.lines.length)) return { ok: false, reason: 'conflict' };
-  // A checkout declaration belongs to one online donation only.
+  // A checkout declaration can cover several online donations, but only the same donor's (T-110, DD-4).
   if (r.giftAid.reference) {
     for (var g = 1; g < rows.length; g++) {
-      if (String(rows[g][FEED_COL.declaration] || '') === r.giftAid.reference && String(rows[g][FEED_COL.ref] || '') !== r.workRef) {
+      var other = String(rows[g][FEED_COL.declaration] || '') === r.giftAid.reference && String(rows[g][FEED_COL.ref] || '') !== r.workRef;
+      if (other && !feedSameDonor_(rows[g], r.donor)) {
         return { ok: false, reason: 'conflict' };
       }
     }
@@ -564,6 +579,138 @@ function feedAppend_(r) {
   return { ok: true, recorded: r.lines.length, appended: missing.length };
 }
 
+// ---- Declarations made at checkout (T-110, #225) -----------------------------------------------------------
+// Additive: the form's own path (doPost) is unchanged. After a verified payment, the website's recorder saves the
+// declaration here before it records the donation. The row holds the form's fields, so matchDonations, the review and
+// the HMRC export treat it like any other. "Received" is when the donor made the declaration.
+
+// Added after "Notes", never moved, so the existing column positions stay as they are.
+var ONLINE_DECL_HEADERS = ['Online donation reference', 'Online PayPal reference', 'Online confirmation email'];
+var ONLINE_DECL_COL = { ref: HEADERS.length, capture: HEADERS.length + 1, confirmed: HEADERS.length + 2 };
+/** The declaration's fields and longest values (lib/giftaid/validate.ts), in the order of the Sheet's columns. */
+var ONLINE_DECL_FIELDS = [
+  ['title', 0, 4], ['firstName', 1, 35], ['surname', 1, 35], ['houseNameOrNumber', 1, 40], ['street', 1, 100],
+  ['town', 1, 60], ['postcode', 5, 8], ['email', 3, 254], ['declarationVersion', 1, 40],
+];
+var ONLINE_DECL_FIRST = HEADERS.indexOf('Title');
+/** The donor's name, address and email: what must be the same for an earlier declaration to be reused (DD-4). */
+var ONLINE_DECL_SAME = ['firstName', 'surname', 'houseNameOrNumber', 'street', 'town', 'postcode', 'email'];
+
+function onlineDeclarationValid_(r) {
+  if (typeof r.reference !== 'string' || !/^GA-[0-9a-f]{8}$/.test(r.reference)) return false;
+  if (r.op !== 'declaration.save') return true;
+  if (!feedWhole_(r.declaredAt, 1)) return false;
+  var names = ONLINE_DECL_FIELDS.map(function (f) {
+    return f[0];
+  });
+  if (!feedKeys_(r.declaration, names)) return false;
+  return ONLINE_DECL_FIELDS.every(function (f) {
+    return feedText_(r.declaration[f[0]], f[1], f[2]);
+  });
+}
+
+/** Compares text without its case, extra spaces or the mark that keeps it from being read as a formula. */
+function plain_(value) {
+  return text_(String(value === undefined || value === null ? '' : value).replace(/^'/, '')).replace(/\s+/g, ' ');
+}
+
+/** cell_, and also keeps Sheets from turning an address such as a number range into a date. */
+function onlineCell_(value) {
+  var text = cell_(value);
+  return /^\d/.test(text) && !/^[1-9]\d{0,8}$/.test(text) ? "'" + text : text;
+}
+
+/** Adds the three headers; false when one of those columns already holds something else. */
+function onlineDeclarationLayout_(sheet) {
+  var first = sheet.getDataRange().getValues()[0] || [];
+  for (var c = 0; c < ONLINE_DECL_HEADERS.length; c++) {
+    var v = first[HEADERS.length + c];
+    if (v !== undefined && v !== null && v !== '' && v !== ONLINE_DECL_HEADERS[c]) return false;
+  }
+  ensureHeaders_(sheet, HEADERS.concat(ONLINE_DECL_HEADERS));
+  return true;
+}
+
+function declarationRow_(rows, reference) {
+  for (var i = 1; i < rows.length; i++) if (String(rows[i][DECL.reference]) === reference) return i;
+  return -1;
+}
+
+/** True when the stored row holds these fields. `names` limits the comparison. */
+function sameDeclaration_(row, declaration, names) {
+  return ONLINE_DECL_FIELDS.every(function (f, i) {
+    if (names.indexOf(f[0]) === -1) return true;
+    var stored = row[ONLINE_DECL_FIRST + i];
+    var given = declaration[f[0]];
+    return f[0] === 'postcode' ? postcode_(stored) === postcode_(given) : plain_(stored) === plain_(given);
+  });
+}
+
+/**
+ * Saves the declaration once. A repeat answers with the same reference and adds nothing; the same reference with any
+ * other detail is a conflict and writes nothing. When the donor already has an active declaration with the same name,
+ * address and email, that one is reused and nothing is added. Its reference is null in the answer when it isn't in the
+ * website's form (a row added by hand); matchDonations still matches it.
+ */
+function declarationSave_(r) {
+  var sheet = sheet_();
+  if (!onlineDeclarationLayout_(sheet)) return { ok: false, reason: 'layout' };
+  var rows = sheet.getDataRange().getValues();
+  var d = r.declaration;
+  var own = declarationRow_(rows, r.reference);
+  if (own !== -1) {
+    var row = rows[own];
+    var same =
+      String(row[ONLINE_DECL_COL.ref] || '') === r.workRef && String(row[ONLINE_DECL_COL.capture] || '') === r.captureId &&
+      Math.abs(time_(row[DECL.received]) - r.declaredAt) < 1000 && sameDeclaration_(row, d, Object.keys(d));
+    return same ? { ok: true, reference: r.reference } : { ok: false, reason: 'conflict' };
+  }
+  for (var i = 1; i < rows.length; i++) {
+    if (rows[i][DECL.status] === 'Cancelled' || !sameDeclaration_(rows[i], d, ONLINE_DECL_SAME)) continue;
+    var found = String(rows[i][DECL.reference] || '');
+    return { ok: true, reference: /^GA-[0-9a-f]{8}$/.test(found) ? found : null };
+  }
+  var cells = ONLINE_DECL_FIELDS.map(function (f) {
+    return ['houseNameOrNumber', 'street', 'town'].indexOf(f[0]) === -1 ? cell_(d[f[0]]) : onlineCell_(d[f[0]]);
+  });
+  sheet.appendRow([new Date(r.declaredAt), r.reference].concat(cells, ['', 'Active', '', r.workRef, r.captureId, '']));
+  return { ok: true, reference: r.reference };
+}
+
+/**
+ * For the receipt: the reference recorded with this donation, and whether the donor is still owed the confirmation
+ * email for a declaration saved by this checkout. A reused or cancelled declaration owes none.
+ */
+function declarationLookup_(r) {
+  var donations = tab_(DONATIONS_SHEET, DONATION_HEADERS).getDataRange().getValues();
+  var reference = null;
+  for (var i = 1; i < donations.length && reference === null; i++) {
+    if (String(donations[i][FEED_COL.ref] || '') === r.workRef) reference = String(donations[i][FEED_COL.declaration] || '') || null;
+  }
+  var rows = sheet_().getDataRange().getValues();
+  var own = declarationRow_(rows, r.reference);
+  var owed = own !== -1 && rows[own][ONLINE_DECL_COL.ref] === r.workRef && rows[own][DECL.status] !== 'Cancelled' && !rows[own][ONLINE_DECL_COL.confirmed];
+  return { reference: reference, confirmationOwed: owed };
+}
+
+/** Notes when the confirmation email went out, so it is never sent twice. */
+function declarationConfirmed_(r) {
+  var sheet = sheet_();
+  var rows = sheet.getDataRange().getValues();
+  var own = declarationRow_(rows, r.reference);
+  if (own === -1 || rows[own][ONLINE_DECL_COL.ref] !== r.workRef) return { ok: false, reason: 'conflict' };
+  if (!rows[own][ONLINE_DECL_COL.confirmed]) sheet.getRange(own + 1, ONLINE_DECL_COL.confirmed + 1).setValue(new Date());
+  return { ok: true };
+}
+
+var FEED_HANDLERS = {
+  'donation.append': feedAppend_,
+  'donation.lookup': feedLookup_,
+  'declaration.save': declarationSave_,
+  'declaration.lookup': declarationLookup_,
+  'declaration.confirmed': declarationConfirmed_,
+};
+
 /** One signed feed request: the declaration checks' signature and freshness, then a bounded lock. */
 function feedPost_(secret, ts, body) {
   var r = body.record;
@@ -573,7 +720,7 @@ function feedPost_(secret, ts, body) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(FEED_LOCK_MS)) return feedFail_('busy');
   try {
-    return json_({ ok: true, result: r.op === 'donation.append' ? feedAppend_(r) : feedLookup_(r) });
+    return json_({ ok: true, result: FEED_HANDLERS[r.op](r) });
   } finally {
     lock.releaseLock();
   }

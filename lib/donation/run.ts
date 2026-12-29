@@ -33,7 +33,7 @@ export type RunOptions = {
 };
 
 /** Outcomes that can leave the same item with a next step due at once. */
-const MOVED_ON: readonly ProcessOutcome[] = ['done', 'found-done', 'captured', 'not-captured', 'order-refused'];
+const MOVED_ON: readonly ProcessOutcome[] = ['done', 'found-done', 'captured', 'not-captured', 'order-refused', 'checkout-closed'];
 
 /** A capture check has no retry time of its own: it waits for the grace period, then slows down to once an hour. */
 function ready(item: WorkItem, now: number): boolean {

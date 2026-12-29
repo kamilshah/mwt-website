@@ -3,7 +3,7 @@
 // Donations.gs in tests/unit/donation-apps-script-ledger.test.mjs.
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { ORDER_CHECKS_MS, ORDER_SEND_LIMIT_MS, applyEvent, dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
+import { CHECKOUT_EXPIRY_MS, ORDER_CHECKS_MS, ORDER_SEND_LIMIT_MS, applyEvent, dueStage, newWorkItem, workflowComplete } from '../../lib/donation/workflow.ts';
 
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
 
@@ -196,5 +196,28 @@ export function ledgerContract(makeLedger) {
     assert.equal(dueStage(items[0], ORDER_CHECKS_MS[0] - 1), null);
     assert.equal(dueStage(items[0], ORDER_CHECKS_MS[0]), 'reconcile-order');
     assert.equal(dueStage(items[1], ORDER_CHECKS_MS[1] - 1), null);
+  });
+
+  it('a checkout without an outcome is due 24 hours after it started, then at the start of each hour (T-099)', async () => {
+    const ledger = await makeLedger();
+    const HOUR = 3_600_000;
+    assert.equal(CHECKOUT_EXPIRY_MS, 24 * HOUR);
+    const put = async (n, events, now = 0) => {
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef: 'DP-0000000000000001', now }));
+      const next = events.reduce((i, [type, at]) => applyEvent(i, { type, orderId: 'ORDER1' }, at), item);
+      if (next !== item) assert.equal((await ledger.update(ref(n), item.version, { ...next, version: item.version + 1 })).ok, true);
+    };
+    await put(60, []);
+    await put(61, [['order-created', 20 * HOUR]]); // counted from the start of the checkout, not from its last change
+    await put(62, [['order-unknown', 1], ['order-unresolved', 6 * HOUR]]); // only the owner closes this one (T-098)
+    await put(63, [['order-created', HOUR]], HOUR); // started an hour later
+    const at = async (now) => (await ledger.due(now, 50)).map((i) => i.workRef).sort();
+    assert.deepEqual(await at(24 * HOUR - 1), []);
+    assert.deepEqual(await at(24 * HOUR), [ref(60), ref(61)]);
+    assert.deepEqual(await at(24 * HOUR + 299_999), [ref(60), ref(61)]);
+    assert.deepEqual(await at(24 * HOUR + 300_000), []);
+    assert.deepEqual(await at(25 * HOUR), [ref(60), ref(61), ref(63)]);
+    assert.deepEqual(await at(500 * HOUR), [ref(60), ref(61), ref(63)]);
+    assert.equal(dueStage(await ledger.get(ref(60)), 24 * HOUR), 'close-checkout');
   });
 }

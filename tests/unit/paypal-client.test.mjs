@@ -139,20 +139,20 @@ describe('PayPal client calls', () => {
       [400, 'rejected'],
       [401, 'misconfigured'],
       [403, 'misconfigured'],
-      [404, 'rejected'],
+      [404, 'rejected', true],
       [422, 'rejected'],
       [429, 'unavailable'],
       [500, 'unavailable'],
       [503, 'unavailable'],
     ];
-    for (const [status, failure] of statuses) {
+    for (const [status, failure, notFound] of statuses) {
       let n = 0;
       const fetchImpl = async () =>
         n++ === 0
           ? { ok: true, status: 200, json: async () => ({ access_token: ACCESS_TOKEN }) }
           : { ok: false, status, json: async () => ({ message: 'SECRET-DETAIL-BODY' }) };
       const r = await createPayPalClient(CREDENTIALS, fetchImpl).value.getOrder('ORDER1');
-      assert.deepEqual(r, { ok: false, failure }, String(status));
+      assert.deepEqual(r, { ok: false, failure, ...(notFound && { notFound }) }, String(status));
     }
     const timeout = async () => {
       const e = new Error('x');
@@ -168,6 +168,15 @@ describe('PayPal client calls', () => {
     assert.deepEqual(await createPayPalClient(CREDENTIALS, garbage).value.getOrder('ORDER1'), { ok: false, failure: 'invalid-response' });
     const noToken = async () => ({ ok: true, status: 200, json: async () => ({}) });
     assert.deepEqual(await createPayPalClient(CREDENTIALS, noToken).value.getOrder('ORDER1'), { ok: false, failure: 'invalid-response' });
+  });
+
+  it('says that PayPal has no such order only when PayPal answered so about the order itself (T-099)', async () => {
+    const missing = async () => ({ ok: false, status: 404, json: async () => ({}) });
+    const withToken = async (url) => (url.includes('oauth2') ? { ok: true, status: 200, json: async () => ({ access_token: ACCESS_TOKEN }) } : missing());
+    const rejected = { ok: false, failure: 'rejected' };
+    assert.deepEqual(await createPayPalClient(CREDENTIALS, withToken).value.getOrder('ORDER1'), { ...rejected, notFound: true });
+    assert.deepEqual(await createPayPalClient(CREDENTIALS, missing).value.getOrder('ORDER1'), rejected, 'no token');
+    assert.deepEqual(await createPayPalClient(CREDENTIALS, withToken).value.captureOrder('DW-0000000000000001', 'ORDER1'), rejected);
   });
 
   it('times out a call that never answers', async () => {
