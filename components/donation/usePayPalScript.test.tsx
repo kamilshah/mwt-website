@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { CheckoutSettings } from '@/lib/donation/basket';
 import * as pageLoad from '@/lib/donation/pageLoad';
 import { PAYPAL_SDK_URL, SCRIPT_TIMEOUT_MS } from '@/lib/donation/paypalScript';
 import Checkout from './Checkout';
+import { useBasket } from './useBasket';
 
 // T-105 (#197, REQ-PAY-001): PayPal's script loads only while online payment is on, and the donor is told when it can't.
 // jsdom never fetches the script; the tests fire its load and error events.
@@ -62,6 +63,23 @@ describe('PayPal’s script on the basket page (T-105)', () => {
     expect(message).toHaveTextContent('Nothing has been charged');
     expect(message.querySelector('a[href^="/bank-transfer"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Continue to payment' })).toBeNull();
+  });
+
+  it('a basket the browser refused to save is kept: no reload, and bank transfer is offered (T-109)', async () => {
+    vi.mocked(pageLoad.loadedHere).mockReturnValue(false);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const basket = renderHook(() => useBasket(['zakat']));
+    act(() => basket.result.current.update([{ slug: 'zakat', amountPence: 3000 }]));
+    expect(basket.result.current.saved).toBe(false);
+    render(<Checkout funds={FUNDS} settings={settings(true)} />);
+    expect(await screen.findByText(FALLBACK)).toBeInTheDocument();
+    expect(screen.getByLabelText('Amount for Zakat in pounds')).toHaveValue('30.00');
+    expect(pageLoad.reloadPage).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+    act(() => basket.result.current.update([]));
   });
 
   it('gives up on a script that never answers', async () => {

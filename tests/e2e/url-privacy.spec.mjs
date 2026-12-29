@@ -4,7 +4,7 @@
 // tests/unit/url-privacy.test.mjs covers it.
 // cspell:ignore framenavigated
 import { expect, test } from '@playwright/test';
-import { SAMPLE_POSTCODE } from '../helpers/privacy-samples.mjs';
+import { PERSONAL, startJourney } from './donation-journey.mjs';
 
 const token = () => Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
 
@@ -45,30 +45,13 @@ test.describe('form values never reach a URL (T-083)', () => {
     expectNoValuesIn(urls, Object.values(values));
   });
 
-  test('donation basket and checkout', async ({ page }) => {
+  test('donation basket and checkout, as far as the payment step', async ({ page }) => {
     const urls = recordUrls(page);
-    const values = {
-      first: `Aisha${token()}`,
-      surname: `Khan${token()}`,
-      email: [token(), 'example.org'].join('@'),
-      house: `House ${token()}`,
-      street: `Street ${token()}`,
-      town: `Town ${token()}`,
-    };
-    await page.goto('/product/sadaqah/');
-    await page.getByLabel('Amount (£)').fill('25');
-    await page.getByRole('button', { name: 'Add to basket' }).click();
-    await page.getByRole('link', { name: 'View basket and check out' }).click();
-    await page.getByLabel('First name').fill(values.first);
-    await page.getByLabel('Surname').fill(values.surname);
-    await page.getByLabel('Email address (for your receipt)').fill(values.email);
-    await page.getByLabel('House name or number').fill(values.house);
-    await page.getByLabel('Street').fill(values.street);
-    await page.getByLabel('Town or city').fill(values.town);
-    await page.getByLabel('Postcode').fill(SAMPLE_POSTCODE);
-    await page.getByRole('button', { name: 'Continue to payment' }).click();
-    await expect(page.getByText(/Online payment is not switched on yet/)).toBeVisible();
+    const j = await startJourney(page);
+    await j.ready({ giftAid: true });
+    await j.toReview();
     await expect(page).toHaveURL(/\/donate\/basket\/$/);
-    expectNoValuesIn(urls, [...Object.values(values), SAMPLE_POSTCODE]);
+    expect(urls.some((u) => u.endsWith('/api/donate/order'))).toBe(true);
+    expectNoValuesIn(urls, PERSONAL);
   });
 });

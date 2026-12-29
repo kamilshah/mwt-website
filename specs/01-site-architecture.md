@@ -56,7 +56,7 @@
 | `/` | `app/page.tsx` | Hero, mission, featured projects, ways to give, contact band |
 | `/about-us/` | `app/about-us/page.tsx` | Story since 2011, delivery, values, 100% commitment |
 | `/our-projects/` | `app/our-projects/page.tsx` | Every fund except Zakat and Sadaqah (the old "Projects" category) |
-| `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link, link to the basket (online payment is built and switched off, REQ-PAY-001) |
+| `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link, link to the basket (online payment is built and switched on for the sandbox trial only, T-109, REQ-PAY-001) |
 | `/donate/basket/` | `app/donate/basket/page.tsx` | Basket and checkout form (`components/donation/Checkout.tsx`, T-051); `noindex`, not in the sitemap |
 | `/product/<slug>/` | `app/product/[slug]/page.tsx` | One page per fund: Treasurer data from `content/funds.json`, summary, photos and description from `content/funds/<slug>.md` (T-037) |
 | `/bank-transfer/` | `app/bank-transfer/page.tsx` | Santander account details (`lib/site.ts` `BANK_DETAILS`), Gift Aid section |
@@ -155,5 +155,5 @@ Planned modules, not built: campaign Markdown (`06` §2), Google Drive media syn
 - **Single Public Contact Email:** public contact links and copy use `info@mercywelfaretrust.com` only.
 - **Form, Reconciliation, Analytics & Payment Boundaries:**
   - Never log raw donor, reconciliation, or inquiry personal data (names, emails, phone numbers, Gift Aid addresses) to build logs, client bundles, analytics parameters, or PR/CI reports. Functions log status codes only.
-  - PayPal checkout is built and switched off (REQ-PAY-001). External fundraising reconciliation and HMRC Gift Aid handling are deferred. All of them stay isolated with consent and privacy notices matching `/privacy-policy` and `/gift-aid-form`.
+  - PayPal checkout is built and switched on for the sandbox trial only, T-109 (REQ-PAY-001). External fundraising reconciliation and HMRC Gift Aid handling are deferred. All of them stay isolated with consent and privacy notices matching `/privacy-policy` and `/gift-aid-form`.
 - **HTTP Security Headers:** `public/_headers`: CSP (site and Cloudflare Turnstile only; separate policies for `/admin/` and, to allow PayPal, `/donate/basket/`: `09` §7), `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, HSTS, and `noindex` on `*.pages.dev` hosts.

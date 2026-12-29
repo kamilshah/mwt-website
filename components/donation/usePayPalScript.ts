@@ -1,20 +1,23 @@
 'use client';
 
 // T-105 (#197): PayPal's script on the basket page, only while online payment is on. Off means no request at all.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { currentPath, loadedHere, reloadPage } from '@/lib/donation/pageLoad';
 import { loadPayPalScript } from '@/lib/donation/paypalScript';
 
 export type PayPalState = 'off' | 'loading' | 'ready' | 'failed';
 
-export function usePayPalScript(enabled: boolean): PayPalState {
+/** `basketSaved` false: the browser refused to save the basket, so loading the page afresh would lose it. */
+export function usePayPalScript(enabled: boolean, basketSaved = true): PayPalState {
+  const mayReload = useRef(basketSaved); // as the donor arrived: a later change to the basket never reloads the page
   const [state, setState] = useState<PayPalState>(enabled ? 'loading' : 'off');
 
   useEffect(() => {
     if (!enabled) return;
     // Reached from another page of the site: that page's security policy is still in force and blocks PayPal.
     if (!loadedHere()) {
-      reloadPage();
+      if (mayReload.current) reloadPage();
+      else setState('failed'); // keep the donor's basket on the page, and offer bank transfer (T-109)
       return;
     }
     const basket = currentPath();

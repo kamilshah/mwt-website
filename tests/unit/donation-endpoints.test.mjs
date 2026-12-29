@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import checkout from '../../content/checkout.json' with { type: 'json' };
 import { handleCapture } from '../../functions/api/donate/capture.ts';
-import { handleOrder } from '../../functions/api/donate/order.ts';
+import { defaultOrderDeps, handleOrder } from '../../functions/api/donate/order.ts';
 import { handleWebhook } from '../../functions/api/donate/webhook.ts';
 import { TURNSTILE_ACTIONS } from '../../lib/contact/turnstile.ts';
 import { parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
@@ -225,11 +225,12 @@ describe('POST /api/donate/order', () => {
     assert.equal((await w.ledger.due(Date.now() * 2, 10)).length, 0);
   });
 
-  it('the real repository today refuses, naming missing settings only', async () => {
+  it('while online payment is off, the real funds are refused, naming missing settings only', async () => {
     const w = world();
     const { result: res, lines } = await captureLogs(() =>
       handleOrder(post('/api/donate/order', orderBody({ lines: [{ slug: 'general-donation', amountPence: 2500 }] })), ENV, {
         ...w.deps,
+        settings: { ...defaultOrderDeps().settings, onlinePayment: false },
         fetch: async () => {
           throw new Error('no call expected');
         },
@@ -624,14 +625,13 @@ describe('POST /api/donate/capture', () => {
     assert.equal(w.pp.calls.length, calls);
   });
 
-  it('the real repository today has online payment off, so capture refuses even with a ledger', async () => {
+  it('by default it follows the repository’s own setting, which is on for the trial (T-109)', async () => {
     const w = world();
     const { workRef, orderId } = await w.approvedOrder();
-    const calls = w.pp.calls.length;
     const { onlinePayment: _, ...deps } = w.deps;
     const { result: res } = await captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, orderId }), ENV, deps));
-    assert.equal(res.status, 503);
-    assert.equal(w.pp.calls.length, calls);
+    assert.equal(checkout.onlinePayment, true);
+    assert.equal(res.status, 200);
   });
 
   it('fails closed with 503 when the ledger or PayPal is not configured', async () => {
@@ -772,8 +772,7 @@ describe('POST /api/donate/webhook', () => {
     assert.equal((await w.ledger.get(workRef)).payment.state, 'capture-unknown');
   });
 
-  it('online payment switched off: an earlier payment is confirmed with read-only calls, and an uncaptured order stays uncaptured', async () => {
-    assert.equal(checkout.onlinePayment, false, 'the repository has online payment off');
+  it('whether online payment is on or off: an earlier payment is confirmed with read-only calls, and an uncaptured order stays uncaptured', async () => {
     const { w, workRef, orderId } = await uncertain();
     const readOnly = (c) => c.method === 'GET' || c.url.endsWith('/v1/oauth2/token') || c.url.endsWith('/v1/notifications/verify-webhook-signature');
     let before = w.pp.calls.length;

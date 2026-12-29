@@ -42,8 +42,8 @@ describe('GET /api/donate/config (T-105)', () => {
     }
   });
 
-  it('refuses in the repository as it is today: online payment is off', async () => {
-    const { result } = await captureLogs(() => onRequestGet({ env: ENV }));
-    assert.equal(result.status, 503);
+  it('in the repository as it is today, answers with sandbox settings and refuses without any, as previews and the live site have none (T-109)', async () => {
+    assert.equal((await captureLogs(() => onRequestGet({ env: ENV }))).result.status, 200);
+    assert.equal((await captureLogs(() => onRequestGet({ env: {} }))).result.status, 503);
   });
 });
