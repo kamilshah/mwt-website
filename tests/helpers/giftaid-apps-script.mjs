@@ -16,7 +16,7 @@ export const GIFTAID_URL = 'https://script.google.com/macros/s/test-giftaid-depl
  * Loads GiftAid.gs with fake Google services. `rows` are Declarations rows, `donations` Donations rows.
  * `lock.available = false` makes tryLock fail (the online donations feed, T-088).
  */
-export function loadGiftAidScript({ secret, rows = [], donations = null, now = Date.now(), recipients = 'treasurer', lock = { available: true } } = {}) {
+export function loadGiftAidScript({ secret, rows = [], donations = null, now = Date.now(), clock = { now }, recipients = 'treasurer', lock = { available: true } } = {}) {
   const sheetRows = [[...DECLARATION_HEADERS], ...rows];
   const sent = [];
   const highlighted = [];
@@ -50,10 +50,10 @@ export function loadGiftAidScript({ secret, rows = [], donations = null, now = D
   const context = {
     Date: class extends Date {
       constructor(...a) {
-        super(...(a.length ? a : [now]));
+        super(...(a.length ? a : [clock.now]));
       }
       static now() {
-        return now;
+        return clock.now;
       }
     },
     JSON,

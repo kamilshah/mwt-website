@@ -15,7 +15,8 @@
  *      ledger.update   compare-and-set on the item's version
  *      ledger.claim    exclusive, expiring lease for one worker, timed by this script's own clock only (T-103)
  *      ledger.release  end a lease (only its holder can)
- *      ledger.due      unfinished items with work due, oldest first
+ *      ledger.due      unfinished items with work due, oldest first, from a given position and wrapping round
+ *      ledger.settled  finished items whose temporary details the website still has to remove (T-096)
  *    Work items are operational metadata only: opaque references, amounts, states, counts and times. The
  *    script refuses any item with fields other than the known ones, so no personal data can be stored in the
  *    "Workflow" tab. One row per work reference; rows are updated in place and never deleted.
@@ -36,12 +37,18 @@
  *      alert.claim     says yes at most once in each period for one mailbox, given as a one-way hash
  *      alert.release   undoes that claim after a send that definitely failed
  *    Kept in the script property ALERT_CLAIMS: hashes, random ids and times only. No tab and no donor data.
- *  - setup: creates the tabs and headers. No triggers yet (the retry processor is #165).
+ *  - setup: creates the tabs and headers.
+ *  - processDonations (T-096, #188): the one-minute trigger. When its own ledger has work, it asks the website to do it,
+ *    one item per signed call. The request holds no donation data, and nothing is logged. Off until startProcessing is
+ *    run and both RUN_ properties are set; stopProcessing ends it.
+ *  - generateRunSecret: creates RUN_SECRET for Cloudflare (DONATION_RUN_SECRET) and shows it once, never in a log.
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET). Shows it once to the signed-in
  *    editor, never in the execution log, and asks before replacing one that exists (T-103).
  *
  * Script properties (Project Settings -> Script properties):
  *   WEBHOOK_SECRET   the same long random value as DONATION_LEDGER_SECRET in Cloudflare (required)
+ *   RUN_URL          the website's address for due work, ending in /api/donate/run
+ *   RUN_SECRET       the same value as DONATION_RUN_SECRET in Cloudflare; never the same as WEBHOOK_SECRET
  *   ALERT_CLAIMS     written by alert.claim; it can be deleted at any time (one alert may then be repeated)
  */
 
@@ -142,7 +149,8 @@ var OPS = {
   'ledger.update': ['op', 'workRef', 'expectedVersion', 'item'],
   'ledger.claim': ['op', 'workRef', 'worker', 'leaseMs'],
   'ledger.release': ['op', 'workRef', 'worker'],
-  'ledger.due': ['op', 'now', 'limit'],
+  'ledger.due': ['op', 'now', 'limit', 'start'],
+  'ledger.settled': ['op', 'now', 'limit', 'start'],
   'donation.record': ['op', 'workRef', 'outcome', 'captureId', 'orderId', 'paymentDate', 'amountPence', 'contributionPence', 'lines', 'giftAid', 'donor'],
   'donation.lookup': ['op', 'workRef', 'outcome', 'captureId'],
   'alert.claim': ['op', 'mailbox', 'claimId', 'repeatEveryMs'],
@@ -336,7 +344,8 @@ function validRequest_(r) {
     case 'ledger.release':
       return validWorkRef_(r.workRef) && validWorker_(r.worker);
     case 'ledger.due':
-      return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE;
+    case 'ledger.settled':
+      return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE && isWholeNumber_(r.start, 0);
     case 'donation.record':
       return validRecord_(r);
     case 'donation.lookup':
@@ -463,6 +472,12 @@ function dueStage_(item, now) {
   return null;
 }
 
+// The same rule as removalDue in lib/donation/workflow.ts (checked by the shared contract tests).
+function removalDue_(item, now) {
+  var age = now - item.updatedAt;
+  return item.payloadRef !== null && !item.payloadRemoved && workflowComplete_(item) && (age < 3600000 || age % 3600000 < 300000);
+}
+
 // ---- Ledger operations (all called under the script lock) ------------------------------------------------
 
 function ledgerCreate_(r) {
@@ -519,6 +534,20 @@ function ledgerRelease_(r) {
 // clock. This only lists work. A caller with a wrong clock may list an item early or late, but can't act on one that
 // another worker holds: ledgerClaim_ decides that by this script's clock.
 function ledgerDue_(r) {
+  return listed_(r, function (item) {
+    return !workflowComplete_(item) && dueStage_(item, r.now) !== null;
+  });
+}
+
+function ledgerSettled_(r) {
+  return {
+    items: listed_(r, function (item) {
+      return removalDue_(item, r.now);
+    }).items,
+  };
+}
+
+function listed_(r, wanted) {
   var rows = workflowRows_();
   var due = [];
   var unreadable = 0;
@@ -534,13 +563,15 @@ function ledgerDue_(r) {
       unreadable++;
       continue;
     }
-    if (!workflowComplete_(item) && dueStage_(item, r.now) !== null) due.push(item);
+    if (wanted(item)) due.push(item);
   }
   due.sort(function (a, b) {
     if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
     return a.workRef < b.workRef ? -1 : a.workRef > b.workRef ? 1 : 0;
   });
-  return { items: due.slice(0, r.limit), unreadable: unreadable };
+  // From `start`, wrapping round to the oldest: with more than r.limit items, each can still be reached (T-096).
+  var from = due.length ? r.start % due.length : 0;
+  return { items: due.slice(from).concat(due.slice(0, from)).slice(0, r.limit), unreadable: unreadable };
 }
 
 // ---- Permanent donation record (Donations tab) -------------------------------------------------------------
@@ -780,6 +811,7 @@ var HANDLERS = {
   'ledger.claim': ledgerClaim_,
   'ledger.release': ledgerRelease_,
   'ledger.due': ledgerDue_,
+  'ledger.settled': ledgerSettled_,
   'donation.record': donationRecord_,
   'donation.lookup': donationLookup_,
   'alert.claim': alertClaim_,
@@ -816,6 +848,80 @@ function doPost(e) {
     if (err instanceof CorruptRow_) return fail_('corrupt-row');
     return fail_('error');
   }
+}
+
+// ---- The one-minute trigger (T-096, #188) -----------------------------------------------------------------
+
+var RUN_URL_RE = /^https:\/\/[^\/?#@\s]+\/api\/donate\/run$/;
+var RUN_FOR_MS = 40 * 1000; // no new call after this, so one run ends before the next minute's in the usual case
+var MAX_RUN_CALLS = 10;
+
+/**
+ * Asks the website to do the due work, one item per call, while it says there is more. Reads the ledger without the
+ * script lock: the website's own calls back to this script need that lock, and the website checks everything again.
+ */
+function processDonations() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty('RUN_URL');
+  var secret = props.getProperty('RUN_SECRET');
+  if (!url || !RUN_URL_RE.test(url) || !secret) return;
+  var started = Date.now();
+  var ask = { now: started, limit: 1, start: 0 };
+  if (ledgerDue_(ask).items.length === 0 && ledgerSettled_(ask).items.length === 0) return;
+  for (var i = 0; i < MAX_RUN_CALLS && Date.now() - started < RUN_FOR_MS; i++) if (!callRun_(url, secret)) return;
+}
+
+/** One signed call. True when the website did its part and there may be more to do. */
+function callRun_(url, secret) {
+  var ts = Date.now();
+  var id = 'RN-' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  var record = { op: 'donation.run' };
+  try {
+    var res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ v: 1, ts: ts, id: id, record: record, sig: expectedSignature_(secret, ts, id, record) }),
+      muteHttpExceptions: true,
+      followRedirects: false,
+    });
+    return res.getResponseCode() === 200 && JSON.parse(res.getContentText()).more === true;
+  } catch (err) {
+    return false; // the work stays in the ledger for the next minute
+  }
+}
+
+function runTriggers_() {
+  return ScriptApp.getProjectTriggers().filter(function (t) {
+    return t.getHandlerFunction() === 'processDonations';
+  });
+}
+
+/** Run from the Apps Script editor to start processing every minute. Running it again changes nothing. */
+function startProcessing() {
+  if (runTriggers_().length === 0) ScriptApp.newTrigger('processDonations').timeBased().everyMinutes(1).create();
+}
+
+/** Run from the Apps Script editor to stop. Waiting work stays in the ledger. */
+function stopProcessing() {
+  runTriggers_().forEach(function (t) {
+    ScriptApp.deleteTrigger(t);
+  });
+}
+
+/**
+ * Run from the Apps Script editor with the Sheet open in another tab: creates RUN_SECRET and shows it once, in a dialog
+ * on the Sheet, to copy into Cloudflare as DONATION_RUN_SECRET. It asks before replacing one that exists.
+ */
+function generateRunSecret() {
+  var ui = SpreadsheetApp.getUi(); // first, so that with no dialog to show, nothing changes
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('RUN_SECRET')) {
+    var answer = ui.alert('Replace the processing secret?', 'If you replace it, donation work waits until Cloudflare has the new one.', ui.ButtonSet.YES_NO);
+    if (answer !== ui.Button.YES) return;
+  }
+  var secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  props.setProperty('RUN_SECRET', secret);
+  ui.alert('Copy this into Cloudflare as DONATION_RUN_SECRET. It is shown only once.', secret, ui.ButtonSet.OK);
 }
 
 /** Run once from the Apps Script editor after pasting: creates the tabs and headers. */

@@ -269,6 +269,20 @@ export function payloadRemovable(item: WorkItem): boolean {
 }
 
 /**
+ * For work with no retry count of its own: tried freely for an hour after the item last changed, then in the first five
+ * minutes of each hour (T-096). So something that can't be settled isn't asked about every minute for ever.
+ */
+export function inHourlySlot(item: WorkItem, now: number): boolean {
+  const age = now - item.updatedAt;
+  return age < 3_600_000 || age % 3_600_000 < 300_000;
+}
+
+/** The temporary details can go, and this is a time to try. */
+export function removalDue(item: WorkItem, now: number): boolean {
+  return payloadRemovable(item) && inHourlySlot(item, now);
+}
+
+/**
  * Work due now: a stage pending (or retry due), or a capture whose outcome must be reconciled. A stage left
  * `in-progress` is also listed (T-091): while its worker holds the lease the processor skips it; once the lease has
  * expired (the worker died), the processor takes it over and looks it up before repeating anything.
