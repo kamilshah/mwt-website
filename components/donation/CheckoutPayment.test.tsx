@@ -1,6 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BASKET_KEY, type CheckoutSettings } from '@/lib/donation/basket';
-import { APPROVED_FOR_MS, APPROVED_KEY, approvedPayment, completePayment, forgetApproved, placeOrder, rememberApproved } from '@/lib/donation/checkoutClient';
+import {
+  APPROVED_FOR_MS,
+  APPROVED_KEY,
+  OPEN_ORDER_FOR_MS,
+  OPEN_ORDER_KEY,
+  approvedPayment,
+  completePayment,
+  forgetApproved,
+  forgetOpenOrder,
+  openOrder,
+  placeOrder,
+  rememberApproved,
+  rememberOpenOrder,
+} from '@/lib/donation/checkoutClient';
 import * as pageLoad from '@/lib/donation/pageLoad';
 import { DECLARATION } from '@/lib/giftaid/declaration';
 import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
@@ -423,8 +436,119 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     expect(captures()).toHaveLength(1);
   });
 
-  it('a refresh before approval keeps nothing about the order, and nothing about the donor at any step', async () => {
-    const personal = [...Object.values(DETAILS), 'ORDER1'];
+  const resumed = () => screen.getByText(/This is the donation you started earlier/).closest('[data-notice]');
+  const fill = () => {
+    for (const [label, value] of Object.entries(DETAILS)) type(label, value);
+  };
+
+  it('a refresh before approval goes on with the same order, and paying it is one order and one capture', async () => {
+    const { unmount } = await toReview();
+    unmount();
+    await open();
+    expect(heading('Check and pay')).toBeInTheDocument();
+    expect(resumed()).toHaveTextContent('Nothing has been charged yet');
+    expect(screen.getByText('£40.84')).toBeInTheDocument();
+    expect(await paypal.at(-1)!.createOrder()).toBe('ORDER1');
+    expect(orders()).toHaveLength(1);
+    await approve();
+    expect(heading(/^Thank you/)).toBeInTheDocument();
+    expect(orders()).toHaveLength(1);
+    expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF }]);
+    expect(window.localStorage.getItem(OPEN_ORDER_KEY)).toBeNull();
+  });
+
+  it('a second tab opened before approval shows the same order', async () => {
+    await toReview();
+    await open();
+    expect(screen.getAllByRole('heading', { name: 'Check and pay' })).toHaveLength(2);
+    expect(await paypal[1].createOrder()).toBe(await paypal[0].createOrder());
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('a second tab with the form already open shows that order instead of placing another', async () => {
+    const second = await open();
+    fill();
+    // The first tab's order, made meanwhile.
+    rememberOpenOrder(window.localStorage, { submissionId: crypto.randomUUID(), at: Date.now(), lines: [{ slug: 'zakat', amountPence: 4000 }], order: { workRef: WORK_REF, orderId: 'ORDER1', totals: TOTALS } });
+    await submit();
+    expect(orders()).toHaveLength(0);
+    expect(heading('Check and pay')).toBeInTheDocument();
+    expect(resumed()).not.toBeNull();
+    second.unmount();
+  });
+
+  it('a refresh while the order is being made sends the same submission again', async () => {
+    orderReplies = ['never', [200, PLACED]];
+    const { unmount } = await toReview();
+    unmount();
+    await open();
+    fill();
+    await submit();
+    expect(orders()).toHaveLength(2);
+    expect(orders()[1].body.submissionId).toBe(orders()[0].body.submissionId);
+    expect(heading('Check and pay')).toBeInTheDocument();
+  });
+
+  it('leaving the page before the answer arrives still keeps the order for the next visit', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) => {
+      if (url === '/api/donate/config') return Promise.resolve(new Response(JSON.stringify({ ok: true, clientId: 'client-SYNTHETIC' })));
+      sent.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return new Promise<Response>((resolve) => (answer = resolve));
+    }) as typeof fetch);
+    const { unmount } = await toReview();
+    unmount();
+    await act(async () => answer(new Response(JSON.stringify(PLACED))));
+    await flush();
+    await open();
+    expect(heading('Check and pay')).toBeInTheDocument();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('after a refresh, going back and sending the details again uses the same submission; the server decides', async () => {
+    const { unmount } = await toReview();
+    unmount();
+    orderReplies = [[409, { ok: false, code: 'changed' }], [200, PLACED]];
+    await open();
+    fireEvent.click(button('Change my basket or details'));
+    fill();
+    await submit();
+    expect(orders()[1].body.submissionId).toBe(orders()[0].body.submissionId);
+    // Changed details: the server refused, so the next press is a new donation.
+    expect(screen.getByText(/We could not start that payment/)).toBeInTheDocument();
+    expect(window.localStorage.getItem(OPEN_ORDER_KEY)).toBeNull();
+    await submit();
+    expect(orders()[2].body.submissionId).not.toBe(orders()[0].body.submissionId);
+  });
+
+  it('a basket changed since is a different donation: the form is shown', async () => {
+    const { unmount } = await toReview();
+    unmount();
+    seed([{ slug: 'zakat', amountPence: 4000 }, { slug: 'fidya', amountPence: 700 }]);
+    await open();
+    expect(button()).toBeInTheDocument();
+    fill();
+    await submit();
+    expect(orders()).toHaveLength(2);
+    expect((orders()[1].body.lines as unknown[]).length).toBe(2);
+  });
+
+  it('an unpaid order is not offered once online payment is off, or after PayPal has stopped accepting it', async () => {
+    const { unmount } = await toReview();
+    unmount();
+    const off = render(<Checkout funds={FUNDS} settings={{ ...SETTINGS, onlinePayment: false }} />);
+    await flush();
+    expect(screen.queryByRole('heading', { name: 'Check and pay' })).toBeNull();
+    off.unmount();
+    vi.setSystemTime(Date.now() + OPEN_ORDER_FOR_MS);
+    await open();
+    fill();
+    await submit();
+    expect(orders()[1].body.submissionId).not.toBe(orders()[0].body.submissionId);
+  });
+
+  it('nothing about the donor is kept in the browser at any step', async () => {
+    const personal = Object.values(DETAILS);
     const clean = () => {
       const kept = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage }) + window.location.href + document.cookie;
       for (const p of personal) expect(kept).not.toContain(p);
@@ -432,7 +556,9 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     captureReplies = ['never'];
     const { unmount } = await toReview();
     clean();
-    expect(Object.keys(window.localStorage)).toEqual([BASKET_KEY]);
+    expect(Object.keys(window.localStorage).sort()).toEqual([OPEN_ORDER_KEY, BASKET_KEY]);
+    const kept = JSON.parse(window.localStorage.getItem(OPEN_ORDER_KEY)!) as Record<string, unknown>;
+    expect(Object.keys(kept).sort()).toEqual(['at', 'lines', 'order', 'submissionId']);
     await approve();
     clean();
     unmount();
@@ -476,6 +602,27 @@ describe('the saved reference (checkoutClient)', () => {
       rememberApproved(store, WORK_REF, 1);
       forgetApproved(store);
       expect(approvedPayment(store, 1)).toBeNull();
+      rememberOpenOrder(store, { submissionId: crypto.randomUUID(), at: 1, lines: [], order: null });
+      forgetOpenOrder(store);
+      expect(openOrder(store, 1)).toBeNull();
+    }
+  });
+
+  it('an unpaid order lasts 6 hours, and anything else in its place is ignored', () => {
+    const store = window.localStorage;
+    const good = { submissionId: crypto.randomUUID(), at: 1000, lines: [{ slug: 'zakat', amountPence: 4000 }], order: { workRef: WORK_REF, orderId: 'ORDER1', totals: { lines: TOTALS.lines, donationPence: 4001, contributionPence: 83, totalPence: 4084 } } };
+    rememberOpenOrder(store, good);
+    expect(openOrder(store, 1000)).toEqual(good);
+    expect(openOrder(store, 1000 + OPEN_ORDER_FOR_MS - 1)).toEqual(good);
+    expect(openOrder(store, 1000 + OPEN_ORDER_FOR_MS)).toBeNull();
+    expect(openOrder(store, 999)).toBeNull();
+    for (const bad of ['', 'x', '[]', 'null', JSON.stringify({ ...good, submissionId: 'free text' }), JSON.stringify({ ...good, lines: [{ slug: 'zakat' }] }), JSON.stringify({ ...good, lines: 'x' })]) {
+      store.setItem(OPEN_ORDER_KEY, bad);
+      expect(openOrder(store, 1000)).toBeNull();
+    }
+    for (const order of ['x', { ...good.order, workRef: 'free text' }, { ...good.order, orderId: '<b>' }, { ...good.order, totals: {} }]) {
+      store.setItem(OPEN_ORDER_KEY, JSON.stringify({ ...good, order }));
+      expect(openOrder(store, 1000)).toEqual({ ...good, order: null });
     }
   });
 
