@@ -43,7 +43,7 @@ Validation is shared by the browser and the server (`lib/giftaid/validate.ts`); 
 
 Addresses and postcodes are never shown on the website, logged, sent to analytics or included in builds. They do appear in the two confirmation emails (§4).
 
-Online checkout (planned, `03` REQ-PAY-001, owner, 2026-12-02): the same fields and wording are shown in checkout, before payment, and the declaration is saved with the donation's PayPal reference so the claim can be matched.
+Online checkout (`03` REQ-PAY-001, owner, 2026-12-02; built, T-110, and off with online payment): the same fields and wording are shown in checkout, before payment. Once the payment is verified, the declaration is saved in the same Sheet, once, with the donation's PayPal reference, so the claim can be matched. An unpaid checkout saves none. A repeat donor with the same name, address and email keeps their active declaration; if any of those differs, the new one is saved (owner, 2026-12-28, DD-4). Rules: `docs/DONATION-WORKFLOW.md`.
 
 ## 4. Storage and access
 Decided 2026-12-01 (owner):
@@ -56,6 +56,7 @@ Decided 2026-12-01 (owner):
   - donor confirmation: §2 wording, their details including home address and postcode, date, reference, how to cancel, retention. Replies go to info@.
   - internal notice to the Gift Aid mailbox (Cloudflare setting `GIFTAID_NOTIFY_EMAIL`, never in code or on the site): the same details and the wording version. Replies go to the donor.
   - Both carry full details (owner's decision, 2026-12-01).
+  - A declaration made at checkout sends the donor confirmation only, with the receipt (T-110).
 - **Spam:** Turnstile is required; the function refuses requests without it.
 
 ## 5. Retention and deletion

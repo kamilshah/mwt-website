@@ -85,7 +85,7 @@ This is **Retry a step now** in the menu. `replayStage` makes a failed, unsettle
 - never touches the payment or a stage that's already done;
 - isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
-Retrying an `uncertain` receipt doesn't send it again (see ["The scheduler"](#the-scheduler-t-096-188)). Look in the charity's Sent folder. If the receipt isn't there, send it yourself. Then settle the step with `receipt-sent-manually`.
+Retrying an `uncertain` receipt doesn't send it again (see ["The scheduler"](#the-scheduler-t-096-188)). Look in the charity's Sent folder. If the receipt isn't there, send it yourself. For a donation with Gift Aid, also look for the declaration's confirmation (reference `DW-…-declaration`), and send it if it is missing. Then settle the step with `receipt-sent-manually`.
 
 ## Manual resolution
 This is **Settle a step by hand** in the menu, which describes each reason in words. `resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
@@ -145,6 +145,7 @@ This is **Settle a step by hand** in the menu, for a step shown as "PayPal order
 - **Capture check:** reads the order from PayPal 5 minutes after the last change. It never captures. If PayPal's answer doesn't match the donation, or PayPal can't say yet, nothing changes: it asks again each minute for the first hour and then once an hour, and logs a fixed label with the work reference.
 - **Closing an unfinished checkout:** 24 hours after it started, once PayPal confirms that nothing was captured ([the rules](DONATION-WORKFLOW.md#a-checkout-that-nobody-finished-t-099-191)). Until then it asks again once an hour. Someone needs to look only if the log keeps showing `close-checkout: checkout-unknown` for the same reference.
 - **Recording and receipt:** fund lines, contribution and Gift Aid choice come from the details saved at checkout, never from today's prices. An uncertain receipt is never sent again, because the website can't search the Sent folder; it waits for the owner.
+- **Gift Aid declaration:** for a donor who ticked Gift Aid, recording saves the declaration first, and the receipt step sends its confirmation email first (T-110, [the rules](DONATION-WORKFLOW.md#the-gift-aid-declaration-made-at-checkout-t-110-225)). A recording that keeps failing as `rejected` can mean that the declaration's row was changed by hand: check it in the Gift Aid Sheet.
 - **Removing details:** once payment, recording and receipt are settled, through the store's guard, which looks the permanent record up first. A refused removal is tried again for an hour and then once an hour.
 
 It runs even while `onlinePayment` is off, so that earlier payments are finished (`specs/04` §3). It never captures a payment, and the order check above is the only create request it can send.

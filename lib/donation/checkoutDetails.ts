@@ -22,8 +22,8 @@ export type CheckoutDetails = {
     lines: StoredLine[];
     /** The donor's optional contribution to costs, part of the amount charged. */
     contributionPence: number;
-    /** wording: the declaration version the donor agreed to; null without Gift Aid. */
-    giftAid: { claimed: boolean; wording: string | null };
+    /** The version of the declaration the donor agreed to, and its own reference (T-110). Both null without Gift Aid. */
+    giftAid: { claimed: true; wording: string; reference: string } | { claimed: false; wording: null; reference: null };
   };
 };
 
@@ -87,15 +87,15 @@ export function readCheckoutInput(body: Record<string, unknown>): CheckoutInputR
   };
 }
 
-/** What to store: the checked donor and the server's own prices. */
-export function checkoutDetails(input: CheckoutInput, order: PricedOrder, wording: string): CheckoutDetails {
+/** What to store: the checked donor and the server's own prices. `declaration` is used only if the donor chose Gift Aid. */
+export function checkoutDetails(input: CheckoutInput, order: PricedOrder, declaration: { wording: string; reference: string }): CheckoutDetails {
   return {
     v: 1,
     donor: input.donor,
     order: {
       lines: order.lines.map((l) => ({ ...l })),
       contributionPence: order.contributionPence,
-      giftAid: { claimed: input.giftAid, wording: input.giftAid ? wording : null },
+      giftAid: input.giftAid ? { claimed: true, ...declaration } : { claimed: false, wording: null, reference: null },
     },
   };
 }
@@ -114,8 +114,10 @@ export function parseCheckoutDetails(value: unknown): CheckoutDetails | null {
     if (typeof l.slug !== 'string' || typeof l.name !== 'string' || typeof l.code !== 'string') return null;
     if (!validDailyRate(l as StoredLine)) return null;
   }
-  if (!isRecord(giftAid) || !hasExactly(giftAid, ['claimed', 'wording'])) return null;
-  if (giftAid.claimed === true ? typeof giftAid.wording !== 'string' : !(giftAid.claimed === false && giftAid.wording === null)) return null;
+  if (!isRecord(giftAid) || !hasExactly(giftAid, ['claimed', 'wording', 'reference'])) return null;
+  const none = giftAid.claimed === false && giftAid.wording === null && giftAid.reference === null;
+  const made = giftAid.claimed === true && typeof giftAid.wording === 'string' && typeof giftAid.reference === 'string' && /^GA-[0-9a-f]{8}$/.test(giftAid.reference);
+  if (!none && !made) return null;
   return value as CheckoutDetails;
 }
 
@@ -155,8 +157,8 @@ function outcomeAt(item: WorkItem): number | null {
 
 /**
  * The recorder's details source. Null when nothing is stored or the payment has no outcome yet; throws when the store
- * can't answer, so the recorder tries again later instead of giving up. The Gift Aid declaration's own reference is
- * added with #225.
+ * can't answer, so the recorder tries again later instead of giving up. A Gift Aid declaration is given to the recorder
+ * to save first (T-110); it was made when the checkout started.
  */
 export function storedDetailsSource(store: Pick<TemporaryStore<CheckoutDetails>, 'read'>): DetailsSource {
   return async (item) => {
@@ -166,6 +168,8 @@ export function storedDetailsSource(store: Pick<TemporaryStore<CheckoutDetails>,
     if (stored.status === 'failed') throw new Error(`stored details ${stored.reason}`);
     if (stored.status !== 'found') return null;
     const { donor, order } = stored.contents;
-    return { donor, paymentDate, lines: order.lines, contributionPence: order.contributionPence, giftAid: { claimed: order.giftAid.claimed, reference: null } };
+    const { claimed, wording, reference } = order.giftAid;
+    const giftAid = claimed ? { claimed, reference: null, declaration: { reference, wording, declaredAt: item.createdAt } } : { claimed, reference: null };
+    return { donor, paymentDate, lines: order.lines, contributionPence: order.contributionPence, giftAid };
   };
 }

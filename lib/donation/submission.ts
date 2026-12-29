@@ -9,6 +9,9 @@ import type { PricedOrder } from './pricing.ts';
 import type { DetailsRef } from './temporaryStore.ts';
 import { newWorkRef } from './workflow.ts';
 
+const sha256Hex = async (text: string) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
+
 const SUBMISSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The form crypto.randomUUID() makes. */
@@ -20,7 +23,11 @@ export function isSubmissionId(value: unknown): value is string {
 export async function submissionRefs(submissionId: string, order: PricedOrder): Promise<DetailsRef> {
   const basket = order.lines.map((l) => [l.slug, l.amountPence]).sort(([a], [b]) => (a < b ? -1 : 1));
   const text = JSON.stringify(['donation-submission', submissionId, basket, order.contributionPence, order.currency]);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  const hex = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+  const hex = await sha256Hex(text);
   return { workRef: newWorkRef(() => hex.slice(0, 16)), payloadRef: `DP-${hex.slice(16, 32)}` };
+}
+
+/** The reference of the Gift Aid declaration made with this checkout (T-110). The same checkout always gets the same one. */
+export async function declarationRef(workRef: string): Promise<string> {
+  return `GA-${(await sha256Hex(JSON.stringify(['checkout-declaration', workRef]))).slice(0, 8)}`;
 }

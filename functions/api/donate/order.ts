@@ -18,7 +18,7 @@ import { CHECKOUT_FIELDS, checkoutDetails, holdDetails, readCheckoutInput } from
 import { type LedgerFor, type StoreFor, UNAVAILABLE, json, logEvent, noLedger, noStore, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { recordEvent } from '../../../lib/donation/ledger.ts';
 import { type Catalogue, type PricedOrder, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
-import { submissionRefs } from '../../../lib/donation/submission.ts';
+import { declarationRef, submissionRefs } from '../../../lib/donation/submission.ts';
 import { type WorkItem, newWorkItem, orderMaySend } from '../../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
@@ -148,7 +148,8 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     log('repeat: too late', 409);
     return json(409, { ok: false, code: 'expired', error: NOT_COMPLETED });
   }
-  const held = await holdDetails(store, ref, checkoutDetails(checkout.input, order, DECLARATION_VERSION), deps.now()).catch(() => 'unavailable' as const);
+  const details = checkoutDetails(checkout.input, order, { wording: DECLARATION_VERSION, reference: await declarationRef(workRef) });
+  const held = await holdDetails(store, ref, details, deps.now()).catch(() => 'unavailable' as const);
   if (held === 'different') {
     log('repeat: details changed', 409);
     return json(409, { ok: false, code: 'changed', error: 'Your details changed after this donation was started. Please try again.' });

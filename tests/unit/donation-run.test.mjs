@@ -3,113 +3,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { handleCapture } from '../../functions/api/donate/capture.ts';
-import { MAX_RUN_BYTES, handleRun } from '../../functions/api/donate/run.ts';
-import { GMAIL_SEND_URL, GOOGLE_TOKEN_URL } from '../../lib/contact/gmail.ts';
-import { signRecord } from '../../lib/contact/sheet.ts';
+import { MAX_RUN_BYTES } from '../../functions/api/donate/run.ts';
 import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
-import { checkoutDetails, parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
-import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
+import { checkoutDetails } from '../../lib/donation/checkoutDetails.ts';
 import { MemoryLedger, recordEvent } from '../../lib/donation/ledger.ts';
 import { runOnce } from '../../lib/donation/run.ts';
-import { ORDER_CHECKS_MS, applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
-import { createPayPalClient } from '../../lib/paypal/client.ts';
+import { ORDER_CHECKS_MS, newWorkItem } from '../../lib/donation/workflow.ts';
 import funds from '../../content/funds.json' with { type: 'json' };
-import { localD1 } from '../helpers/d1-sqlite.mjs';
-import { LEDGER_ENV, loadDonationsScript } from '../helpers/donations-apps-script.mjs';
+import { loadDonationsScript } from '../helpers/donations-apps-script.mjs';
 import { DONOR } from '../helpers/donation-fixtures.mjs';
-import { ENV as PAYPAL_ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
-import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
-
-const RUN_URL = 'https://mercywelfaretrust.com/api/donate/run';
-const RUN_SECRET = 'run-'.repeat(10);
-const GA_SECRET = 'test-giftaid-secret';
-const MIN = 60_000;
-const HOUR = 60 * MIN;
-const T0 = Date.UTC(2026, 11, 28, 12);
-const FUND = funds.funds[0];
-const LINE = { slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500, dailyRatePence: null, days: null };
-const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
-
-function world() {
-  const clock = { now: T0 };
-  const script = loadDonationsScript({ clock });
-  const ga = loadGiftAidScript({ secret: GA_SECRET, clock });
-  script.context.setup();
-  const pp = fakePayPal();
-  const mail = { sent: [], mode: 'ok' };
-  const count = { external: 0 };
-  const fetch = async (url, init) => {
-    count.external += /script\.google\.com/.test(url) ? 2 : 1; // the scripts answer with a redirect, which counts too
-    if (url === GIFTAID_URL) return ga.fetch(url, init);
-    if (url === LEDGER_ENV.DONATION_LEDGER_URL) return script.fetch(url, init);
-    if (url === GOOGLE_TOKEN_URL) return Response.json({ access_token: 'SYNTHETIC' });
-    if (url === GMAIL_SEND_URL) {
-      if (mail.mode === 'refused') return new Response('', { status: 429 });
-      mail.sent.push(Buffer.from(JSON.parse(init.body).raw, 'base64url').toString());
-      if (mail.mode === 'lost') throw new Error('connection dropped');
-      return Response.json({ id: mail.sent.length.toString(16).padStart(16, '0') });
-    }
-    return pp.fetch(url, init);
-  };
-  const env = {
-    ...LEDGER_ENV,
-    ...PAYPAL_ENV,
-    GIFTAID_SHEETS_WEBHOOK_URL: GIFTAID_URL,
-    GIFTAID_SHEETS_WEBHOOK_SECRET: GA_SECRET,
-    DONATION_STORE_DB: localD1(),
-    DONATION_STORE_KEY: `1:${Buffer.alloc(32, 7).toString('base64')}`,
-    GMAIL_CLIENT_ID: 'SYNTHETIC',
-    GMAIL_CLIENT_SECRET: 'SYNTHETIC',
-    GMAIL_REFRESH_TOKEN: 'SYNTHETIC',
-    CONTACT_FROM_EMAIL: ['sender', 'example.org'].join('@'),
-    RECEIPT_TEST_RECIPIENTS: DONOR.email,
-    DONATION_PROCESSING: 'on',
-    DONATION_RUN_SECRET: RUN_SECRET,
-  };
-  const { ledger } = appsScriptLedger(LEDGER_ENV, script.fetch, { now: () => clock.now });
-  const { store } = donationDetailsStore(env, { parse: parseCheckoutDetails, gate: async () => null });
-  const w = { clock, fetch, script, ga, pp, mail, env, ledger, store, count, logs: [], start: 0, pick: 0 };
-  /** A checkout with its details saved; `events` take the payment further. `first` null: no order was made. */
-  w.donation = async (n, events = [], orderId = `ORDER${n}`, first = { type: 'order-created', orderId }, line = LINE) => {
-    const payloadRef = `DP-${n.toString(16).padStart(16, '0')}`;
-    const order = { currency: 'GBP', lines: [line], contributionPence: 50, donationPence: 2500, contributionPercent: 2, totalPence: 2550 };
-    const details = checkoutDetails({ submissionId: '', donor: { ...DONOR, emailUpdates: true, noPost: false }, giftAid: true }, order, 'v1');
-    assert.equal((await store.save({ workRef: ref(n), payloadRef }, details, clock.now)).status, 'saved');
-    const item = [first, ...events].filter(Boolean).reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
-    await ledger.create(item);
-    return item;
-  };
-  w.paid = (n, line) => w.donation(n, [{ type: 'capture-verified', captureId: `SYNTH0CAPTURE${n}0`, amountPence: 2550, currency: 'GBP' }], undefined, undefined, line);
-  /** A checkout whose create request reached PayPal but whose answer never came back (T-098). */
-  w.timedOut = async (n) => {
-    const { value } = createPayPalClient(PAYPAL_ENV, pp.fetch);
-    pp.state.create = 'timeout-after-create';
-    await value.createOrder(ref(n), { currency: 'GBP', lines: [LINE], contributionPence: 50, totalPence: 2550 });
-    pp.state.create = 'ok';
-    pp.calls.length = 0;
-    await w.donation(n, [], undefined, { type: 'order-unknown' });
-  };
-  w.body = async (over = {}, secret = RUN_SECRET) => {
-    const { ts = clock.now, id = 'RN-00000000000000a1', record = { op: 'donation.run' } } = over;
-    return { v: 1, ts, id, record, sig: await signRecord(secret, ts, id, record), ...over };
-  };
-  w.call = async (body, { envOver = {}, fetchOver = fetch, method = 'POST', deps = {} } = {}) => {
-    const init = { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) };
-    let asked = 0; // the first random number says where the lists start, the second which item is picked
-    const { result, lines } = await captureLogs(() => handleRun(new Request(RUN_URL, init), { ...env, ...envOver }, { fetch: fetchOver, now: () => clock.now, random: () => (asked++ ? w.pick : w.start), ...deps }));
-    w.logs.push(...lines);
-    return { status: result.status, ...(await result.json()) };
-  };
-  w.run = async (over) => w.call(await w.body(), over);
-  /** Runs until nothing more moves on, as the trigger does. */
-  w.runAll = async () => {
-    for (let i = 0; i < 10; i++) if (!(await w.run()).more) return;
-  };
-  w.item = (n) => ledger.get(ref(n));
-  w.rows = () => script.sheets.Donations.data.length - 1;
-  w.held = async (n) => (await store.read({ workRef: ref(n), payloadRef: `DP-${n.toString(16).padStart(16, '0')}` })).status;
-  return w;
-}
+import { HOUR, MIN, RUN_SECRET, RUN_URL, T0, ref, world } from '../helpers/donation-world.mjs';
+import { ENV as PAYPAL_ENV, captureLogs } from '../helpers/fake-paypal.mjs';
 
 const states = (i) => [i.payment.state, i.recording.state, i.receipt.state, i.payloadRemoved];
 
@@ -152,7 +56,7 @@ describe('the scheduled run: a paid donation (T-096, #188)', () => {
 
   it('each call stays inside Cloudflare’s 50 outgoing requests, also when an earlier recording must be looked up', async () => {
     const w = world();
-    const item = await w.paid(1);
+    const item = await w.paid(1, undefined, { giftAid: true });
     await recordEvent(w.ledger, item.workRef, { type: 'stage-started', stage: 'recording' }, T0);
     let most = 0;
     for (let i = 0; i < 4; i++) {

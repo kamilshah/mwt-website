@@ -112,6 +112,9 @@ var DN = {
   giftAidRef: DONATION_HEADERS.indexOf('Gift Aid declaration'),
   dailyRate: DONATION_HEADERS.indexOf('Daily rate (£)'),
   days: DONATION_HEADERS.indexOf('Days'),
+  email: DONATION_HEADERS.indexOf('Email'),
+  surname: DONATION_HEADERS.indexOf('Surname'),
+  postcode: DONATION_HEADERS.indexOf('Postcode'),
 };
 var OUTCOME_STATUS = { completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned' };
 var PENDING_RECONCILIATION = '[pending reconciliation]';
@@ -744,6 +747,18 @@ function donationRow_(r, line, index, donor) {
   ];
 }
 
+/** The same email, or the same surname and postcode: how the Gift Aid Sheet matches a donor to a declaration. */
+function sameDonor_(row, donor) {
+  var plain = function (v) {
+    return String(unquote_(v)).trim().toLowerCase();
+  };
+  var postcode = function (v) {
+    return plain(v).replace(/\s+/g, '');
+  };
+  if (plain(row[DN.email]) === plain(donor.email)) return true;
+  return postcode(donor.postcode) !== '' && plain(row[DN.surname]) === plain(donor.surname) && postcode(row[DN.postcode]) === postcode(donor.postcode);
+}
+
 /**
  * Appends the missing fund lines for one capture (or failed/abandoned payment). Lines already recorded are
  * checked and skipped, so a repeat appends nothing, and after a partial failure only the missing lines are added.
@@ -753,10 +768,10 @@ function donationRecord_(r) {
   var rows = sheet.getDataRange().getValues();
   var found = recordState_(rows, r);
   if (found.state === 'conflict' || (found.count && found.lines !== r.lines.length)) return { ok: false, reason: 'conflict' };
-  // A Gift Aid declaration is associated with one donation only.
+  // A Gift Aid declaration can cover several donations, but only the same donor's (T-110, DD-4).
   if (r.giftAid.reference) {
     for (var g = 1; g < rows.length; g++) {
-      if (unquote_(rows[g][DN.giftAidRef]) === r.giftAid.reference && rows[g][DN.ref] !== r.workRef) return { ok: false, reason: 'conflict' };
+      if (unquote_(rows[g][DN.giftAidRef]) === r.giftAid.reference && rows[g][DN.ref] !== r.workRef && !sameDonor_(rows[g], r.donor)) return { ok: false, reason: 'conflict' };
     }
   }
   var missing = [];
