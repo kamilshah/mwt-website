@@ -8,7 +8,7 @@ import { signRecord } from '../../lib/contact/sheet.ts';
 import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
 import { checkoutDetails, parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
 import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
-import { recordEvent } from '../../lib/donation/ledger.ts';
+import { MemoryLedger, recordEvent } from '../../lib/donation/ledger.ts';
 import { runOnce } from '../../lib/donation/run.ts';
 import { ORDER_CHECKS_MS, applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
 import { createPayPalClient } from '../../lib/paypal/client.ts';
@@ -339,6 +339,25 @@ describe('the scheduled run: payments without an outcome (T-096, #188)', () => {
     for (let start = 0; start < 60; start++) for (const i of await w.ledger.due(w.clock.now, 50, start)) reached.add(i.workRef);
     assert.equal(reached.size, 56);
     assert.ok(stuck.every((i) => reached.has(i.workRef)));
+  });
+
+  it('more than 50 removals that keep being refused can’t hold up a newer one', async () => {
+    const ledger = new MemoryLedger();
+    const refs = Array.from({ length: 56 }, (_, i) => `DW-${String(i).padStart(16, '0')}`);
+    for (const [i, workRef] of refs.entries()) {
+      const { item } = await ledger.create(newWorkItem({ workRef, amountPence: 100, payloadRef: 'DP-0000000000000001', now: i }));
+      const done = { ...item, payment: { ...item.payment, state: 'failed' }, recording: { ...item.recording, state: 'done' }, version: item.version + 1 };
+      assert.equal((await ledger.update(workRef, item.version, done)).ok, true);
+    }
+    const tried = [];
+    const run = async (start) => {
+      const numbers = [start / 2 ** 31, 0]; // where the lists start, then which item is picked
+      const removeDetails = async (item) => (tried.push(item.workRef), item.workRef === refs[55]);
+      return runOnce({ ledger, steps: {}, removeDetails, now: 1000, random: () => numbers.shift() });
+    };
+    assert.equal((await run(0)).more, true);
+    await run(55);
+    assert.deepEqual(tried, [refs[0], refs[55]]);
   });
 
   it('both lists start at a new random position in each run', async () => {

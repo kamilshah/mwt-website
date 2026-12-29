@@ -132,6 +132,28 @@ export function ledgerContract(makeLedger) {
     }
   });
 
+  it('with 56 items waiting, both lists hold 50 and a later start reaches the newest (T-096)', async () => {
+    const ledger = await makeLedger();
+    const lists = { due: [], settled: [] };
+    for (let n = 100; n < 212; n++) {
+      const stuck = n < 156;
+      const { item } = await ledger.create(newWorkItem({ workRef: ref(n), amountPence: 100, payloadRef: 'DP-0000000000000001', now: n }));
+      const payment = { ...item.payment, state: stuck ? 'capture-unknown' : 'failed' };
+      const recording = { ...item.recording, state: stuck ? 'not-started' : 'done' };
+      assert.equal((await ledger.update(ref(n), item.version, { ...item, payment, recording, version: item.version + 1 })).ok, true);
+      lists[stuck ? 'due' : 'settled'].push(ref(n));
+    }
+    for (const [list, all] of Object.entries(lists)) {
+      assert.equal(all.length, 56);
+      const at = async (start) => (await ledger[list](1000, 50, start)).map((i) => i.workRef);
+      assert.deepEqual(await at(0), all.slice(0, 50), `${list}: the oldest 50, without the newest`);
+      assert.deepEqual(await at(55), [all[55], ...all.slice(0, 49)], `${list}: the newest, then round to the oldest`);
+      const reached = new Set();
+      for (let start = 0; start < 56; start++) for (const workRef of await at(start)) reached.add(workRef);
+      assert.deepEqual([...reached].sort(), [...all].sort(), `${list}: every item`);
+    }
+  });
+
   it('settled lists finished items whose details are still held, freely for an hour and then hourly (T-096)', async () => {
     const ledger = await makeLedger();
     const HOUR = 3_600_000;
