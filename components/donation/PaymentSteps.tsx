@@ -27,6 +27,8 @@ const NOTICES: Record<NoticeKind, ReactNode> = {
       <ContactLink />.
     </>
   ),
+  resumed:
+    'This is the donation you started earlier, with the details you gave then. Nothing has been charged yet. You can pay below, or change your basket or details.',
   renew: 'We could not start that payment. Nothing has been charged. Your basket and details are still here: please press “Continue to payment” to try again.',
   basket: 'There is a problem with your basket. Nothing has been charged. Please check each amount, then try again.',
   cancelled: 'You cancelled the payment. Nothing has been charged and your basket is still here. You can pay below when you are ready.',

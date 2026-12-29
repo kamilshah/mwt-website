@@ -82,7 +82,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
   const [checked, setChecked] = useState(false);
   const online = settings.onlinePayment;
   const paypal = usePayPalScript(online);
-  const { step, notice, sending, ...donation } = useDonation({ onPaid: () => update([]), onDetails: setErrors });
+  const { step, notice, sending, ...donation } = useDonation({ online, funds: funds.map((f) => f.slug), onPaid: () => update([]), onDetails: setErrors });
 
   // Problems are listed at the top of a long form, and the form comes back after another step: take the reader there.
   const summary = useRef<HTMLDivElement>(null);
