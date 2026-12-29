@@ -304,7 +304,7 @@ PayPal may have made the order even though its answer was lost. Making another w
 The scheduled run (T-096, #188) makes the checks. The owner closes one from the "Donation recovery" menu (T-101, #193).
 
 ## A checkout that nobody finished (T-099, #191)
-A checkout still `pending` or `order-created` is closed 24 hours after it started (owner, 22 December 2026; `CHECKOUT_EXPIRY_MS` in `lib/donation/workflow.ts`, with the same number in `Donations.gs`). The scheduled run (T-096) does it, under the item's lease. While it can't be closed, it is tried again at the start of each hour.
+A checkout still `pending` or `order-created` is closed 24 hours after it started (owner, 22 December 2026; `CHECKOUT_EXPIRY_MS` in `lib/donation/workflow.ts`, with the same number in `Donations.gs`). The scheduled run (T-096) does it, under the item's lease. While it can't be closed, it is tried again in the first five minutes of each later hour, counted from when it started. The scheduled run comes once a minute, so that can be up to five read-only questions to PayPal an hour.
 
 | What is found | What happens |
 |---|---|

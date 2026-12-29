@@ -35,7 +35,7 @@ export type RunOptions = {
 /** Outcomes that can leave the same item with a next step due at once. */
 const MOVED_ON: readonly ProcessOutcome[] = ['done', 'found-done', 'captured', 'not-captured', 'order-refused', 'checkout-closed'];
 
-/** A capture check has no retry time of its own: it waits for the grace period, then slows down to once an hour. */
+/** A capture check has no retry time of its own: it waits for the grace period, then, after an hour, is tried only in the first five minutes of each hour. */
 function ready(item: WorkItem, now: number): boolean {
   if (dueStage(item, now) !== 'reconcile-capture') return true;
   return now - item.updatedAt >= DEFAULT_CAPTURE_GRACE_MS && inHourlySlot(item, now);
