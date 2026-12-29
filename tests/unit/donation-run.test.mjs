@@ -253,6 +253,24 @@ describe('the scheduled run: closing an unfinished checkout after 24 hours (T-09
     }
   });
 
+  it('while PayPal can’t say, it is asked each minute for the first five minutes of the hour, and not again until the next', async () => {
+    const w = world();
+    await unfinished(w, 1, 'COMPLETED', { id: 'SYNTH0CAPTURE01', status: 'COMPLETED' });
+    w.pp.orders.get('ORDER1').amountPence = 1; // an answer that doesn't match the donation
+    const minutes = [];
+    for (let m = 0; m < 120; m++) {
+      w.clock.now = T0 + DAY + m * MIN;
+      const before = w.pp.calls.filter((c) => c.method === 'GET').length;
+      await w.run();
+      const asked = w.pp.calls.filter((c) => c.method === 'GET').length - before;
+      if (asked) minutes.push(m);
+      assert.ok(asked <= 1);
+    }
+    assert.deepEqual(minutes, [0, 1, 2, 3, 4, 60, 61, 62, 63, 64]);
+    assert.equal(w.pp.calls.some((c) => c.method === 'POST' && /capture/.test(c.url)), false);
+    assert.equal((await w.item(1)).payment.state, 'order-created');
+  });
+
   it('PayPal no longer has the order: closed, but only while no capture was ever asked for', async () => {
     const w = world();
     await w.donation(1);
