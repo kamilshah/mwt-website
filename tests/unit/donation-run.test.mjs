@@ -313,7 +313,7 @@ describe('the scheduled run: closing an unfinished checkout after 24 hours (T-09
     const calls = w.pp.calls.length;
     const origin = 'https://mercywelfaretrust.com';
     const request = new Request(`${origin}/api/donate/capture`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ workRef: ref(1), orderId: 'ORDER1' }) });
-    const { result } = await captureLogs(() => handleCapture(request, PAYPAL_ENV, { fetch: w.pp.fetch, ledgerFor: () => w.ledger, now: () => w.clock.now, onlinePayment: true }));
+    const { result } = await captureLogs(() => handleCapture(request, PAYPAL_ENV, { fetch: w.pp.fetch, ledgerFor: () => w.ledger, storeFor: () => w.store, now: () => w.clock.now, onlinePayment: true }));
     assert.deepEqual([result.status, (await result.json()).code], [409, 'closed']);
     assert.equal(w.pp.calls.length, calls);
   });
