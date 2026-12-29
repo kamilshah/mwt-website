@@ -168,6 +168,19 @@ describe('replayStage (#165)', () => {
     assert.equal((await ledger.get(REF)).receipt.state, 'done');
   });
 
+  it('records every request, also for a stage that is already due, whose time stays the same (#238 review)', async () => {
+    const ledger = await receiptFailing();
+    const before = await ledger.get(REF);
+    const now = before.receipt.nextAttemptAt + MIN;
+    for (const n of [1, 2]) {
+      const r = await replayStage({ ledger, workRef: REF, stage: 'receipt', actor: 'owner', now: now + n });
+      assert.equal(r.ok, true);
+      assert.equal(r.item.audit.length, before.audit.length + n);
+      assert.deepEqual(r.item.audit.at(-1), { at: now + n, event: 'stage-replay-requested', actor: 'owner' });
+      assert.deepEqual([r.item.payment, r.item.recording, r.item.receipt], [before.payment, before.recording, before.receipt]);
+    }
+  });
+
   it('is refused for a stage that never failed, a settled stage, or an unpaid item', async () => {
     const fresh = new MemoryLedger();
     await fresh.create(captured());

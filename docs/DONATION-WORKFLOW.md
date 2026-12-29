@@ -18,7 +18,7 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 - **PayPal idempotency keys** come from the work reference (`DW-…-create`, `DW-…-capture`), so a repeated call to PayPal is the same call.
 - **Retries:** a failed stage is retried after 1 minute, 5 minutes, 15 minutes and 1 hour, then every 6 hours, until it succeeds or the owner resolves it manually (#121, owner 2026-12-06). Only the failed stage is retried. A failed stage is never discarded: while a stage has failed and isn't settled, the item is in the recovery view (`inRecovery`). Alerts start after 3 failed attempts at a step and repeat at most once a day (owner, 2026-12-22). The processor, alerts, replay and manual resolution are in `docs/DONATION-RECOVERY.md` (#165). The full contract is in `specs/03` REQ-PAY-001, "Delivery and recovery".
 - **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
-- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code).
+- **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code). A repeated event that changes nothing adds none, except the owner's request to retry a stage, which is recorded every time.
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
@@ -158,7 +158,7 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
 - **Trial restriction (server-side):**
   - `RECEIPT_MODE`: receipts go to any donor only when it is exactly `live`. Unset or any other value means restricted. Setting it to `live` needs the owner's approval.
   - `RECEIPT_TEST_RECIPIENTS`: in restricted mode, the only addresses that may receive a receipt (comma-separated, controlled internal test mailboxes approved in #150). Any other recipient gets a `rejected` outcome without sending. Restricted receipts have `[TEST]` at the start of the subject.
-- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. **Not built yet:** the owner's menu for settling an uncertain receipt (#193). Isolated trial testing needs the test mailbox and OAuth client (#132).
+- **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. The owner settles an uncertain receipt from the "Donation recovery" menu (T-101, #193). Isolated trial testing needs the test mailbox and OAuth client (#132).
 
 ## PayPal order, capture and webhook (T-087, #161)
 Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
@@ -282,7 +282,7 @@ PayPal may have made the order even though its answer was lost. Making another w
 - **While `onlinePayment` is off,** nothing is sent. The item waits, and becomes `order-unresolved` at its last check.
 - **The donor's next try:** sending the same form again returns the order once it is known. After the limit, or once the item is unresolved, the answer is 409 `expired`: nothing was charged, and they can start again.
 
-The scheduled run (T-096, #188) makes the checks. Not built: the owner's menu for closing one (#193), and expiring checkouts that nobody finished (#191).
+The scheduled run (T-096, #188) makes the checks. The owner closes one from the "Donation recovery" menu (T-101, #193). Not built: expiring checkouts that nobody finished (#191).
 
 ## Recording the donation (T-088, #162)
 The recording step writes the charity's permanent record. It uses the same donations Sheet and script as the ledger. The donor's details arrive in the signed request; the script keeps no temporary copy (owner, OD-3 on #150, 2026-12-23).
