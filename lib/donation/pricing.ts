@@ -21,7 +21,13 @@ export type PricingSettings = {
 export type CatalogueFund = { slug: string; name: string; code: string | null; dailyRateGbp?: number };
 export type Catalogue = { funds: readonly CatalogueFund[] };
 
-export type PricedLine = { slug: string; name: string; code: string; amountPence: number };
+/**
+ * How a daily-rate line (Fidyah, Kaffarah) was priced, kept with the donation so a later rate change never alters it
+ * (T-111, #180). Both are null for a fund without a daily rate.
+ */
+export type DailyRate = { dailyRatePence: number; days: number } | { dailyRatePence: null; days: null };
+
+export type PricedLine = { slug: string; name: string; code: string; amountPence: number } & DailyRate;
 
 export type PricedOrder = {
   currency: 'GBP';
@@ -51,6 +57,20 @@ export type PricingResult =
   | { ok: false; reason: 'not-ready'; missing: string[] };
 
 const DAYS_MAX = 366;
+
+/** Both null, or a whole number of days from 1 to 366 at a rate in whole pence that make up the line's amount exactly. */
+export function validDailyRate(line: { amountPence: number; dailyRatePence: unknown; days: unknown }): boolean {
+  const { amountPence, dailyRatePence, days } = line;
+  if (dailyRatePence === null || days === null) return dailyRatePence === days;
+  return Number.isSafeInteger(dailyRatePence) && Number.isSafeInteger(days) && (days as number) >= 1 && (days as number) <= DAYS_MAX && (dailyRatePence as number) * (days as number) === amountPence;
+}
+
+/** The rate and days behind an amount already checked against today's rate. */
+function dailyRateOf(fund: CatalogueFund, amountPence: number): DailyRate {
+  if (!fund.dailyRateGbp) return { dailyRatePence: null, days: null };
+  const dailyRatePence = Math.round(fund.dailyRateGbp * 100);
+  return { dailyRatePence, days: amountPence / dailyRatePence };
+}
 
 /**
  * The donor contribution for a donation: `percent` of it, rounded to the nearest penny with halves rounded up
@@ -127,7 +147,7 @@ export function priceOrder(input: unknown, settings: PricingSettings, catalogue:
     ok: true,
     order: {
       currency: 'GBP',
-      lines: chosen.map(({ fund, amountPence }) => ({ slug: fund.slug, name: fund.name, code: fund.code as string, amountPence })),
+      lines: chosen.map(({ fund, amountPence }) => ({ slug: fund.slug, name: fund.name, code: fund.code as string, amountPence, ...dailyRateOf(fund, amountPence) })),
       donationPence,
       contributionPence: extra,
       contributionPercent: percent,

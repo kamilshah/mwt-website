@@ -15,6 +15,9 @@ export const BASKET = [
   { slug: 'fund-b', amountPence: 1000 },
 ];
 
+/** What a line of a fund without a daily rate holds (T-111). */
+export const NO_RATE = { dailyRatePence: null, days: null };
+
 /** £25 + £10 with the 2% contribution: £35.70. */
 export function pricedFixture({ contribution = true } = {}) {
   const r = priceOrder({ lines: BASKET, contribution }, READY_SETTINGS, CATALOGUE);

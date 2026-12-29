@@ -27,10 +27,11 @@ import {
   DonationScriptError,
   donationScriptCaller,
 } from './appsScriptLedger.ts';
+import type { DailyRate } from './pricing.ts';
 import type { FailureCategory, WorkItem } from './workflow.ts';
 
-/** One fund line of the basket, as the server priced it (fund identity from content/funds.json). */
-export type DonationLine = { slug: string; name: string; code: string | null; amountPence: number };
+/** One fund line of the basket, as the server priced it, with the daily rate and days used if it has them (T-111). */
+export type DonationLine = { slug: string; name: string; code: string | null; amountPence: number } & DailyRate;
 
 /**
  * The donor's details for the permanent record. For a failed or abandoned payment only the name, email and phone
@@ -203,7 +204,7 @@ export class DonationRecorder {
         paymentDate: details.paymentDate,
         amountPence: item.amountPence,
         contributionPence: details.contributionPence,
-        lines: details.lines.map((l) => ({ slug: l.slug, name: l.name, code: l.code, amountPence: l.amountPence })),
+        lines: details.lines.map((l) => ({ slug: l.slug, name: l.name, code: l.code, amountPence: l.amountPence, dailyRatePence: l.dailyRatePence, days: l.days })),
         giftAid: { claimed: details.giftAid.claimed, reference: details.giftAid.reference },
         donor: donorFor(outcome, details.donor),
       });

@@ -27,6 +27,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 11, 28, 12);
 const FUND = funds.funds[0];
+const LINE = { slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500, dailyRatePence: null, days: null };
 const ref = (n) => `DW-${n.toString(16).padStart(16, '0')}`;
 
 function world() {
@@ -69,21 +70,21 @@ function world() {
   const { store } = donationDetailsStore(env, { parse: parseCheckoutDetails, gate: async () => null });
   const w = { clock, fetch, script, ga, pp, mail, env, ledger, store, count, logs: [], start: 0, pick: 0 };
   /** A checkout with its details saved; `events` take the payment further. `first` null: no order was made. */
-  w.donation = async (n, events = [], orderId = `ORDER${n}`, first = { type: 'order-created', orderId }) => {
+  w.donation = async (n, events = [], orderId = `ORDER${n}`, first = { type: 'order-created', orderId }, line = LINE) => {
     const payloadRef = `DP-${n.toString(16).padStart(16, '0')}`;
-    const order = { currency: 'GBP', lines: [{ slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500 }], contributionPence: 50, donationPence: 2500, contributionPercent: 2, totalPence: 2550 };
+    const order = { currency: 'GBP', lines: [line], contributionPence: 50, donationPence: 2500, contributionPercent: 2, totalPence: 2550 };
     const details = checkoutDetails({ submissionId: '', donor: { ...DONOR, emailUpdates: true, noPost: false }, giftAid: true }, order, 'v1');
     assert.equal((await store.save({ workRef: ref(n), payloadRef }, details, clock.now)).status, 'saved');
     const item = [first, ...events].filter(Boolean).reduce((i, e) => applyEvent(i, e, clock.now), newWorkItem({ workRef: ref(n), payloadRef, amountPence: 2550, now: clock.now }));
     await ledger.create(item);
     return item;
   };
-  w.paid = (n) => w.donation(n, [{ type: 'capture-verified', captureId: `SYNTH0CAPTURE${n}0`, amountPence: 2550, currency: 'GBP' }]);
+  w.paid = (n, line) => w.donation(n, [{ type: 'capture-verified', captureId: `SYNTH0CAPTURE${n}0`, amountPence: 2550, currency: 'GBP' }], undefined, undefined, line);
   /** A checkout whose create request reached PayPal but whose answer never came back (T-098). */
   w.timedOut = async (n) => {
     const { value } = createPayPalClient(PAYPAL_ENV, pp.fetch);
     pp.state.create = 'timeout-after-create';
-    await value.createOrder(ref(n), { currency: 'GBP', lines: [{ slug: FUND.slug, name: FUND.name, code: FUND.code, amountPence: 2500 }], contributionPence: 50, totalPence: 2550 });
+    await value.createOrder(ref(n), { currency: 'GBP', lines: [LINE], contributionPence: 50, totalPence: 2550 });
     pp.state.create = 'ok';
     pp.calls.length = 0;
     await w.donation(n, [], undefined, { type: 'order-unknown' });
@@ -133,6 +134,20 @@ describe('the scheduled run: a paid donation (T-096, #188)', () => {
     assert.equal(w.rows(), 1);
     assert.equal(w.mail.sent.length, 1);
     assert.equal(w.pp.calls.length, before);
+  });
+
+  it('a fund priced by the day: the record and the receipt show the rate and days from checkout, not today’s rate (T-111, #180)', async () => {
+    const w = world();
+    const fund = funds.funds.find((f) => f.dailyRateGbp);
+    assert.notEqual(fund.dailyRateGbp, 5);
+    await w.paid(1, { slug: fund.slug, name: fund.name, code: fund.code, amountPence: 2500, dailyRatePence: 500, days: 5 });
+    await w.runAll();
+    const [headers, row] = w.script.sheets.Donations.data;
+    assert.deepEqual(['Daily rate (£)', 'Days', 'Amount (£)'].map((h) => row[headers.indexOf(h)]), [5, 5, 25]);
+    assert.equal(w.mail.sent.length, 1);
+    const parts = [...w.mail.sent[0].matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((m) => Buffer.from(m[1], 'base64').toString('utf8'));
+    assert.equal(parts.length, 2);
+    for (const part of parts) assert.ok(part.includes(`${fund.name} (5 days at £5.00 a day)`));
   });
 
   it('each call stays inside Cloudflare’s 50 outgoing requests, also when an earlier recording must be looked up', async () => {

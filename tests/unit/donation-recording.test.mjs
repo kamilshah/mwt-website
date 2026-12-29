@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
 import { donationRecorder } from '../../lib/donation/recording.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
+import { NO_RATE } from '../helpers/donation-fixtures.mjs';
 import { LEDGER_ENV, loadDonationsScript, signedBody } from '../helpers/donations-apps-script.mjs';
 import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.mjs';
 import { FORM_POSTCODE } from '../helpers/privacy-samples.mjs';
@@ -17,7 +18,9 @@ const PAYLOAD_REF = 'DP-00000000000000a1'; // the encrypted temporary store's re
 const NOW = Date.UTC(2026, 11, 6, 12);
 const EMAIL = ['donor', 'example.org'].join('@');
 const FUNDS = JSON.parse(readFileSync('content/funds.json', 'utf8')).funds;
-const line = (i, amountPence) => ({ slug: FUNDS[i].slug, name: FUNDS[i].name, code: FUNDS[i].code, amountPence });
+const line = (i, amountPence) => ({ slug: FUNDS[i].slug, name: FUNDS[i].name, code: FUNDS[i].code, amountPence, ...NO_RATE });
+/** A synthetic daily-rate line: the fund's own rate isn't used. */
+const daily = (dailyRatePence, days) => ({ ...line(0, dailyRatePence * days), dailyRatePence, days });
 const GA_SECRET = 'test-giftaid-secret';
 const ENV = { ...LEDGER_ENV, GIFTAID_SHEETS_WEBHOOK_URL: GIFTAID_URL, GIFTAID_SHEETS_WEBHOOK_SECRET: GA_SECRET };
 const GA_HEADERS = ['Date', 'Amount (£)', 'Fund', 'Channel', 'Donor email', 'Surname', 'Postcode', 'Gift Aid', 'Matched declaration', 'Notes', 'Claimed in'];
@@ -125,6 +128,30 @@ describe('donation recording: a verified capture (#162)', () => {
     assert.deepEqual(t.rows().map((r) => r[t.col('Donor fee contribution (£)')]), [1, '', '']);
     assert.deepEqual(t.rows().map((r) => r[t.col('Donation total (£)')]), [61, '', '']);
     assert.deepEqual(new Set(t.rows().map((r) => r[t.col('Record key')])).size, 3);
+  });
+
+  it('records the daily rate and days of a daily-rate line, and leaves both blank for any other fund (T-111, #180)', async () => {
+    const t = setup();
+    const item = await stored(t, capturedItem(1950));
+    assert.equal((await t.recorder.record(item, details([daily(650, 1), line(1, 1300)]))).status, 'done');
+    assert.deepEqual(t.rows().map((r) => [r[t.col('Amount (£)')], r[t.col('Daily rate (£)')], r[t.col('Days')]]), [[6.5, 6.5, 1], [13, '', '']]);
+    assert.deepEqual(t.script.sheets.Donations.data[0].slice(-3), ['Notes', 'Daily rate (£)', 'Days'], 'added after the existing columns');
+    assert.ok(!t.gaRows().flat().some((v) => String(v).includes('Daily')), 'the Gift Aid Sheet feed is unchanged');
+  });
+
+  it('a repeat with another rate and number of days, or impossible ones, writes nothing (T-111, #180)', async () => {
+    const t = setup();
+    const item = await stored(t, capturedItem(2800));
+    await t.recorder.record(item, details([daily(700, 4)]));
+    const before = JSON.stringify(t.rows());
+    for (const other of [daily(1400, 2), line(0, 2800)]) assert.deepEqual(await t.recorder.record(item, details([other])), { status: 'failed', failure: 'rejected' });
+    assert.deepEqual(await t.recorder.record(item, details([daily(700, 4)])), { status: 'done', ref: item.workRef });
+    const fresh = await stored(t, capturedItem(2800));
+    for (const bad of [{ dailyRatePence: 700, days: 5 }, { dailyRatePence: 700, days: null }, { dailyRatePence: null, days: 4 }, { dailyRatePence: 5600, days: 0.5 }, { dailyRatePence: '700', days: 4 }, { dailyRatePence: 700 }])
+      assert.notEqual((await t.recorder.record(fresh, details([{ ...line(0, 2800), ...bad }]))).status, 'done', JSON.stringify(bad));
+    const long = await stored(t, capturedItem(3670));
+    assert.notEqual((await t.recorder.record(long, details([daily(10, 367)]))).status, 'done');
+    assert.equal(JSON.stringify(t.rows()), before);
   });
 
   it('records the Gift Aid association (flag and reference); a declaration cannot be attached to a second donation', async () => {
@@ -373,7 +400,7 @@ describe('donation recording: formula injection (#162)', () => {
     const t = setup();
     const hostile = { ...DONOR, title: '@x', firstName: '=HYPERLINK("x","y")', surname: '-2+3', phone: '+44 7000 000000', town: '=1+1', street: '+Example' };
     const item = await stored(t, capturedItem(1000));
-    const fund = { slug: FUNDS[0].slug, name: '=SUM(1,2)', code: null, amountPence: 1000 };
+    const fund = { slug: FUNDS[0].slug, name: '=SUM(1,2)', code: null, amountPence: 1000, ...NO_RATE };
     assert.equal((await t.recorder.record(item, details([fund], 0, undefined, hostile))).status, 'done');
     for (const row of [t.rows()[0], t.gaRows()[0]]) for (const cell of row) if (typeof cell === 'string') assert.doesNotMatch(cell, /^[=+\-@\t\r]/, `unsafe cell: ${cell}`);
     assert.ok(t.rows()[0].includes(`'=HYPERLINK("x","y")`));
@@ -534,7 +561,7 @@ describe('failed and abandoned payments (#120, #162 field rules; #165 recordUnsu
 
 describe('the Gift Aid Sheet Donations tab feed (#173)', () => {
   /** One donor field changed at a time. The feed writes all three. */
-  const ALTERED_DONORS = [{ email: ['another', 'example.org'].join('@') }, { surname: 'Specimen' }, { postcode: '' }];
+  const ALTERED_DONORS = [{ email: ['another', 'example.org'].join('@') }, { surname: 'Token-Foxtrot' }, { postcode: '' }];
   /** Signs a feed request like the recorder does (GD- request id, the Gift Aid Sheet's secret). */
   const feedBody = (record, { secret = GA_SECRET, ts = NOW, id = 'GD-00000000000000a1' } = {}) => signedBody(record, { secret, ts, id });
 

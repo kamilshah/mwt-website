@@ -20,6 +20,7 @@ import { TEST_SUBJECT_PREFIX } from '../contact/environment.ts';
 import { EMAIL_BRAND } from '../notify/brand.ts';
 import type { NotificationSender } from '../notify/sender.ts';
 import { LOCALE } from '../site.ts';
+import { type DailyRate, validDailyRate } from './pricing.ts';
 import { type FailureCategory, type StageState, type WorkItem, type WorkflowEvent, isWorkRef } from './workflow.ts';
 
 const B = EMAIL_BRAND;
@@ -27,8 +28,8 @@ const C = EMAIL_BRAND.colours;
 
 const FUND_NAMES: ReadonlyMap<string, string> = new Map(funds.funds.map((f): [string, string] => [f.slug, f.name]));
 
-/** One fund line of a donation, in pence. */
-export type ReceiptLine = { fundSlug: string; amountPence: number };
+/** One fund line of a donation, in pence, with the daily rate and days it was priced at, if it has them (T-111). */
+export type ReceiptLine = { fundSlug: string; amountPence: number } & DailyRate;
 
 /**
  * The donor's details for the receipt: held only in the encrypted temporary store (OD-3,
@@ -94,6 +95,11 @@ export function formatAmount(amountPence: number): string {
   return new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'GBP' }).format(amountPence / 100);
 }
 
+/** " (30 days at £7.00 a day)": the days and rate stored at checkout. Empty for a fund without a daily rate. */
+function dailyNote({ dailyRatePence, days }: DailyRate): string {
+  return days === null ? '' : ` (${days} ${days === 1 ? 'day' : 'days'} at ${formatAmount(dailyRatePence)} a day)`;
+}
+
 export function formatReceiptDate(date: Date): string {
   return new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }).format(date);
 }
@@ -104,11 +110,14 @@ export function formatReceiptDate(date: Date): string {
  */
 export function renderReceipt(input: ReceiptInput, resolveFund: (slug: string) => string = fundName): RenderedReceipt {
   if (input.lines.length === 0) throw new ReceiptInputError('no fund lines');
-  for (const line of input.lines) if (!pence(line.amountPence, 1)) throw new ReceiptInputError('invalid amount');
+  for (const line of input.lines) {
+    if (!pence(line.amountPence, 1)) throw new ReceiptInputError('invalid amount');
+    if (!validDailyRate(line)) throw new ReceiptInputError('invalid daily rate');
+  }
   if (!pence(input.contributionPence, 0)) throw new ReceiptInputError('invalid contribution');
   if (Number.isNaN(input.date.getTime())) throw new ReceiptInputError('invalid date');
 
-  const rows: [string, string][] = input.lines.map((line) => [resolveFund(line.fundSlug), formatAmount(line.amountPence)]);
+  const rows: [string, string][] = input.lines.map((line) => [resolveFund(line.fundSlug) + dailyNote(line), formatAmount(line.amountPence)]);
   if (input.contributionPence > 0) rows.push([CONTRIBUTION_LABEL, formatAmount(input.contributionPence)]);
   const totalPence = input.lines.reduce((sum, line) => sum + line.amountPence, 0) + input.contributionPence;
   const total = formatAmount(totalPence);

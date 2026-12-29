@@ -3,9 +3,9 @@
 What to do when an online donation's recording or receipt keeps failing. It builds on the work items, states and retry schedule in `docs/DONATION-WORKFLOW.md`.
 
 **Status:**
-- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), and manual resolution, replay and the recovery view (`lib/donation/recovery.ts`). All tests use an in-memory ledger, a fake clock and synthetic references.
-- **Built, not switched on:** the scheduler (T-096, see ["The scheduler"](#the-scheduler-t-096-188)). Until the owner sets it up, nothing here runs against real data, sends email or takes a payment.
-- **Planned:** sending the alerts on a schedule, creating the alert tables and mailbox settings, and the owner's screen for the recovery view (#193).
+- **Built and tested:** the due-work processor (`lib/donation/processor.ts`), alert content and coalescing (`lib/donation/alerts.ts`), choosing the mailboxes and sending the alerts (`lib/donation/alertRouting.ts`, T-100), manual resolution, replay and the recovery view (`lib/donation/recovery.ts`), and the owner's menu in the ledger Sheet (`integrations/google-sheet/Donations.gs`, T-101). All tests use stand-ins for Google and email, a fake clock and synthetic references.
+- **Built, not switched on:** the scheduler (T-096, see ["The scheduler"](#the-scheduler-t-096-188)). Until the owner sets it up, no waiting work is done and no email is sent.
+- **Planned:** sending the alerts on a schedule and creating the alert tables, the mailbox settings and the menu's owner setting.
 
 ## The rules that never change
 - **Never charge again.** A payment captured once stays captured. Nothing in recovery requests a capture. Capture reconciliation only asks PayPal what already happened. The one request that is sent again is creating an order whose first answer was lost (T-098), with the same request ID. An order takes no money until the donor approves it.
@@ -36,6 +36,30 @@ Details:
 
 Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.
 
+## The "Donation recovery" menu (T-101, #193)
+It is at the top of the restricted ledger Sheet, for people who can edit that Sheet. Google asks for permission the first time you use it.
+
+| Menu item | What it does | Who |
+|---|---|---|
+| **Show what needs attention** | Lists each failing step, and each PayPal order that was never confirmed, oldest donation first, with the details under "Triage" below, the time of its last change and its PayPal reference. It changes nothing. | Anyone who can open the menu |
+| **Retry a step now** | Makes one failed step due at the next run instead of at its next scheduled time. Use it once the cause is fixed. A PayPal order isn't listed here: asking again could create a second one. | The owner |
+| **Settle a step by hand** | Closes one step because you dealt with it yourself. The system won't try that step again, and this can't be undone. For a PayPal order that was never confirmed, it closes the payment (see ["Closing an unresolved order"](#closing-an-unresolved-order)). | The owner |
+
+To retry or settle: choose the menu item, type the number of the step, for settling type the number of the reason (a PayPal order needs none), then confirm. Close any box to stop; nothing changes until you confirm.
+
+What each message means:
+
+| Message | What to do |
+|---|---|
+| "Only the owner's account can do this" | Sign in with the account in the script property `RECOVERY_OWNER`. It is also shown when that property is empty or isn't one address, and when Google doesn't tell the script who you are. Google only does so reliably for accounts in the same Google Workspace as the script's owner, so use a charity account. |
+| "Something else is working on this donation" | Wait a few minutes and try again. |
+| "This step can't be changed now" | It moved on while the box was open, or the system hasn't tried it yet. Open the list again. |
+| "Workflow rows that can't be read" | The row was changed by hand or damaged. The menu shows only its row number and never changes it. Don't edit it. Use Google's version history to see what changed, and ask the IT Director. |
+
+- The list shows 15 steps at most and says how many more there are. The rest appear as those are settled.
+- `RECOVERY_OWNER` stops mistakes. It can't stop someone who can edit the Sheet from changing its cells, the script or that setting. So only the owner and the Treasurer may have access to the Sheet. A Treasurer with view-only access can still read the Workflow tab.
+- The menu follows the same rules as `lib/donation/recovery.ts`. The tests run the same cases through both.
+
 ## Triage: reading the recovery view
 The recovery view (`recoveryView`) lists every stage that has failed at least once and isn't settled, and every payment whose PayPal order could not be confirmed (T-098). Each row has these fields:
 
@@ -54,14 +78,17 @@ What each failure usually means:
 - **`misconfigured`:** a setting or secret is missing or wrong. Fix the configuration, then replay.
 
 ## Replay
-`replayStage` makes a failed, unsettled stage due now instead of at its next scheduled time. Use it once the cause is fixed. It:
+This is **Retry a step now** in the menu. `replayStage` makes a failed, unsettled stage due now instead of at its next scheduled time. Use it once the cause is fixed. It:
 - is for the owner only;
 - keeps the attempt count;
+- is recorded in the audit every time, even if the stage was already due (its due time then stays the same);
 - never touches the payment or a stage that's already done;
 - isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 
+Retrying an `uncertain` receipt doesn't send it again (see ["The scheduler"](#the-scheduler-t-096-188)). Look in the charity's Sent folder. If the receipt isn't there, send it yourself. Then settle the step with `receipt-sent-manually`.
+
 ## Manual resolution
-`resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
+This is **Settle a step by hand** in the menu, which describes each reason in words. `resolveManually` settles one unsettled stage by hand, for the owner only, with one of these reason codes:
 
 | Code | Stage | When |
 |---|---|---|
@@ -76,7 +103,7 @@ It isn't allowed for a stage that has never been attempted, for example the reco
 The audit records the time, `owner`, the event and the code. It never records free text. Resolving the recording lets the receipt start. The work item and the permanent Sheet record are kept.
 
 ## Closing an unresolved order
-`closeUnresolvedOrder` ends a payment in `order-unresolved`, for the owner only (T-098, `docs/DONATION-WORKFLOW.md`). Nobody was charged: the donor never got an order to approve. The payment becomes `cancelled`, so its abandoned record is written next and the donor's details can then be removed. The audit records the time and `owner`. No alert is sent for an unresolved order; it stays in the recovery view until it is closed.
+This is **Settle a step by hand** in the menu, for a step shown as "PayPal order". `closeUnresolvedOrder` ends a payment in `order-unresolved`, for the owner only (T-098, `docs/DONATION-WORKFLOW.md`). Nobody was charged: the donor never got an order to approve. The payment becomes `cancelled`, so its abandoned record is written next and the donor's details can then be removed. The audit records the time and `owner`. No alert is sent for an unresolved order; it stays in the recovery view until it is closed.
 
 ## Alerts
 - **Who gets them (owner, 22 Dec 2026, #150; T-100, #192).** Each alert has one category, from the `ALERT_ROUTES` table in `lib/donation/alertRouting.ts`. Each category has its own setting: a comma-separated list of mailboxes. No address is written in the repository.

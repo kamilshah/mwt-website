@@ -1700,3 +1700,26 @@ select[aria-invalid='true'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Checkout: the server's totals and the messages about a payment (T-104) */
+.checkout__summary {
+  margin: 0;
+}
+
+.checkout__summary > div {
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.checkout__summary dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.checkout__summary-total {
+  font-size: 1.125rem;
+  font-weight: 700;
+}

@@ -136,7 +136,7 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
         payload: {
           name: [donor.title, donor.firstName, donor.surname].filter(Boolean).join(' '),
           email: donor.email,
-          lines: order.lines.map((l) => ({ fundSlug: l.slug, amountPence: l.amountPence })),
+          lines: order.lines.map((l) => ({ ...l, fundSlug: l.slug })),
           contributionPence: order.contributionPence,
           giftAidRef: null, // the declaration made at checkout gets its reference with #225
         },

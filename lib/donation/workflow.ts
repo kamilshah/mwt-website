@@ -353,7 +353,8 @@ export function manuallyResolvable(item: WorkItem, stage: Stage): boolean {
 /**
  * Applies one event. Returns the same object (unchanged, same version) when the event is already reflected, so a
  * repeated request, retry or webhook replay is a no-op; returns a new item with version + 1 otherwise; throws
- * TransitionError when the event is not allowed from the current state.
+ * TransitionError when the event is not allowed from the current state. One exception: each stage-replay-requested is
+ * an owner's action, so it always gets an audit entry, even for a stage that is already due.
  */
 export function applyEvent(item: WorkItem, event: WorkflowEvent, now: number, actor: AuditEntry['actor'] = 'system'): WorkItem {
   const next = transition(item, event, now);
@@ -461,8 +462,9 @@ function transition(item: WorkItem, event: WorkflowEvent, now: number): WorkItem
     case 'stage-replay-requested': {
       const s = item[event.stage];
       if (!stageAllowed(item, event.stage) || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return fail();
-      if (s.nextAttemptAt !== null && s.nextAttemptAt <= now) return item;
-      return withStage(item, event.stage, { nextAttemptAt: now });
+      // A step that is already due keeps its time, but the owner's request is still recorded: a new object gets an audit entry.
+      const due = s.nextAttemptAt !== null && s.nextAttemptAt <= now;
+      return withStage(item, event.stage, due ? {} : { nextAttemptAt: now });
     }
     case 'stage-resolved-manually': {
       if (event.reason !== undefined && !reasonFits(event.reason, event.stage)) return fail();

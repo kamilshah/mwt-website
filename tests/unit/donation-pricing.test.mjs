@@ -28,8 +28,8 @@ describe('donation pricing (T-087)', () => {
       order: {
         currency: 'GBP',
         lines: [
-          { slug: 'fund-a', name: 'Fund A', code: 'SYN-A', amountPence: 2500 },
-          { slug: 'fund-b', name: 'Fund B', code: 'SYN-B', amountPence: 1000 },
+          { slug: 'fund-a', name: 'Fund A', code: 'SYN-A', amountPence: 2500, dailyRatePence: null, days: null },
+          { slug: 'fund-b', name: 'Fund B', code: 'SYN-B', amountPence: 1000, dailyRatePence: null, days: null },
         ],
         donationPence: 3500,
         contributionPence: 70,
@@ -37,6 +37,12 @@ describe('donation pricing (T-087)', () => {
         totalPence: 3570,
       },
     });
+  });
+
+  it('a daily-rate line keeps the rate and the number of days it was priced at (T-111, #180)', () => {
+    const lineAt = (dailyRateGbp, amountPence) => priceOrder(basket([{ slug: 'daily', amountPence }]), READY, { funds: [{ slug: 'daily', name: 'Daily Fund', code: 'SYN-D', dailyRateGbp }] }).order.lines[0];
+    assert.deepEqual(lineAt(7, 21000), { slug: 'daily', name: 'Daily Fund', code: 'SYN-D', amountPence: 21000, dailyRatePence: 700, days: 30 });
+    assert.deepEqual([lineAt(4.35, 435).dailyRatePence, lineAt(4.35, 435).days], [435, 1]);
   });
 
   it('contribution: false removes it', () => {
