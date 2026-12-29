@@ -11,6 +11,7 @@ import { type LedgerFor, UNAVAILABLE, connectedLedger, json, logEvent, platformF
 import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
+import { SITE_NAME } from '../../../lib/site.ts';
 
 export type CaptureEnv = PayPalEnv & DonationScriptEnv;
 
@@ -52,7 +53,7 @@ export async function handleCapture(request: Request, env: CaptureEnv, overrides
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
   if (!sameOrigin(request)) {
     log('rejected: cross-origin', 403);
-    return json(403, { ok: false, error: 'Donations can only be made from the Mercy Welfare Trust website.' });
+    return json(403, { ok: false, error: `Donations can only be made from the ${SITE_NAME} website.` });
   }
 
   let input: unknown;

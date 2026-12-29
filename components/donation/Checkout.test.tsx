@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { BASKET_KEY, type CheckoutSettings } from '@/lib/donation/basket';
-import { CHECKOUT_SETTINGS } from '@/lib/donation/settings';
+import { CHECKOUT_SETTINGS } from '@/lib/content/checkoutSettings';
 import { DECLARATION } from '@/lib/giftaid/declaration';
 import AddToBasket from './AddToBasket';
 import Checkout from './Checkout';

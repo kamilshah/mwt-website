@@ -5,7 +5,8 @@ import { describe, it } from 'node:test';
 import { declarationRef } from '../../lib/donation/submission.ts';
 import { DECLARATION, DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
 import { DONOR_SUBJECT } from '../../lib/giftaid/emailTemplate.ts';
-import { RECEIPT_SUBJECT } from '../../lib/donation/receipt.ts';
+import { receiptSubject } from '../../lib/donation/receipt.ts';
+import { EMAIL_BRAND } from '../../lib/notify/brand.ts';
 import { DONOR } from '../helpers/donation-fixtures.mjs';
 import { GA_SECRET, HOUR, MIN, T0, ref, world } from '../helpers/donation-world.mjs';
 import { signedBody } from '../helpers/donations-apps-script.mjs';
@@ -14,6 +15,7 @@ import { GIFTAID_URL, loadGiftAidScript } from '../helpers/giftaid-apps-script.m
 const GIFT_AID = { giftAid: true };
 const MOVED = { ...DONOR, houseNameOrNumber: 'Token-Golf' };
 const CONFIRMATION = `[TEST] ${DONOR_SUBJECT}`;
+const RECEIPT_SUBJECT = receiptSubject(EMAIL_BRAND);
 const RECEIPT = `[TEST] ${RECEIPT_SUBJECT}`;
 const subjects = (w) => w.emails().map((e) => e.subject);
 const settled = (i) => [i.recording.state, i.receipt.state, i.payloadRemoved];

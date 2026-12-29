@@ -134,12 +134,33 @@ function donorFor(outcome: Outcome, d: DonorDetails): Partial<DonorDetails> {
   };
 }
 
-export class DonationRecorder {
+/**
+ * Where a charity keeps its permanent donation records (T-108, #200). The Google Sheets below are the first; another
+ * charity's own system only has to do the same three things. Each is safe to repeat: a donation is never recorded
+ * twice. They answer with an outcome and never throw.
+ */
+export interface DonationRecordDestination {
+  /** Records a payment the server has verified. */
+  record(item: WorkItem): Promise<StepOutcome>;
+  /** Records a failed or abandoned payment, without the donor's address. */
+  recordUnsuccessful(item: WorkItem): Promise<StepOutcome>;
+  /** What is already recorded, looked up before an uncertain write is repeated and before the donor's details go. */
+  lookupRecord(item: WorkItem): Promise<LookupOutcome>;
+}
+
+/** Only for a charity that takes Gift Aid declarations at checkout: whether the confirmation email is still owed. */
+export interface DeclarationDestination {
+  declarationState(item: WorkItem, reference: string): Promise<DeclarationState>;
+  declarationConfirmed(item: WorkItem, reference: string): Promise<boolean>;
+}
+
+export class DonationRecorder implements DonationRecordDestination, DeclarationDestination {
   private readonly call: DonationScriptCall;
-  private readonly giftAid: DonationScriptCall;
+  private readonly giftAid: DonationScriptCall | null;
   private readonly details: DetailsSource | null;
 
-  constructor(call: DonationScriptCall, giftAid: DonationScriptCall, details: DetailsSource | null = null) {
+  /** `giftAid` null: a charity without Gift Aid. Nothing is sent to a Gift Aid Sheet, and a donation that claims it is refused. */
+  constructor(call: DonationScriptCall, giftAid: DonationScriptCall | null, details: DetailsSource | null = null) {
     this.call = call;
     this.giftAid = giftAid;
     this.details = details;
@@ -161,6 +182,7 @@ export class DonationRecorder {
     const resolved = await this.resolve(item, given);
     if ('status' in resolved) return resolved;
     if (!linesAddUp(item, resolved)) return failed('rejected');
+    if (!this.giftAid && resolved.giftAid.claimed) return failed('misconfigured'); // never dropped silently
     const saved = await this.saveDeclaration(item, resolved, item.payment.captureId);
     if ('status' in saved) return saved;
     const details = { ...resolved, giftAid: saved };
@@ -190,7 +212,7 @@ export class DonationRecorder {
       const r = await this.call({ op: 'donation.lookup', workRef: item.workRef, outcome, captureId });
       const state = lookupState(r);
       if (state !== 'complete') return state === 'conflict' ? failed('rejected') : state === 'not-done' ? { status: 'not-done' } : failed('invalid-response');
-      if (outcome !== 'completed') return { status: 'done', ref: item.workRef };
+      if (outcome !== 'completed' || !this.giftAid) return { status: 'done', ref: item.workRef };
       const g = lookupState(await this.giftAid({ op: 'donation.lookup', workRef: item.workRef, captureId }));
       if (g === 'complete') return { status: 'done', ref: item.workRef };
       return g === 'conflict' ? failed('rejected') : g === 'not-done' ? { status: 'not-done' } : failed('invalid-response');
@@ -205,7 +227,7 @@ export class DonationRecorder {
    */
   private async saveDeclaration(item: WorkItem, { donor, giftAid }: DonationDetails, captureId: string): Promise<{ claimed: boolean; reference: string | null } | StepOutcome> {
     const { claimed, reference, declaration } = giftAid;
-    if (!claimed || !declaration) return { claimed, reference };
+    if (!claimed || !declaration || !this.giftAid) return { claimed, reference };
     try {
       const r = await this.giftAid({
         op: 'declaration.save',
@@ -236,6 +258,7 @@ export class DonationRecorder {
   /** For the receipt step: what the Gift Aid Sheet holds for a recorded donation's declaration. */
   async declarationState(item: WorkItem, reference: string): Promise<DeclarationState> {
     if (!item.payment.captureId) return failed('rejected');
+    if (!this.giftAid) return failed('misconfigured');
     try {
       const r = await this.giftAid({ op: 'declaration.lookup', workRef: item.workRef, captureId: item.payment.captureId, reference });
       if (isObject(r) && (r.reference === null || isDeclarationRef(r.reference)) && typeof r.confirmationOwed === 'boolean')
@@ -248,6 +271,7 @@ export class DonationRecorder {
 
   /** Notes that the confirmation email went out. False when that isn't certain. */
   async declarationConfirmed(item: WorkItem, reference: string): Promise<boolean> {
+    if (!this.giftAid) return false;
     try {
       const r = await this.giftAid({ op: 'declaration.confirmed', workRef: item.workRef, captureId: item.payment.captureId, reference });
       return isObject(r) && r.ok === true;
@@ -296,6 +320,7 @@ export class DonationRecorder {
    * contribution or the PayPal fee), with the donor's email, surname and postcode that matchDonations uses.
    */
   private async feedGiftAid(item: WorkItem, details: DonationDetails, captureId: string): Promise<StepOutcome> {
+    if (!this.giftAid) return { status: 'done', ref: item.workRef };
     try {
       const r = await this.giftAid({
         op: 'donation.append',
@@ -328,6 +353,8 @@ export type RecorderEnv = DonationScriptEnv & GiftAidSheetEnv;
 export type RecorderOptions = DonationScriptOptions & {
   /** The donor, fund lines and Gift Aid association for a work item (used when a step is called with the item only). */
   details?: DetailsSource;
+  /** False only for a charity that doesn't take Gift Aid. By default the Gift Aid Sheet is required. */
+  withGiftAid?: boolean;
   /** Tests only: the Gift Aid feed's request id. */
   giftAidRequestId?: () => string;
 };
@@ -337,11 +364,13 @@ export type RecorderSetup = { status: 'on'; recorder: DonationRecorder } | { sta
 /**
  * The recorder: the donations Sheet (the same web app and secret as the ledger) and the Gift Aid Sheet (its own web
  * app and secret, GIFTAID_SHEETS_WEBHOOK_URL/SECRET). Off unless both are configured: online donations and Gift
- * Aid launch together, so a donation is never recorded without its Gift Aid feed.
+ * Aid launch together, so a donation is never recorded without its Gift Aid feed. A charity without Gift Aid says so
+ * with `withGiftAid: false`; a missing setting never switches it off.
  */
 export function donationRecorder(env: RecorderEnv, fetchImpl: DonationScriptFetch, options: RecorderOptions = {}): RecorderSetup {
-  const { details, giftAidRequestId, ...scriptOptions } = options;
+  const { details, giftAidRequestId, withGiftAid = true, ...scriptOptions } = options;
   const call = donationScriptCaller(env, fetchImpl, scriptOptions);
+  if (!withGiftAid) return call ? { status: 'on', recorder: new DonationRecorder(call, null, details ?? null) } : { status: 'off' };
   const giftAid = donationScriptCaller(
     { DONATION_LEDGER_URL: env.GIFTAID_SHEETS_WEBHOOK_URL, DONATION_LEDGER_SECRET: env.GIFTAID_SHEETS_WEBHOOK_SECRET },
     fetchImpl,

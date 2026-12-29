@@ -100,25 +100,12 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   3. **Q-3 (approved):** complete and prove MWT's Gift Aid first, then extract it; work on real data stays subject to privacy, security and Treasurer approval.
   4. Retention: six years decided (owner, 2026-12-06, #120), four years built. The Treasurer and trustees must validate the period before it changes (`specs/05` §5).
 
-### 3.5 Donations (planned for Stage 4: **not built**; contract proposed under Q-1, Q-5 and B3)
-- **Built today:**
-  - basket maths: `toPence`, `parseAmount`, `totalPence`, `giftAidPence`, `sanitiseBasket`;
-  - donor details: `normaliseDonor`, `validateDonor`;
-  - checkout settings: `CHECKOUT_SETTINGS` from `content/checkout.json`, Treasurer-owned, with `onlinePayment: false`.
-- **Payment provider interface (planned):** `PaymentProvider`, with the PayPal Orders API adapter first:
-  - `createOrder({ donationId, lines: [{ fundSlug, amountPence }], currency: 'GBP' }) → { orderId }`. The amounts are recalculated on the server from `content/funds.json` and checkout settings; the browser's totals are never trusted.
-  - `captureOrder(orderId) → { captureId, status, amountPence, currency }`. Only a server-side capture with status `COMPLETED` and the expected amount and currency counts as paid.
-  - `verifyWebhook(headers, rawBody) → boolean`, using PayPal's signature verification.
-- **Donation store interface (planned):** `DonationStore`, with the Google Workspace adapter (a signed post to the Apps Script's **Donations** tab) first:
-  - `record(donation) → { stored, duplicate }`;
-  - **idempotent on the PayPal capture ID**, so a repeated capture or webhook is reported as a duplicate, never stored twice.
-- **Donation record (planned):**
-  - **IDs and payment:** `donationId` (`D-xxxxxxxx`), `createdAt`, `channel`, `provider`, `orderId`, `captureId` (both kept verbatim), `status` (created, captured, failed, refunded);
-  - **Amounts:** `lines` (fund slug, fund code and amount in pence), `feePence`, `totalPence`, `currency`;
-  - **Donor details:** stored **only in the charity's Drive**;
-  - **Other:** `giftAid` (declared, declaration reference `GA-…`), `receiptSent`. A telephone number is **optional** (Q-1).
-  - **Consent is a separate record (Q-1):** communication preferences and marketing consent are kept apart from the donation and the declaration, with the wording version and the time.
-  - **Never stored:** card data. PayPal holds it.
+### 3.5 Donations (built and switched off; contract proposed under Q-1, Q-5 and B3)
+- **Built:** the whole online donation, tested with stand-ins only. The parts that move, their interfaces and what each project supplies are in `docs/DONATION-WORKFLOW.md`, "Moving the donation code to another project" (T-108, #200).
+- **Payment provider:** `PaymentProvider`, with PayPal first. Amounts are always recalculated on the server, and only a payment the server has verified with the provider counts as paid.
+- **Permanent records:** `DonationRecordDestination`, with the charity's Google Sheets first. Idempotent on the capture ID, so a repeated capture or notification is never stored twice.
+- **Donation record:** one row per fund line, with the reference (`DW-…`), the source channel, provenance and verification status, the provider's order and capture IDs, the amounts, and the Gift Aid reference. The columns are proposed for the Treasurer's review. Donor details are kept permanently **only in the charity's Drive**. A telephone number is **optional** (Q-1). Card data is never stored: PayPal holds it.
+- **Refunds** aren't recorded yet (#178).
 - **Q-1 (approved) for MWT:**
   - the charity gets donor information by HTML email only;
   - after a verified payment, the donor gets an HTML confirmation and an **HTML** receipt. Q-1 asked for HTML and PDF; for MWT the owner dropped the PDF on 2026-12-06 (#126);
@@ -156,7 +143,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 | Code | Everything in this repository | GitHub | Extracted deliberately, capability by capability (§7) |
 | Configuration | Setting **names**, `content/*.json`, Cloudflare and GitHub settings | Repository (names), Cloudflare, GitHub | Re-created as the platform's tenant configuration; values re-entered by the owner |
 | Content | Pages, funds, photos, CMS pages | Repository (`content/`, `public/`) | Imported as tenant content when the website migrates (T-060) |
-| Operational records | Gift Aid declarations (`GA-…`), donations (`D-…`, PayPal order and capture IDs), failure events (`E-…`) | The **charity's Google Sheets**, in its Drive (Q-1, Q-2) | **No.** They stay in the charity's Drive; the platform's adapters point at them |
+| Operational records | Gift Aid declarations (`GA-…`), donations (`DW-…`, PayPal order and capture IDs), failure events (`E-…`) | The **charity's Google Sheets**, in its Drive (Q-1, Q-2) | **No.** They stay in the charity's Drive; the platform's adapters point at them |
 | Historical records | WordPress database and uploads; old Gift Aid paper records | WordPress backup; the charity's files | No. They stay with the charity under its retention policy (Q-6, Q-7) |
 | Credentials | Gmail OAuth, Turnstile, Apps Script secrets, PayPal (later), Cloudflare, clasp | Cloudflare, GitHub environments, Google | **Never moved or copied.** Issued again per tenant |
 
@@ -168,7 +155,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 | Declaration reference | `GA-` + 8 hex |
 | Declaration version | `DECLARATION_VERSION` |
 | Failure event | `E-` + 8 hex |
-| Donation ID (planned) | `D-` + 8 hex |
+| Donation reference | `DW-` + 16 hex |
 | PayPal order and capture IDs | Verbatim |
 | Funds | Slug and Treasurer fund code; campaigns are funds with an availability window, e.g. `ramadan-2027` |
 | Timestamps | ISO / Sheet date-times, Europe/London display |

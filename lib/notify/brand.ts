@@ -4,7 +4,8 @@
 // Only details already public on the website: never a postal address or another contact email.
 // Relative imports only, so Node tests and the Pages Functions can load it.
 
-import { CHARITY_LABEL, CHARITY_NUMBER, CONTACT_EMAIL, EMAIL_THEME, SITE_NAME, SITE_URL } from '../site.ts';
+import funds from '../../content/funds.json' with { type: 'json' };
+import { CHARITY_LABEL, CHARITY_NUMBER, CONTACT_EMAIL, EMAIL_THEME, LOCALE, SITE_NAME, SITE_URL } from '../site.ts';
 
 export type EmailBrand = {
   /** The charity's name, e.g. as the heading of an email. */
@@ -27,4 +28,13 @@ export const EMAIL_BRAND: EmailBrand = {
   registration: `${CHARITY_LABEL} No. ${CHARITY_NUMBER}`,
   footerLine: `${SITE_NAME}, ${CHARITY_LABEL} No. ${CHARITY_NUMBER}.`,
   colours: EMAIL_THEME,
+};
+
+/** This charity's side of a donation receipt (ReceiptCharity in lib/donation/receipt.ts, T-108). */
+export const DONATION_RECEIPT = {
+  brand: EMAIL_BRAND,
+  locale: LOCALE,
+  timeZone: 'Europe/London',
+  paymentProvider: 'PayPal',
+  fundNames: new Map(funds.funds.map((f): [string, string] => [f.slug, f.name])) as ReadonlyMap<string, string>,
 };

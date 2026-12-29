@@ -7,10 +7,10 @@
 import type { CheckoutDetails } from './checkoutDetails.ts';
 import type { OrderOutcome, ProcessorSteps } from './processor.ts';
 import type { TemporaryStore } from './temporaryStore.ts';
-import type { PayPalClient } from '../paypal/client.ts';
+import type { PaymentProvider } from './paymentProvider.ts';
 
 export function resendOrderStep(options: {
-  paypal: Pick<PayPalClient, 'createOrder'>;
+  paypal: Pick<PaymentProvider, 'createOrder'>;
   store: Pick<TemporaryStore<CheckoutDetails>, 'read'>;
   /** The online payment switch. While it is off no order may be created, so nothing is sent. */
   onlinePayment: boolean;
