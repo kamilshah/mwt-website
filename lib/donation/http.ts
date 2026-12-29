@@ -52,7 +52,7 @@ export const connectedLedger: LedgerFor<DonationScriptEnv> = (env, fetchImpl, no
   return setup.status === 'on' ? setup.ledger : null;
 };
 
-/** Where donor details wait, encrypted, until recorded (d1Store.ts). Null: not configured, so no order. */
+/** Where donor details wait, encrypted, until recorded (d1Store.ts). Null: not configured, so no order and no new payment. */
 export type StoreFor<E> = (env: E) => TemporaryStore<CheckoutDetails> | null;
 
 /** The encrypted store, once its database and key are set. Only the scheduled run may remove details, never a checkout. */
