@@ -39,6 +39,7 @@
   - The declaration is saved to the private Gift Aid Sheet before anything is emailed; if it can't be saved, the donor is told and nothing is sent.
   - The donor gets a confirmation email from the info@ mailbox with the wording, their details, the date and a `GA-` reference; the Gift Aid mailbox gets the same details.
   - Turnstile is required; nothing the donor types is logged or sent to analytics.
+  - On a test address (`*.pages.dev` or a local server), only the approved test addresses in `RECEIPT_TEST_RECIPIENTS` are accepted (T-113; owner, #132: controlled recipients only). Any other is refused with a message, and nothing is saved or emailed. The live domain has no such limit.
   - Shown only when `GIFTAID_FORM_ENABLED` is `true` and Turnstile is set up.
 
 ### REQ-CONTACT-001 – Contact without storing personal data
