@@ -14,6 +14,8 @@ export type Fund = {
   zakatEligible: boolean | null;
   amountRule: string | null;
   dailyRateGbp?: number;
+  /** The number of days filled in at first on a daily-rate fund's page. Without it the donor starts with an empty box. */
+  suggestedDays?: number;
   availability: 'ongoing' | 'seasonal';
   summary: string | null;
   /** Optional photo (no identifiable people unless a consent reference exists; specs/06 §5). */

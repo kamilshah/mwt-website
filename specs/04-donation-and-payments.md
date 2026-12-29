@@ -42,10 +42,10 @@ The 13 canonical funds: `content/funds.json` is the authoritative catalogue and 
 
 Legacy product slugs `fidya-6-day` and `kaffarah-6-day` redirect to `fidya` and `kaffarah` (`08` §2).
 
-**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidyah at £7/day (£210 for 30 days), the dated nisab, and the approved fund codes.
+**In code:** the single source of truth is `content/funds.json`, read by the app through `lib/content/catalog.ts`. Unconfirmed Zakat eligibility stays `null` (shown as "To be confirmed"). `tests/unit/funds.test.mjs` checks the 13 names, unique slugs, no Qurbani, Fidyah (£210 for 30 days) and Kaffarah at £7/day, the dated nisab, and the approved fund codes.
 
 ## 3. Donation flow
-Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the rest planned). The Treasurer's settings are in `content/checkout.json`. The suggested amounts and the processing fee rate are not supplied yet, so they are `null`. The online payment switch is `false`. The minimum gift is **£7** (owner for the Treasurer, 2026-12-28). It is checked for each fund's amount, not the basket total, and not for Fidyah, which is priced by the day:
+Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051, the rest planned). The Treasurer's settings are in `content/checkout.json`. The suggested amounts and the processing fee rate are not supplied yet, so they are `null`. The online payment switch is `false`. The minimum gift is **£7** (owner for the Treasurer, 2026-12-28). It is checked for each fund's amount, not the basket total, and not for Fidyah or Kaffarah, which are priced by the day:
 1. Selection: amount buttons (figures `[TBD – Treasurer]`) or "Other"; Fidyah and Kaffarah by the £7-per-day calculator.
 2. Basket: several funds, kept in the browser (fund slug and amount only).
 3. Checkout (`/donate/basket/`): optional title, name, email and home address with country (all required, owner 2026-12-02), optional phone number (owner 2026-12-06, planned), unticked email marketing opt-in, unticked "no post" opt-out (updates and appeals by post otherwise), optional Gift Aid declaration (`05` §2–§3), 2% contribution box ticked by default, with the contribution and total shown by the button (owner 2026-12-06, #131; planned), PayPal and card buttons.
