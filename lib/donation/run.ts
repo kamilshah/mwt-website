@@ -1,6 +1,7 @@
 // T-096 (#188): one scheduled run. It does one piece of work and says whether there may be more, so the scheduler can call
 // again. One, because a call has a fixed budget of outgoing requests (docs/DONATION-RECOVERY.md, "The scheduler").
-// The item is picked at random from everything that is waiting, so one that keeps failing can't hold up the rest.
+// The item is picked at random, and each list starts at a random position, so items that keep failing can't hold up the
+// rest, however many of them there are.
 // The result holds opaque references and fixed codes only, so it is safe to log. Relative imports only.
 
 import type { WorkLedger } from './ledger.ts';
@@ -17,7 +18,7 @@ export type RunResult = {
   did: { workRef: string; step: string; outcome: ProcessOutcome | 'removed' | 'kept' } | null;
   /** Stored items the ledger can't read (for an integration alert, T-100). */
   unreadable: number;
-  /** True when this run moved something on, or something else is waiting. */
+  /** True when this run moved something on, or something else is or may be waiting. */
   more: boolean;
 };
 
@@ -42,17 +43,20 @@ function ready(item: WorkItem, now: number): boolean {
 
 export async function runOnce(options: RunOptions): Promise<RunResult> {
   const { ledger, steps, now } = options;
-  const due = (await ledger.due(now, RUN_LIST_LIMIT)).filter((item) => ready(item, now));
+  const start = Math.floor(options.random() * 2 ** 31);
+  const dueList = await ledger.due(now, RUN_LIST_LIMIT, start);
+  const due = dueList.filter((item) => ready(item, now));
   const unreadable = ledger.unreadable ?? 0;
-  const settled = await ledger.settled(now, RUN_LIST_LIMIT);
+  const settled = await ledger.settled(now, RUN_LIST_LIMIT, start);
+  const full = dueList.length >= RUN_LIST_LIMIT || settled.length >= RUN_LIST_LIMIT; // so there may be more than was listed
   const waiting = due.length + settled.length;
-  if (waiting === 0) return { did: null, unreadable, more: false };
+  if (waiting === 0) return { did: null, unreadable, more: full };
   const at = Math.min(Math.floor(options.random() * waiting), waiting - 1);
 
   if (at >= due.length) {
     const item = settled[at - due.length];
     const gone = await options.removeDetails(item);
-    return { did: { workRef: item.workRef, step: 'details', outcome: gone ? 'removed' : 'kept' }, unreadable, more: gone || waiting > 1 };
+    return { did: { workRef: item.workRef, step: 'details', outcome: gone ? 'removed' : 'kept' }, unreadable, more: gone || waiting > 1 || full };
   }
 
   const item = due[at];
@@ -62,10 +66,10 @@ export async function runOnce(options: RunOptions): Promise<RunResult> {
     update: (ref, version, next) => ledger.update(ref, version, next),
     claim: (...args) => ledger.claim(...args),
     release: (ref, worker) => ledger.release(ref, worker),
-    settled: (t, limit) => ledger.settled(t, limit),
+    settled: (t, limit, from) => ledger.settled(t, limit, from),
     due: async () => [item],
   };
   const { results } = await processDue({ ledger: only, now, leaseMs: RUN_LEASE_MS, limit: 1, steps });
   const { step, outcome } = results[0];
-  return { did: { workRef: item.workRef, step: step ?? 'none', outcome }, unreadable, more: MOVED_ON.includes(outcome) || waiting > 1 };
+  return { did: { workRef: item.workRef, step: step ?? 'none', outcome }, unreadable, more: MOVED_ON.includes(outcome) || waiting > 1 || full };
 }

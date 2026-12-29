@@ -15,7 +15,7 @@
  *      ledger.update   compare-and-set on the item's version
  *      ledger.claim    exclusive, expiring lease for one worker, timed by this script's own clock only (T-103)
  *      ledger.release  end a lease (only its holder can)
- *      ledger.due      unfinished items with work due, oldest first
+ *      ledger.due      unfinished items with work due, oldest first, from a given position and wrapping round
  *      ledger.settled  finished items whose temporary details the website still has to remove (T-096)
  *    Work items are operational metadata only: opaque references, amounts, states, counts and times. The
  *    script refuses any item with fields other than the known ones, so no personal data can be stored in the
@@ -149,8 +149,8 @@ var OPS = {
   'ledger.update': ['op', 'workRef', 'expectedVersion', 'item'],
   'ledger.claim': ['op', 'workRef', 'worker', 'leaseMs'],
   'ledger.release': ['op', 'workRef', 'worker'],
-  'ledger.due': ['op', 'now', 'limit'],
-  'ledger.settled': ['op', 'now', 'limit'],
+  'ledger.due': ['op', 'now', 'limit', 'start'],
+  'ledger.settled': ['op', 'now', 'limit', 'start'],
   'donation.record': ['op', 'workRef', 'outcome', 'captureId', 'orderId', 'paymentDate', 'amountPence', 'contributionPence', 'lines', 'giftAid', 'donor'],
   'donation.lookup': ['op', 'workRef', 'outcome', 'captureId'],
   'alert.claim': ['op', 'mailbox', 'claimId', 'repeatEveryMs'],
@@ -345,7 +345,7 @@ function validRequest_(r) {
       return validWorkRef_(r.workRef) && validWorker_(r.worker);
     case 'ledger.due':
     case 'ledger.settled':
-      return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE;
+      return isWholeNumber_(r.now, 0) && isWholeNumber_(r.limit, 1) && r.limit <= MAX_DUE && isWholeNumber_(r.start, 0);
     case 'donation.record':
       return validRecord_(r);
     case 'donation.lookup':
@@ -569,7 +569,9 @@ function listed_(r, wanted) {
     if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
     return a.workRef < b.workRef ? -1 : a.workRef > b.workRef ? 1 : 0;
   });
-  return { items: due.slice(0, r.limit), unreadable: unreadable };
+  // From `start`, wrapping round to the oldest: with more than r.limit items, each can still be reached (T-096).
+  var from = due.length ? r.start % due.length : 0;
+  return { items: due.slice(from).concat(due.slice(0, from)).slice(0, r.limit), unreadable: unreadable };
 }
 
 // ---- Permanent donation record (Donations tab) -------------------------------------------------------------
@@ -864,7 +866,7 @@ function processDonations() {
   var secret = props.getProperty('RUN_SECRET');
   if (!url || !RUN_URL_RE.test(url) || !secret) return;
   var started = Date.now();
-  var ask = { now: started, limit: 1 };
+  var ask = { now: started, limit: 1, start: 0 };
   if (ledgerDue_(ask).items.length === 0 && ledgerSettled_(ask).items.length === 0) return;
   for (var i = 0; i < MAX_RUN_CALLS && Date.now() - started < RUN_FOR_MS; i++) if (!callRun_(url, secret)) return;
 }

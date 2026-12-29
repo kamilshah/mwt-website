@@ -108,8 +108,8 @@ The audit records the time, `owner`, the event and the code. It never records fr
 
 1. **The trigger** (`processDonations`) looks at its own ledger. With nothing waiting it stops there.
 2. **The call:** `POST /api/donate/run` (`functions/api/donate/run.ts`), signed with a secret used for nothing else. The website refuses a request that isn't signed or is more than 5 minutes old. The request names no donation, so repeating it can only do work that is already due.
-3. **One piece of work** (`lib/donation/run.ts`). The website picks one waiting item at random, so one that keeps failing can't hold up the others. It does the one step that is due under the item's lease (5 minutes), so runs that overlap don't repeat work.
-4. **Again while there is more:** the trigger calls again, at most 10 times and for at most 40 seconds a minute.
+3. **One piece of work** (`lib/donation/run.ts`). The website picks one waiting item at random, from lists of up to 50 that start at a random position each time. So items that keep failing can't hold up the others, even when there are more than 50 of them. A check, recording or receipt is done under the item's lease (5 minutes), so runs that overlap don't repeat it. Removing details takes no lease: the store's guard decides each time, and removing them twice has the same result as once.
+4. **Again while there is or may be more:** the trigger calls again, at most 10 times and for at most 40 seconds a minute.
 
 **Why one item a call:** Cloudflare's free plan allows [50 outgoing requests a call, and counts each redirect](https://developers.cloudflare.com/workers/platform/limits/). Every Apps Script answer comes through a redirect. The largest step uses about half of the 50 (tested to stay under 30). The free plan also allows 10 ms of processor time a call; that is measured in the trial (#201).
 

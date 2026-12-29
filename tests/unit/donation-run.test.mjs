@@ -9,6 +9,7 @@ import { appsScriptLedger } from '../../lib/donation/appsScriptLedger.ts';
 import { checkoutDetails, parseCheckoutDetails } from '../../lib/donation/checkoutDetails.ts';
 import { donationDetailsStore } from '../../lib/donation/d1Store.ts';
 import { recordEvent } from '../../lib/donation/ledger.ts';
+import { runOnce } from '../../lib/donation/run.ts';
 import { ORDER_CHECKS_MS, applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
 import { createPayPalClient } from '../../lib/paypal/client.ts';
 import funds from '../../content/funds.json' with { type: 'json' };
@@ -65,7 +66,7 @@ function world() {
   };
   const { ledger } = appsScriptLedger(LEDGER_ENV, script.fetch, { now: () => clock.now });
   const { store } = donationDetailsStore(env, { parse: parseCheckoutDetails, gate: async () => null });
-  const w = { clock, script, ga, pp, mail, env, ledger, store, count, logs: [], pick: 0 };
+  const w = { clock, script, ga, pp, mail, env, ledger, store, count, logs: [], start: 0, pick: 0 };
   /** A checkout with its details saved; `events` take the payment further. */
   w.donation = async (n, events = [], orderId = `ORDER${n}`, first = { type: 'order-created', orderId }) => {
     const payloadRef = `DP-${n.toString(16).padStart(16, '0')}`;
@@ -92,7 +93,8 @@ function world() {
   };
   w.call = async (body, { envOver = {}, fetchOver = fetch, method = 'POST', deps = {} } = {}) => {
     const init = { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) };
-    const { result, lines } = await captureLogs(() => handleRun(new Request(RUN_URL, init), { ...env, ...envOver }, { fetch: fetchOver, now: () => clock.now, random: () => w.pick, ...deps }));
+    let asked = 0; // the first random number says where the lists start, the second which item is picked
+    const { result, lines } = await captureLogs(() => handleRun(new Request(RUN_URL, init), { ...env, ...envOver }, { fetch: fetchOver, now: () => clock.now, random: () => (asked++ ? w.pick : w.start), ...deps }));
     w.logs.push(...lines);
     return { status: result.status, ...(await result.json()) };
   };
@@ -319,6 +321,31 @@ describe('the scheduled run: payments without an outcome (T-096, #188)', () => {
     w.pick = 0.99;
     await w.run();
     assert.equal((await w.item(2)).recording.state, 'done');
+  });
+
+  it('more than 50 stuck items can’t hold up a newer one, and an all-stuck list asks to be called again', async () => {
+    const w = world();
+    const stuck = [];
+    for (let n = 1; n <= 55; n++) stuck.push(await w.donation(n, [{ type: 'capture-requested' }, { type: 'capture-unknown' }]));
+    w.clock.now += 1000; // too soon to ask PayPal, so none of the 55 can be worked on
+    await w.paid(56);
+    assert.deepEqual(await w.run(), { status: 200, ok: true, more: true });
+    assert.equal((await w.item(56)).recording.state, 'pending', 'the oldest 50 only');
+    w.start = 55 / 2 ** 31;
+    await w.run();
+    assert.equal((await w.item(56)).recording.state, 'done');
+    assert.equal(w.pp.calls.length, 0);
+    const reached = new Set();
+    for (let start = 0; start < 60; start++) for (const i of await w.ledger.due(w.clock.now, 50, start)) reached.add(i.workRef);
+    assert.equal(reached.size, 56);
+    assert.ok(stuck.every((i) => reached.has(i.workRef)));
+  });
+
+  it('both lists start at a new random position in each run', async () => {
+    const asked = [];
+    const list = (name) => async (now, limit, start) => (asked.push([name, limit, start]), []);
+    for (const r of [0, 0.5]) await runOnce({ ledger: { due: list('due'), settled: list('settled') }, steps: {}, removeDetails: async () => false, now: T0, random: () => r });
+    assert.deepEqual(asked, [['due', 50, 0], ['settled', 50, 0], ['due', 50, 2 ** 30], ['settled', 50, 2 ** 30]]);
   });
 
   it('details whose permanent record is missing are kept', async () => {

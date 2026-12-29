@@ -218,7 +218,9 @@ describe('Donations.gs signed requests (#160)', () => {
     assert.deepEqual(script.post({ ...signedBody(record, { ts: NOW, id: 'GA-1234abcd' }) }), { ok: false, error: 'bad-request' }, 'request id format');
     assert.deepEqual(script.post(signedBody({ op: 'ledger.drop', workRef: REF }, { ts: NOW })), { ok: false, error: 'bad-request' });
     assert.deepEqual(script.post(signedBody({ op: 'ledger.get', workRef: REF, extra: 1 }, { ts: NOW })), { ok: false, error: 'bad-request' });
-    assert.deepEqual(script.post(signedBody({ op: 'ledger.due', now: NOW, limit: 51 }, { ts: NOW })), { ok: false, error: 'bad-request' });
+    assert.deepEqual(script.post(signedBody({ op: 'ledger.due', now: NOW, limit: 51, start: 0 }, { ts: NOW })), { ok: false, error: 'bad-request' });
+    for (const start of [-1, 0.5, '0', null])
+      for (const op of ['ledger.due', 'ledger.settled']) assert.deepEqual(script.post(signedBody({ op, now: NOW, limit: 1, start }, { ts: NOW })), { ok: false, error: 'bad-request' });
   });
 
   it('answers "busy" without running anything when the script lock is held', async () => {
@@ -566,7 +568,7 @@ describe('Donations.gs refuses corrupted stored rows before any write (#160, #16
 
   it('due counts unreadable rows afresh each time and says nothing else about them (T-100)', async () => {
     const { script, ledger } = await corrupted(corruptions['an extra (personal) field']);
-    const answer = script.post(signedBody({ op: 'ledger.due', now: NOW + 1, limit: 50 }, { ts: NOW }));
+    const answer = script.post(signedBody({ op: 'ledger.due', now: NOW + 1, limit: 50, start: 0 }, { ts: NOW }));
     assert.deepEqual(Object.keys(answer.result).sort(), ['items', 'unreadable']);
     assert.doesNotMatch(JSON.stringify(answer), new RegExp(BROKEN));
     await ledger.due(NOW + 1, 50);

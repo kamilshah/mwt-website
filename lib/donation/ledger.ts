@@ -28,10 +28,12 @@ export interface WorkLedger {
   /**
    * Unfinished items with work due at `now`, oldest first, at most `limit`. `now` is the caller's time because the retry
    * times it is compared with were written by callers. It only lists: the lease decides who may act (T-103).
+   * `start` begins the list that many items on, wrapping round to the oldest, so items past the first `limit` can be
+   * reached too (T-096).
    */
-  due(now: number, limit: number): Promise<WorkItem[]>;
-  /** Finished items whose temporary details are still to be removed at `now`, oldest first, at most `limit` (T-096). */
-  settled(now: number, limit: number): Promise<WorkItem[]>;
+  due(now: number, limit: number, start?: number): Promise<WorkItem[]>;
+  /** Finished items whose temporary details are still to be removed at `now`, oldest first, at most `limit` (T-096). `start` as for due. */
+  settled(now: number, limit: number, start?: number): Promise<WorkItem[]>;
   /** Stored items the last `due` skipped because they can't be read (T-100). Absent when a ledger can't have any. */
   readonly unreadable?: number;
 }
@@ -80,20 +82,18 @@ export class MemoryLedger implements WorkLedger {
     if (this.leases.get(workRef)?.worker === worker) this.leases.delete(workRef);
   }
 
-  async due(now: number, limit: number) {
-    return this.list((item) => !workflowComplete(item) && dueStage(item, now) !== null, limit);
+  async due(now: number, limit: number, start = 0) {
+    return this.list((item) => !workflowComplete(item) && dueStage(item, now) !== null, limit, start);
   }
 
-  async settled(now: number, limit: number) {
-    return this.list((item) => removalDue(item, now), limit);
+  async settled(now: number, limit: number, start = 0) {
+    return this.list((item) => removalDue(item, now), limit, start);
   }
 
-  private list(wanted: (item: WorkItem) => boolean, limit: number) {
-    return [...this.items.values()]
-      .filter(wanted)
-      .sort((a, b) => a.createdAt - b.createdAt || a.workRef.localeCompare(b.workRef))
-      .slice(0, limit)
-      .map((item) => structuredClone(item));
+  private list(wanted: (item: WorkItem) => boolean, limit: number, start: number) {
+    const all = [...this.items.values()].filter(wanted).sort((a, b) => a.createdAt - b.createdAt || a.workRef.localeCompare(b.workRef));
+    const from = all.length ? start % all.length : 0;
+    return [...all.slice(from), ...all.slice(0, from)].slice(0, limit).map((item) => structuredClone(item));
   }
 }
 

@@ -241,10 +241,10 @@ export class AppsScriptLedger implements WorkLedger {
     if (!isObject(r)) throw invalid();
   }
 
-  async due(now: number, limit: number) {
+  async due(now: number, limit: number, start = 0) {
     // The script returns at most MAX_DUE (50) items per call; a processor asks again for the rest.
     if (!Number.isSafeInteger(limit) || limit < 1) return [];
-    const r = await this.call({ op: 'ledger.due', now, limit: Math.min(limit, MAX_DUE) });
+    const r = await this.call({ op: 'ledger.due', now, limit: Math.min(limit, MAX_DUE), start });
     if (isObject(r) && Array.isArray(r.items) && r.items.every(isWorkItem) && isCount(r.unreadable)) {
       this.unreadable = r.unreadable as number;
       return r.items as WorkItem[];
@@ -252,9 +252,9 @@ export class AppsScriptLedger implements WorkLedger {
     throw invalid();
   }
 
-  async settled(now: number, limit: number) {
+  async settled(now: number, limit: number, start = 0) {
     if (!Number.isSafeInteger(limit) || limit < 1) return [];
-    const r = await this.call({ op: 'ledger.settled', now, limit: Math.min(limit, MAX_DUE) });
+    const r = await this.call({ op: 'ledger.settled', now, limit: Math.min(limit, MAX_DUE), start });
     if (isObject(r) && Array.isArray(r.items) && r.items.every(isWorkItem)) return r.items as WorkItem[];
     throw invalid();
   }
