@@ -41,10 +41,10 @@ B1–B7 don't replace Q-1 to Q-10. Where the two differ in detail, Q-1 to Q-10 a
 | Charity configuration (identity, logo, contact, bank details, "ways to give") | `content/charity.json`, `lib/tenant/config.ts`, `lib/site.ts` (T-070) | R1 (on the trial site since 2026-12-05, not in production, `specs/09` §2), close to R3 | Page copy in `app/**/page.tsx`; colours in `app/globals.css` | Colours to a validated theme (the platform's `TenantTheme`) |
 | Spam protection (Turnstile) | `lib/contact/turnstile.ts`, `components/forms/TurnstileWidget.tsx` (T-045) | R1 | None | Owner sets the keys; prove on the trial site, then production |
 | Contact | `functions/api/contact.ts`, `lib/contact/{validate,sheet,emailTemplate,environment}.ts`, `integrations/google-sheet/Code.gs` (T-011 to T-013) | R1 (email) / R1 (Sheet) | Email template wording and colour; the "verify" question | Owner activation (`specs/11` §5.4); templates read `content/charity.json`. Storage complies with Q-2 (§3.2) |
-| Notifications (email) | `lib/contact/gmail.ts` (`sendWithGmail`), templates per capability | R1 | Templates (contact and Gift Aid) hard-code the charity | Wrap as a `NotificationSender` interface (§3.3); templates from configuration |
+| Notifications (email) | `lib/contact/gmail.ts` (`sendWithGmail`), templates per capability | R1 | Templates (contact and Gift Aid) hard-code the charity | Contact and Gift Aid templates from configuration (§3.3). The contact form and donation emails already use `NotificationSender`; the Gift Aid form doesn't yet |
 | Gift Aid | `functions/api/gift-aid.ts`, `lib/giftaid/*`, `integrations/google-sheet/GiftAid.gs` (T-042, T-047, T-049) | R1 | Declaration wording (`lib/giftaid/declaration.ts`, by design tenant data); Treasurer-specific steps | Activation and Treasurer validation (T-046, T-047); then R2 |
-| Donations: basket and checkout UI | `lib/donation/{basket,donor,settings}.ts`, `components/donation/*` (T-051) | R1 (payment step shows bank transfer) | Fund list is data (`content/funds.json`); faith-specific fields (Zakat eligibility, nisab, daily rates) | Stage 4 |
-| Donations: payment and recording | **Not built** (T-052 to T-056) | R0 | n/a | Stage 4: provider and store adapters (§3.5) |
+| Donations: basket and checkout UI | `lib/donation/{basket,donor,checkoutClient}.ts`, `components/donation/*` (T-051) | R1 (paying by PayPal is built, T-104, and switched off; until then the page offers bank transfer) | Fund list is data (`content/funds.json`); faith-specific fields (Zakat eligibility, nisab, daily rates) | Stage 4 |
+| Donations: payment, recording and receipts | `lib/donation/*`, `lib/paypal/*`, `functions/api/donate/*`, `integrations/google-sheet/Donations.gs` (T-085 to T-111; §3.5) | R1 (switched off, tested with stand-ins only) | `lib/notify/brand.ts`, and the site's own wiring in `functions/api/donate/` | Sandbox trial (#201), then live payments with the owner's approval (#129) |
 | Monitoring and failure alerts | `functions/api/health.ts`, `lib/contact/opsEvent.ts`, `Code.gs` `checkOpsAlerts` (T-035) | R1 | None (the alert email names the form, not the charity) | Owner setup; prove with a forced failure on the trial site |
 | CMS content model and rules | `lib/cms/*`, `components/cms/*` (T-061, T-062, T-066 and T-067 rules; ported from the platform's W-1) | R1 (code only). **Storage and editor paused by Q-8** (T-063 to T-067) | None (a test enforces this) | Extract with the Website Module. Meanwhile content is edited through pull requests (§3.7) |
 | Apps Script deployment | `.github/workflows/deploy-apps-script.yml`, `scripts/apps-script-deploy.mjs` (T-039) | R1 | Script IDs are configuration | Owner setup (`docs/APPS-SCRIPT-DEPLOY.md`) |
@@ -78,9 +78,9 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 - **Interface today:** `sendWithGmail({ from, to, replyTo, subject, html, text }, env, fetch)`. It throws `GmailError(stage, status)` and never logs content.
 - **Config:** `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` (the `gmail.send` scope only), `CONTACT_FROM_EMAIL` (the sender identity).
 - **External:** Google OAuth and the Gmail API, on the charity's own Google Workspace.
-- **Planned contract (Q-4 and B5; extract before donation receipts, Stage 4):** `NotificationSender.send(message)` with this Gmail adapter.
+- **Contract (Q-4 and B5; built, T-085):** `NotificationSender.send(message)` with this Gmail adapter (`lib/notify/sender.ts`). The contact form, donation receipts, declaration confirmations at checkout and donation alerts use it. The Gift Aid form still calls `sendWithGmail`.
   - **Q-4 (approved):** at first the platform reuses this Google sign-in **code**, with a separate platform sending identity or domain inside MWT's Google account, as Google allows. Each charity connects its own account later. MWT keeps sending as itself. Whether other charities' donor emails may go through MWT's account is charity-platform question S-4 (open).
-  - Templates stay with each capability: contact (`lib/contact/emailTemplate.ts`), Gift Aid (`lib/giftaid/emailTemplate.ts`), receipts (planned), and operational alerts (sent by Apps Script today).
+  - Templates stay with each capability: contact (`lib/contact/emailTemplate.ts`), Gift Aid (`lib/giftaid/emailTemplate.ts`), donation receipts (`lib/donation/receipt.ts`), donation alerts (`lib/donation/alertRouting.ts`), and the forms' operational alerts (sent by Apps Script).
 - **Migration:** credentials **never move or get copied**; they are issued again for each connection. The templates' MWT wording becomes tenant data.
 
 ### 3.4 Gift Aid
@@ -92,7 +92,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
   - **Matching** (`matchDonations`): exact rules only, the same email or the same surname and postcode. One match is recorded; none or several are highlighted.
   - **HMRC claim export** (`exportGiftAidClaim`): at most 1,000 rows; marks "Claimed in".
   - **Retention review** (`flagForReview`): flags after 4 years; never deletes automatically.
-- **Independence from PayPal (B4):** matching reads the **Donations** tab, whatever the channel (bank, cash or, later, PayPal). It never calls a payment provider.
+- **Independence from PayPal (B4):** matching reads the **Donations** tab, whatever the channel (bank, cash or, once switched on, PayPal). It never calls a payment provider.
 - **Tests:** `tests/unit/giftaid.test.mjs`, `tests/unit/giftaid-golden.test.mjs`, `components/forms/GiftAidForm.test.tsx`.
 - **Migration considerations:**
   1. The rules are in Apps Script. The platform plans to port them as a library (its MVP-06) with these tests as the golden cases. Port the rules, not the data.
@@ -183,7 +183,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 
 **Unresolved technical details for MWT** (open questions, not decisions):
 1. **Gift Aid script changes for donations (S-7): decided for MWT** (owner, 2026-12-06, #127). Additive changes to `GiftAid.gs` are allowed, such as recording PayPal donations (T-053; the online donations feed is built as T-088). The existing columns, declarations, matching and claim rules, and their golden test cases, stay as they are. Each change is a reviewed PR with the Treasurer's review; deployment needs the Treasurer, then the owner (#135).
-2. **Retries after a taken payment (Q-1):** MWT's functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. **Decided 2026-12-23 (OD-3, #150):** encrypted Cloudflare D1; design in #189 and #194.
+2. **Retries after a taken payment (Q-1):** MWT's contact and Gift Aid functions finish in one request and hold nothing. A payment captured by PayPal but not yet written to the Sheet needs a short, encrypted holding place and a retry. **Decided 2026-12-23 (OD-3, #150):** encrypted Cloudflare D1. Built and switched off (T-097, T-102; #189 and #194).
 3. **Drive record format (S-3):** proposed in charity-platform as "shaped like MWT's Donations tab".
 4. **Interim credential entry (Q-5):** MWT has no protected settings page, so the owner enters PayPal keys in Cloudflare directly until the platform's settings exist. Needs the owner's confirmation.
 5. **Drive as an HMRC record:** ADR-019's open question for the Treasurer, with specialist confirmation.
