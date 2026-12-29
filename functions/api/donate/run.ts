@@ -21,14 +21,15 @@ import type { WorkLedger } from '../../../lib/donation/ledger.ts';
 import { resendOrderStep } from '../../../lib/donation/orderRecovery.ts';
 import type { ProcessorSteps } from '../../../lib/donation/processor.ts';
 import { type ReceiptEnv, confirmThenReceipt, receiptLive, recipientAllowed, sendReceipt } from '../../../lib/donation/receipt.ts';
-import { type DonationRecorder, type RecorderEnv, donationRecorder } from '../../../lib/donation/recording.ts';
+import type { PaymentProvider } from '../../../lib/donation/paymentProvider.ts';
+import { type DeclarationDestination, type DonationRecordDestination, type DonationRecorder, type RecorderEnv, donationRecorder } from '../../../lib/donation/recording.ts';
 import { runOnce } from '../../../lib/donation/run.ts';
 import { type TemporaryStore, donationSettlementGate, removeSettledDetails } from '../../../lib/donation/temporaryStore.ts';
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { DONOR_SUBJECT, renderDonorConfirmation } from '../../../lib/giftaid/emailTemplate.ts';
+import { DONATION_RECEIPT } from '../../../lib/notify/brand.ts';
 import { type NotificationMessage, type NotificationSender, createGmailSender } from '../../../lib/notify/sender.ts';
-import { type PayPalClient, type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
-import { assessCapture } from '../../../lib/paypal/verify.ts';
+import { type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
 import { CONTACT_EMAIL } from '../../../lib/site.ts';
 
 export type RunEnv = PayPalEnv &
@@ -71,7 +72,7 @@ async function signedAndFresh(request: Request, secret: string, now: number): Pr
   }
 }
 
-type Parts = { ledger: WorkLedger; recorder: DonationRecorder; paypal: PayPalClient; store: TemporaryStore<CheckoutDetails>; sender: NotificationSender };
+type Parts = { ledger: WorkLedger; recorder: DonationRecordDestination & DeclarationDestination; paypal: PaymentProvider; store: TemporaryStore<CheckoutDetails>; sender: NotificationSender };
 
 /** Everything a run needs, or the name of the first part that isn't configured. */
 function connect(env: RunEnv, deps: RunDeps): Parts | string {
@@ -131,7 +132,7 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
         log(`paypal check ${order.failure}`);
         return { status: 'unknown' };
       }
-      const found = assessCapture(order.value, { orderId, workRef: item.workRef, amountPence: item.amountPence });
+      const found = paypal.assess(order.value, { orderId, workRef: item.workRef, amountPence: item.amountPence });
       if (found.outcome === 'paid') return { status: 'captured', captureId: found.captureId, amountPence: found.amountPence, currency: found.currency };
       // Never captured, and the time a capture could still be under way has passed (the grace period).
       if (found.outcome === 'failed' || found.outcome === 'approved' || found.outcome === 'not-approved') return { status: 'not-captured' };
@@ -156,6 +157,7 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
           item,
           sender,
           env,
+          charity: DONATION_RECEIPT,
           payload: {
             name: [donor.title, donor.firstName, donor.surname].filter(Boolean).join(' '),
             email: donor.email,

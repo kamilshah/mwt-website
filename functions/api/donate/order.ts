@@ -24,6 +24,7 @@ import { declarationRef, submissionRefs } from '../../../lib/donation/submission
 import { type WorkItem, newWorkItem, orderMaySend } from '../../../lib/donation/workflow.ts';
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
+import { SITE_NAME } from '../../../lib/site.ts';
 
 export type DonateEnv = PayPalEnv & DonationScriptEnv & StoreEnv & {
   /** Cloudflare Turnstile secret key. Required: without it no order is created. */
@@ -61,7 +62,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
   if (!sameOrigin(request)) {
     log('rejected: cross-origin', 403);
-    return json(403, { ok: false, error: 'Donations can only be made from the Mercy Welfare Trust website.' });
+    return json(403, { ok: false, error: `Donations can only be made from the ${SITE_NAME} website.` });
   }
 
   let input: unknown;

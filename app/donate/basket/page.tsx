@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import Checkout from '@/components/donation/Checkout';
 import { FUNDS, fundPath } from '@/lib/content/catalog';
-import { CHECKOUT_SETTINGS } from '@/lib/donation/settings';
+import { CHECKOUT_SETTINGS } from '@/lib/content/checkoutSettings';
 import { pageMetadata } from '@/lib/seo/metadata';
 
 // T-051 (REQ-PAY-001): the donation basket and checkout. Kept out of search results and the sitemap: it

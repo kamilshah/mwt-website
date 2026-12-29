@@ -386,6 +386,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 | Channel | `PayPal (website)` | Same |
 | Notes | For the Treasurer | Same |
 | Daily rate (£), Days | For a fund with a daily rate: the rate and number of days at checkout, whose product is the amount (T-111, #180). Blank for other funds | Same |
+| Provenance, Verification | `Website checkout`; `Verified with PayPal` (T-108, #200). Added so that a gift recorded by hand could later use the same columns, with its own channel, who entered it and whether it was checked | `Website checkout`; `Not paid` |
 
 **For the Treasurer to decide:**
 - whether these columns, statuses and names meet the minimum reconciliation fields;
@@ -445,6 +446,28 @@ Built and tested with stand-ins; not deployed. When a donor ticks Gift Aid and p
 The form's own path, matching, the review, cancellation and the claim export are unchanged.
 
 **Not changed here:** `specs/03` REQ-PAY-001 and `specs/05` §5 describe the 4-year review that is in force today for donor details in the Donations tab. The owner's six-year decision (#160, #162) replaces that, pending the #120 compliance reconciliation. This work implements no deletion or review at all.
+
+## Moving the donation code to another project (T-108, #200)
+The donation code can be taken out of this website, for example into charity-platform, without a rewrite. This is a **proposal**: charity-platform's own design (its #44 and #45) isn't agreed, and nothing has been moved. `tests/unit/donation-portable.test.mjs` runs a whole donation for a made-up charity with another payment provider, another place for its records and no Gift Aid.
+
+**What moves:** `lib/donation/`, `lib/paypal/` and `lib/notify/`, with five shared files: `lib/contact/environment.ts`, `lib/contact/gmail.ts`, `lib/contact/sheet.ts`, `lib/giftaid/sheet.ts` and `lib/giftaid/validate.ts`. The test fails if this code starts to need anything else, or names this charity. `lib/notify/brand.ts` holds this site's own values and is written again for each project.
+
+**What each project supplies:**
+
+| Part | Interface | Here |
+|---|---|---|
+| Payment provider | `PaymentProvider` (`lib/donation/paymentProvider.ts`) | PayPal (`lib/paypal/client.ts`) |
+| Permanent records | `DonationRecordDestination` (`lib/donation/recording.ts`) | The charity's Google Sheets |
+| Gift Aid at checkout (optional) | `DeclarationDestination` (`lib/donation/recording.ts`) | The Gift Aid Sheet |
+| State of each donation | `WorkLedger` (`lib/donation/ledger.ts`) | The donations Sheet's `Workflow` tab |
+| Temporary donor details | `TemporaryStore` (`lib/donation/temporaryStore.ts`) | Encrypted Cloudflare D1 |
+| Email | `NotificationSender` (`lib/notify/sender.ts`) | The charity's Gmail |
+| Funds and checkout settings | Parameters of `priceOrder` | `content/funds.json`, `content/checkout.json` (`lib/content/checkoutSettings.ts`) |
+| Charity details on the receipt | `ReceiptCharity` (`lib/donation/receipt.ts`) | `DONATION_RECEIPT` in `lib/notify/brand.ts` |
+
+- **The site's own wiring stays behind:** `functions/api/donate/` joins these parts together for this website, and `components/donation/` is its page. A new project writes its own, with these as the example. PayPal's notification endpoint belongs to its provider, so it isn't part of the interface.
+- **Without Gift Aid:** `donationRecorder` takes `withGiftAid: false`. Nothing then goes to a Gift Aid Sheet, and a donation that claims Gift Aid is refused, never recorded without it. Here Gift Aid stays required: a missing setting never switches it off.
+- **Still to decide in the new project:** the charity (tenant) on every record, since one website here serves one charity; its own secrets, which are never copied; and the names of the basket's browser storage (`lib/donation/basket.ts`), which still start with `mwt`.
 
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.

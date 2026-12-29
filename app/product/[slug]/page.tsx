@@ -15,7 +15,7 @@ import Illustration from '@/components/illustrations/Illustration';
 import { fundIllustration } from '@/lib/illustrations';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
 import AddToBasket from '@/components/donation/AddToBasket';
-import { CHECKOUT_SETTINGS } from '@/lib/donation/settings';
+import { CHECKOUT_SETTINGS } from '@/lib/content/checkoutSettings';
 import { pickFundPhotos } from '@/lib/content/fundPhotos';
 import { imageSize } from '@/lib/images/dimensions';
 import { videosForFund } from '@/lib/content/videos';

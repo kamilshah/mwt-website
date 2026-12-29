@@ -4,15 +4,14 @@
 // - a capture-pending or capture-unknown item is reconciled with GET order BEFORE any capture call, and captured
 //   again only when PayPal shows the order approved and never captured (same PayPal-Request-Id, so PayPal itself
 //   would also return the first result rather than charge twice);
-// - "captured" is recorded only when assessCapture says paid (status, amount, currency, order, custom_id);
+// - "captured" is recorded only when the provider's `assess` says paid (status, amount, currency, order, custom_id);
 // - any outcome that may have taken money but can't be verified leaves the item capture-unknown for reconciliation.
 // Never reads or trusts anything the browser says beyond the work reference and order id it echoes back.
 // Relative imports only.
 
 import { type WorkLedger, recordEvent } from './ledger.ts';
 import { type WorkItem, type WorkflowEvent, TransitionError } from './workflow.ts';
-import type { PayPalClient } from '../paypal/client.ts';
-import { type CaptureAssessment, assessCapture } from '../paypal/verify.ts';
+import type { PaymentAssessment, PaymentProvider } from './paymentProvider.ts';
 
 /** How long one worker holds a work item while it talks to PayPal. A crashed worker's lease simply expires. */
 export const CAPTURE_LEASE_MS = 60_000;
@@ -30,7 +29,7 @@ export type SettleOutcome =
 
 export type SettleInput = {
   ledger: WorkLedger;
-  paypal: PayPalClient;
+  paypal: PaymentProvider;
   workRef: string;
   /** The order id the caller expects; must equal the stored one. Omit (webhook) to use the stored one. */
   orderId?: string;
@@ -74,7 +73,7 @@ async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): 
     if (current?.payment.state === 'capture-pending') await record({ type: 'capture-unknown' });
   };
   /** Applies a verified assessment; returns null when a capture may be (re)made. */
-  const apply = async (a: CaptureAssessment, approvedMeans: 'capture' | 'failed' | 'wait'): Promise<SettleOutcome | null> => {
+  const apply = async (a: PaymentAssessment, approvedMeans: 'capture' | 'failed' | 'wait'): Promise<SettleOutcome | null> => {
     switch (a.outcome) {
       case 'paid':
         return (await record({ type: 'capture-verified', captureId: a.captureId, amountPence: a.amountPence, currency: a.currency })) ? 'captured' : 'not-verified';
@@ -109,7 +108,7 @@ async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): 
       if (state !== 'order-created') await markUnknown();
       return 'pending';
     }
-    const assessment = assessCapture(order.value, expected);
+    const assessment = paypal.assess(order.value, expected);
     if (state === 'order-created') {
       // Webhook on an item whose capture we never started: only a verified payment changes anything.
       return assessment.outcome === 'paid' ? await apply(assessment, 'wait') ?? 'pending' : 'pending';
@@ -121,7 +120,7 @@ async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): 
   // Capture: record the intent first, so a crash or timeout leaves a state that is reconciled, never repeated blindly.
   if (!(await record({ type: 'capture-requested' }))) return 'unavailable';
   const reply = await paypal.captureOrder(workRef, orderId);
-  if (reply.ok) return (await apply(assessCapture(reply.value, expected), 'wait')) ?? 'pending';
+  if (reply.ok) return (await apply(paypal.assess(reply.value, expected), 'wait')) ?? 'pending';
   if (reply.failure === 'rejected') {
     // PayPal refused the capture (for example a declined card, or an order not yet approved). Look before deciding.
     const order = await paypal.getOrder(orderId);
@@ -129,7 +128,7 @@ async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): 
       await markUnknown();
       return 'pending';
     }
-    return (await apply(assessCapture(order.value, expected), 'failed')) ?? 'pending';
+    return (await apply(paypal.assess(order.value, expected), 'failed')) ?? 'pending';
   }
   // Timeout, outage, unreadable answer or a credentials problem: the capture may or may not have happened.
   await markUnknown();

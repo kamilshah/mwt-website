@@ -3,8 +3,8 @@
 // PDF, no attachment, no link to a PDF, no remote image or script (owner decision, #126 and #163).
 //
 // - Every donor-controlled and fund-derived value is HTML-escaped; the copy is fixed.
-// - The charity's name, website, registration, contact address and colours come from content/charity.json
-//   (lib/notify/brand.ts); fund names come from content/funds.json.
+// - The charity's name, website, registration, contact address, colours and fund names are passed in (`charity`, T-108).
+//   This site's own are DONATION_RECEIPT in lib/notify/brand.ts.
 // - sendReceipt is the workflow's receipt step (lib/donation/workflow.ts, T-086). It reads the work item but
 //   never changes it, and never touches the payment: it returns an outcome that the caller records as a receipt
 //   event (receiptEvent). Its idempotency reference is derived from the work reference.
@@ -14,20 +14,25 @@
 // - Never logs. The donor payload (name, email, lines) is passed in and is never logged or stored here.
 // Relative imports only, so Node tests and the Pages Functions can load it.
 
-import funds from '../../content/funds.json' with { type: 'json' };
-import { escapeHtml, singleLine } from '../contact/emailTemplate.ts';
 import { TEST_SUBJECT_PREFIX } from '../contact/environment.ts';
-import { EMAIL_BRAND } from '../notify/brand.ts';
+import type { EmailBrand } from '../notify/brand.ts';
 import type { NotificationMessage, NotificationSender } from '../notify/sender.ts';
+import { escapeHtml, singleLine } from '../notify/text.ts';
 import type { DeclarationState } from './recording.ts';
-import { LOCALE } from '../site.ts';
 import { type DailyRate, validDailyRate } from './pricing.ts';
 import { type FailureCategory, type StageState, type WorkItem, type WorkflowEvent, isWorkRef } from './workflow.ts';
 
-const B = EMAIL_BRAND;
-const C = EMAIL_BRAND.colours;
-
-const FUND_NAMES: ReadonlyMap<string, string> = new Map(funds.funds.map((f): [string, string] => [f.slug, f.name]));
+/** The charity's side of a receipt (T-108): passed in, so nothing here belongs to one charity. */
+export type ReceiptCharity = {
+  readonly brand: EmailBrand;
+  /** e.g. for the language, the amounts and the date. */
+  readonly locale: string;
+  readonly timeZone: string;
+  /** The payment provider's name, for the payment reference's label. */
+  readonly paymentProvider: string;
+  /** Fund names by slug. A donation to a fund that isn't here gets no receipt. */
+  readonly fundNames: ReadonlyMap<string, string>;
+};
 
 /** One fund line of a donation, in pence, with the daily rate and days it was priced at, if it has them (T-111). */
 export type ReceiptLine = { fundSlug: string; amountPence: number } & DailyRate;
@@ -75,7 +80,7 @@ export class ReceiptStepError extends Error {
   }
 }
 
-export const RECEIPT_SUBJECT = `Your donation receipt from ${B.name}`;
+export const receiptSubject = (brand: EmailBrand): string => `Your donation receipt from ${brand.name}`;
 export const CONTRIBUTION_LABEL = 'Your contribution to processing costs';
 
 /** The receipt's idempotency reference: the same work item always uses the same one. */
@@ -84,32 +89,35 @@ export function receiptKey(workRef: string): string {
   return `${workRef}-receipt`;
 }
 
-export function fundName(slug: string): string {
-  const name = FUND_NAMES.get(slug);
+export function fundName(slug: string, fundNames: ReceiptCharity['fundNames']): string {
+  const name = fundNames.get(slug);
   if (!name) throw new ReceiptInputError('unknown fund');
   return name;
 }
 
 const pence = (value: number, min: number) => Number.isInteger(value) && value >= min && value <= 99_999_999;
 
-export function formatAmount(amountPence: number): string {
-  return new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'GBP' }).format(amountPence / 100);
+export function formatAmount(amountPence: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'GBP' }).format(amountPence / 100);
 }
 
 /** " (30 days at £7.00 a day)": the days and rate stored at checkout. Empty for a fund without a daily rate. */
-function dailyNote({ dailyRatePence, days }: DailyRate): string {
-  return days === null ? '' : ` (${days} ${days === 1 ? 'day' : 'days'} at ${formatAmount(dailyRatePence)} a day)`;
+function dailyNote({ dailyRatePence, days }: DailyRate, locale: string): string {
+  return days === null ? '' : ` (${days} ${days === 1 ? 'day' : 'days'} at ${formatAmount(dailyRatePence, locale)} a day)`;
 }
 
-export function formatReceiptDate(date: Date): string {
-  return new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }).format(date);
+export function formatReceiptDate(date: Date, { locale, timeZone }: Pick<ReceiptCharity, 'locale' | 'timeZone'>): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(date);
 }
 
 /**
  * Renders the receipt. Throws ReceiptInputError on an unknown fund, a bad amount or a bad date. `resolveFund`
- * gives each line's fund name (content/funds.json by default; tests pass hostile names to check escaping).
+ * gives each line's fund name (the charity's own by default; tests pass hostile names to check escaping).
  */
-export function renderReceipt(input: ReceiptInput, resolveFund: (slug: string) => string = fundName): RenderedReceipt {
+export function renderReceipt(input: ReceiptInput, charity: ReceiptCharity, resolveFund: (slug: string) => string = (slug) => fundName(slug, charity.fundNames)): RenderedReceipt {
+  const { brand: B, locale } = charity;
+  const C = B.colours;
+  const subject = receiptSubject(B);
   if (input.lines.length === 0) throw new ReceiptInputError('no fund lines');
   for (const line of input.lines) {
     if (!pence(line.amountPence, 1)) throw new ReceiptInputError('invalid amount');
@@ -118,14 +126,14 @@ export function renderReceipt(input: ReceiptInput, resolveFund: (slug: string) =
   if (!pence(input.contributionPence, 0)) throw new ReceiptInputError('invalid contribution');
   if (Number.isNaN(input.date.getTime())) throw new ReceiptInputError('invalid date');
 
-  const rows: [string, string][] = input.lines.map((line) => [resolveFund(line.fundSlug) + dailyNote(line), formatAmount(line.amountPence)]);
-  if (input.contributionPence > 0) rows.push([CONTRIBUTION_LABEL, formatAmount(input.contributionPence)]);
+  const rows: [string, string][] = input.lines.map((line) => [resolveFund(line.fundSlug) + dailyNote(line, locale), formatAmount(line.amountPence, locale)]);
+  if (input.contributionPence > 0) rows.push([CONTRIBUTION_LABEL, formatAmount(input.contributionPence, locale)]);
   const totalPence = input.lines.reduce((sum, line) => sum + line.amountPence, 0) + input.contributionPence;
-  const total = formatAmount(totalPence);
+  const total = formatAmount(totalPence, locale);
 
   const details: [string, string][] = [
-    ['Date', formatReceiptDate(input.date)],
-    ['PayPal reference', singleLine(input.captureId)],
+    ['Date', formatReceiptDate(input.date, charity)],
+    [`${charity.paymentProvider} reference`, singleLine(input.captureId)],
     ...(input.giftAidRef ? [['Gift Aid reference', singleLine(input.giftAidRef)] as [string, string]] : []),
     ['Receipt reference', input.workRef],
   ];
@@ -139,8 +147,8 @@ export function renderReceipt(input: ReceiptInput, resolveFund: (slug: string) =
 
   const cell = 'padding:8px 0;border-bottom:1px solid ' + C.surfaceTint + ';';
   const html = `<!doctype html>
-<html lang="${escapeHtml(LOCALE)}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(RECEIPT_SUBJECT)}</title></head>
+<html lang="${escapeHtml(locale)}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background:${C.surfaceTint};font-family:system-ui,sans-serif;color:${C.text};">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.surfaceTint};padding:24px 0;">
     <tr><td align="center">
@@ -189,7 +197,7 @@ ${details.map(([label, value]) => `              <tr><th scope="row" align="left
     footer,
   ].join('\n');
 
-  return { subject: RECEIPT_SUBJECT, html, text, totalPence };
+  return { subject, html, text, totalPence };
 }
 
 /** Receipt settings for this environment (Cloudflare variables). Names only appear in docs; values never logged. */
@@ -273,8 +281,8 @@ function capturedAt(item: WorkItem): Date {
  * - Fund lines that don't add up to the verified total, or an unknown fund: `rejected`, nothing sent.
  * Never changes `item` and never throws for a send problem; a sender that throws counts as uncertain.
  */
-export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayload; sender: NotificationSender; env: ReceiptEnv }): Promise<ReceiptOutcome> {
-  const { item, payload, sender, env } = args;
+export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayload; sender: NotificationSender; env: ReceiptEnv; charity: ReceiptCharity }): Promise<ReceiptOutcome> {
+  const { item, payload, sender, env, charity } = args;
   const key = receiptKey(item.workRef);
   if (item.payment.state !== 'captured' || !item.payment.captureId) throw new ReceiptStepError('payment is not captured');
   if (!recordingSettled(item)) return { status: 'not-ready' };
@@ -295,7 +303,7 @@ export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayloa
       date: capturedAt(item),
       captureId: item.payment.captureId,
       giftAidRef: payload.giftAidRef,
-    });
+    }, charity);
   } catch {
     return { status: 'failed', failure: 'rejected' };
   }
@@ -305,7 +313,7 @@ export async function sendReceipt(args: { item: WorkItem; payload: ReceiptPayloa
   try {
     result = await sender.send({
       to: payload.email.trim(),
-      replyTo: B.contactEmail,
+      replyTo: charity.brand.contactEmail,
       subject: receiptLive(env) ? receipt.subject : `${TEST_SUBJECT_PREFIX}${receipt.subject}`,
       html: receipt.html,
       text: receipt.text,

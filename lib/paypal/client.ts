@@ -11,8 +11,10 @@
 // verification (POST /v1/notifications/verify-webhook-signature). PayPal-Request-Id makes a repeated create or
 // capture return the first result instead of acting twice.
 
-import { type PricedOrder, penceToValue } from '../donation/pricing.ts';
+import type { OrderToCreate, PaymentProvider, ProviderResult } from '../donation/paymentProvider.ts';
+import { penceToValue } from '../donation/pricing.ts';
 import { type FailureCategory, isOrderId, paypalRequestId } from '../donation/workflow.ts';
+import { assessCapture } from './verify.ts';
 
 export const SANDBOX_BASE_URL = 'https://api-m.sandbox.paypal.com';
 export const LIVE_BASE_URL = 'https://api-m.paypal.com';
@@ -36,8 +38,7 @@ export type PayPalFetch = (
   init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
 
-/** `notFound`: only from getOrder, when PayPal itself answered that it has no such order (404). */
-export type PayPalResult<T> = { ok: true; value: T } | { ok: false; failure: FailureCategory; notFound?: true };
+export type PayPalResult<T> = ProviderResult<T>;
 
 export type PayPalConfig =
   | { ok: true; mode: 'sandbox' | 'live'; baseUrl: string }
@@ -66,11 +67,10 @@ export type WebhookHeaders = {
   transmissionTime: string;
 };
 
-export type PayPalClient = {
+/** The first PaymentProvider (T-108), with what only PayPal's own endpoints need. */
+export type PayPalClient = PaymentProvider & {
   readonly mode: 'sandbox' | 'live';
   createOrder(workRef: string, order: OrderToCreate): Promise<PayPalResult<{ orderId: string; status: string }>>;
-  getOrder(orderId: string): Promise<PayPalResult<unknown>>;
-  captureOrder(workRef: string, orderId: string): Promise<PayPalResult<unknown>>;
   /** True only when PayPal answers SUCCESS. `rawEvent` is the webhook body exactly as received (verified as-is). */
   verifyWebhook(headers: WebhookHeaders, rawEvent: string): Promise<PayPalResult<boolean>>;
 };
@@ -80,9 +80,6 @@ function categorise(status: number): FailureCategory {
   if (status === 408 || status === 429 || status >= 500) return 'unavailable';
   return 'rejected';
 }
-
-/** The parts of a priced order that PayPal is sent. */
-export type OrderToCreate = Pick<PricedOrder, 'currency' | 'lines' | 'contributionPence' | 'totalPence'>;
 
 /** PayPal purchase-unit body: one line per fund (sku = the Treasurer's fund code) plus the contribution line. */
 export function orderBody(workRef: string, order: OrderToCreate) {
@@ -150,6 +147,7 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
     ok: true,
     value: {
       mode,
+      assess: assessCapture,
       async createOrder(workRef, order) {
         const reply = await authed('/v2/checkout/orders', 'POST', { 'PayPal-Request-Id': paypalRequestId(workRef, 'create') }, JSON.stringify(orderBody(workRef, order)));
         if (!reply.ok) return reply;
