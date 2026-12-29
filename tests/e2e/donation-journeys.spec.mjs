@@ -129,6 +129,52 @@ test.describe('safety', () => {
     await j.expectSettled({ lines: 1 });
   });
 
+  test('a refresh, the back button or a second tab before paying goes on with the same order', async ({ page }) => {
+    const j = await startJourney(page);
+    await j.ready();
+    await j.toReview();
+    await page.reload();
+    await expect(j.notice('resumed')).toBeVisible();
+    await expect(j.heading('Check and pay')).toBeVisible();
+    await page.goto(new URL('/donate/', page.url()).href);
+    await page.goBack();
+    await expect(j.heading('Check and pay')).toBeVisible();
+
+    // The second tab shares this browser's storage, and offers the same order.
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('donation-open-order-v1')).order.orderId);
+    const second = await page.context().newPage();
+    await second.goto(page.url());
+    await expect(second.getByRole('heading', { level: 2, name: 'Check and pay' })).toBeVisible();
+    expect(await second.evaluate(() => JSON.parse(localStorage.getItem('donation-open-order-v1')).order.orderId)).toBe(kept);
+    await second.close();
+
+    expect([j.orders().length, j.asked.filter((a) => a.name === 'order').length]).toEqual([1, 1]);
+    await j.press('PayPal: approve');
+    await j.expectPaid();
+    await j.work(2);
+    await j.expectSettled({ lines: 1 });
+  });
+
+  test('details sent again after a refresh find the order the page never heard about', async ({ page }) => {
+    const j = await startJourney(page);
+    await j.ready();
+    // The server makes the order, but its answer is lost.
+    await page.route('**/api/donate/order', async (route) => {
+      await j.send('order', { headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' }, body: route.request().postData() });
+      await route.abort();
+    }, { times: 1 });
+    await j.press('Continue to payment');
+    await expect(j.notice('unavailable')).toBeVisible();
+    await page.reload();
+    await j.fillForm();
+    await j.toReview();
+    expect([j.orders().length, j.workRefs.size]).toEqual([1, 1]);
+    await j.press('PayPal: approve');
+    await j.expectPaid();
+    await j.work(2);
+    await j.expectSettled({ lines: 1 });
+  });
+
   test('a refresh after approval shows the outcome, and never charges again', async ({ page }) => {
     const j = await startJourney(page);
     await j.ready();

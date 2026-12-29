@@ -260,8 +260,10 @@ Donor details wait here between checkout and the permanent record. The contract 
 
 **Rules** (`components/donation/useDonation.ts`, `lib/donation/checkoutClient.ts`):
 - **Only a clear answer ends "checking".** Captured, declined, never approved or closed, and not found are clear. Anything else, including a lost connection, still counts as checking.
-- **One submission id for one set of answers.** The same answers sent again get the same order. A changed answer, or an order that can't be used again, gets a new id. After a refresh the form is empty, so filling it in again makes a new order; the earlier one was never approved and can't be charged.
-- **What the browser keeps:** when the donor approves, `{ workRef, at }` under `donation-approved-v1`, for 24 hours or until there is a clear answer. While it is there, every tab shows "checking" instead of the form. No donor details, amounts or PayPal ids are kept.
+- **One submission id for one set of answers.** The same answers sent again get the same order. A changed answer, or an order that can't be used again, gets a new id.
+- **A refresh, the back button or a second tab never makes another order for the same donation.** With the same basket, the page goes back to "Check and pay" with the order already made, and says it is the donation started earlier. If the order's answer never arrived, sending the form again uses the same submission id, so the server gives back the same order. A new order is made only when the donor changes the basket or their details, or the order can't be used any more.
+- **What the browser keeps before payment:** `{ submissionId, at, lines, order }` under `donation-open-order-v1`: the random submission id, the time, the basket's fund slugs and amounts, and the server's order (work reference, PayPal order id, fund names and totals). It is saved before the request is sent, and removed once there is a clear answer. It lasts 6 hours, the time PayPal gives a donor to open an order ([specification](https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/checkout_orders_v2.json)).
+- **What the browser keeps after approval:** `{ workRef, at }` under `donation-approved-v1`, for 24 hours or until there is a clear answer. While it is there, every tab shows "checking" instead of the form. No donor details are ever kept.
 - **Focus** moves to the heading of each step, to a message about the payment, and to the list of problems.
 
 ## Saving the donor's details at checkout (T-097, #189)

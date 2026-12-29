@@ -1,6 +1,6 @@
 // T-104 (#196, REQ-PAY-001): the browser's side of the donation endpoints. It turns each answer into one of a few plain
-// outcomes, and keeps the one thing that must survive a refresh: the opaque reference of a payment the donor has
-// approved. No donor details, amounts or order ids are stored. Anything but a clear answer about an approved payment
+// outcomes, and keeps the two things that must survive a refresh: the order the donor hasn't paid yet, and the opaque
+// reference of a payment the donor has approved. Nothing about the donor is stored. Anything but a clear answer about an approved payment
 // counts as "checking", never as unpaid, so the donor is never invited to pay twice.
 // Nothing here is specific to one charity. Relative imports only.
 
@@ -112,6 +112,62 @@ export const APPROVED_KEY = 'donation-approved-v1';
 export const APPROVED_FOR_MS = 24 * 60 * 60 * 1000;
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export const OPEN_ORDER_KEY = 'donation-open-order-v1';
+/** PayPal gives a donor 6 hours to open an order (docs/DONATION-WORKFLOW.md). After that a new one is needed. */
+export const OPEN_ORDER_FOR_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The submission this browser has sent and nobody has paid yet, so that a refresh, the back button or a second tab
+ * goes on with it instead of making another order. Saved before the request is sent, and again with the server's order.
+ */
+export type OpenOrder = { submissionId: string; at: number; lines: BasketLine[]; order: PlacedOrder | null };
+
+const SUBMISSION_ID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const ORDER_ID_RE = /^[A-Z0-9-]{1,64}$/i;
+
+export function openOrder(store: Store | null, now: number): OpenOrder | null {
+  try {
+    const saved: unknown = JSON.parse(store?.getItem(OPEN_ORDER_KEY) ?? 'null');
+    if (!isRecord(saved) || typeof saved.submissionId !== 'string' || !SUBMISSION_ID_RE.test(saved.submissionId)) return null;
+    if (typeof saved.at !== 'number' || saved.at > now || now - saved.at >= OPEN_ORDER_FOR_MS || !Array.isArray(saved.lines)) return null;
+    const lines: BasketLine[] = [];
+    for (const l of saved.lines as unknown[]) {
+      if (!isRecord(l) || typeof l.slug !== 'string' || !isPence(l.amountPence)) return null;
+      lines.push({ slug: l.slug, amountPence: l.amountPence });
+    }
+    const o = isRecord(saved.order) ? saved.order : {};
+    const totals = readTotals(o.totals);
+    const order = isWorkRef(o.workRef) && typeof o.orderId === 'string' && ORDER_ID_RE.test(o.orderId) && totals ? { workRef: o.workRef, orderId: o.orderId, totals } : null;
+    return { submissionId: saved.submissionId, at: saved.at, lines, order };
+  } catch {
+    return null;
+  }
+}
+
+/** A browser that refuses storage still works until a refresh. */
+export function rememberOpenOrder(store: Store | null, open: OpenOrder): void {
+  const lines = open.lines.map(({ slug, amountPence }) => ({ slug, amountPence }));
+  try {
+    store?.setItem(OPEN_ORDER_KEY, JSON.stringify({ ...open, lines }));
+  } catch {
+    // Nothing to do: the page still holds the order.
+  }
+}
+
+export function forgetOpenOrder(store: Store | null): void {
+  try {
+    store?.removeItem(OPEN_ORDER_KEY);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+/** The same funds and amounts, in any order. */
+export function sameBasket(a: BasketLine[], b: BasketLine[]): boolean {
+  const text = (lines: BasketLine[]) => JSON.stringify(lines.map((l) => `${l.slug}:${l.amountPence}`).sort());
+  return text(a) === text(b);
+}
 
 /** The reference of an approved payment whose outcome this browser hasn't seen yet. */
 export function approvedPayment(store: Store | null, now: number): string | null {
