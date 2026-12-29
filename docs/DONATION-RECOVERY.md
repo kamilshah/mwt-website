@@ -81,6 +81,7 @@ What each failure usually means:
 This is **Retry a step now** in the menu. `replayStage` makes a failed, unsettled stage due now instead of at its next scheduled time. Use it once the cause is fixed. It:
 - is for the owner only;
 - keeps the attempt count;
+- is recorded in the audit every time, even if the stage was already due (its due time then stays the same);
 - never touches the payment or a stage that's already done;
 - isn't allowed while a run, or another owner action, holds the item: wait a minute and try again.
 

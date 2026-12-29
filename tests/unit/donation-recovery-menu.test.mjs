@@ -245,6 +245,22 @@ describe('the menu itself (T-101, #193)', () => {
     assert.ok(!JSON.stringify(s.snapshot()).includes('@'));
   });
 
+  it('retry of a step that is already due: only the history changes, and each request is recorded (#238 review)', async () => {
+    const s = await sheet([failing(1)]);
+    const before = await s.ledger.get(ref(1));
+    s.clock.now = before.receipt.nextAttemptAt + MIN;
+    for (const n of [1, 2]) {
+      s.clock.now += 1000;
+      s.answers.push('1', 'YES');
+      s.context.retryStep();
+      assert.match(s.dialogs.at(-1).text, /^Done/);
+      const after = await s.ledger.get(ref(1));
+      assert.deepEqual(after.audit.slice(before.audit.length).map((e) => [e.event, e.actor]), Array(n).fill(['stage-replay-requested', 'owner']));
+      assert.equal(after.audit.at(-1).at, s.clock.now);
+      assert.deepEqual({ ...after, audit: null, version: 0, updatedAt: 0 }, { ...before, audit: null, version: 0, updatedAt: 0 });
+      assert.equal(dueStage(after, s.clock.now), 'receipt');
+    }
+  });
   it('an order PayPal never confirmed: shown with its checks, never offered for retry, and closed after a yes', async () => {
     const s = await sheet([follow(fresh(1), UNCONFIRMED), failing(2)]);
     s.context.showRecovery();

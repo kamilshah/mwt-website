@@ -1041,7 +1041,6 @@ function recoveryAct_(a) {
     var item = stored.item;
     var entry = a.action === 'close' ? closeOrder_(item, now) : a.action === 'resolve' ? settleItem_(item, a.stage, a.reason, now) : retryItem_(item, a.stage, now);
     if (entry === 'refused') return { ok: false, reason: 'not-allowed' };
-    if (entry === null) return { ok: true }; // already due
     item.version += 1;
     item.updatedAt = now;
     item.audit.push(entry);
@@ -1076,12 +1075,11 @@ function settleItem_(item, stage, reason, now) {
   return { at: now, event: 'stage-resolved-manually', actor: 'owner', reason: reason };
 }
 
-/** The same for a retry (stage-replay-requested in workflow.ts); null when the step is already due. */
+/** The same for a retry (stage-replay-requested in workflow.ts). A step already due keeps its time; the request is still recorded. */
 function retryItem_(item, stage, now) {
   var s = item[stage];
   if (!stageAllowed_(item, stage) || (s.state !== 'pending' && s.state !== 'uncertain') || s.attempts < 1) return 'refused';
-  if (s.nextAttemptAt !== null && s.nextAttemptAt <= now) return null;
-  s.nextAttemptAt = now;
+  if (s.nextAttemptAt === null || s.nextAttemptAt > now) s.nextAttemptAt = now;
   return { at: now, event: 'stage-replay-requested', actor: 'owner' };
 }
 
