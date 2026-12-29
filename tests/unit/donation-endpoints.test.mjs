@@ -737,6 +737,22 @@ describe('POST /api/donate/webhook', () => {
     assertCleanLogs(w.logs);
   });
 
+  it('still records a payment already taken while the encrypted store is missing or malformed (T-106)', async () => {
+    const key = `1:${Buffer.alloc(32, 7).toString('base64')}`;
+    const bad = [{}, { DONATION_STORE_KEY: key }, { DONATION_STORE_DB: localD1() }, { DONATION_STORE_DB: localD1(), DONATION_STORE_KEY: '1:short' }];
+    for (const env of bad) {
+      const { w, workRef, orderId } = await uncertain();
+      const { storeFor: _, ...deps } = w.deps; // the real connection, so a store check here would refuse
+      const { result, lines } = await captureLogs(() =>
+        handleWebhook(post('/api/donate/webhook', completedEvent(workRef, orderId), { origin: null, headers: SIGNED }), { ...ENV, ...env }, deps),
+      );
+      assert.equal(result.status, 200);
+      assert.equal((await w.ledger.get(workRef)).payment.state, 'captured');
+      assert.equal(w.pp.captureCalls().length, 1, 'the webhook takes no money itself');
+      assertCleanLogs(lines);
+    }
+  });
+
   it('ignores unknown event types and unknown references with 200', async () => {
     const { w, workRef, orderId } = await uncertain();
     const before = await w.ledger.get(workRef);
