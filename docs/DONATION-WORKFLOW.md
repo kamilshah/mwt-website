@@ -45,7 +45,7 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
 - **Choice: a separate, restricted script project with its own Sheet** ("Donation workflow"), created by the organisation account, rather than a `Workflow` tab inside the Gift Aid Sheet. Why this is the minimum safe option:
   - **Smaller blast radius.** The website can write to whatever its web app can reach. A separate project means a leaked `DONATION_LEDGER_SECRET` can at most change PII-free work items. It can't touch the declarations, the Donations tab or the HMRC claim tabs, and a leaked Gift Aid secret can't touch the ledger.
   - **Separate secrets and endpoints.** Each script has its own `WEBHOOK_SECRET` and web app URL, rotated independently. Request ids differ too (`GA-` for Gift Aid, `DR-` here), so a request sent to the wrong script is refused.
-  - **Nothing changes in the Treasurer's records.** `GiftAid.gs` and the Sheet the Treasurer works in stay exactly as they are.
+  - **Nothing changes in the Treasurer's records.** The ledger changes nothing in `GiftAid.gs` or the Sheet the Treasurer works in. The [Gift Aid Sheet feed](#the-gift-aid-sheet-feed-t-088-173) is a separate, additive change.
   - **No extra cost or service:** one more Sheet and script in the Workspace the charity already has.
 - **Access-control assumptions** (checked when it is set up, not by code):
   - The organisation account owns the Sheet and the script. General access is **Restricted**: no link sharing, no domain-wide sharing, and it is kept outside any shared folder.
@@ -335,7 +335,7 @@ The recording step writes the charity's permanent record. It uses the same donat
 - steps: `{ status: 'done', ref }` (the work reference, `DW-` plus 16 hex characters), `{ status: 'failed', failure }` with a fixed category (`rejected`, `misconfigured`, `unavailable` and so on), or `{ status: 'uncertain' }` (look up before retrying);
 - lookups: `{ status: 'done', ref }`, `{ status: 'not-done' }` (nothing or only some lines recorded: repeating adds only the missing lines) or `{ status: 'failed', failure }` (could not tell, or a conflict).
 
-The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step (`lib/donation/d1Store.ts`). With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. Checkout fills the store (T-097, #189); connecting the two is #164.
+The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step (`lib/donation/d1Store.ts`). With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. Checkout fills the store (T-097, #189).
 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).
