@@ -22,6 +22,7 @@ const SERVER_ONLY = [
   /lib\/donation\/(checkoutDetails|submission)(\.ts)?$/, // T-097: what checkout stores, and its references
   /lib\/donation\/(alertRouting|d1AlertHistory)(\.ts)?$/, // T-100: sending donation alerts
   /lib\/donation\/orderRecovery(\.ts)?$/, // T-098: asks PayPal again about an order that timed out
+  /lib\/security\/rateLimit(\.ts)?$/, // T-112: counts form and checkout use
 ];
 const PUBLIC_BY_DESIGN = new Set(['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
 

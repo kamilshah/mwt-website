@@ -116,7 +116,7 @@ Each contract lists only what exists, or what is **planned** and marked so. **Er
 - **Migration:** the provider and store adapters are the extraction points; the platform supplies tenant configuration. The donor data stays in the charity's Drive (Q-1). **Q-6 (approved):** no bulk migration of historic PayPal transactions; each charity keeps access in its own PayPal account, and new donations use the standard record format.
 
 ### 3.6 Monitoring
-- **Interface:** `GET` and `HEAD /api/health` → `{ status, contactForm, giftAidForm, failureAlerts }`, each `ready` or `not-configured`.
+- **Interface:** `GET` and `HEAD /api/health` → `{ status, contactForm, giftAidForm, failureAlerts, rateLimit }`, each `ready` or `not-configured`.
 - **Failure events:** `reportFailure(kind, outcome, status, env, fetch)`, sending fixed fields only, with reference `E-xxxxxxxx`.
 - **Alerts:** `checkOpsAlerts` in `Code.gs`.
 - **Tests:** `tests/unit/health.test.mjs`, `tests/unit/ops-events.test.mjs`.

@@ -111,6 +111,7 @@ Search Console, broken links, Core Web Vitals.
 - **What an event holds:** only the form (`contact` or `gift-aid`), the failure (one of four fixed values) and a status code. A status that isn't a short code becomes "other".
 - **Where it's checked:** the Apps Script refuses events with any other field, and the alert email has counts only. Both are tested (`tests/unit/ops-events.test.mjs`).
 - **What's never in it:** no name, email, message, token, IP address or payment detail.
+- **Rate limit (T-112):** the counter keeps a keyed hash of the visitor's address that is new in every window, never the address (`docs/RATE-LIMITING.md`).
 - **Health endpoint:** `/api/health` returns no setting values (`tests/unit/health.test.mjs`).
 - **Retention:** events are deleted after 90 days.
 

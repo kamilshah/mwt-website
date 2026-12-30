@@ -59,7 +59,7 @@ Repository → **Settings → Secrets and variables → Actions → Variables**:
 It takes effect from the next build, for both previews and production. Previews show the form but answer that it's temporarily unavailable, because they have none of the settings in §4.
 
 ## 6. Rate limiting (recommended)
-Cloudflare → the domain → **Security → WAF → Rate limiting rules**. Add a rule for `/api/gift-aid`, for example 5 requests per 10 minutes per visitor.
+The website counts declarations itself: 5 a visitor in 10 minutes (T-112). It starts once the owner has set up the counter: `docs/RATE-LIMITING.md`.
 
 ## 7. Test
 Test on the trial site (`mwt-website-test`) only, with **test copies** of the script and Sheet and a **test mailbox** set in that project, never the real ones (`docs/CLOUDFLARE-CREDENTIALS.md` §4; how the test copies are set up is decided in #132). Never test on a PR preview, and never with your own or anyone's real details: use made-up details and the test mailbox's address. Check that:
