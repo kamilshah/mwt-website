@@ -169,12 +169,12 @@ describe('the scheduled run: an order whose creation timed out (T-096, T-098)', 
     assert.equal(w.pp.createCalls().length, 1);
   });
 
-  it('by default online payment is off: nothing is ever sent, and after the last check it is left for the owner', async () => {
+  it('while online payment is off: nothing is ever sent, and after the last check it is left for the owner', async () => {
     const w = world();
     await w.timedOut(1);
     for (const ms of [...ORDER_CHECKS_MS, 24 * HOUR]) {
       w.clock.now = T0 + ms;
-      assert.equal((await w.run()).status, 200);
+      assert.equal((await w.run({ deps: { onlinePayment: false } })).status, 200);
     }
     assert.equal(w.pp.calls.length, 0);
     assert.equal((await w.item(1)).payment.state, 'order-unresolved');

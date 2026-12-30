@@ -139,7 +139,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
 - **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).
 
-### REQ-PAY-001 – Online donations: basket, PayPal checkout, records and receipts (designed owner, 2026-12-02; T-051 to T-058; built and switched off, apart from the `/donate/thank-you` page, T-055, and refunds, #178)
+### REQ-PAY-001 – Online donations: basket, PayPal checkout, records and receipts (designed owner, 2026-12-02; T-051 to T-058; built, and switched on for the sandbox trial only, T-109, apart from the `/donate/thank-you` page, T-055, and refunds, #178)
 - **Story:** As a donor, I want to add one or more funds to a basket and pay once with PayPal or a card, adding Gift Aid if I am a UK taxpayer, so that I can give to several causes in one go and get a receipt.
 - **Decisions (owner, 2026-12-02):** PayPal only; one-off online gifts only (monthly giving by standing order, `/bank-transfer/`); a basket of several funds; the Gift Aid declaration is made in checkout, before payment; the charity sends its own HTML receipt email from its own connected account (owner, 2026-12-06, #126); every completed donation is recorded in the private Sheet's Donations tab.
 - **Acceptance criteria (draft):**

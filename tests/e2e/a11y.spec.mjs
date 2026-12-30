@@ -2,6 +2,7 @@
 // critical WCAG 2.x A/AA issues fail the run (specs/10 §5, constitution §4: WCAG 2.2 AA).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { SITE, startJourney } from './donation-journey.mjs';
 
 const PAGES = [
   '/',
@@ -113,10 +114,9 @@ test('the checkout form, with a basket and the Gift Aid declaration open, has no
 });
 
 test('the checkout form showing its validation errors has no serious accessibility issues', async ({ page }) => {
-  await page.goto('/product/sadaqah/');
-  await page.getByLabel('Amount (£)').fill('25');
-  await page.getByRole('button', { name: 'Add to basket' }).click();
-  await page.goto('/donate/basket/');
+  const j = await startJourney(page); // the build with checkout switched on, where the form can be sent
+  await j.addFund('/product/sadaqah/', 'Amount (£)', '25');
+  await page.goto(`${SITE}/donate/basket/`);
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await expect(page.locator('.error-summary')).toBeVisible();
   const issues = await seriousIssues(page);

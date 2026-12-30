@@ -59,7 +59,7 @@ function amountProblem(pence: number | null, minPence: number, dailyRateGbp?: nu
 }
 
 export default function Checkout({ funds, settings }: { funds: FundRef[]; settings: CheckoutSettings }) {
-  const { lines, ready, update } = useBasket(funds.map((f) => f.slug));
+  const { lines, ready, saved, update } = useBasket(funds.map((f) => f.slug));
   const [values, setValues] = useState<DonorValues>(EMPTY_DONOR);
   const [overseas, setOverseas] = useState(false);
   const [marketing, setMarketing] = useState(false);
@@ -81,7 +81,7 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const online = settings.onlinePayment;
-  const paypal = usePayPalScript(online);
+  const paypal = usePayPalScript(online, saved);
   const { step, notice, sending, ...donation } = useDonation({ online, funds: funds.map((f) => f.slug), onPaid: () => update([]), onDetails: setErrors });
 
   // Problems are listed at the top of a long form, and the form comes back after another step: take the reader there.
