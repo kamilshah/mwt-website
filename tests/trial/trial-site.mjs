@@ -54,8 +54,8 @@ export const test = base.extend({
   ],
 
   /** Reads one address of the site and follows its redirects: { status, path, text }. */
-  read: async ({ playwright }, provide) => {
-    const api = await playwright.request.newContext();
+  read: async ({ playwright, proxy }, provide) => {
+    const api = await playwright.request.newContext({ proxy });
     await provide(async (path) => {
       const res = await api.get(`${SOURCE}${path}`);
       return { status: res.status(), path: res.url().replace(SOURCE, ''), text: () => res.text() };
