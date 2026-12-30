@@ -40,7 +40,7 @@ async function readAccountCampaign(client, id) {
   const [details, criteria, groups, keywords, ads, assets] = [
     await client.search(
       'campaign settings',
-      `SELECT campaign.resource_name, campaign.advertising_channel_type, campaign.bidding_strategy_type, campaign.target_spend.cpc_bid_ceiling_micros, campaign.contains_eu_political_advertising, campaign.network_settings.target_google_search, campaign.network_settings.target_search_network, campaign.network_settings.target_content_network, campaign_budget.resource_name, campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign_budget.period FROM campaign WHERE campaign.id = ${id}`,
+      `SELECT campaign.resource_name, campaign.advertising_channel_type, campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.target_spend.cpc_bid_ceiling_micros, campaign.maximize_conversions.target_cpa_micros, campaign.contains_eu_political_advertising, campaign.network_settings.target_google_search, campaign.network_settings.target_search_network, campaign.network_settings.target_content_network, campaign_budget.resource_name, campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign_budget.period FROM campaign WHERE campaign.id = ${id}`,
     ),
     await client.search(
       'campaign targeting',
@@ -62,7 +62,21 @@ async function readAccountCampaign(client, id) {
   ];
   const campaign = details[0]?.campaign;
   const budget = details[0]?.campaignBudget;
-  if (details.length !== 1 || !campaign?.advertisingChannelType || !campaign.biddingStrategyType || !budget?.resourceName) throw new AdsError('campaign settings: the answer was incomplete');
+  // A row without the parts that are compared would look like something missing from the account, so it is a failure.
+  const whole = (step, rows, ok) => {
+    if (!rows.every(ok)) throw new AdsError(`${step}: the answer was incomplete`);
+  };
+  const text = (v) => typeof v === 'string' && v !== '';
+  const texts = (v) => Array.isArray(v) && v.length > 0 && v.every((t) => text(t?.text));
+  const keyword = (k) => text(k?.text) && Object.values(MATCH_TYPES).includes(k.matchType);
+  const amountNeeded = budget?.explicitlyShared !== true && (budget?.period ?? 'DAILY') === 'DAILY';
+  whole('campaign settings', details, () => details.length === 1 && text(campaign?.resourceName) && text(campaign.advertisingChannelType) && text(campaign.biddingStrategyType) && text(budget?.resourceName) && (!amountNeeded || /^\d+$/.test(budget.amountMicros ?? '')));
+  if (!details.length) throw new AdsError('campaign settings: the answer was incomplete');
+  whole('campaign targeting', criteria, ({ campaignCriterion: c }) => (c?.type === 'LOCATION' && text(c.location?.geoTargetConstant)) || (c?.type === 'LANGUAGE' && text(c.language?.languageConstant)) || (c?.type === 'KEYWORD' && keyword(c.keyword)));
+  whole('ad groups', groups, ({ adGroup: g }) => text(g?.name) && text(g.resourceName));
+  whole('keywords', keywords, (r) => text(r.adGroup?.resourceName) && keyword(r.adGroupCriterion?.keyword));
+  whole('ads', ads, (r) => text(r.adGroup?.resourceName) && text(r.adGroupAd?.ad?.finalUrls?.[0]) && texts(r.adGroupAd.ad.responsiveSearchAd?.headlines) && texts(r.adGroupAd.ad.responsiveSearchAd.descriptions));
+  whole('sitelinks and callouts', assets, ({ campaignAsset: link, asset }) => (link?.fieldType === 'SITELINK' && text(asset?.sitelinkAsset?.linkText) && text(asset.finalUrls?.[0])) || (link?.fieldType === 'CALLOUT' && text(asset?.calloutAsset?.calloutText)));
   return { campaign, budget, criteria, groups, keywords, ads, assets };
 }
 
@@ -134,7 +148,10 @@ export function plan(file, account, customerId) {
     const mask = [];
     const ceiling = file.bidding.maxCpc ? micros(file.bidding.maxCpc) : '0';
     const liveCeiling = String(live.targetSpend?.cpcBidCeilingMicros ?? '0');
-    if (live.biddingStrategyType !== STRATEGIES[file.bidding.strategy] || (file.bidding.strategy === 'maximize-clicks' && liveCeiling !== ceiling)) {
+    const liveTarget = String(live.maximizeConversions?.targetCpaMicros ?? '0'); // a file can't set one
+    if (live.biddingStrategy) {
+      notes.push('The campaign in the account uses a shared bidding strategy. The bidding was not compared, and no change to it is proposed.');
+    } else if (live.biddingStrategyType !== STRATEGIES[file.bidding.strategy] || (file.bidding.strategy === 'maximize-clicks' ? liveCeiling !== ceiling : liveTarget !== '0')) {
       differs.push(`bidding: the file says ${biddingText.replace(/^bidding /, '')}; the account's is different`);
       Object.assign(update, bidding);
       mask.push(file.bidding.strategy === 'maximize-clicks' ? 'targetSpend.cpcBidCeilingMicros' : 'maximizeConversions.targetCpaMicros');
@@ -282,12 +299,13 @@ export async function checkAccount(env, { fetchImpl = fetch, dir } = {}) {
   if (differs.length) lines.push('', 'These settings would change:', ...differs.map((d) => `- ${d}`));
   const created = operations.filter((o) => Object.values(o.request)[0].create && !o.request.campaignAssetOperation);
   if (created.length) lines.push('', `These would be created (${created.length}):`, ...created.map((o) => `- ${o.label}`));
-  if (!operations.length) lines.push('', 'Everything in the file is already in the account. There was nothing to validate.');
+  if (!operations.length) lines.push('', notes.length ? 'No change is proposed. There was nothing to validate. See the notes below.' : 'Everything in the file is already in the account. There was nothing to validate.');
   if (notes.length) lines.push('', 'Also:', ...notes.map((n) => `- ${n}`));
 
   const errors = operations.length ? await client.validate(operations.map((o) => o.request)) : [];
   if (errors.length) lines.push('', `Google would refuse this (${errors.length === 1 ? '1 problem' : `${errors.length} problems`}):`, ...errors.map((e) => `- ${describeError(e, operations)}`));
   else if (operations.length) lines.push('', 'Google accepted these changes as valid, without making them.');
+  if (id) lines.push('', 'Settings that a campaign file does not have, such as schedules and devices, were not compared.');
   lines.push('', 'Passing this check does not mean that Google will approve or show the ads, or that the pages they link to work.');
   return { ok: !errors.length, lines };
 }

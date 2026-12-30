@@ -311,7 +311,7 @@ describe('comparing with the account (REQ-ADS-001)', () => {
     account.details[0].campaignBudget.amountMicros = '77770000';
     account.details[0].campaign.targetSpend.cpcBidCeilingMicros = '77770000';
     account.keywords.push({ adGroup: account.groups[0].adGroup, adGroupCriterion: { keyword: { text: 'PRIVATE keyword', matchType: 'BROAD' } } });
-    account.ads.push({ adGroup: account.groups[0].adGroup, adGroupAd: { ad: { finalUrls: ['https://PRIVATE.example'], responsiveSearchAd: { headlines: [{ text: 'PRIVATE' }], descriptions: [] } } } });
+    account.ads.push({ adGroup: account.groups[0].adGroup, adGroupAd: { ad: { finalUrls: ['https://PRIVATE.example'], responsiveSearchAd: { headlines: [{ text: 'PRIVATE' }], descriptions: [{ text: 'PRIVATE' }] } } } });
     account.groups.push({ adGroup: { resourceName: res('adGroups', 6), name: 'PRIVATE group' } });
     const { code, text } = await run({ google: fakeGoogle(account) });
     assert.equal(code, 0);
@@ -338,6 +338,28 @@ describe('comparing with the account (REQ-ADS-001)', () => {
       assert.match(text, /budget was not compared, and no change to it is proposed/);
       assert.ok(!google.steps().includes('validate'));
     }
+  });
+
+  it('notices a target cost per conversion, which a file can’t set, without showing it', async () => {
+    const file = campaign({ bidding: { strategy: 'maximize-conversions' } });
+    const account = (maximizeConversions) => {
+      const a = matching();
+      Object.assign(a.details[0].campaign, { biddingStrategyType: 'MAXIMIZE_CONVERSIONS', targetSpend: undefined, maximizeConversions });
+      return a;
+    };
+    for (const none of [undefined, {}, { targetCpaMicros: '0' }]) assert.match((await run({ google: fakeGoogle(account(none)), file })).text, /Everything in the file is already in the account/);
+    const { text, google } = await run({ google: fakeGoogle(account({ targetCpaMicros: '77770000' })), file });
+    assert.match(text, /bidding: the file says maximize-conversions; the account's is different/);
+    assert.deepEqual(google.requests.at(-1).body.mutateOperations, [{ campaignOperation: { update: { resourceName: res('campaigns', 1), maximizeConversions: {} }, updateMask: 'maximizeConversions.targetCpaMicros' } }]);
+  });
+
+  it('leaves a shared bidding strategy alone, and says it was not compared', async () => {
+    const account = matching();
+    Object.assign(account.details[0].campaign, { biddingStrategy: `customers/${CUSTOMER}/biddingStrategies/8`, biddingStrategyType: 'TARGET_ROAS' });
+    const { text, google } = await run({ google: fakeGoogle(account) });
+    assert.match(text, /shared bidding strategy\. The bidding was not compared, and no change to it is proposed/);
+    assert.doesNotMatch(text, /Everything in the file is already/);
+    assert.ok(!google.steps().includes('validate'));
   });
 
   it('matches the exact name only, and stops on duplicates', async () => {
@@ -481,7 +503,7 @@ describe('failures and Google’s errors (REQ-ADS-001)', () => {
     it(`fails clearly on ${name}, at every step`, async () => {
       for (const at of STEPS) {
         const account = matching();
-        account.keywords = [];
+        account.keywords = []; // so that there is something to validate
         const { code, text } = await run({ google: fakeGoogle(account, (step) => (step === at ? respond() : undefined)) });
         assert.equal(code, 1, at);
         assert.match(text, /could not be completed\. Nothing was changed/, at);
@@ -495,6 +517,33 @@ describe('failures and Google’s errors (REQ-ADS-001)', () => {
       const { code, text } = await run({ google: fakeGoogle(matching(), (step) => (step === at ? Response.json({}) : undefined)) });
       assert.equal(code, 1, at);
       assert.match(text, /incomplete/, at);
+    }
+  });
+
+  it('never takes a row with a missing part for something the account lacks', async () => {
+    const gaps = {
+      'a campaign with no budget amount': (a) => delete a.details[0].campaignBudget.amountMicros,
+      'a campaign with no bidding type': (a) => delete a.details[0].campaign.biddingStrategyType,
+      'a location with no place': (a) => delete a.criteria[0].campaignCriterion.location,
+      'a criterion of no known type': (a) => delete a.criteria[1].campaignCriterion.type,
+      'a negative keyword with no text': (a) => delete a.criteria[2].campaignCriterion.keyword.text,
+      'an ad group with no name': (a) => (a.groups = [{ adGroup: { resourceName: res('adGroups', 5) } }]),
+      'a keyword with no match type': (a) => delete a.keywords[0].adGroupCriterion.keyword.matchType,
+      'a keyword with no ad group': (a) => delete a.keywords[0].adGroup,
+      'an ad with no headlines': (a) => delete a.ads[0].adGroupAd.ad.responsiveSearchAd.headlines,
+      'an ad with no web address': (a) => delete a.ads[0].adGroupAd.ad.finalUrls,
+      'a sitelink with no text': (a) => delete a.assets[0].asset.sitelinkAsset.linkText,
+      'a callout with no text': (a) => delete a.assets[1].asset.calloutAsset,
+      'an empty row': (a) => a.groups.push({}),
+    };
+    for (const [name, spoil] of Object.entries(gaps)) {
+      const account = matching();
+      spoil(account);
+      const { code, text, google } = await run({ google: fakeGoogle(account) });
+      assert.equal(code, 1, name);
+      assert.match(text, /the answer was incomplete/, name);
+      assert.doesNotMatch(text, /would be created|is different/, name);
+      assert.ok(!google.steps().includes('validate'), name);
     }
   });
 

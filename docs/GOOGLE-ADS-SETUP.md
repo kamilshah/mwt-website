@@ -13,7 +13,9 @@
 - **Status is never compared,** so a campaign that has been switched on is never reported as needing to be paused.
 - **Matching is by exact campaign name.** Two campaigns with the name is an error. Ad groups are matched by name in the same way.
 - **Nothing is removed.** Campaigns that are only in the account are ignored. Keywords, ads and other items that are only in the account are mentioned, without detail, and left alone. A changed ad counts as a new ad.
-- **Shared budgets:** if the campaign in the account shares its budget or has no daily budget, the budget is left alone.
+- **Shared budgets and bidding:** if the campaign in the account shares its budget, has no daily budget, or uses a shared bidding strategy, that part is not compared and is left alone. The run says so.
+- **A target cost per conversion** in the account counts as a bidding difference, because a file can't set one.
+- **Not compared:** anything a file has no field for, such as schedules, devices and pinned headlines.
 
 **The log is public.** It shows only what is in the campaign file, fixed messages and Google's error codes. For a value in the account it says only that it is different. Look in Google Ads for the value itself.
 
@@ -73,7 +75,7 @@ Name the file in small letters, numbers and dashes, such as `example.json`. Ever
 Do these in order. Use a Google account that the charity controls. **Never paste a key, token or password into chat, an issue or a pull request.** This setup creates no key at all.
 
 1. **Create a project** at <https://console.cloud.google.com/projectcreate>, owned by the charity, for this tool only. Note its **project ID** and **project number** (on the project's dashboard).
-2. **Open Cloud Shell** (the `>_` button at the top right of the console) and paste this, with your project ID on the first line. It switches on the three services needed, creates two service accounts (robot users) with no permissions in the project, and tells Google which GitHub job to trust.
+2. **Open Cloud Shell** (the `>_` button at the top right of the console) and paste this, with your project ID on the first line. It switches on the five services needed, creates two service accounts (robot users) with no permissions in the project, and tells Google which GitHub job to trust.
 
    ```bash
    PROJECT_ID="your-project-id"
@@ -81,7 +83,8 @@ Do these in order. Use a Google account that the charity controls. **Never paste
    NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
    POOL="projects/$NUMBER/locations/global/workloadIdentityPools/github"
 
-   gcloud services enable googleads.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
+   gcloud services enable googleads.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com \
+     iamcredentials.googleapis.com sts.googleapis.com
    gcloud iam service-accounts create ads-check-test --display-name="Google Ads check (test account)"
    gcloud iam service-accounts create ads-check-live --display-name="Google Ads check (live account)"
 
@@ -104,7 +107,7 @@ Do these in order. Use a Google account that the charity controls. **Never paste
 
    Keep the last three lines for §4.
 
-**The trust condition is the lock.** Google accepts only a job from this repository (`1476366514` is its permanent number, so a renamed or copied repository doesn't match), in the `google-ads` environment, on `main`. A pull request or another workflow can't match it. Never loosen it to the whole repository.
+**The trust condition is the lock.** Google accepts only a job from this repository (`1476366514` is its permanent number, so a renamed or copied repository doesn't match), in the `google-ads` environment, on `main`. A pull request can't match it, and neither can a workflow that doesn't use that environment. A workflow **merged to `main`** that names the `google-ads` environment would match. It would still wait for your approval there, but nothing makes it run the gate check. So review any change to `.github/workflows/` that mentions `google-ads` with care, and never loosen the condition to the whole repository.
 
 **Access level.** Switching the API on gives the project **Test** access, which is enough for §6 step 1. Before the live account can be read, apply for **Explorer** access: <https://console.cloud.google.com/google/ads-apis/overview> → **Upgrade access level** → **Apply for access**. Google says it approves most of these automatically ([access levels](https://developers.google.com/google-ads/api/docs/access-levels)).
 
