@@ -29,6 +29,14 @@ describe('trial site tests read only', () => {
   });
 });
 
+describe('trial site test settings', () => {
+  it('fail a check that passes only on its retry, and never let a service worker hide a request', () => {
+    const config = readFileSync('playwright.trial.config.mjs', 'utf8');
+    assert.match(config, /^ {2}failOnFlakyTests: true,/m);
+    assert.match(config, /serviceWorkers: 'block'/);
+  });
+});
+
 describe('waiting for the new build', () => {
   const clock = () => {
     let t = 0;

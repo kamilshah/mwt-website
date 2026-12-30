@@ -102,10 +102,16 @@ test('case 19: what is typed in a form never appears in an address', async ({ pa
   page.on('request', (r) => urls.push(r.url()));
   page.on('framenavigated', (f) => urls.push(f.url()));
   const typed = [];
+  const closed = page.getByText('Online Gift Aid declaration form:');
   for (const [form, path] of Object.entries(FORMS)) {
     if (form === 'checkout') await openCheckout(page);
     else await page.goto(path);
     const boxes = page.locator('main form').locator('input[type=text]:not([id^=basket-]), input[type=email], textarea');
+    if (form === 'giftAid') {
+      await expect(boxes.first().or(closed)).toBeVisible();
+      if (await closed.isVisible()) continue; // switched off by the owner, as in case 14
+    }
+    await expect(boxes, `${form}: the form has boxes to fill`).not.toHaveCount(0);
     for (const box of await boxes.all()) {
       const value = letters();
       typed.push(value);
@@ -113,9 +119,8 @@ test('case 19: what is typed in a form never appears in an address', async ({ pa
     }
     // Every form still has a problem (no real email address), so the button can't send it.
     const button = page.getByRole('button', { name: /^(Send message|Make my Gift Aid declaration|Continue to payment)$/ });
-    if (await button.count()) await button.click();
+    await button.click();
     expect(new URL(page.url()).pathname).toBe(path);
   }
-  expect(typed.length).toBeGreaterThan(10);
   for (const url of urls) for (const value of typed) expect(decodeURIComponent(url)).not.toContain(value);
 });

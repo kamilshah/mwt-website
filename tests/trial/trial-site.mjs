@@ -1,5 +1,7 @@
-// T-116: what every trial site test uses. The tests only read the site. Anything that could send something is stopped
-// in the browser before it leaves, and fails the test: every request that isn't a plain read, and every other address.
+// T-116: what every trial site test uses. The tests only read the site. Anything that could send something fails the
+// test, and is stopped in the browser before it leaves: every request that isn't a plain read, every other address, and
+// every WebSocket. The one exception is a redirect to another site: Playwright shows it only once it has been followed,
+// so it fails the test but isn't stopped.
 // PayPal's script and Cloudflare's check are replaced by empty stand-ins, so the forms can be opened without either.
 import { expect, test as base } from '@playwright/test';
 import { trialOrigin, TRIAL_HOST } from '../../scripts/trial-smoke-test.mjs';
@@ -46,6 +48,14 @@ export const test = base.extend({
         if (!rehearsing) return route.continue();
         return route.fulfill({ response: await route.fetch({ url: url.replace(ORIGIN, SOURCE) }) });
       });
+      context.on('request', (request) => {
+        const why = request.redirectedFrom() && refusal(request.method(), request.url());
+        if (why) stopped.push(`redirected to ${why}`);
+      });
+      await context.routeWebSocket(/./, (socket) => {
+        stopped.push(`WebSocket ${socket.url()}`);
+        void socket.close();
+      });
       await provide(stopped);
       await context.unrouteAll({ behavior: 'ignoreErrors' }); // a request still open when the test ends is nobody's failure
       expect(stopped, 'the site tried to send something, or to contact another site').toEqual([]);
@@ -53,12 +63,19 @@ export const test = base.extend({
     { auto: true },
   ],
 
-  /** Reads one address of the site and follows its redirects: { status, path, text }. */
+  /** Reads one address of the site and follows its redirects, never to another site: { status, path, text }. */
   read: async ({ playwright, proxy }, provide) => {
     const api = await playwright.request.newContext({ proxy });
     await provide(async (path) => {
-      const res = await api.get(`${SOURCE}${path}`);
-      return { status: res.status(), path: res.url().replace(SOURCE, ''), text: () => res.text() };
+      let url = new URL(path, SOURCE);
+      for (let hops = 0; hops <= 5; hops += 1) {
+        const res = await api.get(url.href, { maxRedirects: 0 });
+        const to = res.status() >= 300 && res.status() < 400 && res.headers().location;
+        if (!to) return { status: res.status(), path: url.href.replace(SOURCE, ''), text: () => res.text() };
+        url = new URL(to, url);
+        expect(url.origin, `${path} redirects to another site`).toBe(SOURCE);
+      }
+      throw new Error(`${path}: too many redirects`);
     });
     await api.dispose();
   },
