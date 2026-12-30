@@ -46,6 +46,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 | Privacy scan         | `npm run privacy:scan`        |
 | Image variants / upload check | `npm run images` / `npm run images:check` |
 | Content page check   | `npm run content:check`       |
+| Google Ads campaign file check | `npm run ads:check`  |
 | Spec lint (docs match code) | `npm run spec:lint`   |
 | Old-address check (network) | `npm run legacy:check` |
 | **Run everything**   | `npm run check`               |

@@ -11,6 +11,9 @@
 // Usage in the workflow: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, TREASURER_ID and OWNER_ID
 // set, then
 //   node scripts/check-deploy-gates.mjs
+//
+// The Google Ads check (T-117, #254) has one gate, the owner's, and no Treasurer. It uses the same rules:
+//   node scripts/check-deploy-gates.mjs google-ads
 
 import { pathToFileURL } from 'node:url';
 
@@ -24,6 +27,12 @@ export function expectedGates({ treasurerId, ownerId }) {
     { name: 'gift-aid-treasurer', job: 'gift-aid-treasurer', reviewerId: Number(treasurerId) },
     { name: 'gift-aid-deploy', job: 'gift-aid', reviewerId: Number(ownerId) },
   ];
+}
+
+/** The one gate of the Google Ads check: the owner's. Throws if the owner isn't known. */
+export function expectedAdsGate({ ownerId }) {
+  if (!/^[1-9]\d*$/.test(ownerId ?? '')) throw new Error('the repository owner is not known');
+  return [{ name: 'google-ads', job: 'check', reviewerId: Number(ownerId) }];
 }
 
 /** What is wrong with one environment's settings (GET /repos/{repo}/environments/{name}); [] when it is a real gate. */
@@ -53,7 +62,7 @@ export function approvalProblems(gates, approvals) {
   // One review can cover several waiting gates at once. These two never wait together, so that would be out of order.
   const known = new Set(gates.map((g) => g.name));
   if (given.some((a) => a.environments?.length !== 1 || !known.has(a.environments[0].name))) {
-    problems.push('this run has an approval that is not for exactly one of the two gates');
+    problems.push(`this run has an approval that is not for exactly one of the ${gates.length === 1 ? 'expected gates' : 'two gates'}`);
   }
   for (const { name, reviewerId } of gates) {
     const own = given.filter((a) => a.environments?.some((e) => e.name === name));
@@ -98,8 +107,10 @@ export async function checkGates({ gates, repository, runId, token, fetchImpl = 
     const policies = environment ? await api(`environments/${gate.name}/deployment-branch-policies`) : null;
     problems.push(...gateProblems(gate, environment, policies?.branch_policies));
   }
+  const approvals = approvalProblems(gates, await api(`actions/runs/${runId}/approvals`));
+  if (gates.length === 1) return [...problems, ...approvals]; // One gate has no order to check.
   const jobs = await api(`actions/runs/${runId}/attempts/1/jobs`);
-  return [...problems, ...approvalProblems(gates, await api(`actions/runs/${runId}/approvals`)), ...orderProblems(gates, jobs?.jobs)];
+  return [...problems, ...approvals, ...orderProblems(gates, jobs?.jobs)];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -107,14 +118,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     if (!token || !repository || !runId) throw new Error('the workflow settings are missing');
     // A re-run keeps the approvals of the first try, so they would no longer show that this try was approved.
-    if (attempt !== '1') throw new Error('a re-run cannot be used; start a new run, so both people approve it');
-    const gates = expectedGates({ treasurerId: TREASURER_ID, ownerId: OWNER_ID });
+    if (attempt !== '1') throw new Error('a re-run cannot be used; start a new run, so that it is approved again');
+    const which = process.argv.slice(2);
+    if (which.length && (which.length !== 1 || which[0] !== 'google-ads')) throw new Error('the gates to check are not known');
+    const ads = which.length === 1;
+    const gates = ads ? expectedAdsGate({ ownerId: OWNER_ID }) : expectedGates({ treasurerId: TREASURER_ID, ownerId: OWNER_ID });
     const problems = await checkGates({ gates, repository, runId, token });
-    for (const p of problems) console.error(`::error::${p} (docs/APPS-SCRIPT-DEPLOY.md §2)`);
+    for (const p of problems) console.error(`::error::${p} (${ads ? 'docs/GOOGLE-ADS-SETUP.md §4' : 'docs/APPS-SCRIPT-DEPLOY.md §2'})`);
     if (problems.length) process.exitCode = 1;
-    else console.log('Both approval gates are set up for the Treasurer and the owner, who approved this run in that order.');
+    else console.log(ads ? 'The approval gate is set up for the owner, who approved this run.' : 'Both approval gates are set up for the Treasurer and the owner, who approved this run in that order.');
   } catch (error) {
-    // Fails closed: if the gates can't be checked, nothing is deployed.
+    // Fails closed: if the gates can't be checked, the job stops here.
     console.error(`::error::The approval gates could not be checked: ${error.message}.`);
     process.exitCode = 1;
   }
