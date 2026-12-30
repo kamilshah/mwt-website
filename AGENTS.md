@@ -41,6 +41,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 | Type check           | `npm run typecheck`           |
 | Unit/component tests | `npm test` (Vitest + `node:test`) |
 | E2E tests (Playwright, builds first) | `npm run test:e2e`  |
+| Trial site tests (Playwright, network; `:rehearsal` for a local build) | `npm run test:trial` |
 | Spell check          | `npm run spellcheck`          |
 | Privacy scan         | `npm run privacy:scan`        |
 | Image variants / upload check | `npm run images` / `npm run images:check` |
@@ -69,7 +70,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 - Every PR must have a green CI run and a preview URL.
 - Content and campaign changes need review by the Treasurer (fund codes) and approval by the CEO before merge to production.
 - Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
-- Add or update tests with each change; map them to requirement IDs in `specs/10-test-plan.md`. Test layout (`specs/10-test-plan.md` §1): component tests next to the code, `tests/unit/`, `tests/scripts/` (tooling, sensitive) and `tests/e2e/`; no `.only`, no silent skips, counts from the data.
+- Add or update tests with each change; map them to requirement IDs in `specs/10-test-plan.md`. Test layout (`specs/10-test-plan.md` §1): component tests next to the code, `tests/unit/`, `tests/scripts/` (tooling, sensitive), `tests/e2e/` and `tests/trial/` (the deployed trial site, read only); no `.only`, no silent skips, counts from the data.
 
 ### Owner and governance tracking
 
