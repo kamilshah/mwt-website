@@ -14,7 +14,7 @@
 // - Never logs. The donor payload (name, email, lines) is passed in and is never logged or stored here.
 // Relative imports only, so Node tests and the Pages Functions can load it.
 
-import { TEST_SUBJECT_PREFIX } from '../contact/environment.ts';
+import { TEST_SUBJECT_PREFIX, isListedAddress } from '../contact/environment.ts';
 import type { EmailBrand } from '../notify/brand.ts';
 import type { NotificationMessage, NotificationSender } from '../notify/sender.ts';
 import { escapeHtml, singleLine } from '../notify/text.ts';
@@ -214,12 +214,7 @@ export function receiptLive(env: ReceiptEnv): boolean {
 
 /** Server-side trial restriction: in restricted mode only listed test addresses may receive a receipt. */
 export function recipientAllowed(recipient: string, env: ReceiptEnv): boolean {
-  if (receiptLive(env)) return true;
-  const allowed = (env.RECEIPT_TEST_RECIPIENTS ?? '')
-    .split(',')
-    .map((a) => a.trim().toLowerCase())
-    .filter(Boolean);
-  return allowed.includes(recipient.trim().toLowerCase());
+  return receiptLive(env) || isListedAddress(recipient, env.RECEIPT_TEST_RECIPIENTS);
 }
 
 /**

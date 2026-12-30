@@ -24,4 +24,4 @@ Take the full 40-character commit ID from the *Deploy Trial Site* run you are te
 ## Reading the result
 It prints a table and ends with exit code 0 (every check passed), 1 (a check failed) or 2 (it refused to start). Each failure says what was expected. To record a run, paste the report into the issue. It holds no secrets or visitor data.
 
-When the custom test address in #206 is set up, add it to `TRIAL_HOST` in `scripts/trial-smoke-test.mjs` through a pull request. That address also needs its own `noindex` rule in `public/_headers`, because the current rule covers `*.pages.dev` only.
+When the custom test address in #206 is set up, add it to `TRIAL_HOST` in `scripts/trial-smoke-test.mjs` through a pull request. That address also needs its own `noindex` rule in `public/_headers`, because the current rule covers `*.pages.dev` only. The "[TEST]" subjects and the Gift Aid form's test-address limit (T-113) follow `isTestHost` in `lib/contact/environment.ts`, which must learn the new address too.

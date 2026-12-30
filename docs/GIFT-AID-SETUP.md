@@ -62,7 +62,7 @@ It takes effect from the next build, for both previews and production. Previews 
 Cloudflare → the domain → **Security → WAF → Rate limiting rules**. Add a rule for `/api/gift-aid`, for example 5 requests per 10 minutes per visitor.
 
 ## 7. Test
-Test on the trial site (`mwt-website-test`) only, with **test copies** of the script and Sheet and a **test mailbox** set in that project, never the real ones (`docs/CLOUDFLARE-CREDENTIALS.md` §4; how the test copies are set up is decided in #132). Never test on a PR preview, and never with your own or anyone's real details: use made-up details and the test mailbox's address. Check that:
+Test on the trial site (`mwt-website-test`) only, with **test copies** of the script and Sheet and a **test mailbox** set in that project, never the real ones (`docs/CLOUDFLARE-CREDENTIALS.md` §4; how the test copies are set up is decided in #132). Never test on a PR preview, and never with your own or anyone's real details: use made-up details and the test mailbox's address. Add that address to `RECEIPT_TEST_RECIPIENTS` in the trial project: on a `*.pages.dev` address the form refuses any other (T-113). Check that:
 - a new row appears in the test Sheet, with status "Active" and a `GA-` reference
 - the confirmation arrives at the test mailbox
 - the notice arrives where the test copy sends it.

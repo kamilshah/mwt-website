@@ -19,3 +19,9 @@ export function isTestHost(requestUrl: string): boolean {
 export function subjectFor(requestUrl: string, subject: string): string {
   return isTestHost(requestUrl) ? `${TEST_SUBJECT_PREFIX}${subject}` : subject;
 }
+
+/** Whether an address is in a comma-separated list of approved test addresses. An empty or missing list allows none. */
+export function isListedAddress(address: string, list: string | undefined): boolean {
+  const wanted = address.trim().toLowerCase();
+  return wanted !== '' && (list ?? '').split(',').some((a) => a.trim().toLowerCase() === wanted);
+}

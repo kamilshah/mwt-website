@@ -1,12 +1,12 @@
 // Cloudflare Pages Function: POST /api/gift-aid (T-042, specs/05-gift-aid.md).
 // 1. Same-origin request, Turnstile spam check (required: this form sends email to an address the visitor types).
-// 2. Server-side validation, including the declaration tick.
+// 2. Server-side validation, including the declaration tick. On test hosts, only approved test addresses (T-113).
 // 3. Saves the declaration to the private Gift Aid Sheet (decides success: the Sheet is the record).
 // 4. Emails a confirmation to the donor and a notice to GIFTAID_NOTIFY_EMAIL, through the Gmail API as
 //    CONTACT_FROM_EMAIL (the info@ mailbox), best effort.
 // Logs contain status codes and fixed labels only, never anything the donor typed.
 
-import { subjectFor } from '../../lib/contact/environment.ts';
+import { isListedAddress, isTestHost, subjectFor } from '../../lib/contact/environment.ts';
 import { type GmailEnv, GmailError, gmailConfigured, sendWithGmail } from '../../lib/contact/gmail.ts';
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/contact/turnstile.ts';
 import { DECLARATION_VERSION } from '../../lib/giftaid/declaration.ts';
@@ -27,6 +27,8 @@ export type GiftAidEnv = GmailEnv &
     GIFTAID_NOTIFY_EMAIL?: string;
     /** Required: the form is unavailable without the spam check. */
     TURNSTILE_SECRET_KEY?: string;
+    /** Comma-separated approved test addresses: the only ones a test host accepts (T-113). Also limits donation receipts. */
+    RECEIPT_TEST_RECIPIENTS?: string;
   };
 
 type Fetch = (
@@ -36,6 +38,7 @@ type Fetch = (
 
 const MAX_BODY_BYTES = 10_000;
 const UNAVAILABLE = 'Our online Gift Aid form is temporarily unavailable.';
+const TEST_ADDRESS_ONLY = 'This is a test version of the website. Please use one of the approved test email addresses.';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -114,6 +117,13 @@ export async function handleGiftAid(
   if (Object.keys(errors).length > 0) {
     logEvent('rejected: validation', 422);
     return json(422, { ok: false, errors });
+  }
+
+  // On the trial site and other test hosts, only approved test addresses may be used (T-113, #132): the page is open to
+  // anyone with the link, and nobody else's details may be saved or emailed. The live domain has no such limit.
+  if (isTestHost(request.url) && !isListedAddress(values.email, env.RECEIPT_TEST_RECIPIENTS)) {
+    logEvent('rejected: not a test address', 422);
+    return json(422, { ok: false, errors: { email: TEST_ADDRESS_ONLY } });
   }
 
   // The Sheet is the record of the declaration: nothing is emailed unless it was saved.
