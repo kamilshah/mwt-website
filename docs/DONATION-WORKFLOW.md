@@ -93,6 +93,18 @@ Only the script's editors can do this. Setting it up for trial or production sti
 
 **If the secret may have been exposed** (for example pasted into a chat, an email or a screenshot), run `generateSecret` again, choose **Yes**, and update Cloudflare at once. The old secret stops working as soon as it is replaced. Then tell the owner, and check the `Workflow` and `Donations` tabs for anything you don't recognise. An earlier version of this function wrote the secret to the execution log. It was never deployed; if it was ever run, replace the secret in the same way.
 
+### Checking the deployed trial script (T-114, #201)
+`npm test` runs the ledger contract against `Donations.gs` in a sandbox. `npm run trial:ledger` runs the same contract against the **deployed trial script**, so that Google's own web app, locking and Sheet are checked too. It is run by hand, never in CI, and only with the trial copies.
+
+1. Do it after the trial donations script is deployed and its secret is made, and **before `startProcessing`** (`docs/DONATION-RECOVERY.md`). If the scheduler is already on, run `stopProcessing` first: it would act on the made-up items.
+2. On your computer, in a copy of this repository, run `npm ci`. Then create a file named `.dev.vars` (git ignores it) with `TRIAL_LEDGER_URL=` and `TRIAL_LEDGER_SECRET=`: the trial script's web app address and the same secret as `DONATION_LEDGER_SECRET` in the trial project. These have names of their own so that the website's settings are never used by mistake. Never put the production script's values here.
+3. Run `npm run trial:ledger`. Each call goes to Google, and one test waits about 45 seconds for a lease to end, so it takes several minutes. It ends with exit code 0 (every test passed), 1 (a test failed) or 2 (it refused to start, and says why).
+4. Paste the result into #201. It shows test names and made-up items only, never the address or the secret. Delete `.dev.vars` afterwards if you don't need it.
+
+- **What it writes:** about 40 made-up rows in the trial Sheet's `Workflow` tab, with no donor details. Each is marked finished after its test, so nothing acts on them later. They can stay, or be deleted by hand.
+- **It refuses to start** if the Sheet already lists work due, from a trial donation or from an earlier run that was stopped part-way. In the second case, delete the rows below the headings of the trial Sheet's `Workflow` tab and run it again.
+- **Two differences from the sandbox run:** Google's clock can't be moved, so one test with a real lease replaces the two that move the clock. The test with 112 items is shown as skipped, because it needs too many calls.
+
 ### Decided technical defaults
 These are engineering defaults, decided here with the reasons below (owner direction 2026-12-07 on #168: routine bounds are not owner approvals). Each one fails closed: a request outside a bound is refused with a fixed answer, and nothing is written. `tests/unit/donation-apps-script-ledger.test.mjs` pins every value. Change one only with its test and this table.
 
