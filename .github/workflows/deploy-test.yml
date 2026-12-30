@@ -12,6 +12,10 @@ name: Deploy Trial Site
 # The Pages Functions are bundled once, here, into dist/_worker.js and dist/_routes.json, and the exact build deployed
 # (static files and bundle) is kept as the artifact "site" with a SHA-256 manifest. Deploy Production promotes that
 # artifact unchanged, with --no-bundle (specs/09 §2). Wrangler comes from the lockfile in tools/deploy, never fetched at run time.
+# After the deploy, the job "trial-tests" opens the trial site in a browser and checks it (T-116, docs/TRIAL-SITE-TESTS.md).
+# It has no secrets and no environment, and only reads. If it fails, this run fails, so Deploy Production, which accepts
+# only a successful run, can't promote the build.
+#
 # A deploy never creates a Pages project; the owner creates it in the Cloudflare dashboard. The trial project holds
 # test settings only, never production Gmail credentials, donor data or production integrations (specs/09 §7).
 
@@ -33,6 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: trial
+    outputs:
+      build_id: ${{ steps.build_id.outputs.id }}
     env:
       PROJECT: ${{ vars.CF_TEST_PROJECT || 'mwt-website-test' }}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
@@ -68,6 +74,14 @@ jobs:
           npm test
           npm run build
           rm -f dist/preview.zip
+
+      # Names one file of this build, so the tests below can tell when the trial address shows it.
+      - name: Note the build ID
+        id: build_id
+        run: |
+          id="$(cat .next/BUILD_ID)"
+          test -f "dist/_next/static/$id/_buildManifest.js" || { echo "::error::The build has no file named after its build ID."; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
       - name: Bundle the Pages Functions once
         run: |
@@ -105,3 +119,46 @@ jobs:
           include-hidden-files: true
           retention-days: 30
           if-no-files-found: error
+
+  trial-tests:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install the Playwright browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Install the browser's system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: node_modules/.bin/playwright install-deps chromium
+
+      - name: Check the trial site in a browser (nothing is sent)
+        env:
+          TRIAL_BUILD_ID: ${{ needs.deploy.outputs.build_id }}
+        run: npm run test:trial

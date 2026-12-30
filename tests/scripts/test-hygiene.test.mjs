@@ -1,7 +1,8 @@
 // T-041: one test layout, and tests fail rather than silently skip.
 //   Component and page tests (Vitest) sit next to their code in app/, components/ and lib/.
 //   Node tests: tests/unit/ (site code, content, functions) and tests/scripts/ (CI, tooling and guardrails).
-//   End-to-end tests (Playwright): tests/e2e/*.spec.mjs.
+//   End-to-end tests (Playwright): tests/e2e/*.spec.mjs, on a local build.
+//   Trial site tests (Playwright, T-116): tests/trial/*.spec.mjs, on the deployed trial site.
 // No test may use .only, and a test may skip only for a documented reason listed in ALLOWED_SKIPS.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -27,15 +28,15 @@ const files = walk('.').map((p) => p.replace(/^\.\//, ''));
 export function placementProblem(file) {
   if (/^(app|components|lib)\/.+\.test\.(ts|tsx)$/.test(file)) return null;
   if (/^tests\/(unit|scripts)\/[^/]+\.test\.mjs$/.test(file)) return null;
-  if (/^tests\/e2e\/[^/]+\.spec\.mjs$/.test(file)) return null;
-  return `${file}: tests belong next to the component (app/, components/, lib/), in tests/unit/, tests/scripts/ or tests/e2e/`;
+  if (/^tests\/(e2e|trial)\/[^/]+\.spec\.mjs$/.test(file)) return null;
+  return `${file}: tests belong next to the component (app/, components/, lib/), in tests/unit/, tests/scripts/, tests/e2e/ or tests/trial/`;
 }
 
 // Each allowed skip: the file and a pattern its skip must match. Device scoping is fine; skipping because a
 // dependency, setting or file is missing is not (except a run without installed dependencies, NO_DEPS_TESTS=1).
 const ALLOWED_SKIPS = [
   { file: 'tests/unit/images.test.mjs', pattern: /NO_DEPS/, why: 'a run without npm ci (NO_DEPS_TESTS=1)' },
-  { file: /^tests\/e2e\//, pattern: /test\.skip\(\(\{ isMobile \}\) => isMobile,/, why: 'checked once, on desktop' },
+  { file: /^tests\/(e2e|trial)\//, pattern: /test\.skip\(\(\{ isMobile \}\) => isMobile,/, why: 'checked once, on desktop' },
 ];
 const SKIP_RE = /\b(?:it|test|describe)\.skip\(|\b(?:it|test|describe)\([^)]*\{\s*skip:|\b(?:x)(?:it|describe)\(/;
 const ONLY_RE = /\b(?:it|test|describe)\.only\(|\{\s*only:\s*true/;
