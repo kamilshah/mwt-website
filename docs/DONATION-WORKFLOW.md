@@ -2,7 +2,7 @@
 
 How an online donation moves from checkout to a verified payment, a record in the charity's own Sheet and an emailed receipt, and how it recovers from failures without charging anyone twice. The payment, recording and receipt steps (#161 to #165) all build on this.
 
-**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested, and so is the receipt step (`lib/donation/receipt.ts`, #163, see Receipts). The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. The server side of PayPal order creation, capture and webhook handling (#161, T-087) is built and tested against a mocked PayPal, but stays switched off (see "PayPal order, capture and webhook" below). Recording in the donations Sheet and the feed into the Gift Aid Sheet's `Donations` tab (`lib/donation/recording.ts`, #162, #173) are built and tested in the same sandboxes, with a **proposed** column layout and field mapping that the Treasurer reviews before production use. The retry processor is built but not connected (#165), and the checkout wiring is planned (#164). Nothing here takes a real payment, stores real donor data or sends a real email.
+**Status:** the state model (`lib/donation/workflow.ts`), the storage contract and its in-memory reference (`lib/donation/ledger.ts`) are built and tested, and so is the receipt step (`lib/donation/receipt.ts`, #163, see Receipts). The Apps Script ledger (`integrations/google-sheet/Donations.gs`) and its Cloudflare-side adapter (`lib/donation/appsScriptLedger.ts`) are built and pass the same contract tests in a sandbox; they are not deployed. The server side of PayPal order creation, capture and webhook handling (#161, T-087) is built and tested against a mocked PayPal, but stays switched off (see "PayPal order, capture and webhook" below). Recording in the donations Sheet and the feed into the Gift Aid Sheet's `Donations` tab (`lib/donation/recording.ts`, #162, #173) are built and tested in the same sandboxes, with a **proposed** column layout and field mapping that the Treasurer reviews before production use. The checkout page, the payment functions, the store and the scheduled run are connected in the code (T-104, T-096, T-106), and whole donations are tested in a browser with everything outside the site stood in for. None of it is configured or switched on: `onlinePayment` is false and no setting below exists yet. Nothing here takes a real payment, stores real donor data or sends a real email.
 
 ## One work item per checkout
 A work item has an opaque reference (`DW-` plus 16 hex characters) and three independent stages:
@@ -22,7 +22,7 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
-- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is held **encrypted in Cloudflare D1** (owner, OD-3 on #150, 2026-12-23; this replaces the earlier plan to use the charity's Google Workspace), referenced from the work item by `payloadRef`. It holds as few fields as possible, has a fixed expiry, and is removed only once nothing still needs it (`payloadRemovable`): for a captured payment, once recording and receipt are both settled; for a failed or cancelled payment, once its failed/abandoned record is confirmed or the owner has resolved it (audited). Until then the item stays active and isn't complete. It is never a permanent donor record, and is never written to logs, alerts, audit entries, analytics, URLs or CI. The store and its guarded deletion are built and tested against a local database (T-102, #194, see "The encrypted temporary store"). Saving to it at checkout is #189. What remains in D1's recovery history must be evidenced on the trial site (#201) before any real donor data is used.
+- **Temporary donor payload:** the details needed to record the donation and send the receipt. It is held **encrypted in Cloudflare D1** (owner, OD-3 on #150, 2026-12-23; this replaces the earlier plan to use the charity's Google Workspace), referenced from the work item by `payloadRef`. It holds as few fields as possible, has a fixed expiry, and is removed only once nothing still needs it (`payloadRemovable`): for a captured payment, once recording and receipt are both settled; for a failed or cancelled payment, once its failed/abandoned record is confirmed or the owner has resolved it (audited). Until then the item stays active and isn't complete. It is never a permanent donor record, and is never written to logs, alerts, audit entries, analytics, URLs or CI. The store and its guarded deletion are built and tested against a local database (T-102, #194, see "The encrypted temporary store"). Checkout saves to it before PayPal is asked for anything (T-097, #189). What remains in D1's recovery history must be evidenced on the trial site (#201) before any real donor data is used.
 - **The charity's permanent record:** the donation and any Gift Aid declaration in the charity's Sheet. It is kept for six years, subject to the compliance review in #120. The workflow never deletes it. Removing the temporary payload doesn't touch it.
 - **Not changed here:** the existing four-year Gift Aid review in `GiftAid.gs`. Online donation rows fed to the Gift Aid Sheet follow it exactly as offline rows do. Reconciling it with the six-year decision waits for #120.
 
@@ -45,7 +45,7 @@ Decided 2026-12-07 under the owner's direction on #168: use the minimum safe app
 - **Choice: a separate, restricted script project with its own Sheet** ("Donation workflow"), created by the organisation account, rather than a `Workflow` tab inside the Gift Aid Sheet. Why this is the minimum safe option:
   - **Smaller blast radius.** The website can write to whatever its web app can reach. A separate project means a leaked `DONATION_LEDGER_SECRET` can at most change PII-free work items. It can't touch the declarations, the Donations tab or the HMRC claim tabs, and a leaked Gift Aid secret can't touch the ledger.
   - **Separate secrets and endpoints.** Each script has its own `WEBHOOK_SECRET` and web app URL, rotated independently. Request ids differ too (`GA-` for Gift Aid, `DR-` here), so a request sent to the wrong script is refused.
-  - **Nothing changes in the Treasurer's records.** `GiftAid.gs` and the Sheet the Treasurer works in stay exactly as they are.
+  - **Nothing changes in the Treasurer's records.** The ledger changes nothing in `GiftAid.gs` or the Sheet the Treasurer works in. The [Gift Aid Sheet feed](#the-gift-aid-sheet-feed-t-088-173) is a separate, additive change.
   - **No extra cost or service:** one more Sheet and script in the Workspace the charity already has.
 - **Access-control assumptions** (checked when it is set up, not by code):
   - The organisation account owns the Sheet and the script. General access is **Restricted**: no link sharing, no domain-wide sharing, and it is kept outside any shared folder.
@@ -161,7 +161,7 @@ The receipt is an HTML email with a plain-text alternative, sent from the charit
 - **Who calls it:** the scheduled run, with the details from the temporary encrypted store (T-096, #188, `docs/DONATION-RECOVERY.md`). For a donation with Gift Aid it first sends the [declaration's confirmation](#the-gift-aid-declaration-made-at-checkout-t-110-225), if that is still owed. It sends from `CONTACT_FROM_EMAIL` with the Gmail settings the forms use. The owner settles an uncertain receipt from the "Donation recovery" menu (T-101, #193). Isolated trial testing needs the test mailbox and OAuth client (#132).
 
 ## PayPal order, capture and webhook (T-087, #161)
-Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until they are connected to the ledger adapter (#164), and order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
+Built and tested with a mocked PayPal only. **Switched off:** the functions answer 503 until the donations Sheet's address and secret and PayPal are configured. Making an order and taking a payment also need the encrypted store to be configured (see Connections below). Order creation also refuses while `onlinePayment` is false, `minimumGiftGbp` is null or a fund in the basket has no code. No sandbox or live credentials are in the repository.
 
 ### Pricing (`lib/donation/pricing.ts`)
 - **Input:** the browser sends `{ lines: [{ slug, amountPence }], contribution, turnstileToken }`, plus an optional `currency` that must be `GBP`, and the donor's part described in ["Saving the donor's details at checkout"](#saving-the-donors-details-at-checkout-t-097-189). It sends no prices, totals or fund names; any other field is refused (400).
@@ -214,7 +214,11 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 - **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
 - **Rate limiting (T-112, #134):** `POST /api/donate/order` allows 10 a visitor in 10 minutes and 300 an hour for the whole site, checked after Turnstile and before anything is stored (`docs/RATE-LIMITING.md`). Over the limit it answers 429. If the counter fails, or isn't set up while PayPal is live, it answers 503. Nothing is charged either way. Capture, the webhook and the scheduled run are never limited.
 - **PayPal's script in the browser** (`lib/donation/paypalScript.ts`, `components/donation/usePayPalScript.ts`; T-105): loaded on the basket page only, and only while online payment is on (`specs/09` §7). If it can't be loaded within 15 seconds, the donor is told and offered bank transfer.
-- **Not built here:** the connection of these functions to the ledger adapter (#164). The checkout page (T-104) and the scheduled run, with the receipt step and the retry processor (T-096), are built. A capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
+- **Connections (T-106):** `connectedLedger` and `connectedStore` in `lib/donation/http.ts` make the connections from the Cloudflare settings. A missing or malformed setting means no connection.
+  - **Order** needs PayPal, the verification check, the ledger and the store. Without any one it answers 503 and contacts nothing.
+  - **Capture** needs PayPal, the ledger and the store. Without the ledger it answers 503 and contacts nothing. Without the store it never contacts PayPal, so no money is taken: it reports a payment already captured, from the ledger alone, and otherwise answers 503. With both but without PayPal it answers 503 and contacts nothing. It checks only that the store's database and key are set and well formed. It doesn't open the store or check that this donation's details are there and can be read: the scheduled run does that when it records the donation.
+  - **Webhook** needs PayPal and the ledger, and answers 503 without them. It doesn't need the store: it never takes money or reads the donor's details, and a payment PayPal has already taken must be noted even while the store isn't configured.
+- **Late captures:** a capture reported COMPLETED for an item already `failed` or `cancelled` is logged as `closed` for the manual-resolution workflow (#165).
 
 ## The encrypted temporary store (T-102, #194)
 Donor details wait here between checkout and the permanent record. The contract is `lib/donation/temporaryStore.ts` and the Cloudflare D1 adapter is `lib/donation/d1Store.ts`. Neither contains anything specific to this charity, so both can move to another project or be replaced by another store. No database or key exists yet: the owner creates them before the trial.
@@ -249,7 +253,7 @@ Donor details wait here between checkout and the permanent record. The contract 
 - So say "removed from the store, and from Cloudflare's recovery history after 7 days", never "fully deleted". Evidence from the trial site is recorded under #201 and in #120, and the privacy policy uses the same wording (#177).
 
 ## The checkout page (T-104, #196)
-`/donate/basket/` has these steps while `onlinePayment` is on. While it is off, the form checks the details, sends nothing and offers bank transfer. No step has been tried with PayPal's real script: that is part of the trial (#201), and full journey tests are #198.
+`/donate/basket/` has these steps while `onlinePayment` is on. While it is off, the form checks the details, sends nothing and offers bank transfer. No step has been tried with PayPal's real script: that is part of the trial (#201).
 
 | Step | What the donor sees | What happens |
 |---|---|---|
@@ -267,7 +271,7 @@ Donor details wait here between checkout and the permanent record. The contract 
 - **Focus** moves to the heading of each step, to a message about the payment, and to the list of problems.
 
 ## Saving the donor's details at checkout (T-097, #189)
-`functions/api/donate/order.ts` saves the donor's details in the encrypted store before it asks PayPal for anything. The rules are in `lib/donation/checkoutDetails.ts`, which has nothing specific to this charity. It is not connected: the endpoint has no store or ledger until #164, so it still answers 503.
+`functions/api/donate/order.ts` saves the donor's details in the encrypted store before it asks PayPal for anything. The rules are in `lib/donation/checkoutDetails.ts`, which has nothing specific to this charity. Without a configured store and ledger the endpoint answers 503 (T-106).
 
 **What the browser sends, besides the basket:**
 - `submissionId`: a random UUID the page makes for one attempt to donate. The page keeps it for a retry and makes a new one when the donor changes anything.
@@ -331,7 +335,7 @@ The recording step writes the charity's permanent record. It uses the same donat
 - steps: `{ status: 'done', ref }` (the work reference, `DW-` plus 16 hex characters), `{ status: 'failed', failure }` with a fixed category (`rejected`, `misconfigured`, `unavailable` and so on), or `{ status: 'uncertain' }` (look up before retrying);
 - lookups: `{ status: 'done', ref }`, `{ status: 'not-done' }` (nothing or only some lines recorded: repeating adds only the missing lines) or `{ status: 'failed', failure }` (could not tell, or a conflict).
 
-The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step (`lib/donation/d1Store.ts`). With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. Checkout fills the store (T-097, #189); connecting the two is #164.
+The donor's details, fund lines, payment date, the donor's fee contribution and the Gift Aid association come from the injected `details` source; a second argument can pass them directly. In production the source reads the encrypted temporary store (OD-3, #194), so the store can change without changing this step (`lib/donation/d1Store.ts`). With no source the step fails as `misconfigured`, and when the source knows nothing it fails as `rejected`, writing nothing. Checkout fills the store (T-097, #189).
 
 **Duplicate safety.**
 - Every row has a record key: `<PayPal capture ID>#<line>`, or `<work reference>#failed#<line>` (or `#abandoned#`).
@@ -382,6 +386,7 @@ The donor's details, fund lines, payment date, the donor's fee contribution and 
 | Channel | `PayPal (website)` | Same |
 | Notes | For the Treasurer | Same |
 | Daily rate (£), Days | For a fund with a daily rate: the rate and number of days at checkout, whose product is the amount (T-111, #180). Blank for other funds | Same |
+| Provenance, Verification | `Website checkout`; `Verified with PayPal` (T-108, #200). Added so that a gift recorded by hand could later use the same columns, with its own channel, who entered it and whether it was checked | `Website checkout`; `Not paid` |
 
 **For the Treasurer to decide:**
 - whether these columns, statuses and names meet the minimum reconciliation fields;
@@ -442,9 +447,30 @@ The form's own path, matching, the review, cancellation and the claim export are
 
 **Not changed here:** `specs/03` REQ-PAY-001 and `specs/05` §5 describe the 4-year review that is in force today for donor details in the Donations tab. The owner's six-year decision (#160, #162) replaces that, pending the #120 compliance reconciliation. This work implements no deletion or review at all.
 
+## Moving the donation code to another project (T-108, #200)
+The donation code can be taken out of this website, for example into charity-platform, without a rewrite. This is a **proposal**: charity-platform's own design (its #44 and #45) isn't agreed, and nothing has been moved. `tests/unit/donation-portable.test.mjs` runs a whole donation for a made-up charity with another payment provider, another place for its records and no Gift Aid.
+
+**What moves:** `lib/donation/`, `lib/paypal/` and `lib/notify/`, with five shared files: `lib/contact/environment.ts`, `lib/contact/gmail.ts`, `lib/contact/sheet.ts`, `lib/giftaid/sheet.ts` and `lib/giftaid/validate.ts`. The test fails if this code starts to need anything else, or names this charity. `lib/notify/brand.ts` holds this site's own values and is written again for each project.
+
+**What each project supplies:**
+
+| Part | Interface | Here |
+|---|---|---|
+| Payment provider | `PaymentProvider` (`lib/donation/paymentProvider.ts`) | PayPal (`lib/paypal/client.ts`) |
+| Permanent records | `DonationRecordDestination` (`lib/donation/recording.ts`) | The charity's Google Sheets |
+| Gift Aid at checkout (optional) | `DeclarationDestination` (`lib/donation/recording.ts`) | The Gift Aid Sheet |
+| State of each donation | `WorkLedger` (`lib/donation/ledger.ts`) | The donations Sheet's `Workflow` tab |
+| Temporary donor details | `TemporaryStore` (`lib/donation/temporaryStore.ts`) | Encrypted Cloudflare D1 |
+| Email | `NotificationSender` (`lib/notify/sender.ts`) | The charity's Gmail |
+| Funds and checkout settings | Parameters of `priceOrder` | `content/funds.json`, `content/checkout.json` (`lib/content/checkoutSettings.ts`) |
+| Charity details on the receipt | `ReceiptCharity` (`lib/donation/receipt.ts`) | `DONATION_RECEIPT` in `lib/notify/brand.ts` |
+
+- **The site's own wiring stays behind:** `functions/api/donate/` joins these parts together for this website, and `components/donation/` is its page. A new project writes its own, with these as the example. PayPal's notification endpoint belongs to its provider, so it isn't part of the interface.
+- **Without Gift Aid:** `donationRecorder` takes `withGiftAid: false`. Nothing then goes to a Gift Aid Sheet, and a donation that claims Gift Aid is refused, never recorded without it. Here Gift Aid stays required: a missing setting never switches it off.
+- **Still to decide in the new project:** the charity (tenant) on every record, since one website here serves one charity; its own secrets, which are never copied; and the names of the basket's browser storage (`lib/donation/basket.ts`), which still start with `mwt`.
+
 ## Not yet built
 - Creating the donations Sheet and deploying `Donations.gs`. Nothing is provisioned in this PR (owner, 2026-12-07). Trial set-up follows #132, and the script-deploy controls are #135.
-- Connecting the order, capture and webhook functions (#161) to the ledger adapter and the encrypted store (#164). Until then they answer 503.
 - Deploying the Gift Aid Sheet feed: the Treasurer reviews the field mapping, then the Treasurer and the owner approve the deployment (#135).
 - Setting up the scheduler (T-096, #188; built, `docs/DONATION-RECOVERY.md`). It stays off until the owner starts it.
 - Sending the alerts on a schedule. The alerts and their delivery by email (T-100) are built, but the scheduler doesn't send them.

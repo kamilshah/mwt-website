@@ -6,14 +6,21 @@
 // amount or success flag from the browser (none is accepted). Logs carry fixed labels and status codes only.
 
 import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
-import { type LedgerFor, UNAVAILABLE, json, logEvent, noLedger, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
+import type { DonationScriptEnv } from '../../../lib/donation/appsScriptLedger.ts';
+import type { StoreEnv } from '../../../lib/donation/d1Store.ts';
+import { type LedgerFor, type StoreFor, UNAVAILABLE, connectedLedger, connectedStore, json, logEvent, platformFetch, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
+import { SITE_NAME } from '../../../lib/site.ts';
+
+export type CaptureEnv = PayPalEnv & DonationScriptEnv & StoreEnv;
 
 export type CaptureDeps = {
   fetch: PayPalFetch;
-  ledgerFor: LedgerFor<PayPalEnv>;
+  ledgerFor: LedgerFor<CaptureEnv>;
+  /** Only asked whether it is set up: this endpoint never reads the donor's details. */
+  storeFor: StoreFor<CaptureEnv>;
   now: () => number;
   random: () => string;
   /** The normal online-payment switch (content/checkout.json). Off: this endpoint never calls PayPal. */
@@ -36,20 +43,21 @@ const RESPONSES: Record<SettleOutcome, [number, Record<string, unknown>]> = {
 };
 
 export const defaultCaptureDeps = (): CaptureDeps => ({
-  fetch: fetch as unknown as PayPalFetch,
-  ledgerFor: noLedger,
+  fetch: platformFetch,
+  ledgerFor: connectedLedger,
+  storeFor: connectedStore,
   now: () => Date.now(),
   random: () => crypto.randomUUID(),
   onlinePayment: checkoutJson.onlinePayment === true,
 });
 
-export async function handleCapture(request: Request, env: PayPalEnv, overrides: Partial<CaptureDeps> = {}): Promise<Response> {
+export async function handleCapture(request: Request, env: CaptureEnv, overrides: Partial<CaptureDeps> = {}): Promise<Response> {
   const deps = { ...defaultCaptureDeps(), ...overrides };
   const log = (event: string, status?: number) => logEvent('capture', event, status);
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
   if (!sameOrigin(request)) {
     log('rejected: cross-origin', 403);
-    return json(403, { ok: false, error: 'Donations can only be made from the Mercy Welfare Trust website.' });
+    return json(403, { ok: false, error: `Donations can only be made from the ${SITE_NAME} website.` });
   }
 
   let input: unknown;
@@ -68,16 +76,18 @@ export async function handleCapture(request: Request, env: PayPalEnv, overrides:
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read the request. Please try again.' });
   }
 
-  const ledger = deps.ledgerFor(env);
+  const ledger = deps.ledgerFor(env, deps.fetch, deps.now);
   // Taking money needs both switches (specs/04 §3): online payment here, and PayPal's live mode in createPayPalClient.
-  // Switched off since the order was made: an already captured payment is still reported, from the ledger alone.
-  if (ledger && deps.onlinePayment !== true) {
+  // Nor is money taken while the store that holds the donor's details isn't set up: the gift couldn't be recorded.
+  // Either way, a payment already captured is still reported, from the ledger alone.
+  const off = deps.onlinePayment !== true ? 'online payment is off' : !deps.storeFor(env) ? 'not configured: details store' : null;
+  if (ledger && off) {
     const item = await ledger.get(body.workRef).catch(() => null);
     if (item?.payment.state === 'captured' && (orderId === undefined || item.payment.orderId === orderId)) {
       log('outcome captured', 200);
       return json(200, { ok: true, status: 'captured', workRef: body.workRef });
     }
-    log('online payment is off', 503);
+    log(off, 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
   const client = createPayPalClient(env, deps.fetch);
@@ -106,4 +116,4 @@ export async function handleCapture(request: Request, env: PayPalEnv, overrides:
   return json(status, outcome === 'captured' ? { ...reply, workRef: body.workRef } : reply);
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: PayPalEnv }) => handleCapture(request, env);
+export const onRequestPost = ({ request, env }: { request: Request; env: CaptureEnv }) => handleCapture(request, env);

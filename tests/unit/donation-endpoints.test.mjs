@@ -17,6 +17,7 @@ import { applyEvent, paypalRequestId } from '../../lib/donation/workflow.ts';
 import { rateLimitDb, rateLimitEnv } from '../helpers/d1-rate-limits.mjs';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
 import { BASKET, CATALOGUE, DONOR, READY_SETTINGS, checkoutBody, newSubmissionId, pricedFixture } from '../helpers/donation-fixtures.mjs';
+import { LEDGER_ENV } from '../helpers/donations-apps-script.mjs';
 import { ACCESS_TOKEN, CLIENT_SECRET, ENV, captureLogs, fakePayPal } from '../helpers/fake-paypal.mjs';
 
 const ORIGIN = 'https://mercywelfaretrust.com';
@@ -204,7 +205,7 @@ describe('POST /api/donate/order', () => {
     const body = orderBody();
     // The real content (online payment off) is covered by the next test.
     const cases = [
-      [ENV, { ledgerFor: () => null }], // not connected to the ledger adapter (#164): default
+      [ENV, { ledgerFor: () => null }], // the donations Sheet isn't configured
       [ENV, { storeFor: () => null }], // nowhere to hold the donor's details
       [{ ...ENV, PAYPAL_MODE: 'live' }, {}], // live mode without the owner's approval
       [{ ...ENV, PAYPAL_LIVE_APPROVED: 'true' }, {}],
@@ -426,8 +427,8 @@ describe('POST /api/donate/order: the same submission twice', () => {
   });
 });
 
-describe('default wiring (no ledger adapter yet)', () => {
-  it('every endpoint answers 503 before any network call, as deployed today', async () => {
+describe('default wiring', () => {
+  it('with the donations Sheet not configured, every endpoint answers 503 before any network call, as deployed today', async () => {
     const original = globalThis.fetch;
     globalThis.fetch = async () => {
       throw new Error('no network call may be made');
@@ -453,6 +454,22 @@ describe('default wiring (no ledger adapter yet)', () => {
       assert.deepEqual(result.map((r) => r.status), [503, 503, 503]);
     } finally {
       globalThis.fetch = original;
+    }
+  });
+
+  it('an order needs the donations Sheet and the encrypted store, each set properly (T-106)', async () => {
+    const store = { DONATION_STORE_DB: localD1(), DONATION_STORE_KEY: `1:${Buffer.alloc(32, 7).toString('base64')}` };
+    const fetch = async () => assert.fail('no network call may be made');
+    for (const [env, missing] of [
+      [store, 'ledger'],
+      [{ ...LEDGER_ENV, ...store, DONATION_LEDGER_URL: 'https://example.org/exec' }, 'ledger'],
+      [{ ...LEDGER_ENV, ...store, DONATION_LEDGER_SECRET: undefined }, 'ledger'],
+      [LEDGER_ENV, 'details store'],
+      [{ ...LEDGER_ENV, ...store, DONATION_STORE_KEY: '1:short' }, 'details store'],
+      [{ ...LEDGER_ENV, ...store, DONATION_STORE_DB: undefined }, 'details store'],
+    ]) {
+      const { result, lines } = await captureLogs(() => handleOrder(post('/api/donate/order', orderBody()), { ...ENV, ...env }, { fetch, settings: READY_SETTINGS }));
+      assert.deepEqual([result.status, lines], [503, [`[donate/order] not configured: ${missing} (status 503)`]]);
     }
   });
 });
@@ -683,6 +700,27 @@ describe('POST /api/donate/capture', () => {
     }
     assert.equal(w.pp.calls.length, calls);
   });
+
+  it('takes no money while the encrypted store is missing or malformed, and still reports a payment already taken (T-106)', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const { storeFor: _, ...deps } = w.deps; // the real connection
+    const store = { DONATION_STORE_DB: localD1(), DONATION_STORE_KEY: `1:${Buffer.alloc(32, 7).toString('base64')}` };
+    const capture = (env) => captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, orderId }), { ...ENV, ...env }, deps));
+    const calls = w.pp.calls.length;
+    const bad = [{}, { ...store, DONATION_STORE_DB: undefined }, { ...store, DONATION_STORE_KEY: undefined }, { ...store, DONATION_STORE_KEY: '1:short' }];
+    for (const env of bad) {
+      const { result, lines } = await capture(env);
+      assert.deepEqual([result.status, lines], [503, ['[donate/capture] not configured: details store (status 503)']]);
+    }
+    assert.equal(w.pp.calls.length, calls, 'PayPal is not contacted');
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'order-created');
+
+    assert.equal((await capture(store)).result.status, 200);
+    const after = w.pp.calls.length;
+    for (const env of bad) assert.equal((await capture(env)).result.status, 200);
+    assert.equal(w.pp.calls.length, after);
+  });
 });
 
 describe('POST /api/donate/webhook', () => {
@@ -750,6 +788,22 @@ describe('POST /api/donate/webhook', () => {
     assert.equal((await w.capture({ workRef, orderId })).status, 200);
     assert.equal(w.pp.captureCalls().length, 1);
     assertCleanLogs(w.logs);
+  });
+
+  it('still records a payment already taken while the encrypted store is missing or malformed (T-106)', async () => {
+    const key = `1:${Buffer.alloc(32, 7).toString('base64')}`;
+    const bad = [{}, { DONATION_STORE_KEY: key }, { DONATION_STORE_DB: localD1() }, { DONATION_STORE_DB: localD1(), DONATION_STORE_KEY: '1:short' }];
+    for (const env of bad) {
+      const { w, workRef, orderId } = await uncertain();
+      const { storeFor: _, ...deps } = w.deps; // the real connection, so a store check here would refuse
+      const { result, lines } = await captureLogs(() =>
+        handleWebhook(post('/api/donate/webhook', completedEvent(workRef, orderId), { origin: null, headers: SIGNED }), { ...ENV, ...env }, deps),
+      );
+      assert.equal(result.status, 200);
+      assert.equal((await w.ledger.get(workRef)).payment.state, 'captured');
+      assert.equal(w.pp.captureCalls().length, 1, 'the webhook takes no money itself');
+      assertCleanLogs(lines);
+    }
   });
 
   it('ignores unknown event types and unknown references with 200', async () => {

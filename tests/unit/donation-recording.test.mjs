@@ -111,6 +111,7 @@ describe('donation recording: a verified capture (#162)', () => {
     assert.equal(at('Net amount received (£)'), '[pending reconciliation]');
     assert.deepEqual([at('Gift Aid'), at('Gift Aid declaration')], ['No', '']);
     assert.equal(at('Channel'), 'PayPal (website)');
+    assert.deepEqual([at('Provenance'), at('Verification')], ['Website checkout', 'Verified with PayPal']); // T-108
     assert.deepEqual([at('Email updates'), at('No post')], ['Yes', 'No']);
   });
 
@@ -135,7 +136,7 @@ describe('donation recording: a verified capture (#162)', () => {
     const item = await stored(t, capturedItem(1950));
     assert.equal((await t.recorder.record(item, details([daily(650, 1), line(1, 1300)]))).status, 'done');
     assert.deepEqual(t.rows().map((r) => [r[t.col('Amount (£)')], r[t.col('Daily rate (£)')], r[t.col('Days')]]), [[6.5, 6.5, 1], [13, '', '']]);
-    assert.deepEqual(t.script.sheets.Donations.data[0].slice(-3), ['Notes', 'Daily rate (£)', 'Days'], 'added after the existing columns');
+    assert.deepEqual(t.script.sheets.Donations.data[0].slice(-5), ['Notes', 'Daily rate (£)', 'Days', 'Provenance', 'Verification'], 'added after the existing columns');
     assert.ok(!t.gaRows().flat().some((v) => String(v).includes('Daily')), 'the Gift Aid Sheet feed is unchanged');
   });
 
@@ -511,6 +512,7 @@ describe('failed and abandoned payments (#120, #162 field rules; #165 recordUnsu
     for (const row of t.rows()) {
       const at = (name) => row[t.col(name)];
       assert.equal(at('Payment status'), 'Failed');
+      assert.equal(at('Verification'), 'Not paid');
       assert.deepEqual([at('First name'), at('Surname'), at('Email'), at('Phone')], ['Token-Alpha', 'Token-Bravo', EMAIL, '00000 000000']);
       assert.deepEqual([at('House name or number'), at('Street'), at('Town or city'), at('Postcode'), at('Country')], ['', '', '', '', '']);
       assert.equal(at('PayPal transaction ID'), '');
@@ -532,7 +534,7 @@ describe('failed and abandoned payments (#120, #162 field rules; #165 recordUnsu
     assert.equal((await t.recorder.recordUnsuccessful(item, details([line(0, 1500)], 0, undefined, { ...DONOR, phone: '' }))).status, 'done');
     assert.deepEqual(await t.recorder.lookupRecord(item), { status: 'done', ref: item.workRef });
     const at = (name) => t.rows()[0][t.col(name)];
-    assert.deepEqual([at('Payment status'), at('Postcode'), at('Phone'), at('Email')], ['Abandoned', '', '', EMAIL]);
+    assert.deepEqual([at('Payment status'), at('Verification'), at('Postcode'), at('Phone'), at('Email')], ['Abandoned', 'Not paid', '', '', EMAIL]);
   });
 
   it('works as the processor step: item only, unbound, details from the injected source, ref is the work reference', async () => {

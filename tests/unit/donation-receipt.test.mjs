@@ -7,22 +7,28 @@ import { readFileSync } from 'node:fs';
 import charity from '../../content/charity.json' with { type: 'json' };
 import funds from '../../content/funds.json' with { type: 'json' };
 import { GMAIL_SEND_URL, GOOGLE_TOKEN_URL, REFERENCE_HEADER } from '../../lib/contact/gmail.ts';
-import { EMAIL_BRAND } from '../../lib/notify/brand.ts';
+import { DONATION_RECEIPT, EMAIL_BRAND } from '../../lib/notify/brand.ts';
 import { createGmailSender } from '../../lib/notify/sender.ts';
 import {
   CONTRIBUTION_LABEL,
-  RECEIPT_SUBJECT,
   ReceiptStepError,
-  fundName,
+  fundName as fundNameFor,
   receiptEvent,
   receiptKey,
+  receiptSubject,
   recipientAllowed,
   recordingSettled,
-  renderReceipt,
-  sendReceipt,
+  renderReceipt as render,
+  sendReceipt as send,
 } from '../../lib/donation/receipt.ts';
 import { applyEvent, newWorkItem } from '../../lib/donation/workflow.ts';
 import { NO_RATE } from '../helpers/donation-fixtures.mjs';
+
+// The receipt takes the charity's details as a parameter (T-108). These are this site's own, as run.ts passes them.
+const RECEIPT_SUBJECT = receiptSubject(EMAIL_BRAND);
+const fundName = (slug) => fundNameFor(slug, DONATION_RECEIPT.fundNames);
+const renderReceipt = (input, resolveFund) => render(input, DONATION_RECEIPT, resolveFund);
+const sendReceipt = (args) => send({ ...args, charity: DONATION_RECEIPT });
 
 const at = (local, domain = 'example.org') => [local, domain].join('@');
 const DONOR_EMAIL = at('donor');

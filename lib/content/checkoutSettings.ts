@@ -1,6 +1,6 @@
 // Treasurer-owned checkout settings (content/checkout.json), typed for the components.
 import raw from '@/content/checkout.json';
-import type { CheckoutSettings } from './basket';
+import type { CheckoutSettings } from '@/lib/donation/basket';
 
 export const CHECKOUT_SETTINGS: CheckoutSettings = {
   suggestedAmountsGbp: raw.suggestedAmountsGbp as number[] | null,

@@ -92,6 +92,7 @@ var DONATION_HEADERS = [
   'Postcode', 'Country', 'Email updates', 'No post', 'Fund', 'Fund code', 'Fund slug', 'Amount (£)', 'Currency',
   'Donor fee contribution (£)', 'Donation total (£)', 'PayPal fee (£)', 'Net amount received (£)', 'Gift Aid',
   'Gift Aid declaration', 'Channel', 'Notes', 'Daily rate (£)', 'Days',
+  'Provenance', 'Verification',
 ];
 var DN = {
   ref: DONATION_HEADERS.indexOf('Donation reference'),
@@ -119,6 +120,9 @@ var DN = {
 var OUTCOME_STATUS = { completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned' };
 var PENDING_RECONCILIATION = '[pending reconciliation]';
 var CHANNEL = 'PayPal (website)'; // specs/03 REQ-PAY-001
+// T-108: where the record came from and who checked the payment, so a gift typed in by hand can use the same columns.
+var PROVENANCE = 'Website checkout';
+var VERIFICATION = { completed: 'Verified with PayPal', failed: 'Not paid', abandoned: 'Not paid' };
 var MAX_LINES = 20;
 var MAX_DAYS = 366; // the most days a daily-rate donation can cover, as at checkout
 
@@ -744,6 +748,8 @@ function donationRow_(r, line, index, donor) {
     '',
     line.days === null ? '' : pounds_(line.dailyRatePence),
     line.days === null ? '' : line.days,
+    PROVENANCE,
+    VERIFICATION[r.outcome],
   ];
 }
 

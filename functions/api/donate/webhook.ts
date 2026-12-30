@@ -7,14 +7,17 @@
 // 3. Every other event type is acknowledged with 200 and ignored.
 // Logs carry fixed labels and status codes only: never the event body, headers or PayPal answers.
 
-import { type LedgerFor, json, logEvent, noLedger, readJsonBody } from '../../../lib/donation/http.ts';
+import type { DonationScriptEnv } from '../../../lib/donation/appsScriptLedger.ts';
+import { type LedgerFor, connectedLedger, json, logEvent, platformFetch, readJsonBody } from '../../../lib/donation/http.ts';
 import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, type WebhookHeaders, createPayPalClient } from '../../../lib/paypal/client.ts';
 
+export type WebhookEnv = PayPalEnv & DonationScriptEnv;
+
 export type WebhookDeps = {
   fetch: PayPalFetch;
-  ledgerFor: LedgerFor<PayPalEnv>;
+  ledgerFor: LedgerFor<WebhookEnv>;
   now: () => number;
   random: () => string;
 };
@@ -23,8 +26,8 @@ export type WebhookDeps = {
 export const MAX_WEBHOOK_BYTES = 64_000;
 
 export const defaultWebhookDeps = (): WebhookDeps => ({
-  fetch: fetch as unknown as PayPalFetch,
-  ledgerFor: noLedger,
+  fetch: platformFetch,
+  ledgerFor: connectedLedger,
   now: () => Date.now(),
   random: () => crypto.randomUUID(),
 });
@@ -43,7 +46,7 @@ function transmission(request: Request): WebhookHeaders | null {
 
 const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-export async function handleWebhook(request: Request, env: PayPalEnv, overrides: Partial<WebhookDeps> = {}): Promise<Response> {
+export async function handleWebhook(request: Request, env: WebhookEnv, overrides: Partial<WebhookDeps> = {}): Promise<Response> {
   const deps = { ...defaultWebhookDeps(), ...overrides };
   const log = (event: string, status?: number) => logEvent('webhook', event, status);
   if (request.method !== 'POST') return json(405, { ok: false });
@@ -65,7 +68,7 @@ export async function handleWebhook(request: Request, env: PayPalEnv, overrides:
   }
 
   const client = createPayPalClient(env, deps.fetch);
-  const ledger = deps.ledgerFor(env);
+  const ledger = deps.ledgerFor(env, deps.fetch, deps.now);
   if (!client.ok || !env.PAYPAL_WEBHOOK_ID || !ledger) {
     log(`not configured: ${!client.ok || !env.PAYPAL_WEBHOOK_ID ? 'paypal' : 'ledger'}`, 503);
     return json(503, { ok: false });
@@ -119,4 +122,4 @@ export async function handleWebhook(request: Request, env: PayPalEnv, overrides:
   return json(200, { ok: true });
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: PayPalEnv }) => handleWebhook(request, env);
+export const onRequestPost = ({ request, env }: { request: Request; env: WebhookEnv }) => handleWebhook(request, env);

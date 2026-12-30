@@ -8,14 +8,16 @@
 // encrypted store: never to the work item, PayPal, a log or an answer. Logs carry fixed labels and status codes only.
 // The same submission arriving twice gets the same references, so there is one record and one order
 // (lib/donation/submission.ts).
-// Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts); the ledger adapter and
-// the store are not connected yet (#164), so by default this answers 503 and nothing is created.
+// Live PayPal is used only when the owner's switch allows it (lib/paypal/client.ts). Without the donations Sheet, the
+// encrypted store, PayPal and Turnstile all configured, this answers 503 and nothing is created.
 
 import catalogueJson from '../../../content/funds.json' with { type: 'json' };
 import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../../lib/contact/turnstile.ts';
+import type { DonationScriptEnv } from '../../../lib/donation/appsScriptLedger.ts';
 import { CHECKOUT_FIELDS, checkoutDetails, holdDetails, readCheckoutInput } from '../../../lib/donation/checkoutDetails.ts';
-import { type LedgerFor, type StoreFor, UNAVAILABLE, json, logEvent, noLedger, noStore, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
+import type { StoreEnv } from '../../../lib/donation/d1Store.ts';
+import { type LedgerFor, type StoreFor, UNAVAILABLE, connectedLedger, connectedStore, json, logEvent, platformFetch, readJsonBody, sameOrigin } from '../../../lib/donation/http.ts';
 import { recordEvent } from '../../../lib/donation/ledger.ts';
 import { type Catalogue, type PricedOrder, type PricingSettings, priceOrder } from '../../../lib/donation/pricing.ts';
 import { declarationRef, submissionRefs } from '../../../lib/donation/submission.ts';
@@ -23,8 +25,9 @@ import { type WorkItem, newWorkItem, orderMaySend } from '../../../lib/donation/
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
 import { type RateLimitEnv, checkRateLimit } from '../../../lib/security/rateLimit.ts';
+import { SITE_NAME } from '../../../lib/site.ts';
 
-export type DonateEnv = PayPalEnv & RateLimitEnv & {
+export type DonateEnv = PayPalEnv & DonationScriptEnv & StoreEnv & RateLimitEnv & {
   /** Cloudflare Turnstile secret key. Required: without it no order is created. */
   TURNSTILE_SECRET_KEY?: string;
 };
@@ -42,9 +45,9 @@ const ALLOWED_KEYS = new Set<string>(['lines', 'contribution', 'currency', 'turn
 const VERIFY_AGAIN = 'The verification check expired or did not work. Please complete it again and try again.';
 
 export const defaultOrderDeps = (): OrderDeps => ({
-  fetch: fetch as unknown as PayPalFetch,
-  ledgerFor: noLedger,
-  storeFor: noStore,
+  fetch: platformFetch,
+  ledgerFor: connectedLedger,
+  storeFor: connectedStore,
   now: () => Date.now(),
   settings: {
     onlinePayment: checkoutJson.onlinePayment === true,
@@ -60,7 +63,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
   if (!sameOrigin(request)) {
     log('rejected: cross-origin', 403);
-    return json(403, { ok: false, error: 'Donations can only be made from the Mercy Welfare Trust website.' });
+    return json(403, { ok: false, error: `Donations can only be made from the ${SITE_NAME} website.` });
   }
 
   let input: unknown;
@@ -77,7 +80,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   }
 
   // Not set up: refuse before using the donor's verification token.
-  const ledger = deps.ledgerFor(env);
+  const ledger = deps.ledgerFor(env, deps.fetch, deps.now);
   const config = paypalConfig(env);
   const store = deps.storeFor(env);
   if (!ledger || !store || !config.ok || !env.TURNSTILE_SECRET_KEY) {

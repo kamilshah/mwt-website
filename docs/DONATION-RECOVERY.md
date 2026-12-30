@@ -31,7 +31,7 @@ Details:
 - **Capture reconciliation waits 5 minutes after the last change (owner decision, 22 Dec 2026).** That way a capture still completing is never marked failed. After that:
   - PayPal says captured, with a matching amount: the payment is recorded as captured and recording starts.
   - PayPal says not captured: the payment is marked failed and nobody was charged.
-  - PayPal can't say yet: it's asked again on the next run.
+  - PayPal can't say yet: it's asked again later (see ["The scheduler"](#the-scheduler-t-096-188) for when).
   - The capture doesn't match the work item: it's never accepted. The scheduled run logs the work reference; check it in PayPal.
 
 Retry schedule (owner, #121): 1 minute, 5 minutes, 15 minutes, 1 hour, then every 6 hours.

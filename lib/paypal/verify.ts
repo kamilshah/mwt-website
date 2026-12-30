@@ -11,27 +11,16 @@
 // - its custom_id (and the purchase unit's, when present) is the work reference.
 // Anything else is not paid. Relative imports only.
 
+import type { ExpectedPayment, PaymentAssessment } from '../donation/paymentProvider.ts';
 import { valueToPence } from '../donation/pricing.ts';
 import { isCaptureId } from '../donation/workflow.ts';
 
-export type CaptureAssessment =
-  | { outcome: 'paid'; captureId: string; amountPence: number; currency: 'GBP'; paypalFeePence: number | null }
-  /** A capture exists but PayPal is still processing it (for example an eCheck or a review): not paid yet. */
-  | { outcome: 'pending' }
-  /** PayPal declined or failed the capture, or the order was voided: terminal, nothing was taken. */
-  | { outcome: 'failed' }
-  /** Approved by the donor but not captured: a capture may be made (with the same PayPal-Request-Id). */
-  | { outcome: 'approved' }
-  /** The donor has not approved the order (yet). */
-  | { outcome: 'not-approved' }
-  /** PayPal's answer disagrees with the work item (order, amount, currency, reference, several captures). Needs a person. */
-  | { outcome: 'mismatch' }
-  /** Not a shape we recognise. Treat as unknown. */
-  | { outcome: 'invalid' };
+/** The provider-neutral assessment (T-108), with PayPal's own charge when it is paid. */
+export type CaptureAssessment = Exclude<PaymentAssessment, { outcome: 'paid' }> | (Extract<PaymentAssessment, { outcome: 'paid' }> & { paypalFeePence: number | null });
 
 const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-export function assessCapture(order: unknown, expected: { orderId: string; workRef: string; amountPence: number }): CaptureAssessment {
+export function assessCapture(order: unknown, expected: ExpectedPayment): CaptureAssessment {
   const o = rec(order);
   if (!o || typeof o.id !== 'string' || typeof o.status !== 'string') return { outcome: 'invalid' };
   if (o.id !== expected.orderId) return { outcome: 'mismatch' };

@@ -4,6 +4,7 @@
 // Relative imports only, so Node can run it in tests.
 
 import { EMAIL_BRAND } from '../notify/brand.ts';
+import { escapeHtml, singleLine } from '../notify/text.ts';
 
 const B = EMAIL_BRAND;
 const C = EMAIL_BRAND.colours;
@@ -16,19 +17,7 @@ export type ContactEmail = {
   message: string;
 };
 
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/** Strips CR/LF so a value can never add email headers. */
-export function singleLine(value: string): string {
-  return value.replace(/[\r\n]+/g, ' ').trim();
-}
+export { escapeHtml, singleLine };
 
 export function emailSubject(c: ContactEmail): string {
   return `Website enquiry: ${singleLine(c.subject)}`;
