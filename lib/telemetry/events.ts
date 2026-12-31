@@ -36,7 +36,7 @@ export type BrowserReport = { event: BrowserEvent; page: string; code?: string; 
 
 /** The page's address as sent. The server keeps it only if it is a real page (functions/api/telemetry.ts). */
 const PAGE_RE = /^\/[a-z0-9/_-]{0,100}$/;
-/** PayPal's reference: hexadecimal, with a digit and a letter, so neither a word nor a phone number fits. */
+/** PayPal's reference: hexadecimal, with a digit and a letter. A plain word or phone number doesn't fit, but a disguised one could. */
 const DEBUG_ID_RE = /^(?=.*\d)(?=.*[a-f])[0-9a-f]{10,16}$/;
 const WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
 

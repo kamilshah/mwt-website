@@ -21,7 +21,7 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 
 ## Privacy
 - **Never recorded:** names, emails, addresses, amounts, messages, IP addresses, browser details, or the text of any error, because it could repeat something a visitor typed.
-- **Browser reports use fixed lists.** Each event has its own list of codes and fields (`lib/telemetry/events.ts`), and an address that isn't one of the site's pages is kept as `/other`. The two exceptions are hexadecimal references, checked only for their form: PayPal's debug ID and the donation's reference.
+- **Browser reports use fixed lists.** Each event has its own list of codes and fields (`lib/telemetry/events.ts`), and an address that isn't one of the site's pages is kept as `/other`. The two exceptions are hexadecimal references, checked only for their form: PayPal's debug ID and the donation's reference. Someone set on it could hide digits in one of those.
 - **The donation's reference** (`DW-…`) is recorded, so these records are **pseudonymous, not anonymous**: someone who can also open the donations Sheet can link one to a donor.
   - **Why it is needed:** it joins one donation's steps in the browser, on the server and at PayPal, and finds the PayPal order. Times alone can't tell apart two donations made together.
   - **Who can see it:** people with access to the charity's Cloudflare account. It is never in an alert email.
