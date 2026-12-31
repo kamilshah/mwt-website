@@ -24,14 +24,49 @@
     { "text": "volunteer", "match": "phrase" },
     { "text": "pdf", "match": "phrase" },
     { "text": "quotes", "match": "phrase" },
-    { "text": "what is", "match": "phrase" }
+    { "text": "what is", "match": "phrase" },
+    { "text": "apply for zakat", "match": "phrase" },
+    { "text": "receive zakat", "match": "phrase" },
+    { "text": "islamic relief", "match": "phrase" },
+    { "text": "muslim aid", "match": "phrase" },
+    { "text": "muslim hands", "match": "phrase" },
+    { "text": "human appeal", "match": "phrase" },
+    { "text": "penny appeal", "match": "phrase" },
+    { "text": "national zakat foundation", "match": "phrase" },
+    { "text": "nzf", "match": "phrase" },
+    { "text": "eligible for zakat", "match": "phrase" },
+    { "text": "get zakat", "match": "phrase" },
+    { "text": "zakat help", "match": "phrase" },
+    { "text": "need help", "match": "phrase" },
+    { "text": "salary", "match": "phrase" },
+    { "text": "login", "match": "phrase" },
+    { "text": "sponsor", "match": "phrase" },
+    { "text": "sponsorship", "match": "phrase" },
+    { "text": "adopt", "match": "phrase" },
+    { "text": "adoption", "match": "phrase" },
+    { "text": "foster", "match": "phrase" },
+    { "text": "orphanage", "match": "phrase" },
+    { "text": "film", "match": "phrase" },
+    { "text": "movie", "match": "phrase" },
+    { "text": "inna lillahi", "match": "phrase" },
+    { "text": "inna lillah", "match": "phrase" },
+    { "text": "lillahi", "match": "phrase" },
+    { "text": "dua", "match": "phrase" },
+    { "text": "arabic", "match": "phrase" },
+    { "text": "tv", "match": "phrase" },
+    { "text": "channel", "match": "phrase" },
+    { "text": "centre", "match": "phrase" },
+    { "text": "names", "match": "phrase" },
+    { "text": "books", "match": "phrase" },
+    { "text": "who are", "match": "phrase" },
+    { "text": "hadith", "match": "phrase" }
   ],
   "sitelinks": [
     {
       "text": "Donate Online",
       "description1": "Give securely with PayPal",
       "description2": "Choose the cause you support",
-      "url": "https://mercywelfaretrust.com/donate"
+      "url": "https://mercywelfaretrust.com/donate-2"
     },
     {
       "text": "Gift Aid Your Donation",
@@ -40,10 +75,10 @@
       "url": "https://mercywelfaretrust.com/gift-aid-form"
     },
     {
-      "text": "Our 100% Donation Policy",
-      "description1": "How we use your donation",
-      "description2": "And how our costs are covered",
-      "url": "https://mercywelfaretrust.com/100-donation-policy"
+      "text": "About Our Charity",
+      "description1": "Who we are and what we do",
+      "description2": "Supporting vulnerable communities",
+      "url": "https://mercywelfaretrust.com/about-us"
     },
     {
       "text": "Pay by Bank Transfer",
@@ -55,7 +90,7 @@
   "callouts": [
     "UK Registered Charity",
     "Serving the Poor",
-    "100% Donation Policy",
+    "Donate by Bank Transfer",
     "Secure PayPal Donations",
     "Gift Aid Available"
   ],
@@ -79,52 +114,18 @@
             "Mercy Welfare Trust",
             "UK Registered Charity 1147907",
             "Help Feed a Child",
-            "Every Child Matters",
+            "Help Provide Meals & Clothing",
             "Give to Our Orphans Fund"
           ],
           "descriptions": [
             "Help orphans and needy children with meals, safe housing, clothing and education.",
             "Give to our Orphans and Needy Children Fund online. Choose your own amount.",
-            "Just a small contribution can help feed a child for a week or cover school fees.",
+            "Your donation helps provide meals, clothing and education for orphans and needy children.",
             "Donate to a UK registered charity supporting orphans. Pay securely with PayPal."
           ],
           "path1": "donate",
           "path2": "orphans",
           "url": "https://mercywelfaretrust.com/product/orphans-needy-children-fund"
-        }
-      ]
-    },
-    {
-      "name": "Fidya",
-      "keywords": [
-        { "text": "pay fidya online", "match": "phrase" },
-        { "text": "donate fidya online", "match": "phrase" },
-        { "text": "fidya donation uk", "match": "phrase" },
-        { "text": "fidya payment uk", "match": "phrase" },
-        { "text": "pay fidyah online", "match": "phrase" },
-        { "text": "fidyah donation uk", "match": "phrase" }
-      ],
-      "ads": [
-        {
-          "headlines": [
-            "Pay Your Fidya Online",
-            "Donate Fidya Online",
-            "Fidya Payments UK",
-            "Mercy Welfare Trust",
-            "UK Registered Charity 1147907",
-            "Pay Fidya by PayPal",
-            "Fidya by Bank Transfer",
-            "Give Your Fidya Today"
-          ],
-          "descriptions": [
-            "Pay your Fidya online to a UK registered charity, securely with PayPal.",
-            "See our daily Fidya rate on the page, then pay online with PayPal or by bank transfer.",
-            "Mercy Welfare Trust is a UK registered charity, serving the poor. Pay your Fidya today.",
-            "Pay your Fidya through our website, or use our bank details to pay by transfer."
-          ],
-          "path1": "donate",
-          "path2": "fidya",
-          "url": "https://mercywelfaretrust.com/product/fidya-6-day"
         }
       ]
     },
@@ -150,9 +151,9 @@
             "Lillah by Bank Transfer"
           ],
           "descriptions": [
-            "Give Lillah online to a UK registered charity. Choose your own amount and pay by PayPal.",
+            "Your Lillah helps us serve the poor. Donate securely through our website.",
             "Support good causes with your Lillah. Donate online today with Mercy Welfare Trust.",
-            "Donate Lillah securely with PayPal, by bank transfer or by monthly standing order.",
+            "Choose any amount and give Lillah online with PayPal to a UK registered charity.",
             "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Lillah today."
           ],
           "path1": "donate",
@@ -179,18 +180,18 @@
             "Mercy Welfare Trust",
             "UK Registered Charity 1147907",
             "Help Syed Families in Need",
-            "Give Once or Monthly",
+            "Choose Your Own Amount",
             "Donate Online by PayPal"
           ],
           "descriptions": [
             "Our dedicated fund supports Syed families in times of extreme hardship. Donate online.",
             "Support Syed families through our dedicated Ahlul Bayt Fund. Donate online today.",
-            "Make a one-off donation or set up a monthly standing order for the Ahlul Bayt Fund.",
+            "Choose your own amount and give to the Ahlul Bayt Fund online with PayPal.",
             "Mercy Welfare Trust is a UK registered charity. Support Syed families in need today."
           ],
           "path1": "donate",
           "path2": "ahlul-bayt",
-          "url": "https://mercywelfaretrust.com/ahlul-bayth-fund"
+          "url": "https://mercywelfaretrust.com/product/ahlul-bayth-fund"
         }
       ]
     }

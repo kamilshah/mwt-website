@@ -26,14 +26,27 @@
     { "text": "quotes", "match": "phrase" },
     { "text": "what is", "match": "phrase" },
     { "text": "apply for zakat", "match": "phrase" },
-    { "text": "receive zakat", "match": "phrase" }
+    { "text": "receive zakat", "match": "phrase" },
+    { "text": "islamic relief", "match": "phrase" },
+    { "text": "muslim aid", "match": "phrase" },
+    { "text": "muslim hands", "match": "phrase" },
+    { "text": "human appeal", "match": "phrase" },
+    { "text": "penny appeal", "match": "phrase" },
+    { "text": "national zakat foundation", "match": "phrase" },
+    { "text": "nzf", "match": "phrase" },
+    { "text": "eligible for zakat", "match": "phrase" },
+    { "text": "get zakat", "match": "phrase" },
+    { "text": "zakat help", "match": "phrase" },
+    { "text": "need help", "match": "phrase" },
+    { "text": "salary", "match": "phrase" },
+    { "text": "login", "match": "phrase" }
   ],
   "sitelinks": [
     {
       "text": "Donate Online",
       "description1": "Give securely with PayPal",
       "description2": "Choose the cause you support",
-      "url": "https://mercywelfaretrust.com/donate"
+      "url": "https://mercywelfaretrust.com/donate-2"
     },
     {
       "text": "Gift Aid Your Donation",
@@ -42,10 +55,10 @@
       "url": "https://mercywelfaretrust.com/gift-aid-form"
     },
     {
-      "text": "Our 100% Donation Policy",
-      "description1": "How we use your donation",
-      "description2": "And how our costs are covered",
-      "url": "https://mercywelfaretrust.com/100-donation-policy"
+      "text": "About Our Charity",
+      "description1": "Who we are and what we do",
+      "description2": "Supporting vulnerable communities",
+      "url": "https://mercywelfaretrust.com/about-us"
     },
     {
       "text": "Pay by Bank Transfer",
@@ -57,7 +70,7 @@
   "callouts": [
     "UK Registered Charity",
     "Serving the Poor",
-    "100% Donation Policy",
+    "Donate by Bank Transfer",
     "Secure PayPal Donations",
     "Gift Aid Available"
   ],
@@ -82,13 +95,13 @@
             "Mercy Welfare Trust",
             "UK Registered Charity 1147907",
             "Give Your Zakat Today",
-            "Our 100% Donation Policy",
+            "Choose Your Zakat Amount",
             "Support the Poor and Needy",
             "Donate Zakat Securely"
           ],
           "descriptions": [
             "Give your Zakat to help families in need through a UK registered charity.",
-            "Our 100% Donation Policy means your Zakat reaches those in need without deductions.",
+            "Support the poor and needy with your Zakat. Choose your amount and give online today.",
             "Pay your Zakat online securely with PayPal, or donate by bank transfer.",
             "Mercy Welfare Trust is a UK registered charity, serving the poor. Give your Zakat today."
           ],
@@ -98,7 +111,7 @@
         },
         {
           "headlines": [
-            "Donate Your Zakat in the UK",
+            "Registered UK Zakat Charity",
             "Give Zakat by PayPal",
             "Zakat for the Poor and Needy",
             "Pay Zakat by Bank Transfer",
@@ -138,13 +151,13 @@
             "Mercy Welfare Trust",
             "UK Registered Charity 1147907",
             "Give Sadaqah Today",
-            "Our 100% Donation Policy",
+            "Give Any Amount of Sadaqah",
             "Help Us Serve the Poor",
             "Donate Sadaqah Securely"
           ],
           "descriptions": [
             "Give Sadaqah online to help people in need. Choose your amount and donate securely.",
-            "Our 100% Donation Policy means your Sadaqah reaches those in need without deductions.",
+            "Support the poor and needy with your Sadaqah. Choose any amount and give online today.",
             "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Sadaqah today.",
             "Give your Sadaqah online securely with PayPal, or donate by bank transfer."
           ],
@@ -166,7 +179,7 @@
           "descriptions": [
             "Choose any amount and give your Sadaqah online with PayPal today.",
             "Give Sadaqah to a UK registered charity serving the poor. Online or by bank transfer.",
-            "Set up a monthly standing order for your Sadaqah, or give once online with PayPal.",
+            "Choose any amount and give Sadaqah online with PayPal to a UK registered charity.",
             "Your Sadaqah helps us serve the poor. Donate securely through our website."
           ],
           "path1": "donate",
