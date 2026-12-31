@@ -280,6 +280,20 @@ describe('PayPal’s codes (T-120)', () => {
     assert.deepEqual(seen, [{ step: 'capture', failure: 'rejected', status: 422, issue: 'PAYEE_ACCOUNT_RESTRICTED', debugId: 'f1234567890ab' }]);
   });
 
+  it('never keeps or emails a word that isn’t a listed PayPal code, even when it looks like one', async () => {
+    for (const body of [{ details: [{ issue: 'ALICE_SMITH' }] }, { name: 'ALICE_SMITH' }, { error: 'alice_smith' }, { name: 'AliceSmith', debug_id: 'AliceSmith' }, { details: [{ issue: 'Alice Smith' }], name: 'ALICE_SMITH' }]) {
+      const { db, events } = database();
+      const mail = gmail();
+      await observed('capture', { request: new Request(`${TRIAL}/api/donate/capture`), env: { TELEMETRY_DB: db, ...MAIL_ENV } }, async (observe) => {
+        await createPayPalClient(PAYPAL_ENV, async (url) => (url.includes('oauth2') ? { ok: true, status: 200, json: async () => ({ access_token: 'a' }) } : { ok: false, status: 422, json: async () => body, headers: new Headers({ 'paypal-debug-id': 'AliceSmith' }) }), { onFailure: observe.paypal }).value.captureOrder(REF, 'ORDER1');
+        return new Response();
+      }, { fetch: mail.fetch });
+      assert.deepEqual(events().map((e) => [e.code, e.debug_id]), [['paypal-other', null]]);
+      assert.equal(mail.sent.length, 1);
+      assert.doesNotMatch(JSON.stringify(events()) + mail.sent.join(''), /alice|smith/i);
+    }
+  });
+
   it('copes with a wrong key, an unreadable or odd body, and no answer', async () => {
     const cases = [
       [{ token: true, reply: () => ({ ok: false, status: 401, json: async () => ({ error: 'invalid_client' }), headers: new Headers({ 'paypal-debug-id': 'abcdef1234567' }) }) }, { step: 'token', failure: 'misconfigured', status: 401, issue: 'invalid_client', debugId: 'abcdef1234567' }],

@@ -24,15 +24,16 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 ## Privacy
 - **Never recorded:** names, emails, addresses, amounts, messages, IP addresses, browser details, or the text of any error, because it could repeat something a visitor typed.
 - **Browser reports use fixed lists.** Each event has its own list of codes and fields (`lib/telemetry/events.ts`), and an address that isn't one of the site's pages is kept as `/other`. The two exceptions are hexadecimal references, checked only for their form: PayPal's debug ID and the donation's reference. Someone set on it could hide digits in one of those.
+- **PayPal's error codes come from a fixed list too,** on the server as well as in the browser. Any other is kept as `paypal-other`: use the debug ID to ask PayPal what it was.
 - **The donation's reference** (`DW-…`) is recorded, so these records are **pseudonymous, not anonymous**: someone who can also open the donations Sheet can link one to a donor.
   - **Why it is needed:** it joins one donation's steps in the browser, on the server and at PayPal, and finds the PayPal order. Times alone can't tell apart two donations made together.
   - **Who can see it:** people with access to the charity's Cloudflare account. It is never in an alert email.
-  - **How long:** at most 30 days, as below.
+  - **How long:** normally under 30 days, with the limits below.
   - **Decision:** the Owner approved keeping it, for the trial site only (`specs/constitution.md` §5; [31 December 2026](https://github.com/kamilshah/mwt-website/issues/150#issuecomment-8264966609)).
 - **On the visitor's device:** nothing is stored, no cookie is set, and nobody but this site is contacted.
 - **Its own database,** separate from the one holding encrypted donor details.
-- **Kept for at most 30 days, with the two limits below.** Records are removed once they are 29 days old, by *Expire Trial Telemetry* in GitHub Actions, which runs twice a day whether or not anything happens on the site, and also whenever an event is saved.
-  - **If a run fails,** it shows as failed in GitHub Actions. It fails when the site has no database connected or can't reach it, because records could then be left behind. So it also fails until the set-up below is finished. Fix the connection, then run it again by hand.
+- **Normally removed before 30 days, but that isn't guaranteed.** While the clean-up keeps running, records are removed once they are 29 days old, by *Expire Trial Telemetry* in GitHub Actions, which runs twice a day whether or not anything happens on the site, and also whenever an event is saved.
+  - **If a run fails,** it shows as failed in GitHub Actions. It fails when the site has no database connected or can't reach it, because records could then be left behind. So it also fails until the set-up below is finished. Fix the connection, then run it again by hand. Until a run succeeds, records can stay longer.
   - **GitHub turns scheduled workflows off** in a public repository after 60 days with no activity in it. If that happens while the database exists, turn it on again: until then, records can stay longer than 30 days. The Owner accepted this for the trial (`specs/constitution.md` §5).
   - **Cloudflare's own backup** of a D1 database (Time Travel) can restore deleted records for a further 7 days on the free plan and 30 on a paid one, which the Owner accepted (`specs/constitution.md` §5). Only people with access to the Cloudflare account can do that.
   - **When the trial ends, delete the database,** then turn *Expire Trial Telemetry* off in GitHub Actions, or it will keep failing.

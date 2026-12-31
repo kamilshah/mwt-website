@@ -93,7 +93,10 @@ function categorise(status: number): FailureCategory {
   return 'rejected';
 }
 
-/** PayPal's own codes in an error answer. Anything that isn't shaped like a code is left out, never passed on. */
+/**
+ * PayPal's codes in an error answer. Only their form is checked here, because this code moves without the site's lists
+ * (T-108): whoever keeps them must check them against a list first, as lib/telemetry/store.ts does.
+ */
 function errorCodes(body: unknown, header: string | null): Pick<PayPalCallFailure, 'issue' | 'debugId'> {
   const { name, error, details, debug_id } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const issue = Array.isArray(details) ? (details[0] as { issue?: unknown } | null)?.issue : undefined;

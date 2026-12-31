@@ -5,12 +5,13 @@
 // - It keeps the same fixed labels and status codes that the functions log, PayPal's own codes, and donation references,
 //   which can be linked to a donor through the donations Sheet (owner's decision, docs/TELEMETRY.md).
 // - It runs after the answer is ready and never throws, so it can't delay or break a donation.
-// - Limits: rows an hour for each source, alerts a day for each source, and at most 30 days (removeExpired). Relative imports only.
+// - Limits: rows an hour for each source, alerts a day for each source, and 29 days (removeExpired). Relative imports only.
 
 import { TEST_SUBJECT_PREFIX, isTestHost } from '../contact/environment.ts';
 import { type GmailEnv, type GmailFetch, gmailConfigured } from '../contact/gmail.ts';
 import { createGmailSender } from '../notify/sender.ts';
 import type { PayPalCallFailure } from '../paypal/client.ts';
+import { DEBUG_ID_RE, paypalCode } from './events.ts';
 
 /** The part of Cloudflare's D1 API used here. */
 export interface TelemetryDb {
@@ -43,7 +44,7 @@ export type SiteEvent = {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Nothing is kept beyond 30 days. Rows go a day sooner, because the scheduled clean-up runs only twice a day. */
+/** A day under the 30 allowed, because the scheduled clean-up runs only twice a day. If it stops, rows stay longer. */
 export const KEEP_MS = 29 * DAY;
 /** Rows kept an hour. A browser can be made to send anything, so its limit never uses up the server's. */
 export const HOURLY_ROWS = { server: 1_000, browser: 300 } as const;
@@ -183,7 +184,7 @@ export async function observed<E extends TelemetryEnv>(area: string, context: Co
       events.push({ source: 'server', area, event, problem: isProblem(label, status), status, workRef });
     },
     paypal({ step, failure, status, issue, debugId }) {
-      events.push({ source: 'server', area: 'paypal', event: `${step} ${failure}`, problem: !DONOR_CODES.has(issue ?? ''), status, code: issue, debugId });
+      events.push({ source: 'server', area: 'paypal', event: `${step} ${failure}`, problem: !DONOR_CODES.has(issue ?? ''), status, code: issue === null ? null : paypalCode(issue), debugId: debugId !== null && DEBUG_ID_RE.test(debugId) ? debugId : null });
     },
     donation(workRef) {
       donation = workRef;
