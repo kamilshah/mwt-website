@@ -1,8 +1,8 @@
 # T-117 (#254): compare one campaign file with the Google Ads account, and have Google validate it. Changes nothing.
 # Manual only, and only from main. The run waits for the owner's approval in the "google-ads" environment, and proves
 # that gate is real before it signs in to Google: GitHub creates a missing environment with no reviewers.
-# There is no stored Google key. Google trusts this job because of its repository, environment and branch (keyless
-# sign-in), so id-token: write is on this one job only. This log is public: the script prints no account details.
+# There is no stored Google key. Google trusts only this workflow file on main, started by hand, in this repository and
+# environment (keyless sign-in), and id-token: write is on this one job only. Renaming this file stops sign-in. This log is public: the script prints no account details.
 # The account settings are secrets, not variables, because GitHub prints variables in the log.
 # Setup and use: docs/GOOGLE-ADS-SETUP.md.
 name: Google Ads Check

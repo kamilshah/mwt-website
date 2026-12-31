@@ -54,8 +54,50 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
     for (const m of workflow.matchAll(/run: (.*)/g)) assert.doesNotMatch(m[1], /\$\{\{|apply/);
   });
 
-  it('says in the setup guide exactly which job Google may trust', () => {
+  describe('the trust condition in the setup guide', () => {
     const guide = readFileSync('docs/GOOGLE-ADS-SETUP.md', 'utf8');
-    assert.ok(guide.includes("assertion.repository_id == '1476366514' && assertion.environment == 'google-ads' && assertion.ref == 'refs/heads/main'"));
+    const REPO = 'kamilshah/mwt-website';
+    // The claims GitHub signs for a real run of this workflow.
+    const ours = {
+      repository_id: '1476366514',
+      workflow_ref: `${REPO}/${DIR}/${FILE}@refs/heads/main`,
+      event_name: 'workflow_dispatch',
+      environment: 'google-ads',
+      ref: 'refs/heads/main',
+    };
+    const conditions = [...guide.matchAll(/--attribute-condition="([^"]*)"/g)].map((m) => m[1]);
+    const terms = conditions[0].split(' && ').map((term) => {
+      const m = /^assertion\.([a-z_]+) == '([^']+)'$/.exec(term);
+      assert.ok(m, `not a plain "claim equals value" term: ${term}`);
+      return m.slice(1);
+    });
+    const trusts = (claims) => terms.every(([claim, value]) => claims[claim] === value);
+
+    it('is set once, and requires exactly these claims, each once', () => {
+      assert.equal(conditions.length, 1);
+      assert.equal(terms.length, Object.keys(ours).length);
+      assert.deepEqual(Object.fromEntries(terms), ours);
+      assert.ok(trusts(ours));
+    });
+
+    it('refuses every other workflow, event, branch, environment and repository', () => {
+      for (const other of [
+        { workflow_ref: `${REPO}/${DIR}/other.yml@refs/heads/main` },
+        { workflow_ref: `${REPO}/${DIR}/${FILE}@refs/heads/feature` },
+        { event_name: 'push' },
+        { event_name: 'schedule' },
+        { event_name: 'pull_request_target' },
+        { ref: 'refs/heads/feature' },
+        { environment: 'production' },
+        { environment: undefined },
+        { repository_id: '1' },
+      ]) assert.equal(trusts({ ...ours, ...other }), false, JSON.stringify(other));
+    });
+
+    it('comes with one role only, on the two service accounts and not the project', () => {
+      assert.deepEqual([...guide.matchAll(/--role=(\S+)/g)].map((m) => m[1]), ['roles/iam.workloadIdentityUser']);
+      assert.equal(guide.match(/add-iam-policy-binding/g).length, 1);
+      assert.match(guide, /gcloud iam service-accounts add-iam-policy-binding/);
+    });
   });
 });

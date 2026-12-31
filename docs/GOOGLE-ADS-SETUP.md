@@ -92,7 +92,7 @@ Do these in order. Use a Google account that the charity controls. **Never paste
    gcloud iam workload-identity-pools providers create-oidc website --location=global \
      --workload-identity-pool=github --issuer-uri="https://token.actions.githubusercontent.com" \
      --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
-     --attribute-condition="assertion.repository_id == '1476366514' && assertion.environment == 'google-ads' && assertion.ref == 'refs/heads/main'"
+     --attribute-condition="assertion.repository_id == '1476366514' && assertion.workflow_ref == 'kamilshah/mwt-website/.github/workflows/google-ads-check.yml@refs/heads/main' && assertion.event_name == 'workflow_dispatch' && assertion.environment == 'google-ads' && assertion.ref == 'refs/heads/main'"
 
    for NAME in ads-check-test ads-check-live; do
      gcloud iam service-accounts add-iam-policy-binding "$NAME@$PROJECT_ID.iam.gserviceaccount.com" \
@@ -107,7 +107,17 @@ Do these in order. Use a Google account that the charity controls. **Never paste
 
    Keep the last three lines for §4.
 
-**The trust condition is the lock.** Google accepts only a job from this repository (`1476366514` is its permanent number, so a renamed or copied repository doesn't match), in the `google-ads` environment, on `main`. A pull request can't match it, and neither can a workflow that doesn't use that environment. A workflow **merged to `main`** that names the `google-ads` environment would match. It would still wait for your approval there, but nothing makes it run the gate check. So review any change to `.github/workflows/` that mentions `google-ads` with care, and never loosen the condition to the whole repository.
+**The trust condition is the lock.** Google gives access only when all five of these match, so it refuses every other workflow before any access is granted:
+
+| Claim in GitHub's signed statement | Must be |
+|---|---|
+| `repository_id` | `1476366514`, this repository's permanent number, so a copied repository doesn't match |
+| `workflow_ref` | *Google Ads Check* itself (`google-ads-check.yml`), as it is on `main` |
+| `event_name` | `workflow_dispatch`: a person pressed **Run workflow** |
+| `environment` | `google-ads` |
+| `ref` | `refs/heads/main` |
+
+Never loosen it. `workflow_ref` includes the repository's name and the file's name, so if either is renamed, sign-in stops until the condition is updated. What remains is a change to `google-ads-check.yml`, or to the scripts it runs, that is **merged to `main`**: review those with care. The only role given here is **Workload Identity User**, on these two service accounts alone.
 
 **Access level.** Switching the API on gives the project **Test** access, which is enough for §6 step 1. Before the live account can be read, apply for **Explorer** access: <https://console.cloud.google.com/google/ads-apis/overview> → **Upgrade access level** → **Apply for access**. Google says it approves most of these automatically ([access levels](https://developers.google.com/google-ads/api/docs/access-levels)).
 

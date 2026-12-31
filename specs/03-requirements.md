@@ -146,7 +146,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - **Public log.** The output holds only the file's own values, fixed messages, counts of the file's items and Google's error codes. It never shows a value, name or number from the account, or Google's own text.
   - **Failures.** Given a missing setting, a refusal, a timeout or a partial answer, then the run fails and says so.
   - **Approval.** The workflow is manual and runs from `main` only. Before it signs in, it proves that the `google-ads` environment has the Owner as its only reviewer, is limited to `main`, can't be bypassed, and was approved by the Owner in that run.
-  - **Sign-in.** Keyless. Google trusts only this repository's numeric ID, that environment and `main`. The test and live accounts have separate service accounts and settings, and a run stops if the account is the other kind.
+  - **Sign-in.** Keyless. Google trusts only this workflow file on `main`, started by hand, in this repository (by numeric ID) and that environment. It refuses any other workflow, even one on `main` that names the environment. The test and live accounts have separate service accounts and settings, and a run stops if the account is the other kind.
   - **Privacy.** No donor data, performance, billing or user details are read.
 - **Order of proof:** a recorded run on a Google Ads test account comes before the live account is connected (`docs/GOOGLE-ADS-SETUP.md` §6).
 - **Not covered:** creating or editing campaigns, Ad Grants rules, reporting, and conversion tracking (`08` §6.4).
