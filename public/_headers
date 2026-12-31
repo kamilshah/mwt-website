@@ -1,8 +1,10 @@
 # Cloudflare Pages response headers (specs/01 §6, specs/08 §3).
 # Path rules are also applied by scripts/serve-local-preview.mjs so E2E tests see them.
 
+# Google's two addresses are for Analytics (T-125, #182), which loads only on the live domain, once switched on, after a
+# visitor accepts (specs/08 §6). They are Google's documented list without its advertising addresses.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; font-src 'self'; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
@@ -21,10 +23,10 @@
 # service. Every other header stays as on the rest of the site. Both address forms, because only exact paths match.
 /donate/basket
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; font-src 'self'; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://challenges.cloudflare.com https://*.paypal.com https://*.paypalobjects.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com https://*.paypal.com https://*.paypalobjects.com; font-src 'self'; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.paypal.com https://*.paypalobjects.com; frame-src https://challenges.cloudflare.com https://*.paypal.com https://*.paypalobjects.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
 /donate/basket/
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; font-src 'self'; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://challenges.cloudflare.com https://*.paypal.com https://*.paypalobjects.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com https://*.paypal.com https://*.paypalobjects.com; font-src 'self'; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.paypal.com https://*.paypalobjects.com; frame-src https://challenges.cloudflare.com https://*.paypal.com https://*.paypalobjects.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
 
 # Generated, fingerprinted assets can be cached for a long time.
 /_next/static/*

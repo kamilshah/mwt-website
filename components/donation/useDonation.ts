@@ -8,6 +8,7 @@
 //   or a second tab asks for its outcome instead of offering another payment;
 // - an unclear outcome is always "checking".
 import { useEffect, useRef, useState } from 'react';
+import { donationStep } from '@/lib/analytics/google';
 import { loadBasket } from '@/lib/donation/basket';
 import {
   type CheckoutPayload,
@@ -99,6 +100,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
       if (!open?.order || open.order.workRef === step.workRef) forgetOpenOrder(storage());
       submission.current = NO_SUBMISSION;
       if (result === 'paid') {
+        donationStep('donation_paid');
         paid.current();
         return setStep({ name: 'paid', order: step.order });
       }
@@ -155,6 +157,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     setSending(false);
     switch (result.outcome) {
       case 'placed':
+        donationStep('checkout_review');
         return setStep({ name: 'review', order: result.order });
       case 'started':
         return check(result.workRef, null);

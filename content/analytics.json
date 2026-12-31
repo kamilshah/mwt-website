@@ -1,0 +1,5 @@
+{
+  "_source": "Google Analytics 4 (specs/08 §6, REQ-ANALYTICS-001, #182). Off until the privacy check (T-026), the privacy policy wording (#177) and the privacy approval of the finished cookie controls are recorded. measurementId is public, not a secret: the Owner supplies it (G-...). Nothing loads unless enabled is true, the ID is valid, the address is the live domain and the visitor has accepted. Change only through a pull request the Owner approves.",
+  "enabled": false,
+  "measurementId": null
+}

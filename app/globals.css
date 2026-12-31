@@ -1723,3 +1723,49 @@ select[aria-invalid='true'] {
   font-size: 1.125rem;
   font-weight: 700;
 }
+
+/* Cookie choice (T-125): over the bottom of the page, so nothing moves when it appears. */
+.cookie-banner {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 60;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: var(--space-4) 0;
+  background: var(--color-surface);
+  border-top: 3px solid var(--color-primary);
+  box-shadow: var(--shadow-raised);
+}
+
+.cookie-banner h2 {
+  margin: 0 0 var(--space-1);
+  font-size: 1.25rem;
+}
+
+.cookie-banner p {
+  margin: 0 0 var(--space-3);
+}
+
+/* Room to scroll the end of the page, and anything focused, clear of it. */
+html:has(.cookie-banner) {
+  scroll-padding-bottom: 18rem;
+}
+
+body:has(.cookie-banner) {
+  padding-bottom: 18rem;
+}
+
+.footer-button {
+  padding: 0;
+  font: inherit;
+  color: var(--color-on-primary);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.footer-button:hover {
+  color: var(--color-gold-soft);
+  text-decoration: underline;
+}
