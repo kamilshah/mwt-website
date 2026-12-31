@@ -1,0 +1,71 @@
+# T-117 (#254): compare one campaign file with the Google Ads account, and have Google validate it. Changes nothing.
+# Manual only, and only from main. The run waits for the owner's approval in the "google-ads" environment, and proves
+# that gate is real before it signs in to Google: GitHub creates a missing environment with no reviewers.
+# There is no stored Google key. Google trusts only this workflow file on main, started by hand, in this repository and
+# environment (keyless sign-in), and id-token: write is on this one job only. Renaming this file stops sign-in. This log is public: the script prints no account details.
+# The account settings are secrets, not variables, because GitHub prints variables in the log.
+# Setup and use: docs/GOOGLE-ADS-SETUP.md.
+name: Google Ads Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        description: Which Google Ads account to compare with
+        type: choice
+        options: [test, live]
+        default: test
+        required: true
+      file:
+        description: The campaign file's name in integrations/google-ads/campaigns, such as zakat.json
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: google-ads-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: google-ads
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            content
+            integrations/google-ads
+            scripts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # Before any Google sign-in. The owner's ID comes from GitHub, not from a setting.
+      - name: Check the approval gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: node scripts/check-deploy-gates.mjs google-ads
+
+      - name: Compare with the account (changes nothing)
+        env:
+          ADS_ACCOUNT: ${{ github.event.inputs.account }}
+          ADS_FILE: ${{ github.event.inputs.file }}
+          GOOGLE_ADS_WIF_PROVIDER: ${{ secrets.GOOGLE_ADS_WIF_PROVIDER }}
+          GOOGLE_ADS_TEST_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_ADS_TEST_SERVICE_ACCOUNT }}
+          GOOGLE_ADS_TEST_MANAGER_ID: ${{ secrets.GOOGLE_ADS_TEST_MANAGER_ID }}
+          GOOGLE_ADS_TEST_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_TEST_CUSTOMER_ID }}
+          GOOGLE_ADS_LIVE_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_ADS_LIVE_SERVICE_ACCOUNT }}
+          GOOGLE_ADS_LIVE_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_LIVE_CUSTOMER_ID }}
+        run: node scripts/ads-check.mjs

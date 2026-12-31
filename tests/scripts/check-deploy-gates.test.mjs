@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { approvalProblems, checkGates, expectedGates, gateProblems, orderProblems } from '../../scripts/check-deploy-gates.mjs';
+import { approvalProblems, checkGates, expectedAdsGate, expectedGates, gateProblems, orderProblems } from '../../scripts/check-deploy-gates.mjs';
 
 const workflow = readFileSync('.github/workflows/deploy-apps-script.yml', 'utf8');
 const jobs = Object.fromEntries(
@@ -200,5 +200,66 @@ describe('check-deploy-gates.mjs (#135)', () => {
       assert.match(cli.stderr, /could not be checked/);
       assert.match(cli.stderr, expected);
     }
+  });
+});
+
+describe('check-deploy-gates.mjs for the Google Ads check (T-117, #254)', () => {
+  // Called inside each test: Node doesn't count an error thrown in a describe body as a failure.
+  const ads = () => expectedAdsGate({ ownerId: String(OWNER) });
+  const ok = [approval('google-ads', OWNER)];
+  const run = (overrides = {}) =>
+    checkGates({
+      gates: ads(),
+      repository: 'o/r',
+      runId: '7',
+      token: 't',
+      fetchImpl: async (url) => {
+        const path = url.split('/repos/o/r/')[1];
+        if (path.endsWith('deployment-branch-policies')) return Response.json({ branch_policies: overrides.branches ?? MAIN });
+        const body = { 'environments/google-ads': good(user(OWNER)), 'actions/runs/7/approvals': ok, ...overrides }[path];
+        if (body === undefined) assert.fail(`unexpected request: ${path}`);
+        return typeof body === 'number' ? new Response('', { status: body }) : Response.json(body);
+      },
+    });
+
+  it('expects one gate, the owner’s, and needs to know who that is', () => {
+    assert.deepEqual(ads(), [{ name: 'google-ads', job: 'check', reviewerId: OWNER }]);
+    for (const ownerId of [undefined, '', 'a-username', '0']) assert.throws(() => expectedAdsGate({ ownerId }), /owner is not known/);
+  });
+
+  it('accepts the gate only when it is the owner’s, on main, without a bypass, and approved in this run', async () => {
+    assert.deepEqual(await run(), []);
+    const refused = [
+      [{ 'environments/google-ads': 404 }, /not set up/],
+      [{ 'environments/google-ads': { protection_rules: [], deployment_branch_policy: null, can_admins_bypass: true } }, /no required reviewers[\s\S]*administrators can bypass[\s\S]*main branch/],
+      [{ 'environments/google-ads': good(user(3)) }, /not exactly the expected person/],
+      [{ 'environments/google-ads': good(user(OWNER), user(3)) }, /not exactly the expected person/],
+      [{ 'environments/google-ads': { ...good(user(OWNER)), can_admins_bypass: true } }, /administrators can bypass/],
+      [{ branches: [...MAIN, { name: '*' }] }, /main branch/],
+      [{ 'actions/runs/7/approvals': [] }, /no approval is recorded/],
+      [{ 'actions/runs/7/approvals': 404 }, /no approval is recorded/],
+      [{ 'actions/runs/7/approvals': [approval('google-ads', 3)] }, /someone other than the expected person/],
+      [{ 'actions/runs/7/approvals': [approval('google-ads', OWNER, 'rejected')] }, /no approval is recorded/],
+      [{ 'actions/runs/7/approvals': [...ok, approval('production', OWNER)] }, /not for exactly one of the expected gates/],
+    ];
+    for (const [overrides, expected] of refused) assert.match((await run(overrides)).join('\n'), expected);
+    await assert.rejects(run({ 'environments/google-ads': 403 }), /403/);
+  });
+
+  it('refuses a re-run, an unknown owner and an unknown gate set, and never changes which gates Gift Aid needs', () => {
+    const settings = { PATH: process.env.PATH, GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '7', GITHUB_RUN_ATTEMPT: '1', OWNER_ID: '2' };
+    const cli = (args, env) => spawnSync(process.execPath, ['scripts/check-deploy-gates.mjs', ...args], { encoding: 'utf8', env: { ...settings, ...env } });
+    for (const [args, env, expected] of [
+      [['google-ads'], { GITHUB_RUN_ATTEMPT: '2' }, /re-run/],
+      [['google-ads'], { OWNER_ID: '' }, /owner is not known/],
+      [['other'], {}, /gates to check are not known/],
+      [['google-ads', 'x'], {}, /gates to check are not known/],
+      [[], {}, /GIFTAID_TREASURER_GITHUB_ID/],
+    ]) {
+      const { status, stderr } = cli(args, env);
+      assert.equal(status, 1);
+      assert.match(stderr, expected);
+    }
+    assert.match(jobs['gift-aid'], /run: node scripts\/check-deploy-gates\.mjs$/m);
   });
 });
