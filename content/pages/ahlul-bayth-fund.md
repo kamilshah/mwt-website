@@ -10,7 +10,7 @@ As Syed families cannot receive Zakat or regular Sadaqah, we’ve established a 
 
 ## Our mission
 
-The Messenger of Allah ﷺ said: “I advice you to be kind to my Ahlul-Bayt for verily I will dispute you about them on the day of Judgment, and whoever I dispute him shall enter the Fire.”
+The Messenger of Allah ﷺ said: “I advise you to be kind to my Ahlul-Bayt for verily I will dispute you about them on the day of Judgment, and whoever I dispute him shall enter the Fire.”
 
 ## The family of the Prophet Muhammad ﷺ
 
