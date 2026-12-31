@@ -839,6 +839,7 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
       assertPausedCreate(url, { ...request(), mutateOperations: plan(real, null, CUSTOMER).operations.map((o) => o.request) });
     });
 
+    const targeting = (body, field) => body.mutateOperations.map((o) => o.campaignCriterionOperation?.create).find((c) => c?.[field]);
     const other = res('campaigns', 1);
     const bad = {
       'an update': (b) => b.mutateOperations.push({ campaignOperation: { update: { resourceName: other, status: 'PAUSED' }, updateMask: 'status' } }),
@@ -866,16 +867,47 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
       'a shared bidding strategy': (b) => { item(b, 'campaign').create.biddingStrategy = res('biddingStrategies', 8); },
       'a campaign group': (b) => { item(b, 'campaign').create.campaignGroup = res('campaignGroups', 8); },
       'another budget field': (b) => { item(b, 'campaignBudget').create.totalAmountMicros = '1'; },
+      // The meaning of each targeting item (the Owner's second Checker, F1 on #261).
+      'a location that is excluded': (b) => { targeting(b, 'location').negative = true; },
+      'a language that is excluded': (b) => { targeting(b, 'language').negative = true; },
+      'a location with no place': (b) => { targeting(b, 'location').location = {}; },
+      'a location that is not one of Google’s': (b) => { targeting(b, 'location').location.geoTargetConstant = 'United Kingdom'; },
+      'a language that is not one of Google’s': (b) => { targeting(b, 'language').language.languageConstant = 'English'; },
+      'a location marked as a language': (b) => { targeting(b, 'location').type = 'LANGUAGE'; },
+      'a language marked as a location': (b) => { targeting(b, 'language').type = 'LOCATION'; },
+      'a location with a language in it': (b) => { targeting(b, 'location').language = { languageConstant: 'languageConstants/1000' }; },
+      'an unexpected targeting field': (b) => { targeting(b, 'location').bidModifier = 2; },
+      'an unexpected field inside a location': (b) => { targeting(b, 'location').location.other = 'x'; },
+      'a campaign keyword that is not negative': (b) => { targeting(b, 'keyword').negative = false; },
+      'a campaign keyword with no "negative"': (b) => { delete targeting(b, 'keyword').negative; },
+      'a negative keyword with no text': (b) => { targeting(b, 'keyword').keyword.text = ' '; },
+      'a negative keyword with another match type': (b) => { targeting(b, 'keyword').keyword.matchType = 'UNKNOWN'; },
+      'an ad group keyword that is negative': (b) => { item(b, 'adGroupCriterion').create.negative = true; },
+      'an ad group keyword with no text': (b) => { delete item(b, 'adGroupCriterion').create.keyword.text; },
+      'an ad group keyword with empty text': (b) => { item(b, 'adGroupCriterion').create.keyword.text = ''; },
+      'an ad group keyword with no match type': (b) => { delete item(b, 'adGroupCriterion').create.keyword.matchType; },
+      'an ad group keyword with another match type': (b) => { item(b, 'adGroupCriterion').create.keyword.matchType = 'phrase'; },
+      'an ad group keyword with its own bid': (b) => { item(b, 'adGroupCriterion').create.cpcBidMicros = '1'; },
+      'another kind of ad group': (b) => { item(b, 'adGroup').create.type = 'DISPLAY_STANDARD'; },
+      'an ad group with its own bid': (b) => { item(b, 'adGroup').create.cpcBidMicros = '1'; },
+      'another kind of ad': (b) => { const { ad } = item(b, 'adGroupAd').create; delete ad.responsiveSearchAd; ad.imageAd = {}; },
+      'an asset linked as another kind': (b) => { item(b, 'campaignAsset').create.fieldType = 'CALLOUT'; },
       'two kinds of change in one step': (b) => { b.mutateOperations[0].campaignOperation = { create: {} }; },
       'partial failure switched on': (b) => { b.partialFailure = true; },
       'validate-only left on': (b) => { b.validateOnly = true; },
       'another setting': (b) => { b.responseContentType = 'MUTABLE_RESOURCE'; },
     };
     for (const [name, change] of Object.entries(bad)) {
-      it(`refuses ${name}`, () => {
+      it(`refuses ${name}, and sends nothing`, async () => {
         const body = request();
         change(body);
+        assert.notDeepEqual(body, request(), 'the fault changes the request');
         assert.throws(() => assertPausedCreate(url, body), /more than create one paused campaign/);
+        // The same through the client that sends. It sets validateOnly and partialFailure itself, so only items matter here.
+        const { mutateOperations } = body;
+        if (JSON.stringify(mutateOperations) === JSON.stringify(request().mutateOperations)) return;
+        const creator = adsCreator({ customerId: CUSTOMER, token: 'x', fetchImpl: () => assert.fail('a request was sent') });
+        await assert.rejects(creator.create(mutateOperations), /more than create one paused campaign/);
       });
     }
 
