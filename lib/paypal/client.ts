@@ -3,7 +3,7 @@
 //   "live" AND PAYPAL_LIVE_APPROVED is "true" (an owner-only switch). Any other combination of those two settings is
 //   a configuration error, and no call is made to PayPal at all.
 // - Credentials and tokens never leave this module: they are not logged, returned or put in error values.
-// - Every failure is one of five fixed categories. From PayPal's error body only its own codes are taken (the issue, the
+// - Every failure is one of five fixed categories. From PayPal's error body only a listed code is taken (the issue or the
 //   error name and the debug ID), and only `onFailure` gets them (T-120). The rest of the body is dropped.
 // - fetch is injected, so tests run without a network. Relative imports only.
 //
@@ -13,6 +13,7 @@
 // capture return the first result instead of acting twice.
 
 import type { OrderToCreate, PaymentProvider, ProviderResult } from '../donation/paymentProvider.ts';
+import { DEBUG_ID_RE, paypalCode } from '../donation/paypalScript.ts';
 import { penceToValue } from '../donation/pricing.ts';
 import { type FailureCategory, isOrderId, paypalRequestId } from '../donation/workflow.ts';
 import { assessCapture } from './verify.ts';
@@ -93,16 +94,13 @@ function categorise(status: number): FailureCategory {
   return 'rejected';
 }
 
-/**
- * PayPal's codes in an error answer. Only their form is checked here, because this code moves without the site's lists
- * (T-108): whoever keeps them must check them against a list first, as lib/telemetry/store.ts does.
- */
+/** PayPal's code in an error answer, only as one from the fixed list ('paypal-other' for any other word), and its reference. */
 function errorCodes(body: unknown, header: string | null): Pick<PayPalCallFailure, 'issue' | 'debugId'> {
   const { name, error, details, debug_id } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const issue = Array.isArray(details) ? (details[0] as { issue?: unknown } | null)?.issue : undefined;
-  const code = [issue, name, error].find((v): v is string => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_]{1,63}$/.test(v));
-  const debugId = [debug_id, header].find((v): v is string => typeof v === 'string' && /^[A-Za-z0-9]{8,40}$/.test(v));
-  return { issue: code ?? null, debugId: debugId ?? null };
+  const word = [issue, name, error].find((v): v is string => typeof v === 'string' && v !== '');
+  const debugId = [debug_id, header].find((v): v is string => typeof v === 'string' && DEBUG_ID_RE.test(v));
+  return { issue: word === undefined ? null : paypalCode(word), debugId: debugId ?? null };
 }
 
 /** PayPal purchase-unit body: one line per fund (sku = the Treasurer's fund code) plus the contribution line. */

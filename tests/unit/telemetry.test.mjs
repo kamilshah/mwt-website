@@ -285,7 +285,10 @@ describe('PayPal’s codes (T-120)', () => {
       const { db, events } = database();
       const mail = gmail();
       await observed('capture', { request: new Request(`${TRIAL}/api/donate/capture`), env: { TELEMETRY_DB: db, ...MAIL_ENV } }, async (observe) => {
-        await createPayPalClient(PAYPAL_ENV, async (url) => (url.includes('oauth2') ? { ok: true, status: 200, json: async () => ({ access_token: 'a' }) } : { ok: false, status: 422, json: async () => body, headers: new Headers({ 'paypal-debug-id': 'AliceSmith' }) }), { onFailure: observe.paypal }).value.captureOrder(REF, 'ORDER1');
+        await createPayPalClient(PAYPAL_ENV, async (url) => (url.includes('oauth2') ? { ok: true, status: 200, json: async () => ({ access_token: 'a' }) } : { ok: false, status: 422, json: async () => body, headers: new Headers({ 'paypal-debug-id': 'AliceSmith' }) }), { onFailure: (failure) => {
+          assert.deepEqual([failure.issue, failure.debugId], ['paypal-other', null], 'nothing else leaves the PayPal client');
+          observe.paypal(failure);
+        } }).value.captureOrder(REF, 'ORDER1');
         return new Response();
       }, { fetch: mail.fetch });
       assert.deepEqual(events().map((e) => [e.code, e.debug_id]), [['paypal-other', null]]);
@@ -298,7 +301,7 @@ describe('PayPal’s codes (T-120)', () => {
     const cases = [
       [{ token: true, reply: () => ({ ok: false, status: 401, json: async () => ({ error: 'invalid_client' }), headers: new Headers({ 'paypal-debug-id': 'abcdef1234567' }) }) }, { step: 'token', failure: 'misconfigured', status: 401, issue: 'invalid_client', debugId: 'abcdef1234567' }],
       [{ reply: () => ({ ok: false, status: 500, json: async () => JSON.parse('<html>') }) }, { step: 'get order', failure: 'unavailable', status: 500, issue: null, debugId: null }],
-      [{ reply: () => ({ ok: false, status: 400, json: async () => ({ name: 'two words', details: [null], debug_id: 'a b' }) }) }, { step: 'get order', failure: 'rejected', status: 400, issue: null, debugId: null }],
+      [{ reply: () => ({ ok: false, status: 400, json: async () => ({ name: 'two words', details: [null], debug_id: 'a b' }) }) }, { step: 'get order', failure: 'rejected', status: 400, issue: 'paypal-other', debugId: null }],
       [{ reply: () => Promise.reject(new Error('down')) }, { step: 'get order', failure: 'unavailable', status: null, issue: null, debugId: null }],
     ];
     for (const [answer, expected] of cases) {
