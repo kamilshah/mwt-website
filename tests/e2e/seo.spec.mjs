@@ -24,6 +24,18 @@ test.describe('SEO (REQ-SEO-001)', () => {
     for (const u of urls) expect(u).toMatch(/^https:\/\/mercywelfaretrust\.com\/(.*\/)?$/);
   });
 
+  test('every kind of page links the tab icon and the home-screen icon, and both are served (T-121)', async ({ page, request }) => {
+    for (const path of ['/', '/donate/', '/donate/basket/', `/product/${funds[0].slug}/`, '/privacy-policy/']) {
+      await page.goto(path);
+      for (const rel of ['icon', 'apple-touch-icon']) {
+        const href = await page.locator(`link[rel="${rel}"]`).getAttribute('href');
+        const res = await request.get(new URL(href, page.url()).pathname);
+        expect(res.status(), `${rel} on ${path}`).toBe(200);
+        expect(res.headers()['content-type']).toBe('image/png');
+      }
+    }
+  });
+
   test('every sitemap page has a unique title, its own canonical, Open Graph and the NGO JSON-LD', async ({ page, request }) => {
     const urls = await sitemapUrls(request);
     const titles = new Set();

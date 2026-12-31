@@ -73,5 +73,6 @@ Focus states, motion preferences, form errors, WCAG 2.2 AA checklist.
 | Asset | File | Served at | Notes |
 |---|---|---|---|
 | Charity logo | `public/images/mwt-logo.png` | `/images/mwt-logo.png` | Stored locally; originally `https://mercywelfaretrust.com/wp-content/uploads/2025/05/MWT-1.png` (do not hotlink). Used by header/footer (`next/image`) and as JSON-LD `logo` (`https://mercywelfaretrust.com/images/mwt-logo.png`). Intrinsic size 1290 × 953 px (PNG, transparent background) |
-| Favicon | `[TBD]` | | |
+| Browser tab icon | `app/icon.png` | `/icon.png` | The tree and hand from the middle of the charity logo, 96 × 96 px, transparent corners. The logo's lettering can't be read at tab size (T-121, #266). Next.js adds the link to every page |
+| Phone home-screen icon | `app/apple-icon.png` | `/apple-icon.png` | The whole round logo on white, 180 × 180 px (T-121, #266) |
 | Social (Open Graph) image | `[TBD]` | | |
