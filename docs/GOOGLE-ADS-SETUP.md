@@ -1,6 +1,6 @@
 # Google Ads campaigns: check and create, setup and use (T-117, T-119)
 
-**Status:** the check is built, and it passed on a Google Ads **test** account on 31 December 2026 (results on #254). The setup then moved to another Google Cloud project. The test account check passed again there the same day. On the **live** account, sign-in and reading work, but a full check has not passed yet: Google refused the validation step for lack of access (§5). **Creating** a campaign (§8) is built, and has not been run on either account yet.
+**Status:** the check is built, and it passed on a Google Ads **test** account and then on the **live** account on 31 December 2026 (results on #254). **Creating** a campaign (§8) is built, and has not been run on either account yet.
 
 ## 1. What it does
 - **Campaign files** live in `integrations/google-ads/campaigns/`, one for each campaign. `npm run ads:check` checks them without any network, and `npm test` does the same for the files in the repository.
@@ -148,7 +148,7 @@ A test account is free and never shows ads.
 2. In it, choose **Accounts → Create new account**. Set its currency to the one in the campaign file (the currency can't be changed later).
 3. In the test manager account, open **Admin → Access and security → +** and add the **test** service account's address with **Standard** access.
 
-**Which access level.** Use **Standard** for a check, even though nothing is changed. With **Read only** the tool can sign in and read, but Google refuses the validation step with `ACTION_NOT_PERMITTED` (31 December 2026, on both accounts). Two live checks at about the time of the change to Standard were refused in the same way (#254). An earlier run seemed to show that Read only was enough, but it started about a minute after the change, when Google was probably still using the old level.
+**Which access level.** Use **Standard** for a check, even though nothing is changed. With **Read only** the tool can sign in and read, but Google refuses the validation step with `ACTION_NOT_PERMITTED` (31 December 2026, on both accounts). Two live checks at about the time of the change to Standard were refused in the same way, and one about six hours later passed (#254). An earlier run seemed to show that Read only was enough, but it started about a minute after the change, when Google was probably still using the old level.
 - **Test service account:** Standard. It must never be added to the live account.
 - **Live service account:** Read only. Raise it to Standard for a run, then set it back (Owner, 31 December 2026).
 - **A change of level is not immediate.** Wait before you approve a run. If a run says `ACTION_NOT_PERMITTED` soon after a change, wait longer and start a new one. If it keeps saying so, the access level may not be the cause: stop, and record it on #254.
@@ -157,7 +157,7 @@ A test account is free and never shows ads.
 
 ## 6. First runs
 1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `action: check`, `account: test`, and a file name such as `zakat-sadaqah.json`. Read the campaign on the run's page, then approve it. **Passed on 31 December 2026,** on the earlier Google Cloud project and again on the current one. Repeat this step after a change to the sign-in, the Google Cloud project or the API version.
-2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**), and add the two live secrets (§4). Raise it to **Standard**, run with `action: check` and `account: live`, then set it back to **Read only** (§5).
+2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**), and add the two live secrets (§4). Raise it to **Standard**, run with `action: check` and `account: live`, then set it back to **Read only** (§5). **Passed on 31 December 2026.**
 
 The run refuses to use a live account as the test one, or the other way round.
 
