@@ -81,6 +81,11 @@ describe('giving guides migrated from the old site (specs/02)', () => {
     assert.ok(read('kaffarah').includes('(Qur’an 2:160)'));
     assert.ok(read('lillah').includes('(Sahih Muslim)'));
   });
+  it('keep the T-118 language corrections, and leave the quoted Hadith as migrated until a scholar reviews it', () => {
+    const guides = ['ahlul-bayth-fund', 'fidiyah', 'lillah'].map(read).join('\n');
+    assert.doesNotMatch(guides, /fulfill|nutritional meals|scholarship program |the prophet Muhammad|importance in respecting|ensure to reference/);
+    assert.ok(read('ahlul-bayth-fund').includes('“I advice you to be kind to my Ahlul-Bayt'), 'changing the Hadith needs scholarly approval (R5)');
+  });
   it('publish the Ahlul Bayt page (named beneficiaries) only with a consent reference (CEO, 2026-12-02)', () => {
     const page = read('ahlul-bayth-fund');
     assert.match(page, /^names_real_people: true$/m);
