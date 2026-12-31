@@ -3,6 +3,7 @@
 // accepted. It changes nothing: scripts/lib/ads-client.mjs can only read, or validate.
 //
 //   node scripts/ads-check.mjs --files   checks every campaign file, without network access (part of `npm run check`)
+//   node scripts/ads-check.mjs --show    shows one campaign file for the person who approves the run; no secrets or network
 //   node scripts/ads-check.mjs           compares one file with the account; run by .github/workflows/google-ads-check.yml
 //
 // THE OUTPUT IS PUBLIC. It may hold only: values from the campaign file (already public), fixed messages, counts of
@@ -258,7 +259,7 @@ export function describeError(error, operations) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The two commands
+// The three commands
 
 /** The settings for the chosen account. The two sets never stand in for each other. */
 export function readSettings(env) {
@@ -274,6 +275,40 @@ export function readSettings(env) {
     requestUrl: env.ACTIONS_ID_TOKEN_REQUEST_URL,
     requestToken: env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
   };
+}
+
+/** Everything in one campaign file, for the person who approves the run. No account, secret or network is used. */
+export function showFile(env, dir) {
+  const { live, file: name } = readSettings(env);
+  const file = readCampaign(name, dir);
+  const keyword = (k) => `  - ${say(k.text)} (${k.match})`;
+  const { strategy, maxCpc } = file.bidding;
+  const lines = [
+    `To be approved: compare ${name} with the ${live ? 'LIVE' : 'test'} Google Ads account.`,
+    'Approving changes nothing in the account and publishes nothing. A new campaign is always proposed as paused.',
+    '',
+    `Campaign: ${file.name}`,
+    `Daily budget: ${file.budget.currency} ${file.budget.dailyAmount.toFixed(2)}`,
+    `Bidding: ${strategy}${maxCpc === undefined ? ', with no limit on the price of a click' : `, at most ${file.budget.currency} ${maxCpc.toFixed(2)} a click`}`,
+    `Shown on: Google Search${file.searchPartners ? ' and its search partners' : ' only'}`,
+    `Locations: ${file.locations.join(', ')}`,
+    `Languages: ${file.languages.join(', ')}`,
+    `EU political advertising: ${file.euPoliticalAds ? 'yes' : 'no'}`,
+  ];
+  for (const group of file.adGroups) {
+    lines.push('', `AD GROUP: ${group.name}`, `Keywords (${group.keywords.length}):`, ...group.keywords.map(keyword));
+    group.ads.forEach((ad, i) => {
+      const path = [ad.path1, ad.path2].filter(Boolean).map((p) => `/${p}`).join('');
+      lines.push(`Ad ${i + 1}, which opens ${ad.url}${path ? ` and shows the path ${path}` : ''}`);
+      lines.push(`  Headlines (${ad.headlines.length}):`, ...ad.headlines.map((h) => `  - ${h}`));
+      lines.push(`  Descriptions (${ad.descriptions.length}):`, ...ad.descriptions.map((d) => `  - ${d}`));
+    });
+  }
+  lines.push('', `SITELINKS (${file.sitelinks.length})`);
+  for (const s of file.sitelinks) lines.push(`  - ${s.text}${s.description1 === undefined ? '' : `: ${s.description1} / ${s.description2}`}`, `    opens ${s.url}`);
+  lines.push('', `CALLOUTS (${file.callouts.length})`, ...file.callouts.map((c) => `  - ${c}`));
+  lines.push('', `NEVER SHOWN FOR (${file.negativeKeywords.length})`, ...file.negativeKeywords.map(keyword));
+  return { ok: true, lines };
 }
 
 /** Compares one file with the account. Returns { ok, lines }. Throws AdsError or CampaignError if it can't finish. */
@@ -338,7 +373,9 @@ export function checkFiles(dir = CAMPAIGN_DIR) {
 export async function main(args, env, { print = console.log, ...options } = {}) {
   let result;
   try {
-    result = args[0] === '--files' ? checkFiles(options.dir) : await checkAccount(env, options);
+    if (args[0] === '--files') result = checkFiles(options.dir);
+    else if (args[0] === '--show') result = showFile(env, options.dir);
+    else result = await checkAccount(env, options);
   } catch (error) {
     const problems = error instanceof CampaignError ? error.problems : [error instanceof AdsError ? error.message : 'an unexpected error (the details are not shown, because this log is public)'];
     result = { ok: false, lines: ['The check could not be completed. Nothing was changed.', ...problems.map((p) => `- ${p}`)] };

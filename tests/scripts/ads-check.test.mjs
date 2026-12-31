@@ -597,3 +597,54 @@ describe('failures and Google’s errors (REQ-ADS-001)', () => {
     assert.equal(readFileSync(summary, 'utf8'), `~~~text\n${lines.join('\n')}\n~~~\n`);
   });
 });
+
+describe('showing the campaign before approval (REQ-ADS-001)', () => {
+  const show = async (file, env = {}) => {
+    const lines = [];
+    const summary = path.join(folder({}), 'summary.md');
+    const fetchImpl = () => assert.fail('nothing may be sent');
+    // No Google setting is given: this step must work without any.
+    const code = await main(['--show'], { ADS_ACCOUNT: 'test', ADS_FILE: 'test.json', GITHUB_STEP_SUMMARY: summary, ...env }, { fetchImpl, dir: folder({ 'test.json': file }), print: (l) => lines.push(l) });
+    return { code, text: lines.join('\n'), summary: readFileSync(summary, 'utf8') };
+  };
+
+  it('shows every value in the file, on the run’s page as well as in the log, without a secret or a request', async () => {
+    const file = campaign({ negativeKeywords: [{ text: 'jobs', match: 'phrase' }, { text: 'free courses', match: 'exact' }] });
+    const { code, text, summary } = await show(file);
+    assert.equal(code, 0);
+    assert.equal(summary, `~~~text\n${text}\n~~~\n`);
+    const values = (v) => (typeof v === 'string' ? [v] : v !== null && typeof v === 'object' ? Object.values(v).flatMap(values) : []);
+    assert.ok(values(file).length > 20);
+    for (const value of values(file)) assert.ok(text.includes(value), value);
+    assert.match(text, /^Daily budget: USD 10\.50$/m);
+    assert.match(text, /^Bidding: maximize-clicks, at most USD 2\.00 a click$/m);
+    assert.match(text, /^Shown on: Google Search only$/m);
+    assert.match(text, /^EU political advertising: no$/m);
+  });
+
+  it('says plainly which account is meant, and that approving changes nothing', async () => {
+    assert.match((await show(campaign())).text, /^To be approved: compare test\.json with the test Google Ads account\.\nApproving changes nothing/);
+    assert.match((await show(campaign(), { ADS_ACCOUNT: 'live' })).text, /^To be approved: compare test\.json with the LIVE Google Ads account\.\n/);
+  });
+
+  it('shows settings that are easy to miss: no click limit, search partners and political ads', async () => {
+    const { text } = await show(campaign({ bidding: { strategy: 'maximize-clicks' }, searchPartners: true, euPoliticalAds: true }));
+    assert.match(text, /^Bidding: maximize-clicks, with no limit on the price of a click$/m);
+    assert.match(text, /^Shown on: Google Search and its search partners$/m);
+    assert.match(text, /^EU political advertising: yes$/m);
+  });
+
+  it('fails, so that no approval is asked for, on a bad file, file name or account', async () => {
+    for (const [file, env, expected] of [
+      [campaign({ callouts: ['x'.repeat(26)] }), {}, /callout 1: is 26 characters/],
+      [campaign(), { ADS_FILE: 'other.json' }, /there is no such file/],
+      [campaign(), { ADS_FILE: '../PRIVATE' }, /the file name must be/],
+      [campaign(), { ADS_ACCOUNT: 'both' }, /must be "test" or "live"/],
+    ]) {
+      const { code, text } = await show(file, env);
+      assert.equal(code, 1);
+      assert.match(text, expected);
+      assert.doesNotMatch(text, /To be approved|PRIVATE/);
+    }
+  });
+});

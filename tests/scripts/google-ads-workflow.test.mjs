@@ -9,20 +9,34 @@ const DIR = '.github/workflows';
 const workflow = readFileSync(`${DIR}/${FILE}`, 'utf8');
 const guide = readFileSync('docs/GOOGLE-ADS-SETUP.md', 'utf8');
 const [before, jobs] = workflow.split('\njobs:\n');
-const steps = jobs.split(/\n {6}- name: /).slice(1);
+const job = (name) => new RegExp(`(?:^|\\n)  ${name}:\\n([\\s\\S]*?)(?=\\n  (?:#|[a-z])|$)`).exec(jobs)?.[1] ?? '';
+const [preview, check] = [job('preview'), job('check')];
+const stepsOf = (text) => text.split(/\n {6}- name: /).slice(1);
+const steps = stepsOf(check);
 const step = (name) => steps.findIndex((s) => s.startsWith(name));
 
 describe('Google Ads Check workflow (REQ-ADS-001)', () => {
   it('starts only by hand, and only from main', () => {
     const on = /\non:\n([\s\S]*?)\npermissions:/.exec(workflow)[1];
     assert.deepEqual([...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ['workflow_dispatch']);
-    assert.match(jobs, /^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
+    for (const text of [preview, check]) assert.match(text, /^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
   });
 
-  it('has one job, in the google-ads environment, that never carries on past a failed step', () => {
-    assert.deepEqual([...jobs.matchAll(/^ {2}([a-z][a-z-]*):$/gm)].map((m) => m[1]), ['check']);
-    assert.match(jobs, /^ {4}environment: google-ads$/m);
+  it('shows the campaign first, then checks it in the google-ads environment, and never carries on past a failure', () => {
+    assert.deepEqual([...jobs.matchAll(/^ {2}([a-z][a-z-]*):$/gm)].map((m) => m[1]), ['preview', 'check']);
+    assert.match(check, /^ {4}needs: preview$/m);
+    assert.match(check, /^ {4}environment: google-ads$/m);
     assert.doesNotMatch(workflow, /continue-on-error|always\(\)|failure\(\)|cancelled\(\)/);
+  });
+
+  it('shows the campaign without an environment, a secret, a sign-in or any other permission', () => {
+    assert.doesNotMatch(preview, /environment:|secrets\.|vars\.|id-token|github\.token/);
+    assert.match(preview, /^ {4}permissions:\n {6}contents: read\n {4}steps:$/m);
+    assert.match(stepsOf(preview).at(-1), /run: node scripts\/ads-check\.mjs --show$/m);
+    // The same inputs reach both jobs, so what is shown is what is checked.
+    const inputs = (text) => text.match(/^ {10}ADS_[A-Z]+: .*$/gm);
+    assert.equal(inputs(preview).length, 2);
+    assert.deepEqual(inputs(preview), inputs(check));
   });
 
   it('checks the approval gate before anything that can sign in, with no secrets in reach', () => {
@@ -36,7 +50,7 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
 
   it('gives id-token: write to this one job, and no other permission to write', () => {
     assert.match(before, /^permissions: \{\}$/m);
-    assert.match(jobs, /^ {4}permissions:\n {6}actions: read\n {6}contents: read\n {6}id-token: write\n {4}steps:$/m);
+    assert.match(check, /^ {4}permissions:\n {6}actions: read\n {6}contents: read\n {6}id-token: write\n {4}steps:$/m);
     const holders = readdirSync(DIR).filter((f) => /id-token/.test(readFileSync(`${DIR}/${f}`, 'utf8').replace(/^\s*#.*$/gm, '')));
     assert.deepEqual(holders, [FILE]);
   });

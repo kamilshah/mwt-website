@@ -6,6 +6,7 @@
 # The account settings are secrets, not variables, because GitHub prints variables in the log.
 # Setup and use: docs/GOOGLE-ADS-SETUP.md.
 name: Google Ads Check
+run-name: Google Ads Check, ${{ inputs.file }} against the ${{ inputs.account }} account
 
 on:
   workflow_dispatch:
@@ -27,7 +28,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Shows the whole campaign on the run's page before the owner is asked to approve. It has no environment, secrets or
+  # sign-in. A bad file or name stops the run here, before any approval.
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            content
+            integrations/google-ads
+            scripts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Show the campaign to be approved
+        env:
+          ADS_ACCOUNT: ${{ github.event.inputs.account }}
+          ADS_FILE: ${{ github.event.inputs.file }}
+        run: node scripts/ads-check.mjs --show
+
   check:
+    needs: preview
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

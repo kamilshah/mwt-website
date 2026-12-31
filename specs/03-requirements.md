@@ -137,7 +137,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - Recipients: the `REPORT_RECIPIENTS` script property inside the spreadsheet, never in the repository.
   - Contact enquiries are never counted or reported here. The weekly enquiry report (T-013) is withdrawn and its code removed, with no activation step (#133).
 
-### REQ-ADS-001 – Check Google Ads campaign files (owner, 2026-12-30, #254; T-117; built, not yet run against Google)
+### REQ-ADS-001 – Check Google Ads campaign files (owner, 2026-12-30, #254; T-117; built, and passed on a test account on 2026-12-31; not yet run on the live account)
 - **Story:** As the Owner, I want to compare a campaign file in this repository with our Google Ads account and have Google validate it, so that I can see exactly what would change before anything is published.
 - **Acceptance criteria:**
   - **The file.** Given a campaign file, when `npm run check` runs, then it is checked without network access: every field, Google's length limits, and every link, whose host must be exactly the canonical domain over HTTPS. A file can't set a status.
@@ -145,7 +145,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - **Nothing changes.** Given any run, then only searches and validate-only requests are sent to Google Ads.
   - **Public log.** The output holds only the file's own values, fixed messages, counts of the file's items and Google's error codes. It never shows a value, name or number from the account, or Google's own text.
   - **Failures.** Given a missing setting, a refusal, a timeout or a partial answer, then the run fails and says so.
-  - **Approval.** The workflow is manual and runs from `main` only. Before it signs in, it proves that the `google-ads` environment has the Owner as its only reviewer, is limited to `main`, can't be bypassed, and was approved by the Owner in that run.
+  - **Approval.** The workflow is manual and runs from `main` only. Before the Owner is asked to approve, a first job with no secrets or sign-in shows the whole campaign file and the chosen account on the run's page (owner, 2026-12-31). Before it signs in, it proves that the `google-ads` environment has the Owner as its only reviewer, is limited to `main`, can't be bypassed, and was approved by the Owner in that run.
   - **Sign-in.** Keyless. Google trusts only this workflow file on `main`, started by hand, in this repository (by numeric ID) and that environment. It refuses any other workflow, even one on `main` that names the environment. The test and live accounts have separate service accounts and settings, and a run stops if the account is the other kind.
   - **Privacy.** No donor data, performance, billing or user details are read.
 - **Order of proof:** a recorded run on a Google Ads test account comes before the live account is connected (`docs/GOOGLE-ADS-SETUP.md` §6).
