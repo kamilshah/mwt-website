@@ -6,9 +6,9 @@ import { DatabaseSync } from 'node:sqlite';
 const SCHEMA = 'integrations/cloudflare-d1/donation-store/0001_temporary_details.sql';
 
 /** `fail.next` makes the next matching call throw: 'before' it runs, or 'after' it has taken effect. */
-export function localD1() {
+export function localD1(schema = SCHEMA) {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(SCHEMA, 'utf8'));
+  sqlite.exec(readFileSync(schema, 'utf8'));
   const fail = { next: null, match: /./ };
   const guarded = async (sql, work) => {
     const mode = fail.match.test(sql) ? fail.next : null;

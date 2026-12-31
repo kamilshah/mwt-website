@@ -197,7 +197,7 @@ Built and tested with a mocked PayPal only. **Not configured:** the functions an
   - Get order.
   - Capture: `PayPal-Request-Id` set to `DW-…-capture`, with `Prefer: return=representation`.
   - Webhook signature verification: the event is sent back to PayPal byte for byte.
-- **Failures:** each one is one of `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. PayPal's error bodies, tokens and credentials are never logged or returned.
+- **Failures:** each one is one of `timeout`, `unavailable`, `rejected`, `invalid-response` or `misconfigured`. PayPal's tokens and credentials are never logged or returned. From an error body only PayPal's own codes are taken (the issue and the debug ID), and only the trial site's telemetry keeps them (T-120, `docs/TELEMETRY.md`).
 
 ### Verification (`lib/paypal/verify.ts`)
 A payment is **paid** only when all of these hold:
@@ -223,7 +223,7 @@ The actual PayPal charge (`paypal_fee`) is read separately from the donor's cont
 | `POST /api/donate/webhook` (`functions/api/donate/webhook.ts`) | Verifies the signature with PayPal first. An unverified event gets 400 and is not processed. If PayPal can't be asked, or the item is busy, the answer is 503 so PayPal sends the event again. `PAYMENT.CAPTURE.COMPLETED` reconciles the item named by `custom_id` with GET order and the same checks; it never captures, and a replay is a no-op. It checks earlier payments even while `onlinePayment` is off (owner, 2026-12-28, #161; `specs/04` §3). Other event types get 200 and are ignored. |
 | `GET /api/donate/config` (`functions/api/donate/config.ts`) | Gives the basket page PayPal's public client ID, so it can load the buttons (T-105, #197). 503 unless `onlinePayment` is true and PayPal's settings are valid. Never returns the secret, the webhook ID or the mode. |
 
-- **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details.
+- **Logs:** fixed labels and status codes only. They never include baskets, tokens, PayPal bodies or donor details. Cloudflare doesn't store them; on the trial site they are normally kept for under 30 days, with donation references (T-120, `docs/TELEMETRY.md`).
 - **Rate limiting:** apply a Cloudflare rate-limiting rule to `/api/donate/*` as for the forms. The approved approach is decided in #134; the rule is planned.
 - **PayPal's script in the browser** (`lib/donation/paypalScript.ts`, `components/donation/usePayPalScript.ts`; T-105): loaded on the basket page only, and only while online payment is on (`specs/09` §7). If it can't be loaded within 15 seconds, the donor is told and offered bank transfer.
 - **Connections (T-106):** `connectedLedger` and `connectedStore` in `lib/donation/http.ts` make the connections from the Cloudflare settings. A missing or malformed setting means no connection.

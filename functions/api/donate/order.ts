@@ -25,8 +25,9 @@ import { type WorkItem, newWorkItem, orderMaySend } from '../../../lib/donation/
 import { DECLARATION_VERSION } from '../../../lib/giftaid/declaration.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient, paypalConfig } from '../../../lib/paypal/client.ts';
 import { SITE_NAME } from '../../../lib/site.ts';
+import { type Observer, type TelemetryEnv, observed } from '../../../lib/telemetry/store.ts';
 
-export type DonateEnv = PayPalEnv & DonationScriptEnv & StoreEnv & {
+export type DonateEnv = PayPalEnv & DonationScriptEnv & StoreEnv & TelemetryEnv & {
   /** Cloudflare Turnstile secret key. Required: without it no order is created. */
   TURNSTILE_SECRET_KEY?: string;
 };
@@ -38,6 +39,8 @@ export type OrderDeps = {
   now: () => number;
   settings: PricingSettings;
   catalogue: Catalogue;
+  /** What telemetry is told (T-120). The endpoint works the same without it. */
+  observe?: Observer;
 };
 
 const ALLOWED_KEYS = new Set<string>(['lines', 'contribution', 'currency', 'turnstileToken', ...CHECKOUT_FIELDS]);
@@ -58,7 +61,10 @@ export const defaultOrderDeps = (): OrderDeps => ({
 
 export async function handleOrder(request: Request, env: DonateEnv, overrides: Partial<OrderDeps> = {}): Promise<Response> {
   const deps = { ...defaultOrderDeps(), ...overrides };
-  const log = (event: string, status?: number) => logEvent('order', event, status);
+  const log = (event: string, status?: number) => {
+    logEvent('order', event, status);
+    deps.observe?.log(event, status);
+  };
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
   if (!sameOrigin(request)) {
     log('rejected: cross-origin', 403);
@@ -118,7 +124,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
     return rejected ? json(403, { ok: false, code: 'verification', error: VERIFY_AGAIN }) : json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
 
-  const client = createPayPalClient(env, deps.fetch);
+  const client = createPayPalClient(env, deps.fetch, { onFailure: deps.observe?.paypal });
   if (!client.ok) {
     log('not configured: paypal', 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
@@ -128,6 +134,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   const { order } = priced;
   const ref = await submissionRefs(checkout.input.submissionId, order);
   const { workRef } = ref;
+  deps.observe?.donation(workRef);
   let item: WorkItem;
   try {
     ({ item } = await ledger.create(newWorkItem({ ...ref, amountPence: order.totalPence, now: deps.now() })));
@@ -233,4 +240,4 @@ function created(workRef: string, orderId: string, order: PricedOrder): Response
   });
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: DonateEnv }) => handleOrder(request, env);
+export const onRequestPost = (context: { request: Request; env: DonateEnv }) => observed('order', context, (observe) => handleOrder(context.request, context.env, { observe }));

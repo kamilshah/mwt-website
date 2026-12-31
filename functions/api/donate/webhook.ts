@@ -12,14 +12,17 @@ import { type LedgerFor, connectedLedger, json, logEvent, platformFetch, readJso
 import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, type WebhookHeaders, createPayPalClient } from '../../../lib/paypal/client.ts';
+import { type Observer, type TelemetryEnv, observed } from '../../../lib/telemetry/store.ts';
 
-export type WebhookEnv = PayPalEnv & DonationScriptEnv;
+export type WebhookEnv = PayPalEnv & DonationScriptEnv & TelemetryEnv;
 
 export type WebhookDeps = {
   fetch: PayPalFetch;
   ledgerFor: LedgerFor<WebhookEnv>;
   now: () => number;
   random: () => string;
+  /** What telemetry is told (T-120). The endpoint works the same without it. */
+  observe?: Observer;
 };
 
 /** PayPal's webhook events are a few kilobytes; anything far larger is not one. */
@@ -48,7 +51,10 @@ const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === '
 
 export async function handleWebhook(request: Request, env: WebhookEnv, overrides: Partial<WebhookDeps> = {}): Promise<Response> {
   const deps = { ...defaultWebhookDeps(), ...overrides };
-  const log = (event: string, status?: number) => logEvent('webhook', event, status);
+  const log = (event: string, status?: number) => {
+    logEvent('webhook', event, status);
+    deps.observe?.log(event, status);
+  };
   if (request.method !== 'POST') return json(405, { ok: false });
 
   let event: Record<string, unknown> | null;
@@ -67,7 +73,7 @@ export async function handleWebhook(request: Request, env: WebhookEnv, overrides
     return json(400, { ok: false });
   }
 
-  const client = createPayPalClient(env, deps.fetch);
+  const client = createPayPalClient(env, deps.fetch, { onFailure: deps.observe?.paypal });
   const ledger = deps.ledgerFor(env, deps.fetch, deps.now);
   if (!client.ok || !env.PAYPAL_WEBHOOK_ID || !ledger) {
     log(`not configured: ${!client.ok || !env.PAYPAL_WEBHOOK_ID ? 'paypal' : 'ledger'}`, 503);
@@ -94,6 +100,7 @@ export async function handleWebhook(request: Request, env: WebhookEnv, overrides
     log('ignored: no work reference', 200);
     return json(200, { ok: true });
   }
+  deps.observe?.donation(workRef);
   const related = rec(rec(resource?.supplementary_data)?.related_ids)?.order_id;
 
   let outcome: SettleOutcome;
@@ -122,4 +129,4 @@ export async function handleWebhook(request: Request, env: WebhookEnv, overrides
   return json(200, { ok: true });
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: WebhookEnv }) => handleWebhook(request, env);
+export const onRequestPost = (context: { request: Request; env: WebhookEnv }) => observed('webhook', context, (observe) => handleWebhook(context.request, context.env, { observe }));

@@ -13,8 +13,9 @@ import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
 import { SITE_NAME } from '../../../lib/site.ts';
+import { type Observer, type TelemetryEnv, observed } from '../../../lib/telemetry/store.ts';
 
-export type CaptureEnv = PayPalEnv & DonationScriptEnv & StoreEnv;
+export type CaptureEnv = PayPalEnv & DonationScriptEnv & StoreEnv & TelemetryEnv;
 
 export type CaptureDeps = {
   fetch: PayPalFetch;
@@ -25,6 +26,8 @@ export type CaptureDeps = {
   random: () => string;
   /** The normal online-payment switch (content/checkout.json). Off: this endpoint never calls PayPal. */
   onlinePayment: boolean;
+  /** What telemetry is told (T-120). The endpoint works the same without it. */
+  observe?: Observer;
 };
 
 const ORDER_ID_RE = /^[A-Z0-9-]{1,64}$/i;
@@ -53,7 +56,10 @@ export const defaultCaptureDeps = (): CaptureDeps => ({
 
 export async function handleCapture(request: Request, env: CaptureEnv, overrides: Partial<CaptureDeps> = {}): Promise<Response> {
   const deps = { ...defaultCaptureDeps(), ...overrides };
-  const log = (event: string, status?: number) => logEvent('capture', event, status);
+  const log = (event: string, status?: number) => {
+    logEvent('capture', event, status);
+    deps.observe?.log(event, status);
+  };
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
   if (!sameOrigin(request)) {
     log('rejected: cross-origin', 403);
@@ -76,6 +82,8 @@ export async function handleCapture(request: Request, env: CaptureEnv, overrides
     return json(400, { ok: false, code: 'bad-request', error: 'We could not read the request. Please try again.' });
   }
 
+  deps.observe?.donation(body.workRef);
+
   const ledger = deps.ledgerFor(env, deps.fetch, deps.now);
   // Taking money needs both switches (specs/04 §3): online payment here, and PayPal's live mode in createPayPalClient.
   // Nor is money taken while the store that holds the donor's details isn't set up: the gift couldn't be recorded.
@@ -90,7 +98,7 @@ export async function handleCapture(request: Request, env: CaptureEnv, overrides
     log(off, 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
   }
-  const client = createPayPalClient(env, deps.fetch);
+  const client = createPayPalClient(env, deps.fetch, { onFailure: deps.observe?.paypal });
   if (!ledger || !client.ok) {
     log(`not configured: ${!ledger ? 'ledger' : 'paypal'}`, 503);
     return json(503, { ok: false, code: 'unavailable', error: UNAVAILABLE });
@@ -116,4 +124,4 @@ export async function handleCapture(request: Request, env: CaptureEnv, overrides
   return json(status, outcome === 'captured' ? { ...reply, workRef: body.workRef } : reply);
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: CaptureEnv }) => handleCapture(request, env);
+export const onRequestPost = (context: { request: Request; env: CaptureEnv }) => observed('capture', context, (observe) => handleCapture(context.request, context.env, { observe }));

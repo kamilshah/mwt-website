@@ -43,7 +43,8 @@ describe('GET /api/donate/config (T-105)', () => {
   });
 
   it('in the repository as it is today, answers with sandbox settings and refuses without any, as previews and the live site have none (T-109)', async () => {
-    assert.equal((await captureLogs(() => onRequestGet({ env: ENV }))).result.status, 200);
-    assert.equal((await captureLogs(() => onRequestGet({ env: {} }))).result.status, 503);
+    const request = new Request('https://mwt-website-test.pages.dev/api/donate/config');
+    assert.equal((await captureLogs(() => onRequestGet({ request, env: ENV }))).result.status, 200);
+    assert.equal((await captureLogs(() => onRequestGet({ request, env: {} }))).result.status, 503);
   });
 });

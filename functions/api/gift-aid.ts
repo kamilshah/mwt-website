@@ -16,8 +16,10 @@ import type { SheetEnv } from '../../lib/contact/sheet.ts';
 import { type GiftAidSheetEnv, giftAidSheetConfigured, saveDeclaration } from '../../lib/giftaid/sheet.ts';
 import { declared, normaliseGiftAid, validateGiftAid } from '../../lib/giftaid/validate.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
+import { type Observer, type TelemetryEnv, observed } from '../../lib/telemetry/store.ts';
 
 export type GiftAidEnv = GmailEnv &
+  TelemetryEnv &
   GiftAidSheetEnv &
   /** The failure-events webhook (T-035); never used for declarations. */
   SheetEnv & {
@@ -48,7 +50,7 @@ function json(status: number, body: unknown): Response {
 }
 
 /** Only status codes and fixed labels are ever logged. */
-function logEvent(event: string, status?: number) {
+function writeLog(event: string, status?: number) {
   console.error(`[gift-aid] ${event}${status === undefined ? '' : ` (status ${status})`}`);
 }
 
@@ -73,7 +75,12 @@ export async function handleGiftAid(
   env: GiftAidEnv,
   fetchImpl: Fetch = fetch as unknown as Fetch,
   now: () => Date = () => new Date(),
+  observe?: Observer,
 ): Promise<Response> {
+  const logEvent = (event: string, status?: number) => {
+    writeLog(event, status);
+    observe?.log(event, status); // T-120
+  };
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
 
   const origin = request.headers.get('origin');
@@ -163,4 +170,4 @@ export async function handleGiftAid(
   return json(200, { ok: true, reference: saved.id, confirmationSent });
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: GiftAidEnv }) => handleGiftAid(request, env);
+export const onRequestPost = (context: { request: Request; env: GiftAidEnv }) => observed('gift-aid', context, (observe) => handleGiftAid(context.request, context.env, undefined, undefined, observe));
