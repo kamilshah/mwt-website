@@ -117,7 +117,10 @@ export async function startJourney(page) {
     await j.toReview();
     await j.press('PayPal: approve');
   };
-  j.expectPaid = () => expect(j.heading('Thank you. Your donation has been paid.')).toBeVisible({ timeout: 15_000 });
+  j.expectPaid = async () => {
+    await expect(j.heading('Thank you. Your donation has been paid.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/^Your donation reference is DW-[0-9a-f]{16}\./)).toBeVisible();
+  };
 
   /** PayPal's own message that it took the payment. */
   j.notify = async () => {

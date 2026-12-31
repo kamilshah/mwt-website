@@ -116,6 +116,8 @@ export function orderBody(workRef: string, order: OrderToCreate) {
       {
         reference_id: workRef,
         custom_id: workRef,
+        // Shown to the donor in PayPal's emails and history, and to the charity, so either can quote it (T-125).
+        invoice_id: workRef,
         amount: { ...money(order.totalPence), breakdown: { item_total: money(order.totalPence) } },
         items,
       },

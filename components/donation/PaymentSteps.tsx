@@ -13,6 +13,13 @@ import type { PayPalState } from './usePayPalScript';
 
 export const ContactLink = () => <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
+/** The reference the charity can find this donation by (T-125): the receipt, PayPal and the donations Sheet hold it too. */
+const DonationReference = ({ workRef }: { workRef: string }) => (
+  <p>
+    Your donation reference is <strong>{workRef}</strong>. Please quote it if you contact us about this donation.
+  </p>
+);
+
 const BANK = (
   <>
     give by <Link href="/bank-transfer/">bank transfer or standing order</Link>
@@ -48,6 +55,7 @@ export function PaymentNotice({ notice }: { notice: Notice | null }) {
   return notice ? (
     <div ref={box} tabIndex={-1} className="note checkout__notice" data-notice={notice.kind}>
       <p>{NOTICES[notice.kind]}</p>
+      {notice.kind === 'not-found' && notice.workRef ? <DonationReference workRef={notice.workRef} /> : null}
     </div>
   ) : null;
 }
@@ -118,7 +126,7 @@ export function PayPalFailed() {
   );
 }
 
-export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () => void }) {
+export function PaymentChecking({ workRef, asking, onAsk }: { workRef: string; asking: boolean; onAsk: () => void }) {
   const heading = useFocus<HTMLHeadingElement>(true);
   return (
     <section className="card checkout" aria-labelledby="checking-heading">
@@ -137,6 +145,7 @@ export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () 
           </button>
         </p>
       )}
+      <DonationReference workRef={workRef} />
       <p className="note">
         For help, email <ContactLink />.
       </p>
@@ -144,7 +153,7 @@ export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () 
   );
 }
 
-export function PaymentPaid({ order }: { order: PlacedOrder | null }) {
+export function PaymentPaid({ workRef, order }: { workRef: string; order: PlacedOrder | null }) {
   const heading = useFocus<HTMLHeadingElement>(true);
   return (
     <section className="card checkout" aria-labelledby="paid-heading">
@@ -152,6 +161,7 @@ export function PaymentPaid({ order }: { order: PlacedOrder | null }) {
         Thank you. Your donation has been paid.
       </h2>
       {order ? <Totals totals={order.totals} /> : null}
+      <DonationReference workRef={workRef} />
       <p>We will email your receipt to you. If it doesn’t arrive, email <ContactLink />.</p>
       <p>
         <Link href="/donate/">Back to our funds</Link>

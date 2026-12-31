@@ -27,15 +27,15 @@ import { report } from '@/lib/telemetry/browser';
 
 /** Why the donor is back at the form, or still at the PayPal step. */
 export type NoticeKind = 'verify-again' | 'unavailable' | 'renew' | 'basket' | 'cancelled' | 'paypal-problem' | 'declined' | 'not-completed' | 'not-found' | 'resumed';
-/** A new object each time, so the same message twice is announced twice. */
-export type Notice = { kind: NoticeKind };
+/** A new object each time, so the same message twice is announced twice. `workRef`: the payment it is about, once approved. */
+export type Notice = { kind: NoticeKind; workRef?: string };
 
 export type Step =
   | { name: 'form' }
   | { name: 'review'; order: PlacedOrder }
   /** tries: questions asked so far. The page asks by itself until its waits run out; then the donor can ask. */
   | { name: 'checking'; workRef: string; order: PlacedOrder | null; tries: number }
-  | { name: 'paid'; order: PlacedOrder | null };
+  | { name: 'paid'; workRef: string; order: PlacedOrder | null };
 
 /** The wait before each question about one payment. The server settles anything longer without this page. */
 export const ASK_AFTER_MS = [0, 2_000, 4_000, 8_000, 15_000, 30_000, 60_000];
@@ -100,9 +100,9 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
       submission.current = NO_SUBMISSION;
       if (result === 'paid') {
         paid.current();
-        return setStep({ name: 'paid', order: step.order });
+        return setStep({ name: 'paid', workRef: step.workRef, order: step.order });
       }
-      setNotice({ kind: result });
+      setNotice({ kind: result, workRef: step.workRef });
       setStep({ name: 'form' });
     }, ASK_AFTER_MS[step.tries]);
     return () => {

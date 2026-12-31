@@ -99,6 +99,7 @@ describe('PayPal client calls', () => {
     const unit = body.purchase_units[0];
     assert.equal(body.purchase_units.length, 1);
     assert.equal(unit.custom_id, WORK_REF);
+    assert.equal(unit.invoice_id, WORK_REF, 'the donor sees the donation reference in PayPal (T-125)');
     assert.deepEqual(unit.amount, { currency_code: 'GBP', value: '35.70', breakdown: { item_total: { currency_code: 'GBP', value: '35.70' } } });
     assert.deepEqual(
       unit.items.map((i) => [i.name, i.sku, i.unit_amount.value, i.unit_amount.currency_code, i.quantity]),

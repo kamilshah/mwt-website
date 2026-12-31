@@ -294,6 +294,7 @@ describe('paying (T-104)', () => {
     expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF }]);
     expect(heading('We’re checking your payment')).toHaveFocus();
     expect(screen.getByText('Please don’t pay again.')).toBeInTheDocument();
+    expect(screen.getByText(WORK_REF).closest('p')).toHaveTextContent(`Your donation reference is ${WORK_REF}.`);
     expect(basket()).toHaveLength(1);
     expect(JSON.parse(window.localStorage.getItem(APPROVED_KEY)!)).toEqual({ workRef: WORK_REF, at: expect.any(Number) });
   });
@@ -303,6 +304,7 @@ describe('paying (T-104)', () => {
     await approve();
     expect(heading('Thank you. Your donation has been paid.')).toHaveFocus();
     expect(screen.getByText('£40.84')).toBeInTheDocument();
+    expect(screen.getByText(WORK_REF)).toBeInTheDocument();
     expect(screen.getByText(/We will email your receipt/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/receipt (has been|was) sent|have sent/i);
     expect(basket()).toEqual([]);
@@ -346,6 +348,7 @@ describe('paying (T-104)', () => {
     await toReview();
     await approve();
     expect(screen.getByText(message).closest('div')).toHaveFocus();
+    expect(screen.queryAllByText(WORK_REF)).toHaveLength(code === 'not-found' ? 1 : 0);
     act(() => paypal[0].onError()); // a late report from PayPal's script doesn't replace the outcome
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByLabelText('First name')).toHaveValue('Token-Alpha');
@@ -416,6 +419,7 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     expect(captures().slice(before).map((c) => c.body)).toEqual([{ workRef: WORK_REF }]);
     await wait(ASK_AFTER_MS[1]);
     expect(heading(/^Thank you/)).toBeInTheDocument();
+    expect(screen.getByText(WORK_REF)).toBeInTheDocument();
     expect(basket()).toEqual([]);
     expect(orders()).toHaveLength(1);
   });

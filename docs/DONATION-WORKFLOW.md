@@ -20,6 +20,21 @@ A work item has an opaque reference (`DW-` plus 16 hex characters) and three ind
 - **Abandoned steps:** a stage left `in-progress` is listed as due. While its worker holds the lease it is skipped; once the lease has expired (the worker died), the processor looks it up before repeating anything (#165).
 - **Audit:** every change adds an entry (time, event, `system` or `owner`, and for a manual resolution its fixed reason code). A repeated event that changes nothing adds none, except the owner's request to retry a stage, which is recorded every time.
 
+## Tracing a donation (T-125)
+One reference follows a donation everywhere: `DW-` plus 16 characters, called the **donation reference**.
+
+| Where | How it appears |
+|---|---|
+| The donor's screen | On the "paid" page and while a payment is being checked, with a request to quote it |
+| The receipt email | "Donation reference", first in the details |
+| PayPal | The invoice ID, which the donor sees too, and the custom ID |
+| The donations Sheet | "Donation reference" in the `Donations` tab, and "Work reference" in `Workflow` |
+| The Gift Aid Sheet | "Online donation reference" |
+
+To look one up, use **Donation recovery → Find a donation** in the donations Sheet (`docs/DONATION-RECOVERY.md`). Donations made before T-125 have no invoice ID in PayPal; their custom ID holds the reference.
+
+**A donor's own PayPal transaction ID isn't the charity's.** PayPal gives each side its own. Ask the donor for the invoice ID or the reference on the receipt.
+
 ## What is stored where
 - **Work items (operational metadata):** references, amounts, states, attempt counts and times. **No** donor name, email, phone, address or declaration, ever.
 - **Temporary donor payload:** the details needed to record the donation and send the receipt. It is held **encrypted in Cloudflare D1** (owner, OD-3 on #150, 2026-12-23; this replaces the earlier plan to use the charity's Google Workspace), referenced from the work item by `payloadRef`. It holds as few fields as possible, has a fixed expiry, and is removed only once nothing still needs it (`payloadRemovable`): for a captured payment, once recording and receipt are both settled; for a failed or cancelled payment, once its failed/abandoned record is confirmed or the owner has resolved it (audited). Until then the item stays active and isn't complete. It is never a permanent donor record, and is never written to logs, alerts, audit entries, analytics, URLs or CI. The store and its guarded deletion are built and tested against a local database (T-102, #194, see "The encrypted temporary store"). Checkout saves to it before PayPal is asked for anything (T-097, #189). What remains in D1's recovery history must be evidenced on the trial site (#201) before any real donor data is used.
@@ -193,7 +208,7 @@ Built and tested with a mocked PayPal only. **Not configured:** the functions an
 - **Cloudflare settings (names only; values live in Cloudflare, never in the repository):** `PAYPAL_MODE`, `PAYPAL_LIVE_APPROVED`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` and `TURNSTILE_SECRET_KEY`.
 - **Calls:**
   - OAuth client credentials.
-  - Create order: intent CAPTURE, GBP, one purchase unit with an item per fund (the fund code as SKU) plus the contribution line, `custom_id` set to the work reference, and `PayPal-Request-Id` set to `DW-…-create`. It says that a donation has no delivery address (`NO_SHIPPING`, T-122, #267); otherwise PayPal uses the one on the payer's account.
+  - Create order: intent CAPTURE, GBP, one purchase unit with an item per fund (the fund code as SKU) plus the contribution line, `custom_id` and `invoice_id` set to the work reference (PayPal shows the invoice ID to the donor, T-125), and `PayPal-Request-Id` set to `DW-…-create`. It says that a donation has no delivery address (`NO_SHIPPING`, T-122, #267); otherwise PayPal uses the one on the payer's account.
   - Get order.
   - Capture: `PayPal-Request-Id` set to `DW-…-capture`, with `Prefer: return=representation`.
   - Webhook signature verification: the event is sent back to PayPal byte for byte.
