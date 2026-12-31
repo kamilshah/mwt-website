@@ -1,0 +1,199 @@
+{
+  "name": "Causes - Basic",
+  "budget": {
+    "dailyAmount": 129,
+    "currency": "USD"
+  },
+  "bidding": {
+    "strategy": "maximize-clicks"
+  },
+  "searchPartners": false,
+  "languages": [
+    "English"
+  ],
+  "locations": [
+    "United Kingdom"
+  ],
+  "euPoliticalAds": false,
+  "negativeKeywords": [
+    { "text": "calculator", "match": "phrase" },
+    { "text": "meaning", "match": "phrase" },
+    { "text": "definition", "match": "phrase" },
+    { "text": "jobs", "match": "phrase" },
+    { "text": "vacancies", "match": "phrase" },
+    { "text": "volunteer", "match": "phrase" },
+    { "text": "pdf", "match": "phrase" },
+    { "text": "quotes", "match": "phrase" },
+    { "text": "what is", "match": "phrase" },
+    { "text": "apply for zakat", "match": "phrase" },
+    { "text": "receive zakat", "match": "phrase" },
+    { "text": "islamic relief", "match": "phrase" },
+    { "text": "muslim aid", "match": "phrase" },
+    { "text": "muslim hands", "match": "phrase" },
+    { "text": "human appeal", "match": "phrase" },
+    { "text": "penny appeal", "match": "phrase" },
+    { "text": "national zakat foundation", "match": "phrase" },
+    { "text": "nzf", "match": "phrase" },
+    { "text": "eligible for zakat", "match": "phrase" },
+    { "text": "get zakat", "match": "phrase" },
+    { "text": "zakat help", "match": "phrase" },
+    { "text": "need help", "match": "phrase" },
+    { "text": "salary", "match": "phrase" },
+    { "text": "login", "match": "phrase" },
+    { "text": "sponsor", "match": "phrase" },
+    { "text": "sponsorship", "match": "phrase" },
+    { "text": "adopt", "match": "phrase" },
+    { "text": "adoption", "match": "phrase" },
+    { "text": "foster", "match": "phrase" },
+    { "text": "orphanage", "match": "phrase" },
+    { "text": "film", "match": "phrase" },
+    { "text": "movie", "match": "phrase" },
+    { "text": "inna lillahi", "match": "phrase" },
+    { "text": "inna lillah", "match": "phrase" },
+    { "text": "lillahi", "match": "phrase" },
+    { "text": "dua", "match": "phrase" },
+    { "text": "arabic", "match": "phrase" },
+    { "text": "tv", "match": "phrase" },
+    { "text": "channel", "match": "phrase" },
+    { "text": "centre", "match": "phrase" },
+    { "text": "names", "match": "phrase" },
+    { "text": "books", "match": "phrase" },
+    { "text": "who are", "match": "phrase" },
+    { "text": "hadith", "match": "phrase" }
+  ],
+  "sitelinks": [
+    {
+      "text": "Donate Online",
+      "description1": "Give securely with PayPal",
+      "description2": "Choose the cause you support",
+      "url": "https://mercywelfaretrust.com/donate-2"
+    },
+    {
+      "text": "Gift Aid Your Donation",
+      "description1": "Boost your gift if you pay UK tax",
+      "description2": "Complete a declaration online",
+      "url": "https://mercywelfaretrust.com/gift-aid-form"
+    },
+    {
+      "text": "About Our Charity",
+      "description1": "Who we are and what we do",
+      "description2": "Supporting vulnerable communities",
+      "url": "https://mercywelfaretrust.com/about-us"
+    },
+    {
+      "text": "Pay by Bank Transfer",
+      "description1": "See our bank details",
+      "description2": "Or set up a standing order",
+      "url": "https://mercywelfaretrust.com/bank-transfer"
+    }
+  ],
+  "callouts": [
+    "UK Registered Charity",
+    "Serving the Poor",
+    "Donate by Bank Transfer",
+    "Secure PayPal Donations",
+    "Gift Aid Available"
+  ],
+  "adGroups": [
+    {
+      "name": "Orphans and needy children",
+      "keywords": [
+        { "text": "donate to orphans", "match": "phrase" },
+        { "text": "orphan charity uk", "match": "phrase" },
+        { "text": "help orphans donate", "match": "phrase" },
+        { "text": "muslim orphan charity", "match": "phrase" },
+        { "text": "islamic orphan charity", "match": "phrase" },
+        { "text": "orphan donation online", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Donate to Help Orphans",
+            "Support Orphans Online",
+            "Orphans and Needy Children",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Help Feed a Child",
+            "Help Provide Meals & Clothing",
+            "Give to Our Orphans Fund"
+          ],
+          "descriptions": [
+            "Help orphans and needy children with meals, safe housing, clothing and education.",
+            "Give to our Orphans and Needy Children Fund online. Choose your own amount.",
+            "Your donation helps provide meals, clothing and education for orphans and needy children.",
+            "Donate to a UK registered charity supporting orphans. Pay securely with PayPal."
+          ],
+          "path1": "donate",
+          "path2": "orphans",
+          "url": "https://mercywelfaretrust.com/product/orphans-needy-children-fund"
+        }
+      ]
+    },
+    {
+      "name": "Lillah",
+      "keywords": [
+        { "text": "donate lillah online", "match": "phrase" },
+        { "text": "give lillah online", "match": "phrase" },
+        { "text": "lillah donation uk", "match": "phrase" },
+        { "text": "lillah charity uk", "match": "phrase" },
+        { "text": "lillah donation online", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Donate Lillah Online",
+            "Give Lillah Today",
+            "Lillah Donations UK",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Give Lillah by PayPal",
+            "Choose Your Own Amount",
+            "Lillah by Bank Transfer"
+          ],
+          "descriptions": [
+            "Your Lillah helps us serve the poor. Donate securely through our website.",
+            "Support good causes with your Lillah. Donate online today with Mercy Welfare Trust.",
+            "Choose any amount and give Lillah online with PayPal to a UK registered charity.",
+            "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Lillah today."
+          ],
+          "path1": "donate",
+          "path2": "lillah",
+          "url": "https://mercywelfaretrust.com/product/lillah"
+        }
+      ]
+    },
+    {
+      "name": "Ahlul Bayt Fund",
+      "keywords": [
+        { "text": "ahlul bayt fund", "match": "phrase" },
+        { "text": "donate to syed families", "match": "phrase" },
+        { "text": "help syed families", "match": "phrase" },
+        { "text": "syed families charity", "match": "phrase" },
+        { "text": "sadaat families charity", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Ahlul Bayt Fund",
+            "Support Syed Families",
+            "Donate to the Ahlul Bayt Fund",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Help Syed Families in Need",
+            "Choose Your Own Amount",
+            "Donate Online by PayPal"
+          ],
+          "descriptions": [
+            "Our dedicated fund supports Syed families in times of extreme hardship. Donate online.",
+            "Support Syed families through our dedicated Ahlul Bayt Fund. Donate online today.",
+            "Choose your own amount and give to the Ahlul Bayt Fund online with PayPal.",
+            "Mercy Welfare Trust is a UK registered charity. Support Syed families in need today."
+          ],
+          "path1": "donate",
+          "path2": "ahlul-bayt",
+          "url": "https://mercywelfaretrust.com/product/ahlul-bayth-fund"
+        }
+      ]
+    }
+  ]
+}
