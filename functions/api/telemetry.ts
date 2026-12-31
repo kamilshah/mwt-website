@@ -4,6 +4,7 @@
 // DELETE /api/telemetry removes records past their time and nothing else. It takes no input and tells nothing, so it needs
 // no secret: anyone calling it can only do what is already due.
 import catalogue from '../../content/funds.json' with { type: 'json' };
+import { isTestHost } from '../../lib/contact/environment.ts';
 import { json, readJsonBody, sameOrigin } from '../../lib/donation/http.ts';
 import { BROWSER_EVENTS, parseReport } from '../../lib/telemetry/events.ts';
 import { type TelemetryEnv, removeExpired, saveEvents, telemetryOn } from '../../lib/telemetry/store.ts';
@@ -34,7 +35,12 @@ export async function handleTelemetry(context: Context, save: typeof saveEvents 
 }
 
 export async function handleExpiry({ request, env }: Context, now: number = Date.now()): Promise<Response> {
-  if (!env.TELEMETRY_DB || !telemetryOn(request.url, env)) return json(200, { ok: true, telemetry: 'off' });
+  if (!isTestHost(request.url)) return json(200, { ok: true, telemetry: 'off' });
+  if (!env.TELEMETRY_DB) {
+    // The database may still hold records, so the scheduled run must fail rather than look finished.
+    console.error('[telemetry] old records not removed: no database connected');
+    return json(503, { ok: false });
+  }
   try {
     await removeExpired(env.TELEMETRY_DB, now);
     return json(200, { ok: true, telemetry: 'on' });

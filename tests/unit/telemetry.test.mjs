@@ -204,11 +204,16 @@ describe('limits and alerts (T-120)', () => {
     await save(db, [fault()]);
     assert.deepEqual(await (await expire(db, NOW + 60 * DAY, LIVE)).json(), { ok: true, telemetry: 'off' });
     assert.equal(events().length, 1);
-    assert.deepEqual(await (await onRequestDelete({ request: post({}), env: {} })).json(), { ok: true, telemetry: 'off' });
     db.sqlite.exec('DROP TABLE site_events');
     const [failed, lines] = await quietly(() => expire(db, NOW));
     assert.equal(failed.status, 503);
     assert.deepEqual(lines, ['[telemetry] old records not removed']);
+  });
+
+  it('fails the scheduled clean-up when the trial site has lost its database connection', async () => {
+    const [res, lines] = await quietly(() => onRequestDelete({ request: new Request(`${TRIAL}/api/telemetry`, { method: 'DELETE' }), env: {} }));
+    assert.equal(res.status, 503);
+    assert.deepEqual(lines, ['[telemetry] old records not removed: no database connected']);
   });
 
   it('also removes old events when a new one is saved', async () => {

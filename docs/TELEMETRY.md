@@ -31,11 +31,11 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
   - **Decision:** the Owner approved keeping it, for the trial site only (`specs/constitution.md` §5; [31 December 2026](https://github.com/kamilshah/mwt-website/issues/150#issuecomment-8264966609)).
 - **On the visitor's device:** nothing is stored, no cookie is set, and nobody but this site is contacted.
 - **Its own database,** separate from the one holding encrypted donor details.
-- **Kept for at most 30 days.** Records are removed once they are 29 days old, by *Expire Trial Telemetry* in GitHub Actions, which runs twice a day whether or not anything happens on the site, and also whenever an event is saved.
-  - **If a run fails,** it shows as failed in GitHub Actions. Run it again by hand there.
-  - **GitHub turns scheduled workflows off** in a public repository after 60 days with no activity in it. If that happens while the database exists, turn it on again.
-  - **Cloudflare's own backup** of a D1 database (Time Travel) can restore deleted records for a further 7 days on the free plan and 30 on a paid one. Only people with access to the Cloudflare account can do that.
-  - **When the trial ends, delete the database.**
+- **Kept for at most 30 days, with the two limits below.** Records are removed once they are 29 days old, by *Expire Trial Telemetry* in GitHub Actions, which runs twice a day whether or not anything happens on the site, and also whenever an event is saved.
+  - **If a run fails,** it shows as failed in GitHub Actions. It fails when the site has no database connected or can't reach it, because records could then be left behind. So it also fails until the set-up below is finished. Fix the connection, then run it again by hand.
+  - **GitHub turns scheduled workflows off** in a public repository after 60 days with no activity in it. If that happens while the database exists, turn it on again: until then, records can stay longer than 30 days. The Owner accepted this for the trial (`specs/constitution.md` §5).
+  - **Cloudflare's own backup** of a D1 database (Time Travel) can restore deleted records for a further 7 days on the free plan and 30 on a paid one, which the Owner accepted (`specs/constitution.md` §5). Only people with access to the Cloudflare account can do that.
+  - **When the trial ends, delete the database,** then turn *Expire Trial Telemetry* off in GitHub Actions, or it will keep failing.
 
 ## Limits
 - At most 1,000 server events and 300 browser events an hour, counted separately. A page sends at most 20.
@@ -55,7 +55,7 @@ In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
 2. On the trial site, start a sandbox donation, press the PayPal button and close PayPal's window. The first query below then shows `paypal-opened` and `paypal-cancelled`. If it shows nothing, check step 2 above.
 3. In GitHub, Actions → *Expire Trial Telemetry* → Run workflow. It passes, and says that telemetry is `on`.
 
-**Switching it off:** remove the `TELEMETRY_DB` binding and redeploy.
+**Switching it off:** delete the database, remove the `TELEMETRY_DB` binding, redeploy, and turn *Expire Trial Telemetry* off in GitHub Actions. If you only remove the binding, the records stay and the clean-up fails until you reconnect it.
 
 ## Reading it
 In the database's Console. Times are UTC.

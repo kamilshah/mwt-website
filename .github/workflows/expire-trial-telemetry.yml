@@ -2,6 +2,7 @@ name: Expire Trial Telemetry
 
 # Asks the trial site to remove telemetry records that are past their time (T-120, docs/TELEMETRY.md), so that nothing is
 # kept beyond 30 days even when nobody uses the site. Twice a day, so one missed run doesn't matter.
+# It fails if the site can't reach the database or has no database connected, because records could then be left behind.
 # No secrets and no checkout: the request can only remove what is already due.
 
 on:
