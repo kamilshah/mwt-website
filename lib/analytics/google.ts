@@ -1,4 +1,4 @@
-// T-125 (#182): the only code that talks to Google Analytics. Nothing here runs until the visitor accepts
+// T-126 (#182): the only code that talks to Google Analytics. Nothing here runs until the visitor accepts
 // (lib/analytics/store.ts). What may be sent is fixed: the page's path, campaign tags from a short list, the site a
 // visitor came from, and three donation steps with no details. Never a form value, amount, fund or reference.
 import { CHOICE_DAYS } from './choice.ts';

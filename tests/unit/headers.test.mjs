@@ -17,7 +17,7 @@ describe('public/_headers', () => {
     assert.match(header('/*', 'Strict-Transport-Security'), /max-age=\d+/);
   });
 
-  it('has a strict Content Security Policy that only allows the site, Turnstile and Google Analytics (T-125, #182)', () => {
+  it('has a strict Content Security Policy that only allows the site, Turnstile and Google Analytics (T-126, #182)', () => {
     const csp = header('/*', 'Content-Security-Policy');
     for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) {
       assert.ok(csp.includes(directive), directive);

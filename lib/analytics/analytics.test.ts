@@ -3,7 +3,7 @@ import { CHOICE_DAYS, readChoice, writeChoice } from './choice';
 import { MEASUREMENT_ID, cleanAddress, cleanReferrer, donationStep, isRunning, pageView, startAnalytics, stopAnalytics } from './google';
 import { analyticsId } from './store';
 
-// T-125 (#182, REQ-ANALYTICS-001).
+// T-126 (#182, REQ-ANALYTICS-001).
 const ID = 'G-SYNTHETIC1';
 const DAY = 86_400_000;
 const sent = () => ((window as unknown as { dataLayer?: IArguments[] }).dataLayer ?? []).map((a) => Array.from(a));

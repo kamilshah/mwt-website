@@ -1,4 +1,4 @@
-// T-125 (#182, REQ-ANALYTICS-001): the cookie choice in a real browser. The journey site, a local build with analytics
+// T-126 (#182, REQ-ANALYTICS-001): the cookie choice in a real browser. The journey site, a local build with analytics
 // switched on and a made-up ID, is shown under the live address with the real security policy. Google is stood in for
 // here, and every other outside address is refused, so nothing leaves this computer.
 import AxeBuilder from '@axe-core/playwright';
@@ -32,7 +32,7 @@ const events = (seen) => seen.google.filter((u) => u.includes('/g/collect')).map
 const banner = (page) => page.getByRole('region', { name: 'Analytics cookies' });
 const cookies = async (page) => (await page.context().cookies()).map((c) => c.name);
 
-test.describe('analytics only with consent (T-125)', () => {
+test.describe('analytics only with consent (T-126)', () => {
   // A request still open when a test ends (a picture, or a page fetched ahead) is nobody's failure.
   test.afterEach(({ context }) => context.unrouteAll({ behavior: 'ignoreErrors' }));
 

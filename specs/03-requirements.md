@@ -93,7 +93,7 @@
     - Setup: `docs/TURNSTILE-SETUP.md`.
   - **Monitoring (T-035):** server-side failures send a failure event with no personal data. `/api/health` shows readiness only (`specs/08` §7.0).
 
-### REQ-ANALYTICS-001 – Analytics only with consent (owner, 2026-12-06, #138; #182; T-125; built, switched off)
+### REQ-ANALYTICS-001 – Analytics only with consent (owner, 2026-12-06, #138; #182; T-126; built, switched off)
 - **Story:** As a visitor, I want to choose whether analytics run before any non-essential tracking starts, so that the charity can measure the site and donation journey without tracking me without consent.
 - **Acceptance criteria:**
   - Given a first visit, when a page loads, then no analytics script loads, no analytics cookie is set and no request is made until the visitor accepts. Ignoring the banner is not accepting.

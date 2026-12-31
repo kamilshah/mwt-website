@@ -1,4 +1,4 @@
-// T-125 (#182): the visitor's choice about analytics cookies. It is kept in their own browser, never sent anywhere, and
+// T-126 (#182): the visitor's choice about analytics cookies. It is kept in their own browser, never sent anywhere, and
 // asked for again after six months. Relative imports only.
 export type Choice = 'accepted' | 'declined';
 export const CHOICE_KEY = 'mwt-analytics-choice';

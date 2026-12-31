@@ -1,4 +1,4 @@
-// T-125 (#182): whether analytics is available here, and what the visitor has chosen. The banner, the footer button and
+// T-126 (#182): whether analytics is available here, and what the visitor has chosen. The banner, the footer button and
 // the loader all read this, so they can't disagree.
 import settings from '@/content/analytics.json';
 import { SITE_DOMAIN } from '@/lib/site';

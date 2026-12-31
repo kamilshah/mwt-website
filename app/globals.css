@@ -1724,7 +1724,7 @@ select[aria-invalid='true'] {
   font-weight: 700;
 }
 
-/* Cookie choice (T-125): over the bottom of the page, so nothing moves when it appears. */
+/* Cookie choice (T-126): over the bottom of the page, so nothing moves when it appears. */
 .cookie-banner {
   position: fixed;
   inset: auto 0 0;

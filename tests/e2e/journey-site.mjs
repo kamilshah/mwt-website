@@ -1,7 +1,7 @@
 // T-106 (#198): builds and serves the site that the donation journeys use, on its own port. It is the same code as the
 // real site, with the two settings that switch checkout on (`onlinePayment`, and a made-up key for the verification
 // check) and Google Analytics switched on with a made-up ID, which still does nothing except under the live address
-// (T-125, tests/e2e/analytics.spec.mjs). The copy lives in .next/, so the repository's own settings and build are never touched, and it is never
+// (T-126, tests/e2e/analytics.spec.mjs). The copy lives in .next/, so the repository's own settings and build are never touched, and it is never
 // packaged or deployed.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

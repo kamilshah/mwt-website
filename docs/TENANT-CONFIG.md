@@ -13,7 +13,7 @@
 | Funds: names, slugs, codes, Zakat eligibility, amounts, availability | `content/funds.json` | Tenant data, owned by the Treasurer | **Unchanged:** already data |
 | Fund summaries, photos, galleries | `content/funds/<slug>.md` | Tenant data, editor-owned | Unchanged: already data |
 | Checkout settings: suggested amounts, minimum gift, fee, online payment switch | `content/checkout.json` | Tenant data, owned by the Treasurer | Unchanged: already data. Donation processing isn't touched |
-| Analytics switch and measurement ID | `content/analytics.json` | Tenant data | New with T-125: already data. Off by default |
+| Analytics switch and measurement ID | `content/analytics.json` | Tenant data | New with T-126: already data. Off by default |
 | Page copy: home, About, policies, Gift Aid page and others, plus their page descriptions | `app/**/page.tsx` | Tenant content | **Still in code.** It moves to the CMS (T-060 to T-067), not into configuration |
 | Contact form emails and function error messages | `lib/contact/emailTemplate.ts`, `functions/api/*.ts` | Tenant data | **Contact emails: configuration (T-085, 6 December 2026).** They take the name, website, registration and colours from `content/charity.json` through `lib/notify/brand.ts`. Function error messages are still in code; a follow-up |
 | Gift Aid declaration wording and emails | `lib/giftaid/` | Tenant data with legal weight | **Not touched:** Gift Aid is completed here for MWT first (Q-3). Per-charity wording comes with the platform's Gift Aid work |

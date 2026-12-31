@@ -1,6 +1,6 @@
 'use client';
 
-// T-125 (#182, REQ-ANALYTICS-001): asks before any analytics cookie is set, and loads Google Analytics only after
+// T-126 (#182, REQ-ANALYTICS-001): asks before any analytics cookie is set, and loads Google Analytics only after
 // "Accept". Shows and loads nothing while analytics is switched off (content/analytics.json) or away from the live domain.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
