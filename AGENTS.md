@@ -70,6 +70,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 - **One task per branch and PR.** Title: `T-### short description` (a bug without a task ID: `Bug #N short description`, `docs/engineering/MWT-WORKFLOW.md` §5). Link the spec section(s) and the task ID where there is one; a bug without a task ID links its bug issue (`Refs #N`) and the requirement, spec section or documented behaviour it restores.
 - Every PR must have a green CI run and a preview URL.
 - Content and campaign changes need review by the Treasurer (fund codes) and approval by the CEO before merge to production.
+- **Google Ads campaign files are the exception:** their budget, keywords, wording and links need only the Owner's approval of the exact file (`specs/constitution.md` §5, 31 December 2026). The pages they link to keep the approvals above, and §3 still applies in full.
 - Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
 - Add or update tests with each change; map them to requirement IDs in `specs/10-test-plan.md`. Test layout (`specs/10-test-plan.md` §1): component tests next to the code, `tests/unit/`, `tests/scripts/` (tooling, sensitive), `tests/e2e/` and `tests/trial/` (the deployed trial site, read only); no `.only`, no silent skips, counts from the data.
 
@@ -160,7 +161,7 @@ This repository follows the [Shared Engineering Operating Model](docs/engineerin
   - **T2** (features, UI, content structure) needs one Checker review of the final head.
   - **T3** (docs-only, test-only) needs green checks.
   - Unclear means T1.
-  - Content and campaign changes still need the Treasurer's review (fund codes) and the CEO's approval before production (§6).
+  - Content and campaign changes still need the Treasurer's review (fund codes) and the CEO's approval before production, except Google Ads campaign files, which need only the Owner's (§6).
 - **Evidence.** Every PR description has the evidence block from the PR template. Never claim a check passed unless you ran it and inspected the result.
 - **Review findings.**
   - Act only on findings from the Owner (@kamilshah), the Checker the Owner arranged, or the configured CI reviewers.

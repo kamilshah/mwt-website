@@ -1,6 +1,7 @@
-// T-117: the only code that talks to Google Ads. It signs in without a stored key and can do two things: read, and
-// ask Google to validate changes without making them. There is no way to make a change: every request passes
-// assertHarmless(), which refuses anything else (tests/scripts/ads-check.test.mjs).
+// T-117, T-119: the only code that talks to Google Ads. It signs in without a stored key, and has two clients:
+// - adsClient() can read, and ask Google to validate changes without making them. assertHarmless() refuses anything else.
+// - adsCreator() can do one thing: create one new campaign, paused. assertPausedCreate() refuses anything else.
+// Nothing here can change, switch on or remove something that exists (tests/scripts/ads-check.test.mjs).
 //
 // Nothing from Google's answers is ever put in an error message: they can hold the account number and other account
 // details, and the workflow's log is public. Only AdsError messages, all written here, may be printed.
@@ -20,6 +21,54 @@ export function assertHarmless(url, body) {
   if (path?.[1] === 'search' && Object.keys(body).every((key) => key === 'query' || key === 'pageToken')) return;
   if (path?.[1] === 'mutate' && body.validateOnly === true && body.partialFailure === false) return;
   throw new AdsError('refused to send a request that could change the account');
+}
+
+// The only kinds of item that a new campaign may hold.
+const CREATABLE = ['campaignBudget', 'campaign', 'campaignCriterion', 'adGroup', 'adGroupCriterion', 'adGroupAd', 'asset', 'campaignAsset'];
+
+// The only fields that the campaign and its budget may have, so neither can point at anything else in the account.
+const CAMPAIGN_FIELDS = ['resourceName', 'name', 'status', 'advertisingChannelType', 'campaignBudget', 'networkSettings', 'containsEuPoliticalAdvertising', 'targetSpend', 'maximizeConversions'];
+const BUDGET_FIELDS = ['resourceName', 'amountMicros', 'deliveryMethod', 'explicitlyShared'];
+
+/** Refuses everything except a request that creates one paused campaign, and only things that belong to it. */
+export function assertPausedCreate(url, body) {
+  const need = (ok) => {
+    if (!ok) throw new AdsError('refused to send a request that does more than create one paused campaign');
+  };
+  const customer = /^https:\/\/googleads\.googleapis\.com\/v\d+\/customers\/(\d{10})\/googleAds:mutate$/.exec(url)?.[1];
+  need(customer && isObject(body) && Object.keys(body).sort().join() === 'mutateOperations,partialFailure,validateOnly');
+  need(body.validateOnly === false && body.partialFailure === false && Array.isArray(body.mutateOperations));
+
+  const items = Object.fromEntries(CREATABLE.map((kind) => [kind, []]));
+  for (const operation of body.mutateOperations) {
+    need(isObject(operation) && Object.keys(operation).length === 1);
+    const [[key, action]] = Object.entries(operation);
+    const kind = CREATABLE.find((k) => key === `${k}Operation`);
+    need(kind && isObject(action) && Object.keys(action).join() === 'create' && isObject(action.create));
+    items[kind].push(action.create);
+  }
+  // New things are named with negative numbers, so a name can never be that of something in the account.
+  const names = (kind, collection) => {
+    const all = items[kind].map((item) => item.resourceName);
+    need(all.every((name) => new RegExp(`^customers/${customer}/${collection}/-\\d+$`).test(name)) && new Set(all).size === all.length);
+    return all;
+  };
+  const budgets = names('campaignBudget', 'campaignBudgets');
+  const campaigns = names('campaign', 'campaigns');
+  const groups = names('adGroup', 'adGroups');
+  const assets = names('asset', 'assets');
+  need(budgets.length === 1 && items.campaignBudget[0].explicitlyShared === false);
+  need(campaigns.length === 1 && items.campaign[0].status === 'PAUSED' && items.campaign[0].campaignBudget === budgets[0]);
+  const only = (item, fields) => Object.keys(item).every((field) => fields.includes(field));
+  need(only(items.campaign[0], CAMPAIGN_FIELDS) && only(items.campaignBudget[0], BUDGET_FIELDS));
+  const targeting = (c) => [c.location, c.language, c.negative === true && c.keyword].filter(isObject).length === 1;
+  need(items.campaignCriterion.every((c) => c.campaign === campaigns[0] && targeting(c)));
+  need(items.adGroup.every((g) => g.campaign === campaigns[0]));
+  need(items.adGroupCriterion.every((c) => groups.includes(c.adGroup) && isObject(c.keyword)));
+  need(items.adGroupAd.every((a) => groups.includes(a.adGroup)));
+  need(items.asset.every((a) => [a.sitelinkAsset, a.calloutAsset].filter(isObject).length === 1));
+  need(items.campaignAsset.every((link) => link.campaign === campaigns[0] && assets.includes(link.asset)));
+  need(assets.every((asset) => items.campaignAsset.some((link) => link.asset === asset)));
 }
 
 async function post(fetchImpl, step, url, { headers = {}, body, method = 'POST' }) {
@@ -99,16 +148,26 @@ export function readErrors(data) {
   });
 }
 
-/** A client for one account, with only `search` and `validate`. */
-export function adsClient({ customerId, loginCustomerId, token, fetchImpl = fetch }) {
+/** Sends requests to one account, each only after `guard` has allowed it. */
+function connection({ customerId, loginCustomerId, token, fetchImpl = fetch }, guard) {
   if (!/^\d{10}$/.test(customerId ?? '')) throw new AdsError('the account number setting is missing or is not 10 digits');
   if (loginCustomerId && !/^\d{10}$/.test(loginCustomerId)) throw new AdsError('the manager account number setting is not 10 digits');
   const headers = { Authorization: `Bearer ${token}`, ...(loginCustomerId ? { 'login-customer-id': loginCustomerId } : {}) };
-  const send = (step, action, body) => {
+  return (step, action, body) => {
     const url = `${ADS_HOST}/${API_VERSION}/customers/${customerId}/googleAds:${action}`;
-    assertHarmless(url, body);
+    guard(url, body);
     return post(fetchImpl, step, url, { headers, body });
   };
+}
+
+/** Google's errors, each with the change it points at, if it points at one. */
+const findings = (errors, operations) =>
+  errors.map((e) => (pointsAt(e, operations) ? { code: e.code, operation: e.path[0].index, path: e.path.slice(1) } : { code: e.code, path: [] }));
+const pointsAt = (e, operations) => e.path[0]?.field === 'mutateOperations' && e.path[0].index >= 0 && e.path[0].index < operations.length;
+
+/** A client for one account, with only `search` and `validate`. */
+export function adsClient(options) {
+  const send = connection(options, assertHarmless);
   const refusal = (step, status, data) => {
     const codes = [...new Set((readErrors(data) ?? []).map((e) => e.code))];
     return new AdsError(`${step}: Google refused the request (HTTP ${status}${codes.length ? `, ${codes.join(', ')}` : ''})`);
@@ -143,9 +202,43 @@ export function adsClient({ customerId, loginCustomerId, token, fetchImpl = fetc
         return [];
       }
       // Errors that point at one of the changes are findings about the file. Anything else is a refused request.
-      const located = (e) => e.path[0]?.field === 'mutateOperations' && e.path[0].index >= 0 && e.path[0].index < operations.length;
-      if (status !== 400 || !errors?.some(located)) throw refusal(step, status, data);
-      return errors.map((e) => (located(e) ? { code: e.code, operation: e.path[0].index, path: e.path.slice(1) } : { code: e.code, path: [] }));
+      if (status !== 400 || !errors?.some((e) => pointsAt(e, operations))) throw refusal(step, status, data);
+      return findings(errors, operations);
+    },
+  };
+}
+
+/** A client for one account that can only create one new, paused campaign. */
+export function adsCreator(options) {
+  const send = connection(options, assertPausedCreate);
+  return {
+    /**
+     * Sends the request once, never again. Returns { outcome: 'created' }, { outcome: 'refused', errors }, or
+     * { outcome: 'unknown' } when Google may or may not have acted. Throws only if nothing was sent.
+     */
+    async create(operations) {
+      const body = { mutateOperations: operations, partialFailure: false, validateOnly: false };
+      let answer;
+      let sending;
+      try {
+        sending = send('creation', 'mutate', body); // the guard throws here, before anything is sent
+      } catch (error) {
+        throw error instanceof AdsError ? error : new AdsError('the request could not be prepared');
+      }
+      try {
+        answer = await sending;
+      } catch {
+        return { outcome: 'unknown' };
+      }
+      const { ok, status, data } = answer;
+      if (ok) {
+        const results = data?.mutateOperationResponses;
+        const named = (r) => isObject(r) && Object.values(r).some((v) => typeof v?.resourceName === 'string' && v.resourceName !== '');
+        const complete = !data?.error && !data?.partialFailureError && Array.isArray(results) && results.length === operations.length && results.every(named);
+        return { outcome: complete ? 'created' : 'unknown' };
+      }
+      const errors = readErrors(data);
+      return status >= 400 && status < 500 && errors ? { outcome: 'refused', errors: findings(errors, operations) } : { outcome: 'unknown' };
     },
   };
 }

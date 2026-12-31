@@ -53,6 +53,8 @@ One build serves both sites, so the build-time switches (`TURNSTILE_SITE_KEY`, `
 - set `PRODUCTION_DEPLOY_ENABLED=true` only with separate written approval.
 
 ## 3. Content publishing flow
+This is the flow for website content. Google Ads campaign files follow §4 and `docs/GOOGLE-ADS-SETUP.md`.
+
 Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code check → CEO approval → merge → deploy → revalidate.
 - Campaign media arrives through Google Drive `Campaigns/<slug>/` with alt text and a consent reference (`06-content-model.md` §5).
 - Periodic refresh: the Zakat pages' silver nisab £ value (612.36g × current silver price) is refreshed **monthly** by workflow *Update nisab* (`.github/workflows/update-nisab.yml`, `scripts/update-nisab.mjs`, T-050): on the 1st it reads the silver spot price (api.gold-api.com, US$ per troy ounce) and the ECB US$→£ rate (api.frankfurter.app), both free and keyless, and opens a pull request changing only the £ value, £ per gram and date in `content/funds.json` and the dated sentence in the Zakat guide; a person checks and merges it. It refuses to update (the run fails, nothing changes) if a source answers oddly, silver is outside £0.30–£10/g, or the value moves more than 30%. The value is always shown with its "as of" date; seasonal funds (Ramadan 2027) are reviewed before each season.
@@ -63,8 +65,9 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 ## 4. Approval matrix
 | Change type | Author | Reviewer | Approver |
 |---|---|---|---|
-| Seasonal campaign | Volunteer | Treasurer | CEO |
-| Policy text (100% donation, Gift Aid, privacy) | IT Director | Treasurer | CEO + Trustees |
+| Seasonal campaign (a page on the website) | Volunteer | Treasurer | CEO |
+| Google Ads campaign file (`integrations/google-ads/campaigns/`), including its mentions of the policies below | Builder or Owner | Not required | Owner |
+| Policy text (100% donation, Gift Aid, privacy), except mentions in ads | IT Director | Treasurer | CEO + Trustees |
 | Code/infra | | | IT Director |
 
 ## 5. CI checks
@@ -215,9 +218,9 @@ These are in GitHub → Settings → Secrets and variables → Actions, or a Git
 | `CLASP_CREDENTIALS` | Secret, **in the `apps-script` and `gift-aid-deploy` GitHub environments only**, from two different Google accounts (#135) | `deploy-apps-script.yml` (T-039) | Google sign-in (the `.clasprc.json` contents) of the account that maintains that script. The Gift Aid one is used only after the Treasurer and then, separately, the owner approve (two different people) | IT Director | When that person leaves, and at once if exposed. Revoke at myaccount.google.com → Security → Third-party access | Not created yet (owner action, `docs/APPS-SCRIPT-DEPLOY.md`) |
 | `QUERIES_SCRIPT_ID`, `QUERIES_DEPLOYMENT_ID`, `GIFTAID_SCRIPT_ID`, `GIFTAID_DEPLOYMENT_ID` | Variable, in the `apps-script` (queries) and `gift-aid-deploy` (Gift Aid) environments | `deploy-apps-script.yml` (T-039) | Which Apps Script project and web app deployment to update. Identifiers, not secrets | IT Director | n/a | Not created yet |
 | `GIFTAID_TREASURER_GITHUB_ID` | Variable, in the `gift-aid-deploy` environment | `deploy-apps-script.yml` (#135) | The Treasurer's numeric GitHub account ID. Gift Aid runs stop unless that account is the only reviewer of `gift-aid-treasurer` and approved the run | IT Director | When the Treasurer changes | Not created yet |
-| `GOOGLE_ADS_WIF_PROVIDER` | Secret, **in the `google-ads` GitHub environment only** | `google-ads-check.yml` (T-117) | Which Google trust rule the job signs in through. No key is stored: Google accepts only this workflow, started by hand, in that environment on `main` | Owner | n/a (an identifier). To stop access: `docs/GOOGLE-ADS-SETUP.md` §7 | Not created yet (owner action) |
-| `GOOGLE_ADS_TEST_SERVICE_ACCOUNT`, `GOOGLE_ADS_TEST_MANAGER_ID`, `GOOGLE_ADS_TEST_CUSTOMER_ID` | Secret, in the `google-ads` environment | `google-ads-check.yml` (T-117) | The test service account and the test Google Ads accounts. Identifiers, kept as secrets because GitHub prints variables in public logs | Owner | n/a | Not created yet (owner action) |
-| `GOOGLE_ADS_LIVE_SERVICE_ACCOUNT`, `GOOGLE_ADS_LIVE_CUSTOMER_ID` | Secret, in the `google-ads` environment | `google-ads-check.yml` (T-117) | The live service account and the charity's Google Ads account. Added only after the test-account run passes | Owner | n/a. Remove the service account in Google Ads at once if misused | Not created yet (owner action) |
+| `GOOGLE_ADS_WIF_PROVIDER` | Secret, **in the `google-ads` GitHub environment only** | `google-ads-check.yml` (T-117) | Which Google trust rule the job signs in through. No key is stored: Google accepts only this workflow, started by hand, in that environment on `main` | Owner | n/a (an identifier). To stop access: `docs/GOOGLE-ADS-SETUP.md` §7 | Created by the owner; changed on 2026-12-31 with the Google Cloud project, after the passing test run |
+| `GOOGLE_ADS_TEST_SERVICE_ACCOUNT`, `GOOGLE_ADS_TEST_MANAGER_ID`, `GOOGLE_ADS_TEST_CUSTOMER_ID` | Secret, in the `google-ads` environment | `google-ads-check.yml` (T-117) | The test service account and the test Google Ads accounts. Identifiers, kept as secrets because GitHub prints variables in public logs | Owner | n/a | Created by the owner; the service account changed on 2026-12-31 with the Google Cloud project, after the passing test run |
+| `GOOGLE_ADS_LIVE_SERVICE_ACCOUNT`, `GOOGLE_ADS_LIVE_CUSTOMER_ID` | Secret, in the `google-ads` environment | `google-ads-check.yml` (T-117) | The live service account and the charity's Google Ads account. Added only after the test-account run passes | Owner | n/a. Remove the service account in Google Ads at once if misused | Created by the owner on 2026-12-31 |
 
 **Editor (CMS) access (T-034, checked 2026-12-05):**
 - **Who can edit:** anyone can sign in with GitHub at `/admin/`, but **saving needs write access to this repository**. The editor works through branches and pull requests (`publish_mode: editorial_workflow`; open authoring is off). So the people who can edit are exactly the repository's collaborators with write access. Every change still needs an approved pull request to reach `main`.

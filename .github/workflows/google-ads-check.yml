@@ -1,4 +1,5 @@
 # T-117 (#254): compare one campaign file with the Google Ads account, and have Google validate it. Changes nothing.
+# T-119 (#260): with the action "create", create that campaign, always paused, if the account has none by that name.
 # Manual only, and only from main. The run waits for the owner's approval in the "google-ads" environment, and proves
 # that gate is real before it signs in to Google: GitHub creates a missing environment with no reviewers.
 # There is no stored Google key. Google trusts only this workflow file on main, started by hand, in this repository and
@@ -6,12 +7,19 @@
 # The account settings are secrets, not variables, because GitHub prints variables in the log.
 # Setup and use: docs/GOOGLE-ADS-SETUP.md.
 name: Google Ads Check
+run-name: Google Ads ${{ inputs.action }}, ${{ inputs.file }}, ${{ inputs.account }} account
 
 on:
   workflow_dispatch:
     inputs:
+      action:
+        description: Check the file and change nothing, or create its campaign (always paused)
+        type: choice
+        options: [check, create]
+        default: check
+        required: true
       account:
-        description: Which Google Ads account to compare with
+        description: Which Google Ads account to use
         type: choice
         options: [test, live]
         default: test
@@ -27,7 +35,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Shows the whole campaign on the run's page before the owner is asked to approve. It has no environment, secrets or
+  # sign-in. A bad file or name stops the run here, before any approval.
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            content
+            integrations/google-ads
+            scripts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Show the campaign to be approved
+        env:
+          ADS_ACTION: ${{ github.event.inputs.action }}
+          ADS_ACCOUNT: ${{ github.event.inputs.account }}
+          ADS_FILE: ${{ github.event.inputs.file }}
+        run: node scripts/ads-check.mjs --show
+
   check:
+    needs: preview
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -58,8 +97,10 @@ jobs:
           OWNER_ID: ${{ github.repository_owner_id }}
         run: node scripts/check-deploy-gates.mjs google-ads
 
-      - name: Compare with the account (changes nothing)
+      # A check changes nothing. Only the action "create" can create, and only one new, paused campaign.
+      - name: Check the file, or create its campaign
         env:
+          ADS_ACTION: ${{ github.event.inputs.action }}
           ADS_ACCOUNT: ${{ github.event.inputs.account }}
           ADS_FILE: ${{ github.event.inputs.file }}
           GOOGLE_ADS_WIF_PROVIDER: ${{ secrets.GOOGLE_ADS_WIF_PROVIDER }}
