@@ -4,7 +4,7 @@
 // else from this page. Its script is loaded by usePayPalScript.
 import { useEffect, useRef } from 'react';
 import { report } from '@/lib/telemetry/browser';
-import { describeError } from '@/lib/telemetry/events';
+import { describePayPalError } from '@/lib/telemetry/events';
 
 type Buttons = { render: (el: HTMLElement) => Promise<void>; close?: () => Promise<void> };
 type Options = { createOrder: () => Promise<string>; onApprove: () => Promise<void>; onCancel: () => void; onError: (error?: unknown) => void };
@@ -26,7 +26,7 @@ export default function PayPalButtons({ orderId, workRef, ...handlers }: Props) 
     let approved = false;
     const problem = (error?: unknown) => {
       // Reported even after approval, when the donor isn't told: the cause still matters.
-      if (!gone) report('paypal-error', { ...describeError(error), workRef });
+      if (!gone) report('paypal-error', { ...describePayPalError(error), workRef });
       if (!gone && !approved) latest.current.onError();
     };
     const make = (window as { paypal?: PayPalGlobal }).paypal?.Buttons;

@@ -7,7 +7,7 @@ import { onRequestPost as order } from '../../functions/api/donate/order.ts';
 import { onRequestPost as run } from '../../functions/api/donate/run.ts';
 import { onRequestPost as contact } from '../../functions/api/contact.ts';
 import { createPayPalClient } from '../../lib/paypal/client.ts';
-import { BROWSER_EVENTS, describeError, parseReport } from '../../lib/telemetry/events.ts';
+import { BROWSER_EVENTS, describeError, describePayPalError, parseReport } from '../../lib/telemetry/events.ts';
 import { DAILY_ALERTS, HOURLY_ROWS, KEEP_MS, isProblem, observed, saveEvents } from '../../lib/telemetry/store.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
 import { ENV as PAYPAL_ENV } from '../helpers/fake-paypal.mjs';
@@ -74,7 +74,12 @@ describe('browser reports (T-120)', () => {
     const bad = [
       {}, [], null, 'text', { event: 'paypal-error' }, { ...good, event: 'other' }, { ...good, event: 'toString' }, { ...good, message: 'x' },
       { ...good, code: 'two words' }, { ...good, code: typed }, { ...good, page: `/x?email=${typed}` }, { ...good, page: 'https://example.net/' },
-      { ...good, workRef: 'DW-1' }, { ...good, place: 'app.js' }, { ...good, debugId: 7 },
+      { ...good, workRef: 'DW-1' }, { ...good, place: 'app.js:1:1' }, { ...good, debugId: 7 },
+      // Shaped like a code, but not on the list: names, a phone number's digits, and a field the event doesn't have.
+      ...['Alice', 'JOHN_SMITH', 'Smith', 'SmithError', 'constructor'].map((code) => ({ ...good, code })),
+      ...['alice'.repeat(2), 'alice12345', '1234567890', 'facade'.repeat(2)].map((debugId) => ({ ...good, debugId })),
+      { event: 'script-error', page: '/', code: 'INSTRUMENT_DECLINED' }, { event: 'script-error', page: '/', workRef: REF }, { event: 'paypal-opened', page: '/', code: 'Error' },
+      { event: 'order-unavailable', page: '/', debugId: good.debugId },
     ];
     const { db, events } = database();
     for (const b of bad) {
@@ -86,15 +91,24 @@ describe('browser reports (T-120)', () => {
     for (const event of Object.keys(BROWSER_EVENTS)) assert.ok(parseReport({ event, page: '/' }), event);
   });
 
+  it('keeps a page’s address only when it is a page of this site', async () => {
+    const { db, events } = database();
+    for (const page of ['/john-smith/', '/product/john-smith/', '/donate/john', '/product/zakat/', '/']) {
+      assert.equal((await handleTelemetry({ request: post({ event: 'script-error', page }), env: { TELEMETRY_DB: db } })).status, 204);
+    }
+    assert.deepEqual(events().map((e) => e.page), ['/other', '/other', '/other', '/product/zakat/', '/']);
+  });
+
   it('turns an error into codes and drops its text', () => {
     const typed = 'Typed Name';
     const paypal = new Error(`Order Api response error: {"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"PAYEE_ACCOUNT_RESTRICTED","description":"${typed}"}],"debug_id":"f1234567890ab"}`);
-    assert.deepEqual(describeError(paypal), { code: 'PAYEE_ACCOUNT_RESTRICTED', debugId: 'f1234567890ab' });
+    assert.deepEqual(describePayPalError(paypal), { code: 'PAYEE_ACCOUNT_RESTRICTED', debugId: 'f1234567890ab' });
+    assert.deepEqual(describePayPalError(new Error('{"issue":"JOHN_SMITH"}')), { code: 'paypal-other' });
     const cases = [
       [new Error('Detected popup close'), 'window-closed'], [new Error('Can not open popup window - blocked'), 'window-blocked'], [new TypeError('Failed to fetch'), 'network'],
-      [new TypeError(typed), 'TypeError'], [typed, 'unrecognised'], [undefined, 'unrecognised'], [{ name: typed, message: 5 }, 'unrecognised'],
+      [new TypeError(typed), 'TypeError'], [typed, 'unrecognised'], [undefined, 'unrecognised'], [{ name: 'SmithError' }, 'unrecognised'], [{ name: typed, message: 5 }, 'unrecognised'],
     ];
-    for (const [error, code] of cases) assert.deepEqual(describeError(error), { code });
+    for (const [error, code] of cases) for (const describe of [describeError, describePayPalError]) assert.deepEqual(describe(error), { code });
   });
 });
 
@@ -164,7 +178,7 @@ describe('limits and alerts (T-120)', () => {
 
   it('removes events after 30 days', async () => {
     const { db, events } = database();
-    await save(db, [fault()], { now: NOW - KEEP_MS });
+    await save(db, [fault(), fault({ source: 'browser', area: 'page', event: 'script-error' })], { now: NOW - KEEP_MS });
     await save(db, [fault({ event: 'new error' })]);
     assert.deepEqual(events().map((e) => e.event), ['new error']);
   });
@@ -188,6 +202,9 @@ describe('limits and alerts (T-120)', () => {
     assert.equal(mail.sent.length, 1);
     await save(db, [paypal], { ...options, now: NOW + HOUR });
     assert.equal(mail.sent.length, 2);
+    const parts = [...mail.sent[0].matchAll(/^[A-Za-z0-9+/=\r\n]{40,}$/gm)].map(([b]) => Buffer.from(b, 'base64').toString('utf8'));
+    assert.equal(parts.filter((body) => body.includes('Status: 422')).length, 2, 'the text and HTML parts were read');
+    for (const body of [mail.sent[0], ...parts]) assert.ok(!body.includes(REF), 'the donation reference stays out of emails');
     assert.match(mail.sent[0], /Subject: \[TEST\] Website problem: paypal capture rejected PAYEE_ACCOUNT_RESTRICTED/);
   });
 

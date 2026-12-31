@@ -13,23 +13,28 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 | **Server** | The labels and status codes that the contact, Gift Aid and donation endpoints log, and any crash. The scheduled donation run is included while it is on |
 | **Calls to PayPal that fail** | The step (`token`, `create order`, `get order`, `capture` or `verify webhook`), the status, PayPal's own error code (for example `INSTRUMENT_DECLINED`) and its **debug ID**, which PayPal support asks for |
 | **PayPal in the browser** | The script didn't load (and why), a PayPal button was pressed, PayPal reported an error (its code and debug ID), the payment was approved or cancelled |
-| **The page** | Script errors (kind, file, line and column), content blocked by the security policy, a form or payment that got no answer |
+| **The page** | Script errors (the kind and the page), content blocked by the security policy, a payment that got no answer |
 
 **A fault shown inside PayPal's own window can't always be seen.** That window belongs to PayPal, and the site hears only what PayPal passes on. If PayPal shows its own error page and the donor closes it, the record is `paypal-opened` then `paypal-cancelled`, with the donation's reference and times. Look the reference up in the ledger to find the PayPal order, and check that order in PayPal's own dashboard.
 
 **Not recorded:** errors before the page has finished starting up, page views and visitor numbers. This isn't analytics (`specs/08` §6).
 
 ## Privacy
-- **Never recorded:** names, emails, addresses, amounts, messages, IP addresses, browser details, or the text of any error, because it could repeat something a visitor typed. The server refuses a browser report with anything but the fixed fields (`lib/telemetry/events.ts`).
-- **The donation's reference** (`DW-…`) is recorded. It means nothing by itself, but someone who can open the donations Sheet can match it to a donation.
+- **Never recorded:** names, emails, addresses, amounts, messages, IP addresses, browser details, or the text of any error, because it could repeat something a visitor typed.
+- **Browser reports use fixed lists.** Each event has its own list of codes and fields (`lib/telemetry/events.ts`), and an address that isn't one of the site's pages is kept as `/other`. The two exceptions are hexadecimal references, checked only for their form: PayPal's debug ID and the donation's reference.
+- **The donation's reference** (`DW-…`) is recorded, so these records are **pseudonymous, not anonymous**: someone who can also open the donations Sheet can link one to a donor.
+  - **Why it is needed:** it joins one donation's steps in the browser, on the server and at PayPal, and finds the PayPal order. Times alone can't tell apart two donations made together.
+  - **Who can see it:** people with access to the charity's Cloudflare account. It is never in an alert email.
+  - **How long:** 30 days, as below.
+  - **Decision:** the Owner approved keeping it, for the trial site only ([31 December 2026](https://github.com/kamilshah/mwt-website/issues/150#issuecomment-8264966609)).
 - **On the visitor's device:** nothing is stored, no cookie is set, and nobody but this site is contacted.
 - **Its own database,** separate from the one holding encrypted donor details.
-- **Kept for 30 days.** Older events are removed when the next one is saved, so on a quiet site the last ones can stay longer.
+- **Kept for 30 days.** Older events are removed when the next one is saved, so if nothing at all happens on the site, the last ones stay until something does. **When the trial ends, delete the database.**
 
 ## Limits
 - At most 1,000 server events and 300 browser events an hour, counted separately. A page sends at most 20.
 - One alert an hour for the same fault, and at most 10 a day each for the server and for browsers.
-- Anyone can send a made-up browser report. It can only hold the fixed fields, and it can't use up the server's limits.
+- Anyone can send a made-up browser report: the check that it comes from this site stops other websites, not a program. It can only hold listed words and the two references, and it can't use up the server's limits.
 
 ## Switching it on (owner, about 10 minutes)
 In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
@@ -50,7 +55,7 @@ In the database's Console. Times are UTC.
 
 The latest events:
 ```sql
-SELECT datetime(at / 1000, 'unixepoch') AS time, source, area, event, status, code, debug_id, work_ref, page, place
+SELECT datetime(at / 1000, 'unixepoch') AS time, source, area, event, status, code, debug_id, work_ref, page
 FROM site_events ORDER BY at DESC, id DESC LIMIT 50;
 ```
 Only what went wrong, counted, for the past week:
@@ -64,6 +69,8 @@ One donation from start to finish:
 SELECT datetime(at / 1000, 'unixepoch') AS time, source, area, event, status, code, debug_id
 FROM site_events WHERE work_ref = 'DW-…' ORDER BY at, id;
 ```
+
+**From an alert to a donation:** the email has no donation reference. Use its time in the first query to find the row, then its `work_ref` in the last one.
 
 ## In the code
 `lib/telemetry/events.ts` (what a browser may report), `lib/telemetry/browser.ts` (sending it), `functions/api/telemetry.ts` (receiving it), `lib/telemetry/store.ts` (storing, limits and alerts). Endpoints pass their log labels to `observed`, which saves them after the answer is ready, so a donor never waits for it and a telemetry fault can't break a donation.

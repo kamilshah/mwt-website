@@ -2,7 +2,8 @@
 // an alert when something fails (docs/TELEMETRY.md). Server-side only.
 // - Off unless TELEMETRY_DB is set, and always off outside a test address: keeping events for real donors needs the
 //   owner's decision first.
-// - It keeps the same fixed labels and status codes that the functions log, PayPal's own codes, and opaque references.
+// - It keeps the same fixed labels and status codes that the functions log, PayPal's own codes, and donation references,
+//   which can be linked to a donor through the donations Sheet (owner's decision, docs/TELEMETRY.md).
 // - It runs after the answer is ready and never throws, so it can't delay or break a donation.
 // - Limits: rows an hour for each source, alerts a day for each source, and 30 days. Relative imports only.
 
@@ -38,7 +39,6 @@ export type SiteEvent = {
   debugId?: string | null;
   workRef?: string | null;
   page?: string | null;
-  place?: string | null;
 };
 
 const HOUR = 3_600_000;
@@ -72,17 +72,17 @@ export async function saveEvents(requestUrl: string, env: TelemetryEnv, events: 
   const at = now();
   const kept: SiteEvent[] = [];
   try {
-    for (const source of new Set(events.map((e) => e.source))) {
+    for (const source of Object.keys(HOURLY_ROWS)) {
       await db.prepare('DELETE FROM site_events WHERE source = ? AND at <= ?').bind(source, at - KEEP_MS).run();
     }
     for (const e of events) {
       const { meta } = await db
         .prepare(
-          `INSERT INTO site_events (at, source, area, event, problem, status, code, debug_id, work_ref, page, place)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          `INSERT INTO site_events (at, source, area, event, problem, status, code, debug_id, work_ref, page)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
            WHERE (SELECT COUNT(*) FROM site_events WHERE source = ? AND at > ?) < ?`,
         )
-        .bind(at, e.source, e.area, e.event, e.problem ? 1 : 0, e.status ?? null, e.code ?? null, e.debugId ?? null, e.workRef ?? null, e.page ?? null, e.place ?? null, e.source, at - HOUR, HOURLY_ROWS[e.source])
+        .bind(at, e.source, e.area, e.event, e.problem ? 1 : 0, e.status ?? null, e.code ?? null, e.debugId ?? null, e.workRef ?? null, e.page ?? null, e.source, at - HOUR, HOURLY_ROWS[e.source])
         .run();
       if (meta.changes === 1) kept.push(e);
     }
@@ -120,15 +120,14 @@ async function alert(db: TelemetryDb, env: TelemetryEnv, e: SiteEvent, subject: 
     .run();
   if (meta.changes !== 1) return;
 
+  // Never the donation's reference: an email travels further than the database and lasts longer.
   const facts: [string, string | number | null | undefined][] = [
     ['Where', e.source === 'server' ? `the server (${e.area})` : 'a visitor’s browser'],
     ['What', e.event],
     ['Status', e.status],
     ['Code', e.code],
     ['PayPal debug ID', e.debugId],
-    ['Donation reference', e.workRef],
     ['Page', e.page],
-    ['Script', e.place],
     ['Time', `${new Date(at).toISOString().slice(0, 19).replace('T', ' ')} UTC`],
   ];
   const lines = facts.filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k}: ${v}`);

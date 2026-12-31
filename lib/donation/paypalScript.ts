@@ -9,7 +9,7 @@ export const SCRIPT_TIMEOUT_MS = 15_000;
 
 export type PayPalScriptResult = 'ready' | 'failed';
 /** Why it failed, for the trial site's telemetry (T-120). */
-export type ScriptFailure = `config-${number}` | 'config-unreachable' | 'config-invalid' | 'script-timeout' | 'script-blocked' | 'script-empty';
+export type ScriptFailure = 'config-refused' | 'config-unreachable' | 'config-invalid' | 'script-timeout' | 'script-blocked' | 'script-empty';
 
 const loaded = () => typeof (window as { paypal?: unknown }).paypal === 'object';
 
@@ -28,7 +28,7 @@ export async function loadPayPalScript(configUrl: string, currency: string, sign
   let clientId: unknown;
   try {
     const res = await fetch(configUrl, { signal: AbortSignal.any([signal, AbortSignal.timeout(SCRIPT_TIMEOUT_MS)]) });
-    if (!res.ok) return failed(`config-${res.status}`);
+    if (!res.ok) return failed('config-refused');
     clientId = ((await res.json()) as { clientId?: unknown }).clientId;
   } catch {
     return failed('config-unreachable');

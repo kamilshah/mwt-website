@@ -1,6 +1,9 @@
 // T-120: what a page sends, and that it sends nothing off the trial site.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REPORTS, report, resetReports, watchPage } from './browser';
+import { STATIC_ROUTES } from '@/lib/seo/routes';
+import { FUNDS, fundPath } from '@/lib/content/catalog';
+import { PAGES } from '../../functions/api/telemetry';
 import { parseReport } from './events';
 
 const at = (host: string, pathname = '/donate/basket/') => vi.stubGlobal('location', { hostname: host, origin: `https://${host}`, pathname });
@@ -38,16 +41,16 @@ describe('reports from the page (T-120)', () => {
     report('script-error', { code: 'Error' });
     report('script-error', { code: 'Error' });
     expect(send).toHaveBeenCalledTimes(1);
-    for (let i = 0; i < MAX_REPORTS + 5; i += 1) report('script-error', { code: `Error${i}` });
+    for (let i = 0; i < MAX_REPORTS + 5; i += 1) report('script-error', { code: i % 2 ? 'Error' : 'TypeError' });
     expect(send).toHaveBeenCalledTimes(MAX_REPORTS);
   });
 
-  it('reports a script error by its kind and place, without its words, until stopped', () => {
+  it('reports a script error by its kind, without its words, until stopped', () => {
     at(TRIAL);
     const stop = watchPage();
     const fail = () => window.dispatchEvent(new ErrorEvent('error', { error: new TypeError('Typed Name'), filename: `https://${TRIAL}/_next/static/chunks/a1.js`, lineno: 3, colno: 14 }));
     fail();
-    expect(bodies()).toEqual([{ event: 'script-error', page: '/donate/basket/', code: 'TypeError', place: 'a1.js:3:14' }]);
+    expect(bodies()).toEqual([{ event: 'script-error', page: '/donate/basket/', code: 'TypeError' }]);
     stop();
     resetReports();
     fail();
@@ -68,5 +71,9 @@ describe('reports from the page (T-120)', () => {
     send.mockRejectedValue(new Error('offline'));
     expect(() => report('order-unavailable')).not.toThrow();
     await Promise.resolve();
+  });
+
+  it('has the site’s fixed and fund pages in the server’s list', () => {
+    for (const page of [...STATIC_ROUTES, ...FUNDS.map((f) => fundPath(f.slug))]) expect(PAGES.has(page), page).toBe(true);
   });
 });

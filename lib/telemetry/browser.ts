@@ -1,7 +1,7 @@
 // T-120: sends fault reports from the page to the trial site's own server (docs/TELEMETRY.md). Only on a test address:
 // on the live domain nothing is listened for and nothing is sent. It sets no cookie, stores nothing on the device and
 // contacts nobody else. Relative imports only.
-import { type BrowserEvent, type BrowserReport, describeError, fits } from './events.ts';
+import { BLOCKED_HOSTS, type BrowserEvent, type BrowserReport, allowed, describeError } from './events.ts';
 
 export const TELEMETRY_ENDPOINT = '/api/telemetry';
 /** For one page load, so a fault that repeats can't flood the server. */
@@ -23,8 +23,11 @@ export function report(event: BrowserEvent, details: Omit<BrowserReport, 'event'
   try {
     if (!onTestSite() || sent >= MAX_REPORTS) return;
     const { pathname } = window.location;
-    const body: Record<string, string> = { event, page: fits('page', pathname) ? pathname : '/other' };
-    for (const key of ['code', 'debugId', 'workRef', 'place'] as const) if (fits(key, details[key])) body[key] = details[key];
+    const body: Record<string, string> = { event, page: allowed(event, 'page', pathname) ? pathname : '/other' };
+    for (const key of ['code', 'debugId', 'workRef'] as const) {
+      const value = details[key];
+      if (allowed(event, key, value)) body[key] = value;
+    }
     const text = JSON.stringify(body);
     // The same fault again and again is one report. A donor's own steps are always reported.
     if (text === previous && !event.startsWith('paypal-')) return;
@@ -37,31 +40,21 @@ export function report(event: BrowserEvent, details: Omit<BrowserReport, 'event'
   }
 }
 
-/** Where a script failed: the file's own name, line and column. Only this site's files are named. */
-function placeOf(event: ErrorEvent): string | undefined {
-  try {
-    const url = new URL(event.filename);
-    return url.origin === window.location.origin ? `${url.pathname.split('/').pop() || 'page'}:${event.lineno}:${event.colno}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** What the security policy blocked, as one of a few names: an unknown address could come from a visitor's extension. */
 function blockedCode(event: SecurityPolicyViolationEvent): string {
-  const rule = /^[a-z-]{1,30}$/.test(event.effectiveDirective) ? event.effectiveDirective : 'rule';
   let what = 'other';
   if (event.blockedURI === 'inline' || event.blockedURI === 'eval') what = event.blockedURI;
   else {
     try {
       const { hostname } = new URL(event.blockedURI);
-      const known = ['paypal.com', 'paypalobjects.com', 'cloudflare.com'].find((h) => hostname === h || hostname.endsWith(`.${h}`));
+      const known = BLOCKED_HOSTS.find((h) => hostname === h || hostname.endsWith(`.${h}`));
       if (known) what = known;
     } catch {
       // 'other'
     }
   }
-  return `${rule}:${what}`;
+  const code = `${event.effectiveDirective}:${what}`;
+  return allowed('blocked-by-policy', 'code', code) ? code : `other:${what}`;
 }
 
 /** Listens for script errors, unhandled rejections and blocked content. Returns how to stop. */
@@ -69,7 +62,7 @@ export function watchPage(): () => void {
   if (!onTestSite()) return () => undefined;
   const stop = new AbortController();
   const { signal } = stop;
-  window.addEventListener('error', (e) => report('script-error', { ...describeError(e.error ?? e.message), place: placeOf(e) }), { signal });
+  window.addEventListener('error', (e) => report('script-error', describeError(e.error ?? e.message)), { signal });
   window.addEventListener('unhandledrejection', (e) => report('promise-error', describeError(e.reason)), { signal });
   document.addEventListener('securitypolicyviolation', (e) => report('blocked-by-policy', { code: blockedCode(e) }), { signal });
   return () => stop.abort();
