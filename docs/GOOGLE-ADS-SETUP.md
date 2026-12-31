@@ -1,6 +1,6 @@
 # Google Ads campaign check: setup and use (T-117)
 
-**Status:** the check is built, and it passed on a Google Ads **test** account on 31 December 2026 (results on #254). Keyless sign-in works. On the **live** account, sign-in and reading work, but a full check has not passed yet: Google refused the validation step for lack of access (§5).
+**Status:** the check is built, and it passed on a Google Ads **test** account on 31 December 2026 (results on #254). The setup then moved to another Google Cloud project. Since the move, keyless sign-in and reading work on both accounts, but **no full check has passed yet** on either: Google refused the validation step for lack of access (§5). So §6 step 1 has to be repeated first.
 
 ## 1. What it does
 - **Campaign files** live in `integrations/google-ads/campaigns/`, one for each campaign. `npm run ads:check` checks them without any network, and `npm test` does the same for the files in the repository.
@@ -147,15 +147,15 @@ A test account is free and never shows ads.
 2. In it, choose **Accounts → Create new account**. Set its currency to the one in the campaign file (the currency can't be changed later).
 3. In the test manager account, open **Admin → Access and security → +** and add the **test** service account's address with **Standard** access.
 
-**Which access level.** Google needs **Standard** access to validate a campaign, even though nothing is changed. With **Read only** the tool can sign in and read, but validation is refused with `ACTION_NOT_PERMITTED` (31 December 2026, on both accounts). An earlier run seemed to show that Read only was enough, but it started about a minute after the change, when Google was probably still using the old level.
+**Which access level.** Use **Standard** for a check, even though nothing is changed. With **Read only** the tool can sign in and read, but Google refuses the validation step with `ACTION_NOT_PERMITTED` (31 December 2026, on both accounts). Standard is still to be confirmed by a passing check on the current Google Cloud project: live checks started minutes after the change to Standard were refused in the same way. An earlier run seemed to show that Read only was enough, but it started about a minute after the change, when Google was probably still using the old level.
 - **Test service account:** Standard. It must never be added to the live account.
 - **Live service account:** Read only. Raise it to Standard for a run, then set it back (Owner, 31 December 2026).
-- **A change of level is not immediate.** Wait before you approve a run. If a run says `ACTION_NOT_PERMITTED` soon after a change, wait longer and start a new one.
+- **A change of level is not immediate.** Wait before you approve a run. If a run says `ACTION_NOT_PERMITTED` soon after a change, wait longer and start a new one. If it still says so an hour later, the access level is not the cause: stop, and record it on #254.
 
 **What the service accounts could do.** The code only reads and validates, but Standard access itself also allows changes. If someone could misuse a service account with Standard access, they could change campaigns and budgets in the account it was added to. Never give either one **Admin** access.
 
 ## 6. First runs
-1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `account: test`, and a file name such as `zakat-sadaqah.json`. Read the campaign on the run's page, then approve it. **Passed on 31 December 2026.** Repeat this step after a change to the sign-in, the Google Cloud project or the API version.
+1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `account: test`, and a file name such as `zakat-sadaqah.json`. Read the campaign on the run's page, then approve it. It passed on 31 December 2026 on the earlier Google Cloud project, and **must be repeated** on the current one. Repeat this step after a change to the sign-in, the Google Cloud project or the API version.
 2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**), and add the two live secrets (§4). Raise it to **Standard**, run with `account: live`, then set it back to **Read only** (§5).
 
 The run refuses to use a live account as the test one, or the other way round.
