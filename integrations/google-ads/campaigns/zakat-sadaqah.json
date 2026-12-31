@@ -56,7 +56,7 @@
   ],
   "callouts": [
     "UK Registered Charity",
-    "Serving Since 2011",
+    "Serving the Poor",
     "100% Donation Policy",
     "Secure PayPal Donations",
     "Gift Aid Available"
@@ -83,14 +83,14 @@
             "UK Registered Charity 1147907",
             "Give Your Zakat Today",
             "Our 100% Donation Policy",
-            "Helping the Needy Since 2011",
+            "Support the Poor and Needy",
             "Donate Zakat Securely"
           ],
           "descriptions": [
             "Give your Zakat to help families in need through a UK registered charity.",
             "Our 100% Donation Policy means your Zakat reaches those in need without deductions.",
             "Pay your Zakat online securely with PayPal, or donate by bank transfer.",
-            "Mercy Welfare Trust has been serving people in need since 2011. Give your Zakat today."
+            "Mercy Welfare Trust is a UK registered charity, serving the poor. Give your Zakat today."
           ],
           "path1": "donate",
           "path2": "zakat",
@@ -118,14 +118,14 @@
             "UK Registered Charity 1147907",
             "Give Sadaqah Today",
             "Our 100% Donation Policy",
-            "Helping the Needy Since 2011",
+            "Help Us Serve the Poor",
             "Donate Sadaqah Securely"
           ],
           "descriptions": [
             "Give Sadaqah online to help people in need. Choose your amount and donate securely.",
             "Our 100% Donation Policy means your Sadaqah reaches those in need without deductions.",
-            "Mercy Welfare Trust is a UK registered charity, serving the needy since 2011.",
-            "Support food, healthcare, education and emergency relief with your Sadaqah."
+            "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Sadaqah today.",
+            "Give your Sadaqah online securely with PayPal, or donate by bank transfer."
           ],
           "path1": "donate",
           "path2": "sadaqah",
