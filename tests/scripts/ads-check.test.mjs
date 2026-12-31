@@ -840,11 +840,17 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
 
     it('allows a new campaign from a file', () => {
       assertPausedCreate(url, request());
-      const real = readCampaign('zakat-sadaqah.json');
-      assertPausedCreate(url, { ...request(), mutateOperations: plan(real, null, CUSTOMER).operations.map((o) => o.request) });
+      const variants = [
+        readCampaign('zakat-sadaqah.json'),
+        campaign({ bidding: { strategy: 'maximize-clicks' } }),
+        campaign({ bidding: { strategy: 'maximize-conversions' }, searchPartners: true, euPoliticalAds: true }),
+        campaign({ negativeKeywords: [], sitelinks: [], callouts: [] }),
+      ];
+      for (const file of variants) assertPausedCreate(url, { ...request(), mutateOperations: plan(file, null, CUSTOMER).operations.map((o) => o.request) });
     });
 
     const targeting = (body, field) => body.mutateOperations.map((o) => o.campaignCriterionOperation?.create).find((c) => c?.[field]);
+    const asset = (body, field) => body.mutateOperations.map((o) => o.assetOperation?.create).find((a) => a?.[field]);
     const other = res('campaigns', 1);
     const bad = {
       'an update': (b) => b.mutateOperations.push({ campaignOperation: { update: { resourceName: other, status: 'PAUSED' }, updateMask: 'status' } }),
@@ -896,6 +902,44 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
       'another kind of ad group': (b) => { item(b, 'adGroup').create.type = 'DISPLAY_STANDARD'; },
       'an ad group with its own bid': (b) => { item(b, 'adGroup').create.cpcBidMicros = '1'; },
       'another kind of ad': (b) => { const { ad } = item(b, 'adGroupAd').create; delete ad.responsiveSearchAd; ad.imageAd = {}; },
+      'an ad group keyword that is not on': (b) => { item(b, 'adGroupCriterion').create.status = 'PAUSED'; },
+      'an ad that is not on': (b) => { item(b, 'adGroupAd').create.status = 'PAUSED'; },
+      'an ad group that is not on': (b) => { item(b, 'adGroup').create.status = 'PAUSED'; },
+      'the same ad group twice': (b) => b.mutateOperations.push(structuredClone(b.mutateOperations.find((o) => o.adGroupOperation))),
+      'an unexpected field beside an ad': (b) => { item(b, 'adGroupAd').create.other = 'x'; },
+      'an unexpected field inside a language': (b) => { targeting(b, 'language').language.other = 'x'; },
+      'an ad group with no name': (b) => { item(b, 'adGroup').create.name = ''; },
+      // The settings of the campaign, and what is inside its ads, sitelinks and callouts (the Checker's findings on #263).
+      'another kind of campaign': (b) => { item(b, 'campaign').create.advertisingChannelType = 'DISPLAY'; },
+      'a campaign with no name': (b) => { item(b, 'campaign').create.name = ''; },
+      'no answer on EU political ads': (b) => { delete item(b, 'campaign').create.containsEuPoliticalAdvertising; },
+      'another answer on EU political ads': (b) => { item(b, 'campaign').create.containsEuPoliticalAdvertising = 'UNSPECIFIED'; },
+      'the content network': (b) => { item(b, 'campaign').create.networkSettings.targetContentNetwork = true; },
+      'Google Search switched off': (b) => { item(b, 'campaign').create.networkSettings.targetGoogleSearch = false; },
+      'search partners neither on nor off': (b) => { item(b, 'campaign').create.networkSettings.targetSearchNetwork = 'yes'; },
+      'another network': (b) => { item(b, 'campaign').create.networkSettings.targetPartnerSearchNetwork = true; },
+      'two ways of bidding': (b) => { Object.assign(item(b, 'campaign').create, { targetSpend: {}, maximizeConversions: {} }); },
+      'no way of bidding': (b) => { const c = item(b, 'campaign').create; delete c.targetSpend; delete c.maximizeConversions; },
+      'another bidding setting': (b) => { const c = item(b, 'campaign').create; delete c.maximizeConversions; c.targetSpend = { targetSpendMicros: '1' }; },
+      'a click limit that is not an amount': (b) => { const c = item(b, 'campaign').create; delete c.maximizeConversions; c.targetSpend = { cpcBidCeilingMicros: '-1' }; },
+      'a budget with no amount': (b) => { item(b, 'campaignBudget').create.amountMicros = '0'; },
+      'a budget spent faster': (b) => { item(b, 'campaignBudget').create.deliveryMethod = 'ACCELERATED'; },
+      'no location': (b) => { b.mutateOperations = b.mutateOperations.filter((o) => !o.campaignCriterionOperation?.create.location); },
+      'no language': (b) => { b.mutateOperations = b.mutateOperations.filter((o) => !o.campaignCriterionOperation?.create.language); },
+      'an ad with no page': (b) => { item(b, 'adGroupAd').create.ad.finalUrls = []; },
+      'an ad with two pages': (b) => { item(b, 'adGroupAd').create.ad.finalUrls.push('https://mercywelfaretrust.com/'); },
+      'an ad with an empty page address': (b) => { item(b, 'adGroupAd').create.ad.finalUrls = ['']; },
+      'an ad with another field in its text': (b) => { item(b, 'adGroupAd').create.ad.responsiveSearchAd.other = 'x'; },
+      'an ad with a pinned headline': (b) => { item(b, 'adGroupAd').create.ad.responsiveSearchAd.headlines[0].pinnedField = 'HEADLINE_1'; },
+      'an ad with no headlines': (b) => { item(b, 'adGroupAd').create.ad.responsiveSearchAd.headlines = []; },
+      'an ad with an empty description': (b) => { item(b, 'adGroupAd').create.ad.responsiveSearchAd.descriptions[0].text = ''; },
+      'an ad with an empty path': (b) => { item(b, 'adGroupAd').create.ad.responsiveSearchAd.path1 = ''; },
+      'a sitelink with no page': (b) => { asset(b, 'sitelinkAsset').finalUrls = []; },
+      'a sitelink with another field': (b) => { asset(b, 'sitelinkAsset').sitelinkAsset.startDate = '2027-01-01'; },
+      'a sitelink with empty text': (b) => { asset(b, 'sitelinkAsset').sitelinkAsset.linkText = ''; },
+      'a sitelink with no text': (b) => { delete asset(b, 'sitelinkAsset').sitelinkAsset.linkText; },
+      'a callout with another field': (b) => { asset(b, 'calloutAsset').calloutAsset.startDate = '2027-01-01'; },
+      'a callout with no text': (b) => { asset(b, 'calloutAsset').calloutAsset.calloutText = ''; },
       'an asset linked as another kind': (b) => { item(b, 'campaignAsset').create.fieldType = 'CALLOUT'; },
       'two kinds of change in one step': (b) => { b.mutateOperations[0].campaignOperation = { create: {} }; },
       'partial failure switched on': (b) => { b.partialFailure = true; },
