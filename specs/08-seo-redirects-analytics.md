@@ -67,7 +67,7 @@ Landing pages, mission alignment, policy links, speed.
   - the owner approves the third-party script and the change to the security policy (`public/_headers`), which today allows neither;
   - build and test the consent controls, then get privacy approval of what was built.
 - **No personal data in page URLs:** the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. T-083 checks this automatically: `tests/unit/url-privacy.test.mjs` (every form posts or has no named fields; client code never navigates to or builds a URL; every submission is a POST) and `tests/e2e/url-privacy.spec.mjs` (synthetic values submitted on the built site appear in no page address or request URL).
-- **Google Ads tag and conversion tracking:** deferred (§6.4). Checking campaign files against the Google Ads account (T-117, `03` REQ-ADS-001) is separate: it runs in GitHub, not on the website, and handles no visitor data.
+- **Google Ads tag and conversion tracking:** deferred (§6.4). Checking campaign files against the Google Ads account and creating paused campaigns from them (T-117 and T-119, `03` REQ-ADS-001 and REQ-ADS-002) is separate: it runs in GitHub, not on the website, and handles no visitor data.
 
 ### 6.2 What is not collected
 Form contents, names, emails, phone numbers, addresses, donation amounts, Gift Aid details and payment details never reach analytics, and pages never put them in URLs. Server-side monitoring (§7.0) is separate: it records only fixed failure types.

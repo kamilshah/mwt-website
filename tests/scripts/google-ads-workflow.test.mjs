@@ -1,4 +1,4 @@
-// REQ-ADS-001 (T-117, #254): the Google Ads Check workflow is manual, waits for the owner, proves that gate before it
+// REQ-ADS-001, REQ-ADS-002 (T-117, T-119): the Google Ads Check workflow is manual, waits for the owner, proves that gate before it
 // signs in, and gives GitHub's identity to that one job only.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -35,13 +35,13 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
     assert.match(stepsOf(preview).at(-1), /run: node scripts\/ads-check\.mjs --show$/m);
     // The same inputs reach both jobs, so what is shown is what is checked.
     const inputs = (text) => text.match(/^ {10}ADS_[A-Z]+: .*$/gm);
-    assert.equal(inputs(preview).length, 2);
+    assert.equal(inputs(preview).length, 3);
     assert.deepEqual(inputs(preview), inputs(check));
   });
 
   it('checks the approval gate before anything that can sign in, with no secrets in reach', () => {
     const gate = step('Check the approval gate');
-    const compare = step('Compare with the account');
+    const compare = step('Check the file, or create its campaign');
     assert.ok(gate > 0 && compare === gate + 1 && compare === steps.length - 1);
     assert.match(steps[gate], /run: node scripts\/check-deploy-gates\.mjs google-ads$/m);
     assert.match(steps[gate], /OWNER_ID: \$\{\{ github\.repository_owner_id \}\}/);
@@ -63,10 +63,13 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
     assert.equal(workflow.match(/secrets\./g).length, names.length, 'no test setting standing in for a live one');
   });
 
-  it('has no apply mode, and passes the inputs as settings, never into a command', () => {
+  it('checks unless "create" is chosen, says which in the run’s title, and passes the inputs as settings, never into a command', () => {
+    assert.match(before, /options: \[check, create\]\n {8}default: check\n/);
+    assert.match(before, /^run-name: Google Ads \$\{\{ inputs\.action \}\}, \$\{\{ inputs\.file \}\}, \$\{\{ inputs\.account \}\} account$/m);
+    assert.match(check, /^ {10}ADS_ACTION: \$\{\{ github\.event\.inputs\.action \}\}$/m);
     assert.match(before, /options: \[test, live\]\n {8}default: test/);
-    assert.deepEqual([...before.matchAll(/^ {6}([a-z]+):$/gm)].map((m) => m[1]), ['account', 'file']);
-    for (const m of workflow.matchAll(/run: (.*)/g)) assert.doesNotMatch(m[1], /\$\{\{|apply/);
+    assert.deepEqual([...before.matchAll(/^ {6}([a-z]+):$/gm)].map((m) => m[1]), ['action', 'account', 'file']);
+    for (const m of workflow.matchAll(/run: (.*)/g)) assert.doesNotMatch(m[1], /\$\{\{|create|apply/);
   });
 
   describe('the trust condition in the setup guide', () => {

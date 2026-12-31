@@ -1,13 +1,14 @@
 // REQ-ADS-001 (T-117, #254): the campaign file rules, the comparison with the account, and the promise that nothing
-// is changed and nothing from the account reaches the public log. Google is faked throughout; no network is used.
+// is changed and nothing from the account reaches the public log. REQ-ADS-002 (T-119, #260): creating one campaign, always
+// paused. Google is faked throughout; no network is used.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import { checkFiles, main, readSettings } from '../../scripts/ads-check.mjs';
-import { API_VERSION, assertHarmless } from '../../scripts/lib/ads-client.mjs';
-import { adLength, campaignProblems } from '../../scripts/lib/ads-campaign.mjs';
+import { checkFiles, main, plan, readSettings } from '../../scripts/ads-check.mjs';
+import { adsCreator, API_VERSION, assertHarmless, assertPausedCreate } from '../../scripts/lib/ads-client.mjs';
+import { adLength, campaignProblems, readCampaign } from '../../scripts/lib/ads-campaign.mjs';
 
 const SITE = 'https://mercywelfaretrust.com';
 // Joined at run time, so that the privacy scan doesn't take made-up addresses for real emails.
@@ -162,6 +163,7 @@ describe('campaign file rules (REQ-ADS-001)', () => {
 // A fake Google and GitHub
 
 const ENV = {
+  ADS_ACTION: 'check',
   ADS_ACCOUNT: 'live',
   ADS_FILE: 'test.json',
   GOOGLE_ADS_WIF_PROVIDER: 'projects/123/locations/global/workloadIdentityPools/github/providers/website',
@@ -220,6 +222,7 @@ const EMPTY = { names: [{ campaign: { resourceName: res('campaigns', 2), name: '
 function kindOfQuery(query) {
   if (/FROM customer$/.test(query)) return 'customer';
   if (/FROM campaign WHERE campaign\.status/.test(query)) return 'names';
+  if (/^SELECT campaign\.status FROM campaign WHERE/.test(query)) return 'status';
   if (/FROM campaign WHERE/.test(query)) return 'details';
   if (/FROM campaign_criterion /.test(query)) return 'criteria';
   if (/FROM ad_group WHERE/.test(query)) return 'groups';
@@ -229,20 +232,22 @@ function kindOfQuery(query) {
   return assert.fail(`unexpected query: ${query}`);
 }
 
-/** `override(step, body)` may return a Response, or throw, for any step. */
-function fakeGoogle(account = EMPTY, override = () => undefined) {
+/** `override(step, body)` may return a Response, or throw, for any step. `after` is the account once a create request has come. */
+function fakeGoogle(account = EMPTY, override = () => undefined, after = undefined) {
   const requests = [];
   const fetchImpl = async (url, options) => {
     const body = options.body ? JSON.parse(options.body) : undefined;
     const search = url.endsWith('googleAds:search');
-    const step = url.startsWith('https://github.example') ? 'identity' : url.includes('sts.googleapis.com') ? 'exchange' : url.includes('iamcredentials') ? 'impersonate' : search ? kindOfQuery(body.query) : url.endsWith('googleAds:mutate') ? 'validate' : assert.fail(`unexpected request: ${url}`);
+    const step = url.startsWith('https://github.example') ? 'identity' : url.includes('sts.googleapis.com') ? 'exchange' : url.includes('iamcredentials') ? 'impersonate' : search ? kindOfQuery(body.query) : url.endsWith('googleAds:mutate') ? (body.validateOnly === false ? 'create' : 'validate') : assert.fail(`unexpected request: ${url}`);
     requests.push({ step, url, body, headers: options.headers });
+    if (step === 'create' && after) account = after;
     const special = await override(step, body);
     if (special) return special;
     if (step === 'identity') return Response.json({ value: 'oidc-token' });
     if (step === 'exchange') return Response.json({ access_token: 'federated-token' });
     if (step === 'impersonate') return Response.json({ accessToken: 'ads-token' });
     if (step === 'validate') return Response.json({});
+    if (step === 'create') return Response.json({ mutateOperationResponses: body.mutateOperations.map((_, i) => ({ campaignResult: { resourceName: res('campaigns', 7000 + i) } })) });
     const rows = step === 'customer' ? (account.customer ?? [LIVE]) : (account[step] ?? []);
     return Response.json(rows.length ? { results: rows, fieldMask: FIELD_MASK } : { fieldMask: FIELD_MASK });
   };
@@ -406,7 +411,7 @@ describe('comparing with the account (REQ-ADS-001)', () => {
   });
 });
 
-describe('nothing is ever changed (REQ-ADS-001)', () => {
+describe('a check never changes anything (REQ-ADS-001)', () => {
   it('sends Google Ads only searches and validate-only requests, to the pinned version', async () => {
     const everything = campaign({ budget: { dailyAmount: 99, currency: 'USD' }, callouts: ['New callout'] });
     for (const google of [fakeGoogle(), fakeGoogle(matching())]) {
@@ -442,7 +447,9 @@ describe('nothing is ever changed (REQ-ADS-001)', () => {
     const client = readFileSync('scripts/lib/ads-client.mjs', 'utf8');
     assert.equal(client.match(/fetchImpl\(/g).length, 1, 'one place sends requests');
     assert.equal(client.match(/ADS_HOST/g).length, 2, 'one place builds a Google Ads address');
-    assert.match(client, /assertHarmless\(url, body\);\n\s+return post\(/);
+    assert.match(client, /guard\(url, body\);\n\s+return post\(/);
+    assert.deepEqual([...client.matchAll(/connection\(options, (\w+)\)/g)].map((m) => m[1]), ['assertHarmless', 'assertPausedCreate'], 'every client has a guard');
+    assert.equal(client.match(/connection\(/g).length, 3);
     assert.doesNotMatch(readFileSync('scripts/ads-check.mjs', 'utf8'), /fetchImpl\(|https:\/\/[a-z.]*googleapis/);
   });
 
@@ -604,7 +611,7 @@ describe('showing the campaign before approval (REQ-ADS-001)', () => {
     const summary = path.join(folder({}), 'summary.md');
     const fetchImpl = () => assert.fail('nothing may be sent');
     // No Google setting is given: this step must work without any.
-    const code = await main(['--show'], { ADS_ACCOUNT: 'test', ADS_FILE: 'test.json', GITHUB_STEP_SUMMARY: summary, ...env }, { fetchImpl, dir: folder({ 'test.json': file }), print: (l) => lines.push(l) });
+    const code = await main(['--show'], { ADS_ACTION: 'check', ADS_ACCOUNT: 'test', ADS_FILE: 'test.json', GITHUB_STEP_SUMMARY: summary, ...env }, { fetchImpl, dir: folder({ 'test.json': file }), print: (l) => lines.push(l) });
     return { code, text: lines.join('\n'), summary: readFileSync(summary, 'utf8') };
   };
 
@@ -646,5 +653,236 @@ describe('showing the campaign before approval (REQ-ADS-001)', () => {
       assert.match(text, expected);
       assert.doesNotMatch(text, /To be approved|PRIVATE/);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// T-119: creating a campaign, always paused
+
+const CREATE = { ADS_ACTION: 'create' };
+const created = (change = () => {}) => {
+  const account = matching('PAUSED');
+  account.status = [{ campaign: { resourceName: res('campaigns', 1), status: 'PAUSED' } }];
+  change(account);
+  return account;
+};
+const sentCreates = (google) => google.steps().filter((s) => s === 'create').length;
+const NOTHING = /Nothing was changed|nothing was created/i;
+
+describe('creating a campaign, always paused (REQ-ADS-002)', () => {
+  it('validates, then sends that same request once, then reads the campaign back', async () => {
+    const { code, text, google } = await run({ env: CREATE, google: fakeGoogle(EMPTY, undefined, created()) });
+    assert.equal(code, 0, text);
+    const steps = google.steps();
+    assert.deepEqual(steps.slice(steps.indexOf('names'), steps.indexOf('names') + 5), ['names', 'validate', 'create', 'names', 'status']);
+    assert.equal(sentCreates(google), 1);
+    const [validated, sent] = ['validate', 'create'].map((s) => google.requests.find((q) => q.step === s).body);
+    assert.deepEqual(sent.mutateOperations, validated.mutateOperations);
+    assert.equal(sent.partialFailure, false);
+    assert.equal(sent.mutateOperations.find((o) => o.campaignOperation).campaignOperation.create.status, 'PAUSED');
+    for (const expected of [/Created in the live account: campaign "Test campaign", sent as paused, .*\(11 items\)/, /it is paused and matches the file/, /until the Owner switches the campaign on/, /does not mean that Google will approve/]) assert.match(text, expected);
+    assert.doesNotMatch(text, NOTHING);
+  });
+
+  it('sends nothing when the name is there already, once or twice, on or paused', async () => {
+    const twice = matching();
+    twice.names.push(twice.names[0]);
+    for (const [account, expected] of [[matching('ENABLED'), /already has a campaign called "Test campaign"/], [matching('PAUSED'), /already has a campaign/], [twice, /more than one campaign/]]) {
+      const { code, text, google } = await run({ env: CREATE, google: fakeGoogle(account) });
+      assert.equal(code, 1);
+      assert.match(text, expected);
+      assert.match(text, /could not be created\. Nothing was changed/);
+      assert.ok(!google.steps().includes('validate') && !sentCreates(google));
+    }
+  });
+
+  it('sends nothing when Google would refuse it, or when any step before fails', async () => {
+    const refused = await run({ env: CREATE, google: fakeGoogle(EMPTY, (step) => (step === 'validate' ? failure([errorAt(1, { campaignError: 'DUPLICATE_CAMPAIGN_NAME' })]) : undefined)) });
+    assert.equal(refused.code, 1);
+    assert.match(refused.text, /Nothing was created in the live account\. Google would refuse this \(1 problem\):\n- campaign "Test campaign"/);
+    assert.equal(sentCreates(refused.google), 0);
+    for (const at of ['identity', 'exchange', 'impersonate', 'customer', 'names', 'validate']) {
+      const { code, text, google } = await run({ env: CREATE, google: fakeGoogle(EMPTY, (step) => (step === at ? new Response('{', { status: 200 }) : undefined)) });
+      assert.equal(code, 1, at);
+      assert.match(text, /could not be created\. Nothing was changed/, at);
+      assert.equal(sentCreates(google), 0, at);
+    }
+  });
+
+  it('says that nothing was created when Google clearly refuses the create request', async () => {
+    const google = fakeGoogle(EMPTY, (step) => (step === 'create' ? failure([{ errorCode: { authorizationError: 'ACTION_NOT_PERMITTED' }, message: 'PRIVATE' }], 403) : undefined));
+    const { code, text } = await run({ env: CREATE, google });
+    assert.equal(code, 1);
+    assert.match(text, /Google refused to create the campaign in the live account, so nothing was created/);
+    assert.match(text, /authorizationError\.ACTION_NOT_PERMITTED/);
+    assert.doesNotMatch(text, /Nothing was changed/);
+    assert.equal(sentCreates(google), 1);
+  });
+
+  const unclear = {
+    'a timeout': () => { throw new DOMException(`raw google text ${CUSTOMER}`, 'TimeoutError'); },
+    'an unreadable answer': () => new Response('{"mutateOperationResponses": [', { status: 200 }),
+    'an empty answer': () => Response.json({}),
+    'an incomplete success': () => Response.json({ mutateOperationResponses: [{ campaignResult: { resourceName: res('campaigns', 1) } }] }),
+    'a success without names': (n) => Response.json({ mutateOperationResponses: Array(n).fill({ campaignResult: {} }) }),
+    'a success with an error in it': (n) => Response.json({ partialFailureError: { code: 3 }, mutateOperationResponses: Array(n).fill({ campaignResult: { resourceName: res('campaigns', 1) } }) }),
+    'a server error': () => new Response('raw google text', { status: 503 }),
+    'a server error with Google Ads codes': () => failure([{ errorCode: { internalError: 'DEADLINE_EXCEEDED' } }], 504),
+    'a refusal without Google Ads codes': () => Response.json({ error: { message: 'raw google text' } }, { status: 408 }),
+  };
+  for (const [name, respond] of Object.entries(unclear)) {
+    it(`never repeats the request or guesses after ${name}`, async () => {
+      const lost = (step) => (step === 'names' && sending.on ? Response.json({}, { status: 500 }) : undefined);
+      const sending = { on: false };
+      for (const [after, override, expected] of [
+        [created(), () => undefined, /\nIt is there\.\n/],
+        [EMPTY, () => undefined, /\nIt was not there when checked, but it may still appear\.\n/],
+        [created(), lost, /\nIt could not be looked for\.\n/],
+      ]) {
+        sending.on = false;
+        const google = fakeGoogle(EMPTY, (step, body) => {
+          if (step !== 'create') return override(step);
+          sending.on = true;
+          return respond(body.mutateOperations.length);
+        }, after);
+        const { code, text } = await run({ env: CREATE, google });
+        assert.equal(code, 1);
+        assert.equal(sentCreates(google), 1);
+        assert.match(text, /was sent, but Google gave no clear answer\. It was not sent again/);
+        assert.match(text, expected);
+        assert.match(text, /Look for the campaign in Google Ads before you start another run/);
+        assert.doesNotMatch(text, NOTHING);
+      }
+    });
+  }
+
+  it('fails, and says it was created, when reading it back finds a problem', async () => {
+    const cases = [
+      [created((a) => { a.status[0].campaign.status = 'ENABLED'; }), /IT MAY NOT BE PAUSED\. Pause it in Google Ads now/],
+      [created((a) => { a.status = []; }), /IT MAY NOT BE PAUSED/],
+      [created((a) => { a.keywords.pop(); }), /missing: keyword "uk charity" \(exact\)/],
+      [created((a) => { a.details[0].campaignBudget.amountMicros = '77770000'; }), /budget: the file says USD 10\.50 a day; the account's is different/],
+      [created((a) => { a.details[0].campaignBudget.explicitlyShared = true; }), /budget was not compared/],
+      [created((a) => { a.names.push(a.names[0]); }), /more than one campaign/],
+      [EMPTY, /no campaign with this name was found/],
+    ];
+    for (const [after, expected] of cases) {
+      const { code, text, google } = await run({ env: CREATE, google: fakeGoogle(EMPTY, undefined, after) });
+      assert.equal(code, 1);
+      assert.match(text, expected);
+      assert.match(text, /^Created in the live account/);
+      assert.doesNotMatch(text, NOTHING);
+      assert.equal(sentCreates(google), 1);
+    }
+    for (const at of ['names', 'status', 'details', 'ads']) {
+      let sent = false;
+      const google = fakeGoogle(EMPTY, (step) => {
+        if (step === 'create') sent = true;
+        return sent && step === at ? Response.json(['PRIVATE'], { status: 500 }) : undefined;
+      }, created());
+      const { code, text } = await run({ env: CREATE, google });
+      assert.equal(code, 1, at);
+      assert.match(text, /^Created in the live account[\s\S]*Google refused the request \(HTTP 500\)/, at);
+      assert.doesNotMatch(text, NOTHING, at);
+    }
+  });
+
+  it('keeps the warning that it may not be paused when a later read fails', async () => {
+    for (const at of ['details', 'ads', 'assets']) {
+      const after = created((a) => { a.status[0].campaign.status = 'ENABLED'; });
+      const { code, text } = await run({ env: CREATE, google: fakeGoogle(EMPTY, (step) => (step === at ? Response.json({}, { status: 500 }) : undefined), after) });
+      assert.equal(code, 1, at);
+      assert.match(text, /IT MAY NOT BE PAUSED\. Pause it in Google Ads now\n- .*Google refused the request/, at);
+    }
+  });
+
+  it('says so when an unclear answer leaves two campaigns with the name', async () => {
+    const after = created((a) => { a.names.push(a.names[0]); });
+    const { code, text } = await run({ env: CREATE, google: fakeGoogle(EMPTY, (step) => (step === 'create' ? new Response('', { status: 503 }) : undefined), after) });
+    assert.equal(code, 1);
+    assert.match(text, /\nIt is there more than once\.\n- more than one campaign/);
+    assert.doesNotMatch(text, /could not be looked for/);
+  });
+
+  it('never creates for a check, or for a missing or unknown choice', async () => {
+    assert.equal(sentCreates((await run()).google), 0);
+    for (const action of [undefined, '', 'Create', 'apply', 'check create']) {
+      const { code, text, google } = await run({ env: { ADS_ACTION: action } });
+      assert.equal(code, 1);
+      assert.match(text, /the action must be "check" or "create"/);
+      assert.equal(google.requests.length, 0);
+    }
+  });
+
+  it('shows plainly, before approval, that approving creates the campaign', async () => {
+    const show = async (env) => {
+      const lines = [];
+      assert.equal(await main(['--show'], { ADS_FILE: 'test.json', ...env }, { dir: folder({ 'test.json': campaign() }), print: (l) => lines.push(l) }), 0);
+      return lines.join('\n');
+    };
+    for (const [ADS_ACCOUNT, name] of [['live', 'LIVE'], ['test', 'test']]) {
+      const text = await show({ ...CREATE, ADS_ACCOUNT });
+      assert.match(text, new RegExp(`^To be approved: CREATE the campaign in test\\.json in the ${name} Google Ads account, paused, with a budget of USD 10\\.50 a day\\.`));
+      assert.doesNotMatch(text, /Approving changes nothing/);
+      assert.doesNotMatch(await show({ ADS_ACTION: 'check', ADS_ACCOUNT }), /CREATE|Approving creates/);
+    }
+  });
+
+  describe('the guard on the create request', () => {
+    const url = `https://googleads.googleapis.com/${API_VERSION}/customers/${CUSTOMER}/googleAds:mutate`;
+    const request = () => structuredClone({ mutateOperations: plan(campaign(), null, CUSTOMER).operations.map((o) => o.request), partialFailure: false, validateOnly: false });
+    const item = (body, kind) => body.mutateOperations.find((o) => o[`${kind}Operation`])[`${kind}Operation`];
+
+    it('allows a new campaign from a file', () => {
+      assertPausedCreate(url, request());
+      const real = readCampaign('zakat-sadaqah.json');
+      assertPausedCreate(url, { ...request(), mutateOperations: plan(real, null, CUSTOMER).operations.map((o) => o.request) });
+    });
+
+    const other = res('campaigns', 1);
+    const bad = {
+      'an update': (b) => b.mutateOperations.push({ campaignOperation: { update: { resourceName: other, status: 'PAUSED' }, updateMask: 'status' } }),
+      'an update beside a create': (b) => { item(b, 'campaign').update = { resourceName: other }; },
+      'a removal': (b) => b.mutateOperations.push({ campaignOperation: { remove: other } }),
+      'a campaign that is on': (b) => { item(b, 'campaign').create.status = 'ENABLED'; },
+      'a campaign with no status': (b) => { delete item(b, 'campaign').create.status; },
+      'a second campaign': (b) => b.mutateOperations.push({ campaignOperation: { create: { ...item(b, 'campaign').create, resourceName: res('campaigns', -99) } } }),
+      'no campaign': (b) => { b.mutateOperations = b.mutateOperations.filter((o) => !o.campaignOperation); },
+      'a shared budget': (b) => { item(b, 'campaignBudget').create.explicitlyShared = true; },
+      'a budget that may be shared': (b) => { delete item(b, 'campaignBudget').create.explicitlyShared; },
+      'a budget that exists already': (b) => { item(b, 'campaign').create.campaignBudget = res('campaignBudgets', 3); },
+      'a second budget': (b) => b.mutateOperations.push({ campaignBudgetOperation: { create: { resourceName: res('campaignBudgets', -99), explicitlyShared: false } } }),
+      'another kind of item': (b) => b.mutateOperations.push({ customerNegativeCriterionOperation: { create: {} } }),
+      'targeting for another campaign': (b) => { item(b, 'campaignCriterion').create.campaign = other; },
+      'another kind of targeting': (b) => b.mutateOperations.push({ campaignCriterionOperation: { create: { campaign: item(b, 'campaign').create.resourceName, device: { type: 'MOBILE' } } } }),
+      'an ad group in another campaign': (b) => { item(b, 'adGroup').create.campaign = other; },
+      'a keyword in another ad group': (b) => { item(b, 'adGroupCriterion').create.adGroup = res('adGroups', 5); },
+      'an ad in another ad group': (b) => { item(b, 'adGroupAd').create.adGroup = res('adGroups', 5); },
+      'a link to another campaign': (b) => { item(b, 'campaignAsset').create.campaign = other; },
+      'a link to an asset that exists already': (b) => { item(b, 'campaignAsset').create.asset = res('assets', 5); },
+      'an asset that is not linked': (b) => { b.mutateOperations = b.mutateOperations.filter((o) => o !== b.mutateOperations.find((x) => x.campaignAssetOperation)); },
+      'an asset that is not a sitelink or callout': (b) => { const asset = item(b, 'asset').create; delete asset.sitelinkAsset; delete asset.calloutAsset; asset.textAsset = { text: 'x' }; },
+      'a criterion in an ad group that is not a keyword': (b) => { const c = item(b, 'adGroupCriterion').create; delete c.keyword; c.placement = { url: 'x' }; },
+      'a shared bidding strategy': (b) => { item(b, 'campaign').create.biddingStrategy = res('biddingStrategies', 8); },
+      'a campaign group': (b) => { item(b, 'campaign').create.campaignGroup = res('campaignGroups', 8); },
+      'another budget field': (b) => { item(b, 'campaignBudget').create.totalAmountMicros = '1'; },
+      'two kinds of change in one step': (b) => { b.mutateOperations[0].campaignOperation = { create: {} }; },
+      'partial failure switched on': (b) => { b.partialFailure = true; },
+      'validate-only left on': (b) => { b.validateOnly = true; },
+      'another setting': (b) => { b.responseContentType = 'MUTABLE_RESOURCE'; },
+    };
+    for (const [name, change] of Object.entries(bad)) {
+      it(`refuses ${name}`, () => {
+        const body = request();
+        change(body);
+        assert.throws(() => assertPausedCreate(url, body), /more than create one paused campaign/);
+      });
+    }
+
+    it('refuses any other address, and sends nothing when it refuses', async () => {
+      for (const address of [url.replace('googleAds:mutate', 'campaigns:mutate'), `${url}?x=1`, url.replace(CUSTOMER, '1231231234'), 'https://evil.example/googleAds:mutate']) assert.throws(() => assertPausedCreate(address, request()), /more than create/, address);
+      const creator = adsCreator({ customerId: CUSTOMER, token: 'x', fetchImpl: () => assert.fail('sent') });
+      await assert.rejects(creator.create([{ campaignOperation: { remove: other } }]), /more than create/);
+    });
   });
 });
