@@ -63,7 +63,8 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 ## 4. Approval matrix
 | Change type | Author | Reviewer | Approver |
 |---|---|---|---|
-| Seasonal campaign | Volunteer | Treasurer | CEO |
+| Seasonal campaign (a page on the website) | Volunteer | Treasurer | CEO |
+| Google Ads campaign file (`integrations/google-ads/campaigns/`) | Builder or Owner | Not required | Owner |
 | Policy text (100% donation, Gift Aid, privacy) | IT Director | Treasurer | CEO + Trustees |
 | Code/infra | | | IT Director |
 

@@ -162,7 +162,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - **Refused.** Given a refusal with Google Ads error codes, then the run fails, shows the codes, and says that nothing was created.
   - **Unknown.** Given any other answer, or none, then the request is never repeated. The run fails, says whether the campaign was found, and sends the Owner to Google Ads.
   - After sending, no message says that nothing was changed.
-- **Before the live account:** a create run on the test account, a passing live check, and the Treasurer's and CEO's approval of the exact file. Each create run is recorded on #260.
+- **Before the live account:** a create run on the test account, a passing live check, and the Owner's recorded approval of the exact file. Each create run is recorded on #260.
 - **Not covered:** editing, switching on, pausing or removing campaigns, and Ad Grants rules.
 
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy

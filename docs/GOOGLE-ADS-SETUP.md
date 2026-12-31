@@ -189,7 +189,7 @@ If keyless sign-in turns out not to work with Google Ads, stop and record it on 
 - **Moving to a newer API version:** Google retires each version after a while ([sunset dates](https://developers.google.com/google-ads/api/docs/sunset-dates)). The version is set once, as `API_VERSION` in `scripts/lib/ads-client.mjs`. Change it in its own pull request and repeat §6 step 1.
 
 ## 8. Creating a campaign (owner)
-1. **Before the live account:** a check of the same file has passed there, and the Treasurer's and CEO's approval of the exact file is recorded. Approval for a test run doesn't cover it. The test account needs neither.
+1. **Before the live account:** a check of the same file has passed there, and the Owner's approval of the exact file for the live account is recorded on #260. Approval for a test run doesn't cover it. The test account needs neither.
 2. **Access:** raise the live service account to **Standard** and wait (§5).
 3. Actions → *Google Ads Check* → **Run workflow**, `action: create`, the account and the file name.
 4. Read *preview summary* on the run's page. It must say **CREATE**, with the account, the budget and the whole campaign you expect. Then approve it.
