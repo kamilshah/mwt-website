@@ -23,7 +23,7 @@
 **What a pass does not mean:**
 - Google may still refuse or limit the ads when it reviews them.
 - The linked pages are not opened. Check that each one works and suits the ad (`specs/01-site-architecture.md` §4).
-- Google Ad Grants rules, such as the number of ad groups and sitelinks, are not checked. That is a separate story of #252, needed before the first campaign is published.
+- Google Ad Grants rules, such as the number of ad groups and sitelinks, are not checked. Before a campaign is switched on, check them by hand and record that on #252 (Owner, 31 December 2026). An automatic check is a later story of #252.
 
 ## 2. The campaign file
 Name the file in small letters, numbers and dashes, such as `example.json`. Every field below is needed unless marked optional. This is an example of the format, not approved ad copy.
@@ -200,4 +200,4 @@ If keyless sign-in turns out not to work with Google Ads, stop and record it on 
 
 **What is paused.** The campaign. Its ad groups, keywords and ads are switched on inside it, so nothing runs until the owner switches on the campaign, and then all of it can run.
 
-**Before switching it on:** check the Google Ad Grants rules (§1) and that every linked page works.
+**Before switching it on:** check the Google Ad Grants rules by hand and record it on #252 (§1), and check that every linked page works.

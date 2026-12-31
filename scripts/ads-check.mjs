@@ -35,7 +35,7 @@ async function findCampaign(client, name) {
   const rows = await client.search('campaign names', "SELECT campaign.resource_name, campaign.name FROM campaign WHERE campaign.status != 'REMOVED'");
   if (rows.some((r) => typeof r.campaign?.name !== 'string')) throw new AdsError('campaign names: the answer was incomplete');
   const matches = rows.filter((r) => r.campaign.name === name);
-  if (matches.length > 1) throw new AdsError("more than one campaign in the account has this file's campaign name; rename one of them in Google Ads first");
+  if (matches.length > 1) throw Object.assign(new AdsError("more than one campaign in the account has this file's campaign name; rename one of them in Google Ads first"), { several: true });
   return matches.length ? idOf(matches[0].campaign.resourceName, 'campaigns') : null;
 }
 
@@ -370,18 +370,19 @@ export async function checkAccount(env, options) {
 /** Looks for the campaign after the request was sent. Never throws: whatever goes wrong here, the request was still sent. */
 async function readBack(client, file, customerId) {
   let there = null; // null: it could not be looked for
+  const problems = []; // filled as soon as each is known, so that a later failure can't lose one
   try {
     const id = await findCampaign(client, file.name);
     there = id !== null;
     if (!there) return { there, problems: ['no campaign with this name was found'] };
     const rows = await client.search('campaign status', `SELECT campaign.status FROM campaign WHERE campaign.id = ${id}`);
-    const { operations, differs, notes } = plan(file, await readAccountCampaign(client, id), customerId);
-    const problems = [];
     if (rows.length !== 1 || rows[0].campaign?.status !== 'PAUSED') problems.push('IT MAY NOT BE PAUSED. Pause it in Google Ads now');
+    const { operations, differs, notes } = plan(file, await readAccountCampaign(client, id), customerId);
     if (operations.length || differs.length || notes.length) problems.push('it does not match the file exactly', ...differs, ...newItems(operations).map((o) => `missing: ${o.label}`), ...notes);
     return { there, problems };
   } catch (error) {
-    return { there, problems: [error instanceof AdsError ? error.message : 'an unexpected error (the details are not shown, because this log is public)'] };
+    problems.push(error instanceof AdsError ? error.message : 'an unexpected error (the details are not shown, because this log is public)');
+    return { there: error?.several ? 'several' : there, problems };
   }
 }
 
@@ -409,7 +410,7 @@ export async function createCampaign(env, options) {
   }
   const found = await readBack(client, file, settings.customerId);
   if (outcome === 'unknown') {
-    const where = found.there === null ? 'It could not be looked for' : found.there ? 'It is there' : 'It was not there when checked, but it may still appear';
+    const where = found.there === null ? 'It could not be looked for' : found.there === 'several' ? 'It is there more than once' : found.there ? 'It is there' : 'It was not there when checked, but it may still appear';
     return {
       ok: false,
       lines: [

@@ -724,6 +724,7 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
     'an unreadable answer': () => new Response('{"mutateOperationResponses": [', { status: 200 }),
     'an empty answer': () => Response.json({}),
     'an incomplete success': () => Response.json({ mutateOperationResponses: [{ campaignResult: { resourceName: res('campaigns', 1) } }] }),
+    'a success without names': (n) => Response.json({ mutateOperationResponses: Array(n).fill({ campaignResult: {} }) }),
     'a success with an error in it': (n) => Response.json({ partialFailureError: { code: 3 }, mutateOperationResponses: Array(n).fill({ campaignResult: { resourceName: res('campaigns', 1) } }) }),
     'a server error': () => new Response('raw google text', { status: 503 }),
     'a server error with Google Ads codes': () => failure([{ errorCode: { internalError: 'DEADLINE_EXCEEDED' } }], 504),
@@ -786,6 +787,23 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
     }
   });
 
+  it('keeps the warning that it may not be paused when a later read fails', async () => {
+    for (const at of ['details', 'ads', 'assets']) {
+      const after = created((a) => { a.status[0].campaign.status = 'ENABLED'; });
+      const { code, text } = await run({ env: CREATE, google: fakeGoogle(EMPTY, (step) => (step === at ? Response.json({}, { status: 500 }) : undefined), after) });
+      assert.equal(code, 1, at);
+      assert.match(text, /IT MAY NOT BE PAUSED\. Pause it in Google Ads now\n- .*Google refused the request/, at);
+    }
+  });
+
+  it('says so when an unclear answer leaves two campaigns with the name', async () => {
+    const after = created((a) => { a.names.push(a.names[0]); });
+    const { code, text } = await run({ env: CREATE, google: fakeGoogle(EMPTY, (step) => (step === 'create' ? new Response('', { status: 503 }) : undefined), after) });
+    assert.equal(code, 1);
+    assert.match(text, /\nIt is there more than once\.\n- more than one campaign/);
+    assert.doesNotMatch(text, /could not be looked for/);
+  });
+
   it('never creates for a check, or for a missing or unknown choice', async () => {
     assert.equal(sentCreates((await run()).google), 0);
     for (const action of [undefined, '', 'Create', 'apply', 'check create']) {
@@ -843,6 +861,11 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
       'a link to another campaign': (b) => { item(b, 'campaignAsset').create.campaign = other; },
       'a link to an asset that exists already': (b) => { item(b, 'campaignAsset').create.asset = res('assets', 5); },
       'an asset that is not linked': (b) => { b.mutateOperations = b.mutateOperations.filter((o) => o !== b.mutateOperations.find((x) => x.campaignAssetOperation)); },
+      'an asset that is not a sitelink or callout': (b) => { const asset = item(b, 'asset').create; delete asset.sitelinkAsset; delete asset.calloutAsset; asset.textAsset = { text: 'x' }; },
+      'a criterion in an ad group that is not a keyword': (b) => { const c = item(b, 'adGroupCriterion').create; delete c.keyword; c.placement = { url: 'x' }; },
+      'a shared bidding strategy': (b) => { item(b, 'campaign').create.biddingStrategy = res('biddingStrategies', 8); },
+      'a campaign group': (b) => { item(b, 'campaign').create.campaignGroup = res('campaignGroups', 8); },
+      'another budget field': (b) => { item(b, 'campaignBudget').create.totalAmountMicros = '1'; },
       'two kinds of change in one step': (b) => { b.mutateOperations[0].campaignOperation = { create: {} }; },
       'partial failure switched on': (b) => { b.partialFailure = true; },
       'validate-only left on': (b) => { b.validateOnly = true; },

@@ -26,6 +26,10 @@ export function assertHarmless(url, body) {
 // The only kinds of item that a new campaign may hold.
 const CREATABLE = ['campaignBudget', 'campaign', 'campaignCriterion', 'adGroup', 'adGroupCriterion', 'adGroupAd', 'asset', 'campaignAsset'];
 
+// The only fields that the campaign and its budget may have, so neither can point at anything else in the account.
+const CAMPAIGN_FIELDS = ['resourceName', 'name', 'status', 'advertisingChannelType', 'campaignBudget', 'networkSettings', 'containsEuPoliticalAdvertising', 'targetSpend', 'maximizeConversions'];
+const BUDGET_FIELDS = ['resourceName', 'amountMicros', 'deliveryMethod', 'explicitlyShared'];
+
 /** Refuses everything except a request that creates one paused campaign, and only things that belong to it. */
 export function assertPausedCreate(url, body) {
   const need = (ok) => {
@@ -55,6 +59,8 @@ export function assertPausedCreate(url, body) {
   const assets = names('asset', 'assets');
   need(budgets.length === 1 && items.campaignBudget[0].explicitlyShared === false);
   need(campaigns.length === 1 && items.campaign[0].status === 'PAUSED' && items.campaign[0].campaignBudget === budgets[0]);
+  const only = (item, fields) => Object.keys(item).every((field) => fields.includes(field));
+  need(only(items.campaign[0], CAMPAIGN_FIELDS) && only(items.campaignBudget[0], BUDGET_FIELDS));
   const targeting = (c) => [c.location, c.language, c.negative === true && c.keyword].filter(isObject).length === 1;
   need(items.campaignCriterion.every((c) => c.campaign === campaigns[0] && targeting(c)));
   need(items.adGroup.every((g) => g.campaign === campaigns[0]));
