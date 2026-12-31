@@ -137,7 +137,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - Recipients: the `REPORT_RECIPIENTS` script property inside the spreadsheet, never in the repository.
   - Contact enquiries are never counted or reported here. The weekly enquiry report (T-013) is withdrawn and its code removed, with no activation step (#133).
 
-### REQ-ADS-001 – Check Google Ads campaign files (owner, 2026-12-30, #254; T-117; built, and passed on a test account on 2026-12-31; not yet run on the live account)
+### REQ-ADS-001 – Check Google Ads campaign files (owner, 2026-12-30, #254; T-117; built, and passed on a test account on 2026-12-31; on the live account it signs in and reads, but validation has not passed yet)
 - **Story:** As the Owner, I want to compare a campaign file in this repository with our Google Ads account and have Google validate it, so that I can see exactly what would change before anything is published.
 - **Acceptance criteria:**
   - **The file.** Given a campaign file, when `npm run check` runs, then it is checked without network access: every field, Google's length limits, and every link, whose host must be exactly the canonical domain over HTTPS. A file can't set a status.

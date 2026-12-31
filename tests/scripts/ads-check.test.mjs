@@ -26,7 +26,7 @@ const campaign = (change = {}) => ({
   locations: ['United Kingdom'],
   euPoliticalAds: false,
   negativeKeywords: [{ text: 'jobs', match: 'phrase' }],
-  sitelinks: [{ text: 'Donate online', description1: 'First line', description2: 'Second line', url: `${SITE}/donate` }],
+  sitelinks: [{ text: 'Donate online', description1: 'First line', description2: 'Second line', url: `${SITE}/gift-aid-form` }],
   callouts: ['UK Registered Charity'],
   adGroups: [
     {
@@ -210,7 +210,7 @@ function matching(status = 'ENABLED') {
       adGroupAd: { ad: { finalUrls: [a.url], responsiveSearchAd: { headlines: [...a.headlines].reverse().map((text) => ({ text })), descriptions: a.descriptions.map((text) => ({ text })), path1: a.path1 } } },
     })),
     assets: [
-      { campaignAsset: { fieldType: 'SITELINK' }, asset: { finalUrls: [`${SITE}/donate`], sitelinkAsset: { linkText: 'Donate online', description1: 'First line', description2: 'Second line' } } },
+      { campaignAsset: { fieldType: 'SITELINK' }, asset: { finalUrls: [`${SITE}/gift-aid-form`], sitelinkAsset: { linkText: 'Donate online', description1: 'First line', description2: 'Second line' } } },
       { campaignAsset: { fieldType: 'CALLOUT' }, asset: { calloutAsset: { calloutText: 'UK Registered Charity' } } },
     ],
   };
