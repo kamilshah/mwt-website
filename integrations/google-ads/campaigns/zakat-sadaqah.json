@@ -1,0 +1,137 @@
+{
+  "name": "Zakat and Sadaqah - Basic",
+  "budget": {
+    "dailyAmount": 329,
+    "currency": "USD"
+  },
+  "bidding": {
+    "strategy": "maximize-clicks"
+  },
+  "searchPartners": false,
+  "languages": [
+    "English"
+  ],
+  "locations": [
+    "United Kingdom"
+  ],
+  "euPoliticalAds": false,
+  "negativeKeywords": [
+    { "text": "calculator", "match": "phrase" },
+    { "text": "meaning", "match": "phrase" },
+    { "text": "definition", "match": "phrase" },
+    { "text": "jobs", "match": "phrase" },
+    { "text": "vacancies", "match": "phrase" },
+    { "text": "volunteer", "match": "phrase" },
+    { "text": "pdf", "match": "phrase" },
+    { "text": "quotes", "match": "phrase" },
+    { "text": "what is", "match": "phrase" },
+    { "text": "apply for zakat", "match": "phrase" },
+    { "text": "receive zakat", "match": "phrase" }
+  ],
+  "sitelinks": [
+    {
+      "text": "Donate Online",
+      "description1": "Give securely with PayPal",
+      "description2": "Choose the cause you support",
+      "url": "https://mercywelfaretrust.com/donate"
+    },
+    {
+      "text": "Gift Aid Your Donation",
+      "description1": "Boost your gift if you pay UK tax",
+      "description2": "Complete a declaration online",
+      "url": "https://mercywelfaretrust.com/gift-aid-form"
+    },
+    {
+      "text": "Our 100% Donation Policy",
+      "description1": "How we use your donation",
+      "description2": "And how our costs are covered",
+      "url": "https://mercywelfaretrust.com/100-donation-policy"
+    },
+    {
+      "text": "Pay by Bank Transfer",
+      "description1": "See our bank details",
+      "description2": "Or set up a standing order",
+      "url": "https://mercywelfaretrust.com/bank-transfer"
+    }
+  ],
+  "callouts": [
+    "UK Registered Charity",
+    "Serving Since 2011",
+    "100% Donation Policy",
+    "Secure PayPal Donations",
+    "Gift Aid Available"
+  ],
+  "adGroups": [
+    {
+      "name": "Zakat",
+      "keywords": [
+        { "text": "pay zakat online", "match": "phrase" },
+        { "text": "donate zakat online", "match": "phrase" },
+        { "text": "zakat donation uk", "match": "phrase" },
+        { "text": "zakat charity uk", "match": "phrase" },
+        { "text": "give zakat online", "match": "phrase" },
+        { "text": "pay zakat uk", "match": "phrase" },
+        { "text": "where to pay zakat", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Pay Your Zakat Online",
+            "Donate Zakat Online",
+            "Zakat for Those in Need",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Give Your Zakat Today",
+            "Our 100% Donation Policy",
+            "Helping the Needy Since 2011",
+            "Donate Zakat Securely"
+          ],
+          "descriptions": [
+            "Give your Zakat to help families in need through a UK registered charity.",
+            "Our 100% Donation Policy means your Zakat reaches those in need without deductions.",
+            "Pay your Zakat online securely with PayPal, or donate by bank transfer.",
+            "Mercy Welfare Trust has been serving people in need since 2011. Give your Zakat today."
+          ],
+          "path1": "donate",
+          "path2": "zakat",
+          "url": "https://mercywelfaretrust.com/product/zakat"
+        }
+      ]
+    },
+    {
+      "name": "Sadaqah",
+      "keywords": [
+        { "text": "donate sadaqah online", "match": "phrase" },
+        { "text": "give sadaqah online", "match": "phrase" },
+        { "text": "sadaqah donation uk", "match": "phrase" },
+        { "text": "sadaqah charity uk", "match": "phrase" },
+        { "text": "online sadaqah donation", "match": "phrase" },
+        { "text": "sadaqa donation online", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Give Sadaqah Online",
+            "Donate Sadaqah Online",
+            "Sadaqah for Those in Need",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Give Sadaqah Today",
+            "Our 100% Donation Policy",
+            "Helping the Needy Since 2011",
+            "Donate Sadaqah Securely"
+          ],
+          "descriptions": [
+            "Give Sadaqah online to help people in need. Choose your amount and donate securely.",
+            "Our 100% Donation Policy means your Sadaqah reaches those in need without deductions.",
+            "Mercy Welfare Trust is a UK registered charity, serving the needy since 2011.",
+            "Support food, healthcare, education and emergency relief with your Sadaqah."
+          ],
+          "path1": "donate",
+          "path2": "sadaqah",
+          "url": "https://mercywelfaretrust.com/product/sadaqah"
+        }
+      ]
+    }
+  ]
+}
