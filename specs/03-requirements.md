@@ -151,13 +151,13 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 - **Order of proof:** a recorded run on a Google Ads test account comes before the live account is connected (`docs/GOOGLE-ADS-SETUP.md` §6).
 - **Not covered:** creating campaigns (REQ-ADS-002), editing them, Ad Grants rules, reporting, and conversion tracking (`08` §6.4).
 
-### REQ-ADS-002 – Create a checked Google Ads campaign, always paused (owner, 2026-12-31, #260; T-119; built, not yet run on a test or live account)
+### REQ-ADS-002 – Create a checked Google Ads campaign, always paused (owner, 2026-12-31, #260; T-119; built; created a campaign on a test account on 2026-12-31, but the read-back failed and its corrected query has not run yet; not yet run on the live account)
 - **Story:** As the Owner, I want to create a checked campaign in our Google Ads account from its file, always paused, so that I don't have to build it by hand and nothing can run until I switch it on.
 - **Acceptance criteria:**
   - **Choosing.** The workflow of REQ-ADS-001 has a choice of `check` or `create`, `check` by default. A missing or unknown choice stops the run. Every approval, sign-in, public log and privacy rule of REQ-ADS-001 applies to both.
   - **Approval.** Given a create run, then the page shown before approval says that approving creates this campaign, in which account, paused, and its daily budget.
   - **Create only.** Given a campaign with that name in the account, or a validation error, then nothing is sent. Otherwise the validated request is sent once.
-  - **Always paused.** The code refuses any request that does more than create one paused campaign with its own unshared budget, targeting, ad groups, keywords, ads, sitelinks and callouts. It can't update, switch on or remove anything.
+  - **Always paused.** The code refuses any request that does more than create one paused campaign with its own unshared budget, targeting, ad groups, keywords, ads, sitelinks and callouts. Each item may hold only the fields that the tool itself sends, with values of the right kind. So it must be a Search campaign, off the content network, with one way of bidding and at least one location and language; a location or language can't be excluded instead of targeted, and an ad group keyword can't be negative. It can't update, switch on or remove anything.
   - **Created.** Given a complete success answer, then the run reads the account again, and succeeds only if exactly one campaign has the name, it is paused, and it matches the file with every part compared.
   - **Refused.** Given a refusal with Google Ads error codes, then the run fails, shows the codes, and says that nothing was created.
   - **Unknown.** Given any other answer, or none, then the request is never repeated. The run fails, says whether the campaign was found, and sends the Owner to Google Ads.
