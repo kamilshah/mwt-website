@@ -6,6 +6,7 @@
 import catalogue from '../../content/funds.json' with { type: 'json' };
 import { isTestHost } from '../../lib/contact/environment.ts';
 import { json, readJsonBody, sameOrigin } from '../../lib/donation/http.ts';
+import { describeDevice } from '../../lib/telemetry/device.ts';
 import { BROWSER_EVENTS, parseReport } from '../../lib/telemetry/events.ts';
 import { type TelemetryEnv, removeExpired, saveEvents, telemetryOn } from '../../lib/telemetry/store.ts';
 
@@ -28,7 +29,7 @@ export async function handleTelemetry(context: Context, save: typeof saveEvents 
   const report = parseReport(await readJsonBody(request, MAX_REPORT_BYTES).then((b) => b.value, () => null));
   if (!report) return json(400, { ok: false });
   const { event, page, ...details } = report;
-  const saving = save(request.url, env, [{ source: 'browser', area: 'page', event, problem: BROWSER_EVENTS[event].problem, page: PAGES.has(page) ? page : '/other', ...details }]);
+  const saving = save(request.url, env, [{ source: 'browser', area: 'page', event, problem: BROWSER_EVENTS[event].problem, page: PAGES.has(page) ? page : '/other', device: describeDevice(request.headers.get('User-Agent')), ...details }]);
   if (context.waitUntil) context.waitUntil(saving);
   else await saving;
   return nothing;

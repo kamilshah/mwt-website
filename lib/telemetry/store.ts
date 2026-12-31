@@ -12,6 +12,7 @@ import { type GmailEnv, type GmailFetch, gmailConfigured } from '../contact/gmai
 import { createGmailSender } from '../notify/sender.ts';
 import { DEBUG_ID_RE, paypalCode } from '../donation/paypalScript.ts';
 import type { PayPalCallFailure } from '../paypal/client.ts';
+import { describeDevice } from './device.ts';
 
 /** The part of Cloudflare's D1 API used here. */
 export interface TelemetryDb {
@@ -40,6 +41,8 @@ export type SiteEvent = {
   debugId?: string | null;
   workRef?: string | null;
   page?: string | null;
+  /** From describeDevice only. */
+  device?: string | null;
 };
 
 const HOUR = 3_600_000;
@@ -89,11 +92,11 @@ export async function saveEvents(requestUrl: string, env: TelemetryEnv, events: 
     for (const e of events) {
       const { meta } = await db
         .prepare(
-          `INSERT INTO site_events (at, source, area, event, problem, status, code, debug_id, work_ref, page)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          `INSERT INTO site_events (at, source, area, event, problem, status, code, debug_id, work_ref, page, device)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
            WHERE (SELECT COUNT(*) FROM site_events WHERE source = ? AND at > ?) < ?`,
         )
-        .bind(at, e.source, e.area, e.event, e.problem ? 1 : 0, e.status ?? null, e.code ?? null, e.debugId ?? null, e.workRef ?? null, e.page ?? null, e.source, at - HOUR, HOURLY_ROWS[e.source])
+        .bind(at, e.source, e.area, e.event, e.problem ? 1 : 0, e.status ?? null, e.code ?? null, e.debugId ?? null, e.workRef ?? null, e.page ?? null, e.device ?? null, e.source, at - HOUR, HOURLY_ROWS[e.source])
         .run();
       if (meta.changes === 1) kept.push(e);
     }
@@ -170,6 +173,9 @@ const REF_RE = /\s*\bDW-[0-9a-f]{16}\b/;
 /** PayPal's answers when a donor's card was refused or the order wasn't approved: nothing is broken. */
 const DONOR_CODES = new Set(['INSTRUMENT_DECLINED', 'ORDER_NOT_APPROVED', 'PAYER_ACTION_REQUIRED', 'TRANSACTION_REFUSED']);
 
+/** Called by PayPal and by the donations script, never by a visitor's browser. */
+const NOT_VISITORS = new Set(['webhook', 'run']);
+
 type Context<E> = { request: Request; env: E; waitUntil?: (work: Promise<unknown>) => void };
 
 /** Runs an endpoint and keeps what it reports, once its answer is ready. The answer and any error pass through unchanged. */
@@ -197,7 +203,8 @@ export async function observed<E extends TelemetryEnv>(area: string, context: Co
     throw error;
   } finally {
     if (events.length > 0 && telemetryOn(request.url, env)) {
-      const saving = saveEvents(request.url, env, events.map((e) => ({ ...e, workRef: e.workRef ?? donation })), deps);
+      const device = NOT_VISITORS.has(area) ? null : describeDevice(request.headers.get('User-Agent'));
+      const saving = saveEvents(request.url, env, events.map((e) => ({ ...e, workRef: e.workRef ?? donation, device })), deps);
       if (context.waitUntil) context.waitUntil(saving);
       else await saving;
     }
