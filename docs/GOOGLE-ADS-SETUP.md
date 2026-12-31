@@ -1,12 +1,12 @@
 # Google Ads campaign check: setup and use (T-117)
 
-**Status:** the check is built (30 December 2026). It **can't run against Google** until the owner completes §3 to §5. Keyless sign-in with Google Ads has not been tried yet: the first run on a test account proves it (§6).
+**Status:** the check is built, and it passed on a Google Ads **test** account on 31 December 2026 (results on #254). Keyless sign-in works, and **Read only** access is enough. It has not been run on the live account yet (§6 step 2).
 
 ## 1. What it does
 - **Campaign files** live in `integrations/google-ads/campaigns/`, one for each campaign. `npm run ads:check` checks them without any network, and `npm test` does the same for the files in the repository.
 - **Workflow:** `.github/workflows/google-ads-check.yml` (*Google Ads Check*), **manual only** and only from `main`. It compares one file with the Google Ads account, lists what would be created or changed, and asks Google whether it would accept those changes.
 - **It changes nothing.** `scripts/lib/ads-client.mjs` is the only code that talks to Google Ads, and it refuses to send anything except a search or a request marked "validate only". There is no "apply" yet: that is a later story of #252.
-- **Approval:** each run waits for the owner. Before it signs in to Google, `scripts/check-deploy-gates.mjs` proves that the gate is real (§4). A re-run is refused: start a new run instead.
+- **Approval:** the run's page first shows the whole campaign file: budget, keywords, every ad's text and links, and which account it will be compared with. Read it there, under *preview summary*, before you press **Review deployments**. A file with a mistake stops the run before you are asked. Then each run waits for the owner. Before it signs in to Google, `scripts/check-deploy-gates.mjs` proves that the gate is real (§4). A re-run is refused: start a new run instead.
 
 **How a file is compared (`scripts/ads-check.mjs`):**
 - **New campaigns are always paused.** A file can't set a status. The owner switches a campaign on in Google Ads.
@@ -130,6 +130,8 @@ Never loosen it. `workflow_ref` includes the repository's name and the file's na
    If any of these is different, the run stops before it signs in to Google.
 2. **Add these environment secrets** to `google-ads`, never at repository level. They are identifiers rather than passwords, but GitHub prints ordinary variables in the public log.
 
+   Paste each value as **one line**. Text copied from Cloud Shell can pick up a line break where it wrapped, which would break the sign-in.
+
    | Secret | Value |
    |---|---|
    | `GOOGLE_ADS_WIF_PROVIDER` | from §3 |
@@ -143,13 +145,13 @@ Never loosen it. `workflow_ref` includes the repository's name and the file's na
 A test account is free and never shows ads.
 1. Sign in with a Google account that is **not** linked to a live manager account. Follow **Create a test manager account** in [Google's guide](https://developers.google.com/google-ads/api/docs/best-practices/test-accounts), and check for the red **Test account** label.
 2. In it, choose **Accounts → Create new account**. Set its currency to the one in the campaign file (the currency can't be changed later).
-3. In the test manager account, open **Admin → Access and security → +** and add the **test** service account's address with **Standard** access.
+3. In the test manager account, open **Admin → Access and security → +** and add the **test** service account's address with **Read only** access.
 
-**What the service accounts could do.** The code only reads and validates, but Google's Standard access itself also allows changes. If someone could misuse a service account, they could change campaigns and budgets in the account it was added to. Read-only access would be safer. Whether it is enough for validation isn't documented, so try it on the test account (§6 step 1) and use the lowest level that works. Never give either one **Admin** access. The test service account must never be added to the live account.
+**What the service accounts could do.** Use **Read only** for both. The test account showed that it is enough to read and validate (31 December 2026). If someone could misuse a Read only service account, they could see the account it was added to, but not change it. **Standard** access would also allow changes to campaigns and budgets, and **Admin** more still, so never give either one to them. The test service account must never be added to the live account.
 
 ## 6. First runs
-1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `account: test`, and a file name. Approve it. Then change the test service account to **Read only** and run it again: if that passes too, use Read only for the live account. Record the result on #254: did keyless sign-in work, and which access level was enough?
-2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**) with that lowest level, and add the two live secrets (§4). Then run with `account: live`.
+1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `account: test`, and a file name such as `zakat-sadaqah.json`. Read the campaign on the run's page, then approve it. **Done on 31 December 2026:** it passed, first with the access set up at the time and then with Read only. Repeat this step after a change to the sign-in or the API version.
+2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**) as **Read only**, and add the two live secrets (§4). Then run with `account: live`.
 
 The run refuses to use a live account as the test one, or the other way round.
 
