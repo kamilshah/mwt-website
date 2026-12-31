@@ -204,11 +204,12 @@ describe('check-deploy-gates.mjs (#135)', () => {
 });
 
 describe('check-deploy-gates.mjs for the Google Ads check (T-117, #254)', () => {
-  const ADS = expectedAdsGate({ ownerId: String(OWNER) });
+  // Called inside each test: Node doesn't count an error thrown in a describe body as a failure.
+  const ads = () => expectedAdsGate({ ownerId: String(OWNER) });
   const ok = [approval('google-ads', OWNER)];
   const run = (overrides = {}) =>
     checkGates({
-      gates: ADS,
+      gates: ads(),
       repository: 'o/r',
       runId: '7',
       token: 't',
@@ -222,7 +223,7 @@ describe('check-deploy-gates.mjs for the Google Ads check (T-117, #254)', () => 
     });
 
   it('expects one gate, the owner’s, and needs to know who that is', () => {
-    assert.deepEqual(ADS, [{ name: 'google-ads', job: 'check', reviewerId: OWNER }]);
+    assert.deepEqual(ads(), [{ name: 'google-ads', job: 'check', reviewerId: OWNER }]);
     for (const ownerId of [undefined, '', 'a-username', '0']) assert.throws(() => expectedAdsGate({ ownerId }), /owner is not known/);
   });
 

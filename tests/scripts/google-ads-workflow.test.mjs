@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 const FILE = 'google-ads-check.yml';
 const DIR = '.github/workflows';
 const workflow = readFileSync(`${DIR}/${FILE}`, 'utf8');
+const guide = readFileSync('docs/GOOGLE-ADS-SETUP.md', 'utf8');
 const [before, jobs] = workflow.split('\njobs:\n');
 const steps = jobs.split(/\n {6}- name: /).slice(1);
 const step = (name) => steps.findIndex((s) => s.startsWith(name));
@@ -55,7 +56,6 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
   });
 
   describe('the trust condition in the setup guide', () => {
-    const guide = readFileSync('docs/GOOGLE-ADS-SETUP.md', 'utf8');
     const REPO = 'kamilshah/mwt-website';
     // The claims GitHub signs for a real run of this workflow.
     const ours = {
@@ -65,18 +65,21 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
       environment: 'google-ads',
       ref: 'refs/heads/main',
     };
-    const conditions = [...guide.matchAll(/--attribute-condition="([^"]*)"/g)].map((m) => m[1]);
-    const terms = conditions[0].split(' && ').map((term) => {
-      const m = /^assertion\.([a-z_]+) == '([^']+)'$/.exec(term);
-      assert.ok(m, `not a plain "claim equals value" term: ${term}`);
-      return m.slice(1);
-    });
-    const trusts = (claims) => terms.every(([claim, value]) => claims[claim] === value);
+    // Read inside each test: Node doesn't count an error thrown in a describe body as a failure.
+    const terms = () => {
+      const conditions = [...guide.matchAll(/--attribute-condition="([^"]*)"/g)].map((m) => m[1]);
+      assert.equal(conditions.length, 1, 'the condition is set exactly once');
+      return conditions[0].split(' && ').map((term) => {
+        const m = /^assertion\.([a-z_]+) == '([^']+)'$/.exec(term);
+        assert.ok(m, `not a plain "claim equals value" term: ${term}`);
+        return m.slice(1);
+      });
+    };
+    const trusts = (claims) => terms().every(([claim, value]) => claims[claim] === value);
 
     it('is set once, and requires exactly these claims, each once', () => {
-      assert.equal(conditions.length, 1);
-      assert.equal(terms.length, Object.keys(ours).length);
-      assert.deepEqual(Object.fromEntries(terms), ours);
+      assert.equal(terms().length, Object.keys(ours).length);
+      assert.deepEqual(Object.fromEntries(terms()), ours);
       assert.ok(trusts(ours));
     });
 
