@@ -1,5 +1,6 @@
 // T-120 (docs/TELEMETRY.md): the trial site's event log and alerts, with the real table in a local SQLite database.
 // Synthetic data only, no network.
+// cspell:ignore KHTML
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -8,12 +9,13 @@ import { onRequestPost as order } from '../../functions/api/donate/order.ts';
 import { onRequestPost as run } from '../../functions/api/donate/run.ts';
 import { onRequestPost as contact } from '../../functions/api/contact.ts';
 import { createPayPalClient } from '../../lib/paypal/client.ts';
+import { describeDevice } from '../../lib/telemetry/device.ts';
 import { BROWSER_EVENTS, describeError, describePayPalError, parseReport } from '../../lib/telemetry/events.ts';
 import { DAILY_ALERTS, HOURLY_ROWS, KEEP_MS, isProblem, observed, saveEvents } from '../../lib/telemetry/store.ts';
 import { localD1 } from '../helpers/d1-sqlite.mjs';
 import { ENV as PAYPAL_ENV } from '../helpers/fake-paypal.mjs';
 
-const SCHEMA = 'integrations/cloudflare-d1/telemetry/0001_site_events.sql';
+const FOLDER = 'integrations/cloudflare-d1/telemetry';
 const TRIAL = 'https://mwt-website-test.pages.dev';
 const LIVE = 'https://mercywelfaretrust.com';
 const REF = 'DW-0123456789abcdef';
@@ -23,7 +25,8 @@ const MAILBOX = ['alerts', 'example.net'].join('@');
 const MAIL_ENV = { TELEMETRY_ALERT_TO: MAILBOX, CONTACT_FROM_EMAIL: ['site', 'example.net'].join('@'), GMAIL_CLIENT_ID: 'i', GMAIL_CLIENT_SECRET: 's', GMAIL_REFRESH_TOKEN: 'r' };
 
 const database = () => {
-  const db = localD1(SCHEMA);
+  const db = localD1(`${FOLDER}/0001_site_events.sql`);
+  db.sqlite.exec(readFileSync(`${FOLDER}/0002_device.sql`, 'utf8'));
   return { db, events: () => db.sqlite.prepare('SELECT * FROM site_events ORDER BY id').all() };
 };
 /** Gmail, keeping the messages it accepts. */
@@ -310,5 +313,53 @@ describe('PayPal’s codes (T-120)', () => {
       assert.equal(result.failure, expected.failure);
       assert.deepEqual(seen, [expected]);
     }
+  });
+});
+
+describe('the kind of browser and device (T-123)', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 16; Pixel 10';
+  const CHROME = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0';
+  const KNOWN = [
+    [`${IPHONE} Version/19.1 Mobile/15E148 Safari/604.1`, 'Safari 19, iOS, phone'],
+    [`${IPHONE} CriOS/143.0.0.0 Mobile/15E148 Safari/604.1`, 'Chrome 143, iOS, phone'],
+    [`${IPHONE} Mobile/15E148`, 'in-app browser, iOS, phone'],
+    [`${IPHONE} Mobile/15E148 Instagram 400.0.0`, 'in-app browser, iOS, phone'],
+    [`${IPHONE.replace('iPhone;', 'iPad;')} Version/19.1 Mobile/15E148 Safari/604.1`, 'Safari 19, iOS, tablet'],
+    [`${ANDROID}) ${CHROME} Mobile Safari/537.36`, 'Chrome 143, Android, phone'],
+    [`${ANDROID}) ${CHROME} Safari/537.36`, 'Chrome 143, Android, tablet'],
+    [`${ANDROID}; wv) ${CHROME} Mobile Safari/537.36`, 'in-app browser, Android, phone'],
+    [`${ANDROID}) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36`, 'Samsung Internet 29, Android, phone'],
+    [`Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${CHROME} Safari/537.36 Edg/143.0.0.0`, 'Edge 143, Windows, computer'],
+    [`Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${CHROME} Safari/537.36 OPR/125.0.0.0`, 'Opera 125, Windows, computer'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0', 'Firefox 146, Linux, computer'],
+    [`Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) ${CHROME} Safari/537.36`, 'Chrome 143, ChromeOS, computer'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Safari/605.1.15', 'Safari 19, macOS, computer'],
+  ];
+
+  it('names the common browsers, systems and kinds of device', () => {
+    for (const [header, expected] of KNOWN) assert.equal(describeDevice(header), expected, header);
+  });
+
+  it('keeps none of the header’s own words', () => {
+    for (const header of [null, '', 'curl/8.5.0', 'Alice Smith', 'Chrome/AliceSmith', 'Chrome/07700900123', 'x'.repeat(100_000)]) assert.equal(describeDevice(header), 'other browser, other system, unknown device', String(header).slice(0, 40));
+    assert.equal(describeDevice(`Alice ${KNOWN[0][0]} Smith`), 'Safari 19, iOS, phone');
+  });
+
+  it('is stored for a visitor’s browser and requests, but not for PayPal or the donations script, and never emailed', async () => {
+    const { db, events } = database();
+    const mail = gmail();
+    const env = { TELEMETRY_DB: db, ...MAIL_ENV };
+    const headers = { Origin: TRIAL, 'Content-Type': 'application/json', 'User-Agent': KNOWN[0][0] };
+    await onRequestPost({ request: new Request(`${TRIAL}/api/telemetry`, { method: 'POST', headers, body: '{"event":"paypal-opened","page":"/donate/basket/"}' }), env });
+    for (const area of ['order', 'webhook', 'run']) {
+      await observed(area, { request: new Request(TRIAL, { headers }), env }, async (observe) => {
+        observe.log('ledger error', 503);
+        return new Response();
+      }, { fetch: mail.fetch });
+    }
+    assert.deepEqual(events().map((e) => [e.area, e.device]), [['page', 'Safari 19, iOS, phone'], ['order', 'Safari 19, iOS, phone'], ['webhook', null], ['run', null]]);
+    assert.equal(mail.sent.length, 3);
+    assert.doesNotMatch(mail.sent.join(''), /Safari|iOS|phone/);
   });
 });
