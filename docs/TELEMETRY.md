@@ -1,5 +1,7 @@
 # Telemetry on the trial site
 
+<!-- cspell:ignore unixepoch -->
+
 Task T-120. What the trial site records when something happens or goes wrong, how to switch it on, and how to read it.
 
 **It works only on a test address** (`*.pages.dev`). On the live domain it is always off, whatever the settings: keeping events about real donors needs the owner's decision and a privacy check first.
@@ -25,11 +27,15 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 - **The donation's reference** (`DW-…`) is recorded, so these records are **pseudonymous, not anonymous**: someone who can also open the donations Sheet can link one to a donor.
   - **Why it is needed:** it joins one donation's steps in the browser, on the server and at PayPal, and finds the PayPal order. Times alone can't tell apart two donations made together.
   - **Who can see it:** people with access to the charity's Cloudflare account. It is never in an alert email.
-  - **How long:** 30 days, as below.
-  - **Decision:** the Owner approved keeping it, for the trial site only ([31 December 2026](https://github.com/kamilshah/mwt-website/issues/150#issuecomment-8264966609)).
+  - **How long:** at most 30 days, as below.
+  - **Decision:** the Owner approved keeping it, for the trial site only (`specs/constitution.md` §5; [31 December 2026](https://github.com/kamilshah/mwt-website/issues/150#issuecomment-8264966609)).
 - **On the visitor's device:** nothing is stored, no cookie is set, and nobody but this site is contacted.
 - **Its own database,** separate from the one holding encrypted donor details.
-- **Kept for 30 days.** Older events are removed when the next one is saved, so if nothing at all happens on the site, the last ones stay until something does. **When the trial ends, delete the database.**
+- **Kept for at most 30 days.** Records are removed once they are 29 days old, by *Expire Trial Telemetry* in GitHub Actions, which runs twice a day whether or not anything happens on the site, and also whenever an event is saved.
+  - **If a run fails,** it shows as failed in GitHub Actions. Run it again by hand there.
+  - **GitHub turns scheduled workflows off** in a public repository after 60 days with no activity in it. If that happens while the database exists, turn it on again.
+  - **Cloudflare's own backup** of a D1 database (Time Travel) can restore deleted records for a further 7 days on the free plan and 30 on a paid one. Only people with access to the Cloudflare account can do that.
+  - **When the trial ends, delete the database.**
 
 ## Limits
 - At most 1,000 server events and 300 browser events an hour, counted separately. A page sends at most 20.
@@ -47,6 +53,7 @@ In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
 **Check it:**
 1. `https://mwt-website-test.pages.dev/api/health` shows `"telemetry":"ready"` and `"telemetryAlerts":"ready"`. This only shows that the settings are there.
 2. On the trial site, start a sandbox donation, press the PayPal button and close PayPal's window. The first query below then shows `paypal-opened` and `paypal-cancelled`. If it shows nothing, check step 2 above.
+3. In GitHub, Actions → *Expire Trial Telemetry* → Run workflow. It passes, and says that telemetry is `on`.
 
 **Switching it off:** remove the `TELEMETRY_DB` binding and redeploy.
 
@@ -73,4 +80,4 @@ FROM site_events WHERE work_ref = 'DW-…' ORDER BY at, id;
 **From an alert to a donation:** the email has no donation reference. Use its time in the first query to find the row, then its `work_ref` in the last one.
 
 ## In the code
-`lib/telemetry/events.ts` (what a browser may report), `lib/telemetry/browser.ts` (sending it), `functions/api/telemetry.ts` (receiving it), `lib/telemetry/store.ts` (storing, limits and alerts). Endpoints pass their log labels to `observed`, which saves them after the answer is ready, so a donor never waits for it and a telemetry fault can't break a donation.
+`lib/telemetry/events.ts` (what a browser may report), `lib/telemetry/browser.ts` (sending it), `functions/api/telemetry.ts` (receiving it, and removing old records), `lib/telemetry/store.ts` (storing, limits and alerts). Endpoints pass their log labels to `observed`, which saves them after the answer is ready, so a donor never waits for it and a telemetry fault can't break a donation.

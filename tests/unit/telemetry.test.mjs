@@ -1,8 +1,9 @@
 // T-120 (docs/TELEMETRY.md): the trial site's event log and alerts, with the real table in a local SQLite database.
 // Synthetic data only, no network.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { MAX_REPORT_BYTES, handleTelemetry, onRequestPost } from '../../functions/api/telemetry.ts';
+import { MAX_REPORT_BYTES, handleExpiry, handleTelemetry, onRequestDelete, onRequestPost } from '../../functions/api/telemetry.ts';
 import { onRequestPost as order } from '../../functions/api/donate/order.ts';
 import { onRequestPost as run } from '../../functions/api/donate/run.ts';
 import { onRequestPost as contact } from '../../functions/api/contact.ts';
@@ -176,7 +177,41 @@ describe('what the server keeps (T-120)', () => {
 describe('limits and alerts (T-120)', () => {
   const save = (db, events, { now = NOW, env = {}, mail = gmail() } = {}) => saveEvents(TRIAL, { TELEMETRY_DB: db, ...env }, events, { fetch: mail.fetch, now: () => now });
 
-  it('removes events after 30 days', async () => {
+  const expire = (db, now, host = TRIAL) => handleExpiry({ request: new Request(`${host}/api/telemetry`, { method: 'DELETE' }), env: { TELEMETRY_DB: db } }, now);
+  const DAY = 24 * HOUR;
+
+  it('removes events and alerts before they are 30 days old when no new event arrives', async () => {
+    const { db, events } = database();
+    const alerts = () => db.sqlite.prepare('SELECT * FROM site_alerts').all().length;
+    await save(db, [fault(), fault({ source: 'browser', area: 'page', event: 'script-error' })], { env: MAIL_ENV });
+    assert.deepEqual([(await expire(db, NOW + 28 * DAY)).status, events().length, alerts()], [200, 2, 2], 'not yet due');
+    // The clean-up runs every 12 hours. Even with one run missed, the next is within the last day.
+    assert.equal((await expire(db, NOW + 29 * DAY)).status, 200);
+    assert.deepEqual([events().length, alerts()], [0, 0]);
+    assert.ok(KEEP_MS + DAY <= 30 * DAY);
+  });
+
+  it('runs that clean-up on a schedule, with no secrets', () => {
+    const workflow = readFileSync('.github/workflows/expire-trial-telemetry.yml', 'utf8');
+    assert.match(workflow, /schedule:\n\s+- cron: "\d+ 1,13 \* \* \*"/);
+    assert.match(workflow, /--fail-with-body[^]*-X DELETE https:\/\/mwt-website-test\.pages\.dev\/api\/telemetry\n/);
+    assert.match(workflow, /^permissions: \{\}$/m);
+    assert.doesNotMatch(workflow, /secrets\./);
+  });
+
+  it('cleans up only on a test address, and says when the database fails', async () => {
+    const { db, events } = database();
+    await save(db, [fault()]);
+    assert.deepEqual(await (await expire(db, NOW + 60 * DAY, LIVE)).json(), { ok: true, telemetry: 'off' });
+    assert.equal(events().length, 1);
+    assert.deepEqual(await (await onRequestDelete({ request: post({}), env: {} })).json(), { ok: true, telemetry: 'off' });
+    db.sqlite.exec('DROP TABLE site_events');
+    const [failed, lines] = await quietly(() => expire(db, NOW));
+    assert.equal(failed.status, 503);
+    assert.deepEqual(lines, ['[telemetry] old records not removed']);
+  });
+
+  it('also removes old events when a new one is saved', async () => {
     const { db, events } = database();
     await save(db, [fault(), fault({ source: 'browser', area: 'page', event: 'script-error' })], { now: NOW - KEEP_MS });
     await save(db, [fault({ event: 'new error' })]);

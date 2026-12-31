@@ -141,8 +141,6 @@
     "appsscript",
     "clasprc",
     "siteverify",
-    "myaccount",
-    "unixepoch",
-    "paypalobjects"
+    "myaccount"
   ]
 }

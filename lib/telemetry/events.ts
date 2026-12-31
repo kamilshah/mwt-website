@@ -13,6 +13,7 @@ const PAYPAL_ISSUES = [
 ];
 const PAYPAL_CODES = ['paypal-other', ...PAYPAL_ISSUES, ...ERROR_CODES];
 const RULES = ['script-src', 'script-src-elem', 'script-src-attr', 'style-src', 'style-src-elem', 'style-src-attr', 'img-src', 'font-src', 'connect-src', 'frame-src', 'media-src', 'form-action', 'other'];
+// cspell:ignore paypalobjects
 export const BLOCKED_HOSTS = ['paypal.com', 'paypalobjects.com', 'cloudflare.com'];
 const BLOCKED_CODES = RULES.flatMap((rule) => [...BLOCKED_HOSTS, 'inline', 'eval', 'other'].map((what) => `${rule}:${what}`));
 

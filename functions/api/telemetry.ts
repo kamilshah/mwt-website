@@ -1,10 +1,12 @@
 // Cloudflare Pages Function: POST /api/telemetry (T-120, docs/TELEMETRY.md). Takes a fault report from a page of the
 // trial site. Only on a test address with TELEMETRY_DB set, only from this site's own pages, and only the fixed fields in
 // and words in lib/telemetry/events.ts: anything else is refused and not kept. The Origin check isn't proof of who sent it. The answer says nothing about what was stored.
+// DELETE /api/telemetry removes records past their time and nothing else. It takes no input and tells nothing, so it needs
+// no secret: anyone calling it can only do what is already due.
 import catalogue from '../../content/funds.json' with { type: 'json' };
 import { json, readJsonBody, sameOrigin } from '../../lib/donation/http.ts';
 import { BROWSER_EVENTS, parseReport } from '../../lib/telemetry/events.ts';
-import { type TelemetryEnv, saveEvents, telemetryOn } from '../../lib/telemetry/store.ts';
+import { type TelemetryEnv, removeExpired, saveEvents, telemetryOn } from '../../lib/telemetry/store.ts';
 
 export const MAX_REPORT_BYTES = 1_000;
 
@@ -31,4 +33,16 @@ export async function handleTelemetry(context: Context, save: typeof saveEvents 
   return nothing;
 }
 
+export async function handleExpiry({ request, env }: Context, now: number = Date.now()): Promise<Response> {
+  if (!env.TELEMETRY_DB || !telemetryOn(request.url, env)) return json(200, { ok: true, telemetry: 'off' });
+  try {
+    await removeExpired(env.TELEMETRY_DB, now);
+    return json(200, { ok: true, telemetry: 'on' });
+  } catch {
+    console.error('[telemetry] old records not removed');
+    return json(503, { ok: false });
+  }
+}
+
+export const onRequestDelete = (context: Context) => handleExpiry(context);
 export const onRequestPost = (context: Context) => handleTelemetry(context);

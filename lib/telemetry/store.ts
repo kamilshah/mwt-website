@@ -5,7 +5,7 @@
 // - It keeps the same fixed labels and status codes that the functions log, PayPal's own codes, and donation references,
 //   which can be linked to a donor through the donations Sheet (owner's decision, docs/TELEMETRY.md).
 // - It runs after the answer is ready and never throws, so it can't delay or break a donation.
-// - Limits: rows an hour for each source, alerts a day for each source, and 30 days. Relative imports only.
+// - Limits: rows an hour for each source, alerts a day for each source, and at most 30 days (removeExpired). Relative imports only.
 
 import { TEST_SUBJECT_PREFIX, isTestHost } from '../contact/environment.ts';
 import { type GmailEnv, type GmailFetch, gmailConfigured } from '../contact/gmail.ts';
@@ -43,7 +43,8 @@ export type SiteEvent = {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-export const KEEP_MS = 30 * DAY;
+/** Nothing is kept beyond 30 days. Rows go a day sooner, because the scheduled clean-up runs only twice a day. */
+export const KEEP_MS = 29 * DAY;
 /** Rows kept an hour. A browser can be made to send anything, so its limit never uses up the server's. */
 export const HOURLY_ROWS = { server: 1_000, browser: 300 } as const;
 export const DAILY_ALERTS = 10;
@@ -64,6 +65,17 @@ export function isProblem(label: string, status?: number): boolean {
 type Deps = { fetch: GmailFetch; now: () => number };
 const defaults: Deps = { fetch: ((...args: Parameters<typeof fetch>) => fetch(...args)) as unknown as GmailFetch, now: Date.now };
 
+/**
+ * Removes what is past its time. It runs before events are stored, and twice a day from
+ * .github/workflows/expire-trial-telemetry.yml, so records also go while the site is quiet.
+ */
+export async function removeExpired(db: TelemetryDb, at: number): Promise<void> {
+  for (const source of Object.keys(HOURLY_ROWS)) {
+    await db.prepare('DELETE FROM site_events WHERE source = ? AND at <= ?').bind(source, at - KEEP_MS).run();
+  }
+  await db.prepare('DELETE FROM site_alerts WHERE hour <= ?').bind(Math.floor((at - KEEP_MS) / HOUR)).run();
+}
+
 /** Stores the events, then alerts on the problems among them. Resolves to whether they were stored. */
 export async function saveEvents(requestUrl: string, env: TelemetryEnv, events: readonly SiteEvent[], overrides: Partial<Deps> = {}): Promise<boolean> {
   const { fetch: fetchImpl, now } = { ...defaults, ...overrides };
@@ -72,9 +84,7 @@ export async function saveEvents(requestUrl: string, env: TelemetryEnv, events: 
   const at = now();
   const kept: SiteEvent[] = [];
   try {
-    for (const source of Object.keys(HOURLY_ROWS)) {
-      await db.prepare('DELETE FROM site_events WHERE source = ? AND at <= ?').bind(source, at - KEEP_MS).run();
-    }
+    await removeExpired(db, at);
     for (const e of events) {
       const { meta } = await db
         .prepare(
@@ -109,7 +119,6 @@ async function alert(db: TelemetryDb, env: TelemetryEnv, e: SiteEvent, subject: 
   const to = alertRecipients(env);
   if (to.length === 0 || !env.CONTACT_FROM_EMAIL || !gmailConfigured(env)) return;
   const hour = Math.floor(at / HOUR);
-  await db.prepare('DELETE FROM site_alerts WHERE hour <= ?').bind(hour - KEEP_MS / HOUR).run();
   // One statement, so two failures at once send one email.
   const { meta } = await db
     .prepare(

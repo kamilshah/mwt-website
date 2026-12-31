@@ -1,6 +1,7 @@
 -- T-120: what happened on the trial site, for finding faults (docs/TELEMETRY.md). Its own database, never the one that
 -- holds donor details. It holds fixed words, status codes, PayPal's own codes, page paths, times (ms since 1970) and
--- donation references, which are pseudonymous: they can be linked to a donor through the donations Sheet. Rows are removed after 30 days (lib/telemetry/store.ts).
+-- donation references, which are pseudonymous: they can be linked to a donor through the donations Sheet. Rows are
+-- removed before they are 30 days old, by a clean-up that runs twice a day (.github/workflows/expire-trial-telemetry.yml).
 CREATE TABLE site_events (
   id INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,

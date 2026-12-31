@@ -1,0 +1,29 @@
+name: Expire Trial Telemetry
+
+# Asks the trial site to remove telemetry records that are past their time (T-120, docs/TELEMETRY.md), so that nothing is
+# kept beyond 30 days even when nobody uses the site. Twice a day, so one missed run doesn't matter.
+# No secrets and no checkout: the request can only remove what is already due.
+
+on:
+  schedule:
+    - cron: "23 1,13 * * *" # 01:23 and 13:23 UTC daily
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: expire-trial-telemetry
+  cancel-in-progress: false
+
+jobs:
+  expire:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Remove old records
+        run: |
+          set -euo pipefail
+          # Any answer but success fails the run.
+          curl --fail-with-body --silent --show-error --max-time 30 --retry 3 --retry-all-errors \
+            -X DELETE https://mwt-website-test.pages.dev/api/telemetry
