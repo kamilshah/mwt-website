@@ -23,6 +23,7 @@ import {
   sameBasket,
 } from '@/lib/donation/checkoutClient';
 import type { DonorErrors } from '@/lib/donation/donor';
+import { report } from '@/lib/telemetry/browser';
 
 /** Why the donor is back at the form, or still at the PayPal step. */
 export type NoticeKind = 'verify-again' | 'unavailable' | 'renew' | 'basket' | 'cancelled' | 'paypal-problem' | 'declined' | 'not-completed' | 'not-found' | 'resumed';
@@ -90,6 +91,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     const timer = setTimeout(async () => {
       const result = await completePayment(step.workRef);
       if (stopped) return;
+      if (result === 'checking' && step.tries === ASK_AFTER_MS.length - 1) report('capture-unclear', { workRef: step.workRef });
       if (result === 'checking') return setStep({ ...step, tries: step.tries + 1 });
       forgetApproved(storage());
       // Unless another tab has gone on to a different donation.
@@ -143,6 +145,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     rememberOpenOrder(storage(), record);
     const result = await placeOrder(id, payload, token);
     inFlight.current = false;
+    if (result.outcome === 'unavailable') report('order-unavailable');
     // Even if the donor has left the page meanwhile. Another tab may have moved on to a different submission.
     if (openOrder(storage(), Date.now())?.submissionId === id) {
       if (result.outcome === 'placed') rememberOpenOrder(storage(), { ...record, order: result.order });

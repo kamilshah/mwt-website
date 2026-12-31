@@ -8,6 +8,8 @@ export const PAYPAL_SDK_URL = 'https://www.paypal.com/sdk/js';
 export const SCRIPT_TIMEOUT_MS = 15_000;
 
 export type PayPalScriptResult = 'ready' | 'failed';
+/** Why it failed, for the trial site's telemetry (T-120). */
+export type ScriptFailure = `config-${number}` | 'config-unreachable' | 'config-invalid' | 'script-timeout' | 'script-blocked' | 'script-empty';
 
 const loaded = () => typeof (window as { paypal?: unknown }).paypal === 'object';
 
@@ -16,30 +18,40 @@ export function paypalScriptUrl(clientId: string, currency: string): string {
 }
 
 /** Asks `configUrl` for the client ID, then adds PayPal's script. Once `signal` is aborted, no script is added. */
-export async function loadPayPalScript(configUrl: string, currency: string, signal: AbortSignal): Promise<PayPalScriptResult> {
+export async function loadPayPalScript(configUrl: string, currency: string, signal: AbortSignal, onFailure?: (why: ScriptFailure) => void): Promise<PayPalScriptResult> {
+  const failed = (why: ScriptFailure): PayPalScriptResult => {
+    if (!signal.aborted) onFailure?.(why);
+    return 'failed';
+  };
   if (loaded()) return 'ready';
   const startedAt = performance.now();
   let clientId: unknown;
   try {
     const res = await fetch(configUrl, { signal: AbortSignal.any([signal, AbortSignal.timeout(SCRIPT_TIMEOUT_MS)]) });
-    if (!res.ok) return 'failed';
+    if (!res.ok) return failed(`config-${res.status}`);
     clientId = ((await res.json()) as { clientId?: unknown }).clientId;
   } catch {
-    return 'failed';
+    return failed('config-unreachable');
   }
-  if (typeof clientId !== 'string' || !clientId || signal.aborted) return 'failed';
+  if (typeof clientId !== 'string' || !clientId || signal.aborted) return failed('config-invalid');
   const src = paypalScriptUrl(clientId, currency);
   return new Promise((resolve) => {
     const script = document.createElement('script');
-    const timer = setTimeout(() => resolve('failed'), Math.max(0, SCRIPT_TIMEOUT_MS - (performance.now() - startedAt)));
+    const timer = setTimeout(() => finish(failed('script-timeout')), Math.max(0, SCRIPT_TIMEOUT_MS - (performance.now() - startedAt)));
+    let done = false;
     const finish = (result: PayPalScriptResult) => {
+      done = true;
       clearTimeout(timer);
       resolve(result);
     };
     script.src = src;
     script.async = true;
-    script.onload = () => finish(loaded() ? 'ready' : 'failed');
-    script.onerror = () => finish('failed');
+    script.onload = () => {
+      if (!done) finish(loaded() ? 'ready' : failed('script-empty'));
+    };
+    script.onerror = () => {
+      if (!done) finish(failed('script-blocked'));
+    };
     document.head.append(script);
   });
 }

@@ -12,6 +12,8 @@ import {
   validateContact,
 } from '@/lib/contact/validate';
 import { CONTACT_EMAIL } from '@/lib/site';
+import { report } from '@/lib/telemetry/browser';
+import { describeError } from '@/lib/telemetry/events';
 
 export const CONTACT_ENDPOINT = '/api/contact';
 
@@ -86,7 +88,8 @@ export default function ContactForm({ post = (url, init) => fetch(url, init) }: 
         return;
       }
       setStatus('failed');
-    } catch {
+    } catch (error) {
+      report('form-unreachable', { code: describeError(error).code }); // trial site only (T-120)
       setStatus('failed');
     }
   }

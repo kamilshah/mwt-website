@@ -17,6 +17,8 @@ import {
   validateGiftAid,
 } from '@/lib/giftaid/validate';
 import { CONTACT_EMAIL } from '@/lib/site';
+import { report } from '@/lib/telemetry/browser';
+import { describeError } from '@/lib/telemetry/events';
 
 export const GIFT_AID_ENDPOINT = '/api/gift-aid';
 
@@ -95,7 +97,8 @@ export default function GiftAidForm({ post = (url, init) => fetch(url, init) }: 
         return;
       }
       setStatus('failed');
-    } catch {
+    } catch (error) {
+      report('form-unreachable', { code: describeError(error).code }); // trial site only (T-120)
       setStatus('failed');
     }
   }

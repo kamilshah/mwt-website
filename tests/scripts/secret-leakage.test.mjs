@@ -21,6 +21,7 @@ const SERVER_ONLY = [
   /lib\/donation\/(temporaryStore|d1Store)(\.ts)?$/, // T-102: encrypted temporary donor details
   /lib\/donation\/(checkoutDetails|submission)(\.ts)?$/, // T-097: what checkout stores, and its references
   /lib\/donation\/(alertRouting|d1AlertHistory)(\.ts)?$/, // T-100: sending donation alerts
+  /lib\/telemetry\/store(\.ts)?$/, // T-120: keeps the trial site's events and sends alerts
   /lib\/donation\/orderRecovery(\.ts)?$/, // T-098: asks PayPal again about an order that timed out
 ];
 const PUBLIC_BY_DESIGN = new Set(['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
@@ -40,7 +41,7 @@ function files(dir) {
 // they may read env (they get it as a parameter, not from process.env) and may import each other. Everything else under
 // the roots can end up in browser bundles.
 const isServerHelper = (p) =>
-  /^lib\/(contact|giftaid|notify|paypal)\//.test(p) || /^lib\/donation\/(payment|http|receipt|appsScriptLedger|recording|temporaryStore|d1Store|checkoutDetails|submission|alertRouting|d1AlertHistory|orderRecovery)\.ts$/.test(p);
+  /^lib\/(contact|giftaid|notify|paypal)\//.test(p) || /^lib\/donation\/(payment|http|receipt|appsScriptLedger|recording|temporaryStore|d1Store|checkoutDetails|submission|alertRouting|d1AlertHistory|orderRecovery)\.ts$/.test(p) || p === 'lib/telemetry/store.ts';
 const browserFiles = BROWSER_ROOTS.flatMap(files).filter((p) => !isServerHelper(p));
 
 describe('secrets never reach the browser (T-034)', () => {

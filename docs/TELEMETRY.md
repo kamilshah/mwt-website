@@ -1,0 +1,69 @@
+# Telemetry on the trial site
+
+Task T-120. What the trial site records when something happens or goes wrong, how to switch it on, and how to read it.
+
+**It works only on a test address** (`*.pages.dev`). On the live domain it is always off, whatever the settings: keeping events about real donors needs the owner's decision and a privacy check first.
+
+## Why it exists
+Cloudflare doesn't store the logs of Pages Functions. They can only be watched live (<https://developers.cloudflare.com/pages/functions/debugging-and-logging/>, read 2026-12-31). So when a trialist reports a fault an hour later, nothing is left to look at. A fault inside the visitor's browser never reached the server at all.
+
+## What is recorded
+| Source | Events |
+|---|---|
+| **Server** | The labels and status codes that the contact, Gift Aid and donation endpoints log, and any crash. The scheduled donation run is included while it is on |
+| **Calls to PayPal that fail** | The step (`token`, `create order`, `get order`, `capture` or `verify webhook`), the status, PayPal's own error code (for example `INSTRUMENT_DECLINED`) and its **debug ID**, which PayPal support asks for |
+| **PayPal in the browser** | The script didn't load (and why), a PayPal button was pressed, PayPal reported an error (its code and debug ID), the payment was approved or cancelled |
+| **The page** | Script errors (kind, file, line and column), content blocked by the security policy, a form or payment that got no answer |
+
+**A fault shown inside PayPal's own window can't always be seen.** That window belongs to PayPal, and the site hears only what PayPal passes on. If PayPal shows its own error page and the donor closes it, the record is `paypal-opened` then `paypal-cancelled`, with the donation's reference and times. Look the reference up in the ledger to find the PayPal order, and check that order in PayPal's own dashboard.
+
+**Not recorded:** errors before the page has finished starting up, page views and visitor numbers. This isn't analytics (`specs/08` §6).
+
+## Privacy
+- **Never recorded:** names, emails, addresses, amounts, messages, IP addresses, browser details, or the text of any error, because it could repeat something a visitor typed. The server refuses a browser report with anything but the fixed fields (`lib/telemetry/events.ts`).
+- **The donation's reference** (`DW-…`) is recorded. It means nothing by itself, but someone who can open the donations Sheet can match it to a donation.
+- **On the visitor's device:** nothing is stored, no cookie is set, and nobody but this site is contacted.
+- **Its own database,** separate from the one holding encrypted donor details.
+- **Kept for 30 days.** Older events are removed when the next one is saved, so on a quiet site the last ones can stay longer.
+
+## Limits
+- At most 1,000 server events and 300 browser events an hour, counted separately. A page sends at most 20.
+- One alert an hour for the same fault, and at most 10 a day each for the server and for browsers.
+- Anyone can send a made-up browser report. It can only hold the fixed fields, and it can't use up the server's limits.
+
+## Switching it on (owner, about 10 minutes)
+In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
+1. **Create the database.** Storage & databases → D1 → Create. Name it `mwt-trial-telemetry`. Don't use the donor details database.
+2. **Create the tables.** Open the database's Console and run everything in `integrations/cloudflare-d1/telemetry/0001_site_events.sql`.
+3. **Connect it.** Workers & Pages → `mwt-website-test` → Settings → Bindings → Add → D1 database. Variable name: `TELEMETRY_DB`.
+4. **Choose who gets alerts.** In the same settings, add the variable `TELEMETRY_ALERT_TO` with one address, or up to five separated by commas. Emails are sent from the contact form's mailbox.
+5. **Redeploy** so that the settings apply: run *Deploy Trial Site*.
+
+**Check it:**
+1. `https://mwt-website-test.pages.dev/api/health` shows `"telemetry":"ready"` and `"telemetryAlerts":"ready"`. This only shows that the settings are there.
+2. On the trial site, start a sandbox donation, press the PayPal button and close PayPal's window. The first query below then shows `paypal-opened` and `paypal-cancelled`. If it shows nothing, check step 2 above.
+
+**Switching it off:** remove the `TELEMETRY_DB` binding and redeploy.
+
+## Reading it
+In the database's Console. Times are UTC.
+
+The latest events:
+```sql
+SELECT datetime(at / 1000, 'unixepoch') AS time, source, area, event, status, code, debug_id, work_ref, page, place
+FROM site_events ORDER BY at DESC, id DESC LIMIT 50;
+```
+Only what went wrong, counted, for the past week:
+```sql
+SELECT area, event, status, code, COUNT(*) AS times, datetime(MAX(at) / 1000, 'unixepoch') AS latest
+FROM site_events WHERE problem = 1 AND at > (unixepoch() - 604800) * 1000
+GROUP BY area, event, status, code ORDER BY times DESC;
+```
+One donation from start to finish:
+```sql
+SELECT datetime(at / 1000, 'unixepoch') AS time, source, area, event, status, code, debug_id
+FROM site_events WHERE work_ref = 'DW-…' ORDER BY at, id;
+```
+
+## In the code
+`lib/telemetry/events.ts` (what a browser may report), `lib/telemetry/browser.ts` (sending it), `functions/api/telemetry.ts` (receiving it), `lib/telemetry/store.ts` (storing, limits and alerts). Endpoints pass their log labels to `observed`, which saves them after the answer is ready, so a donor never waits for it and a telemetry fault can't break a donation.

@@ -31,11 +31,13 @@ import { DONATION_RECEIPT } from '../../../lib/notify/brand.ts';
 import { type NotificationMessage, type NotificationSender, createGmailSender } from '../../../lib/notify/sender.ts';
 import { type PayPalEnv, type PayPalFetch, createPayPalClient } from '../../../lib/paypal/client.ts';
 import { CONTACT_EMAIL } from '../../../lib/site.ts';
+import { type Observer, type TelemetryEnv, observed } from '../../../lib/telemetry/store.ts';
 
 export type RunEnv = PayPalEnv &
   RecorderEnv &
   StoreEnv &
   GmailEnv &
+  TelemetryEnv &
   ReceiptEnv & {
     /** The mailbox that sends the receipts (docs/GMAIL-SETUP.md). */
     CONTACT_FROM_EMAIL?: string;
@@ -45,7 +47,7 @@ export type RunEnv = PayPalEnv &
     DONATION_RUN_SECRET?: string;
   };
 
-export type RunDeps = { fetch: typeof fetch; now: () => number; random: () => number; onlinePayment: boolean };
+export type RunDeps = { fetch: typeof fetch; now: () => number; random: () => number; onlinePayment: boolean; observe?: Observer };
 
 export const MAX_RUN_BYTES = 1_000;
 /** The same window as the scripts' own requests. */
@@ -79,7 +81,7 @@ function connect(env: RunEnv, deps: RunDeps): Parts | string {
   const scriptFetch = deps.fetch as unknown as DonationScriptFetch;
   const ledger = appsScriptLedger(env, scriptFetch, { now: deps.now });
   if (ledger.status === 'off') return 'ledger';
-  const paypal = createPayPalClient(env, deps.fetch as unknown as PayPalFetch);
+  const paypal = createPayPalClient(env, deps.fetch as unknown as PayPalFetch, { onFailure: deps.observe?.paypal });
   if (!paypal.ok) return 'paypal';
   if (!env.CONTACT_FROM_EMAIL || !gmailConfigured(env)) return 'mail';
   // The recorder reads the store, and the store's guard asks the recorder, so each looks the other up when it is used.
@@ -189,7 +191,11 @@ function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv,
 
 export async function handleRun(request: Request, env: RunEnv, overrides: Partial<RunDeps> = {}): Promise<Response> {
   const deps: RunDeps = { fetch: (...args) => fetch(...args), now: Date.now, random: Math.random, onlinePayment: checkoutJson.onlinePayment === true, ...overrides };
-  const log = (event: string, status?: number) => logEvent('run', event, status);
+  const log = (event: string, status?: number) => {
+    logEvent('run', event, status);
+    // "off" is a setting, not an event: the script may still ask every minute.
+    if (event !== 'off') deps.observe?.log(event, status);
+  };
   if (request.method !== 'POST') return json(405, { ok: false });
 
   const secret = env.DONATION_RUN_SECRET ?? '';
@@ -227,4 +233,4 @@ export async function handleRun(request: Request, env: RunEnv, overrides: Partia
   }
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: RunEnv }) => handleRun(request, env);
+export const onRequestPost = (context: { request: Request; env: RunEnv }) => observed('run', context, (observe) => handleRun(context.request, context.env, { observe }));

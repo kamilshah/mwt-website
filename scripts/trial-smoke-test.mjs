@@ -112,7 +112,7 @@ export async function runSmokeTest({ origin, funds, fetchImpl = fetch }) {
     const res = await get('/api/health');
     if (res.status !== 200) return status(res, 200);
     const body = await res.json();
-    const parts = ['contactForm', 'giftAidForm', 'failureAlerts'];
+    const parts = ['contactForm', 'giftAidForm', 'failureAlerts', 'telemetry', 'telemetryAlerts'];
     const problems = body.status === 'ok' ? [] : ['the status is not "ok"'];
     for (const p of parts) if (!READINESS.includes(body[p])) problems.push(`${p} has no readiness`);
     // A form that isn't set up is a fact about the trial site's settings, not a broken deployment.

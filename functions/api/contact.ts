@@ -15,8 +15,9 @@ import { TURNSTILE_ACTIONS, turnstileToken, verifyTurnstile } from '../../lib/co
 import { normaliseContact, validateContact, wantsCopy } from '../../lib/contact/validate.ts';
 import { createGmailSender, diagnosticStatus } from '../../lib/notify/sender.ts';
 import { CONTACT_EMAIL } from '../../lib/site.ts';
+import { type Observer, type TelemetryEnv, observed } from '../../lib/telemetry/store.ts';
 
-export type ContactEnv = GmailEnv & SheetEnv & {
+export type ContactEnv = GmailEnv & SheetEnv & TelemetryEnv & {
   /** "true" allows "Email me a copy" (also needs TURNSTILE_SECRET_KEY, so the form cannot be used to send spam). */
   CONTACT_COPY_ENABLED?: string;
   /** Inbox that receives enquiries. */
@@ -42,7 +43,7 @@ function json(status: number, body: unknown): Response {
 }
 
 /** Only status codes and fixed labels are ever logged. */
-function logEvent(event: string, status?: number) {
+function writeLog(event: string, status?: number) {
   console.error(`[contact] ${event}${status === undefined ? '' : ` (status ${status})`}`);
 }
 
@@ -58,7 +59,11 @@ async function readBody(request: Request): Promise<unknown> {
   throw new Error('unsupported');
 }
 
-export async function handleContact(request: Request, env: ContactEnv, fetchImpl: Fetch = fetch as unknown as Fetch): Promise<Response> {
+export async function handleContact(request: Request, env: ContactEnv, fetchImpl: Fetch = fetch as unknown as Fetch, observe?: Observer): Promise<Response> {
+  const logEvent = (event: string, status?: number) => {
+    writeLog(event, status);
+    observe?.log(event, status); // T-120
+  };
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Method not allowed.' });
 
   // Same-origin only: the form on this site may post here; other sites may not.
@@ -155,4 +160,4 @@ export async function handleContact(request: Request, env: ContactEnv, fetchImpl
   return json(200, copySent ? { ok: true, copySent: true } : { ok: true });
 }
 
-export const onRequestPost = ({ request, env }: { request: Request; env: ContactEnv }) => handleContact(request, env);
+export const onRequestPost = (context: { request: Request; env: ContactEnv }) => observed('contact', context, (observe) => handleContact(context.request, context.env, undefined, observe));

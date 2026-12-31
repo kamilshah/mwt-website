@@ -4,6 +4,7 @@
 // so it fails the test but isn't stopped.
 // PayPal's script and Cloudflare's check are replaced by empty stand-ins, so the forms can be opened without either.
 import { expect, test as base } from '@playwright/test';
+import { parseReport } from '../../lib/telemetry/events.ts';
 import { trialOrigin, TRIAL_HOST } from '../../scripts/trial-smoke-test.mjs';
 
 export const ORIGIN = trialOrigin(TRIAL_HOST);
@@ -20,6 +21,16 @@ const STAND_INS = [
   [/^https:\/\/challenges\.cloudflare\.com\/turnstile\//, script("window.turnstile = { render: () => 'w', reset() {}, remove() {} };")],
   [`${ORIGIN}/api/donate/config`, { json: { ok: true, clientId: 'trial-tests' } }],
 ];
+
+/** A fault report (T-120), with nothing in it but the fixed fields. It is answered here and never reaches the site. */
+export function isFaultReport(method, url, body) {
+  if (method !== 'POST' || url !== `${ORIGIN}/api/telemetry`) return false;
+  try {
+    return parseReport(JSON.parse(body)) !== null;
+  } catch {
+    return false;
+  }
+}
 
 /** Decides one browser request: null lets it through, otherwise why it is stopped. */
 export function refusal(method, url) {
@@ -40,6 +51,7 @@ export const test = base.extend({
         const url = request.url();
         const standIn = request.method() === 'GET' && STAND_INS.find(([match]) => (typeof match === 'string' ? match === url : match.test(url)));
         if (standIn) return route.fulfill(standIn[1]);
+        if (isFaultReport(request.method(), url, request.postData())) return route.fulfill({ status: 204 });
         const why = refusal(request.method(), url);
         if (why) {
           stopped.push(why);
