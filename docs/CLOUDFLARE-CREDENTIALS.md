@@ -11,7 +11,7 @@ Nothing here creates, rotates or deletes a credential, and nothing turns product
 | *Build on Pass* (`build-on-pass.yml`) | Pull request | The PR's code | none | **none** | n/a | n/a (builds and keeps the artifact `preview-site`) |
 | *Deploy Preview* (`deploy-preview.yml`) | `workflow_run` after *Build on Pass* | `main`'s copy only | `preview` | `CLOUDFLARE_PREVIEW_API_TOKEN` | Non-production | `mwt-website-preview` |
 | *Clean Up Cloudflare Preview* (`cleanup-cloudflare-preview.yml`) | Daily schedule, or by hand | `main`'s copy only | `preview` | `CLOUDFLARE_PREVIEW_API_TOKEN` | Non-production | `mwt-website-preview` |
-| *Deploy Trial Site* (`deploy-test.yml`) | Push to `main`, or by hand on `main`; only when `TEST_DEPLOY_ENABLED` is exactly `true` | `main`'s code | `trial` | `CLOUDFLARE_TRIAL_API_TOKEN` | Non-production | `mwt-website-test` |
+| *Deploy Trial Site* (`deploy-test.yml`) | Push to `main`, or by hand on `main`; only when `TEST_DEPLOY_ENABLED` is exactly `true` | `main`'s code | `trial` | `CLOUDFLARE_TRIAL_API_TOKEN`; `CLOUDFLARE_TRIAL_D1_TOKEN` for one step, the telemetry database (T-124) | Non-production | `mwt-website-test` |
 | *Deploy Production* (`deploy-production.yml`) | By hand only; only when `PRODUCTION_DEPLOY_ENABLED` is `true` | `main`'s copy; promotes a trial run's artifact | `production` (required reviewers) | `CLOUDFLARE_PRODUCTION_API_TOKEN`, with `CLOUDFLARE_PRODUCTION_ACCOUNT_ID` | **Production (separate account)** | `mwt-website` |
 
 The non-production account ID, `CLOUDFLARE_ACCOUNT_ID`, is an identifier rather than a credential. It may stay at repository level or move into the `preview` and `trial` environments.
@@ -48,9 +48,11 @@ Two builds of the same commit differ by one comment (a random temporary file nam
 |---|---|---|---|---|---|
 | Preview | Account → **Cloudflare Pages → Edit** | **Only** the non-production account | None | 90 days to a year, with a calendar reminder | GitHub environment `preview` → secret `CLOUDFLARE_PREVIEW_API_TOKEN` |
 | Trial | Account → **Cloudflare Pages → Edit** | **Only** the non-production account | None | As above | GitHub environment `trial` → secret `CLOUDFLARE_TRIAL_API_TOKEN` |
+| Trial database (T-124) | Account → **D1 → Edit** | **Only** the non-production account | None | As above | GitHub environment `trial` → secret `CLOUDFLARE_TRIAL_D1_TOKEN` |
 | Production (later, §6.2) | Account → **Cloudflare Pages → Edit** | **Only** the production account | None | As above; rotate after any doubt | GitHub environment `production` → secret `CLOUDFLARE_PRODUCTION_API_TOKEN` |
 
-- **No other permissions:** no Workers scripts, DNS or zone settings, R2, D1, KV, Access, member, billing or user permissions. Pages Edit is enough to deploy, list and delete deployments. It can also create, change and delete projects in its account, which is why the accounts are split.
+- **The database token is separate,** so the deploy tools never hold database access. D1 permissions cover every database in the account, so it could also reach the trial's encrypted donor details. Only `scripts/migrate-telemetry-db.mjs` gets it, and that script uses only the database connected as `TELEMETRY_DB`.
+- **No other permissions** for the three deploy tokens: no Workers scripts, DNS or zone settings, R2, D1, KV, Access, member, billing or user permissions. Pages Edit is enough to deploy, list and delete deployments. It can also create, change and delete projects in its account, which is why the accounts are split.
 - **Client IP filtering** isn't practical: GitHub-hosted runners have no fixed addresses.
 - **Name each token** after its use (for example "mwt-website preview deploy (GitHub)"), so the audit log shows which one acted.
 - **Never** paste a token into chat, an issue, a PR, a log or a file. Only the GitHub environment secret form and the Cloudflare dashboard see it.

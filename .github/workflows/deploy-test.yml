@@ -16,6 +16,9 @@ name: Deploy Trial Site
 # It has no secrets and no environment, and only reads. If it fails, this run fails, so Deploy Production, which accepts
 # only a successful run, can't promote the build.
 #
+# Before the deploy, scripts/migrate-telemetry-db.mjs adds what the new version needs to the telemetry database (T-124,
+# docs/TELEMETRY.md). It has its own token, CLOUDFLARE_TRIAL_D1_TOKEN, which no other step gets. If it fails, nothing is deployed.
+#
 # A deploy never creates a Pages project; the owner creates it in the Cloudflare dashboard. The trial project holds
 # test settings only, never production Gmail credentials, donor data or production integrations (specs/09 §7).
 
@@ -91,6 +94,19 @@ jobs:
 
       - name: Record what was built
         run: node scripts/site-artifact.mjs record --dir . --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID"
+
+      # Before the deploy, because the new version may need what this adds. The files only add, so the running version is unaffected.
+      - name: Update the telemetry database
+        env:
+          D1_TOKEN: ${{ secrets.CLOUDFLARE_TRIAL_D1_TOKEN }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_TRIAL_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$D1_TOKEN" ]; then
+            echo "::warning::CLOUDFLARE_TRIAL_D1_TOKEN is not set, so the telemetry database was not updated. Run any new file in integrations/cloudflare-d1/telemetry by hand (docs/TELEMETRY.md)."
+            exit 0
+          fi
+          node scripts/migrate-telemetry-db.mjs --project "$PROJECT"
 
       - name: Deploy to Cloudflare Pages (trial)
         env:
