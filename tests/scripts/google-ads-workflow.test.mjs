@@ -30,7 +30,7 @@ describe('Google Ads Check workflow (REQ-ADS-001)', () => {
   });
 
   it('shows the campaign without an environment, a secret, a sign-in or any other permission', () => {
-    assert.doesNotMatch(preview, /environment:|secrets\.|vars\.|id-token|github\.token/);
+    assert.doesNotMatch(preview, /environment:|\bsecrets\b|\bvars\b|id-token|\btoken\b/);
     assert.match(preview, /^ {4}permissions:\n {6}contents: read\n {4}steps:$/m);
     assert.match(stepsOf(preview).at(-1), /run: node scripts\/ads-check\.mjs --show$/m);
     // The same inputs reach both jobs, so what is shown is what is checked.
