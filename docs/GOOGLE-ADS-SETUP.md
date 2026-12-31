@@ -1,11 +1,12 @@
-# Google Ads campaign check: setup and use (T-117)
+# Google Ads campaigns: check and create, setup and use (T-117, T-119)
 
-**Status:** the check is built, and it passed on a Google Ads **test** account on 31 December 2026 (results on #254). The setup then moved to another Google Cloud project. Since the move, keyless sign-in and reading work on both accounts, but **no full check has passed yet** on either: Google refused the validation step for lack of access (§5). So §6 step 1 has to be repeated first.
+**Status:** the check is built, and it passed on a Google Ads **test** account on 31 December 2026 (results on #254). The setup then moved to another Google Cloud project. The test account check passed again there the same day. On the **live** account, sign-in and reading work, but a full check has not passed yet: Google refused the validation step for lack of access (§5). **Creating** a campaign (§8) is built, and has not been run on either account yet.
 
 ## 1. What it does
 - **Campaign files** live in `integrations/google-ads/campaigns/`, one for each campaign. `npm run ads:check` checks them without any network, and `npm test` does the same for the files in the repository.
 - **Workflow:** `.github/workflows/google-ads-check.yml` (*Google Ads Check*), **manual only** and only from `main`. It compares one file with the Google Ads account, lists what would be created or changed, and asks Google whether it would accept those changes.
-- **It changes nothing.** `scripts/lib/ads-client.mjs` is the only code that talks to Google Ads, and it refuses to send anything except a search or a request marked "validate only". There is no "apply" yet: that is a later story of #252.
+- **A check changes nothing.** `scripts/lib/ads-client.mjs` is the only code that talks to Google Ads. For a check it refuses to send anything except a search or a request marked "validate only".
+- **Creating is a separate choice** (`action: create`, §8). It can only make one new campaign, paused. It can't change, switch on or remove anything that exists.
 - **Approval:** the run's page first shows the whole campaign file: budget, keywords, every ad's text and links, and which account it will be compared with. Read it there, under *preview summary*, before you press **Review deployments**. A file with a mistake stops the run before you are asked. Then each run waits for the owner. Before it signs in to Google, `scripts/check-deploy-gates.mjs` proves that the gate is real (§4). A re-run is refused: start a new run instead.
 
 **How a file is compared (`scripts/ads-check.mjs`):**
@@ -147,16 +148,16 @@ A test account is free and never shows ads.
 2. In it, choose **Accounts → Create new account**. Set its currency to the one in the campaign file (the currency can't be changed later).
 3. In the test manager account, open **Admin → Access and security → +** and add the **test** service account's address with **Standard** access.
 
-**Which access level.** Use **Standard** for a check, even though nothing is changed. With **Read only** the tool can sign in and read, but Google refuses the validation step with `ACTION_NOT_PERMITTED` (31 December 2026, on both accounts). Standard is still to be confirmed by a passing check on the current Google Cloud project: two live checks at about the time of the change to Standard were refused in the same way (#254). An earlier run seemed to show that Read only was enough, but it started about a minute after the change, when Google was probably still using the old level.
+**Which access level.** Use **Standard** for a check, even though nothing is changed. With **Read only** the tool can sign in and read, but Google refuses the validation step with `ACTION_NOT_PERMITTED` (31 December 2026, on both accounts). Two live checks at about the time of the change to Standard were refused in the same way (#254). An earlier run seemed to show that Read only was enough, but it started about a minute after the change, when Google was probably still using the old level.
 - **Test service account:** Standard. It must never be added to the live account.
 - **Live service account:** Read only. Raise it to Standard for a run, then set it back (Owner, 31 December 2026).
-- **A change of level is not immediate.** Wait before you approve a run. If a run says `ACTION_NOT_PERMITTED` soon after a change, wait longer and start a new one. If it still says so an hour later, the access level is not the cause: stop, and record it on #254.
+- **A change of level is not immediate.** Wait before you approve a run. If a run says `ACTION_NOT_PERMITTED` soon after a change, wait longer and start a new one. If it keeps saying so, the access level may not be the cause: stop, and record it on #254.
 
-**What the service accounts could do.** The code only reads and validates, but Standard access itself also allows changes. If someone could misuse a service account with Standard access, they could change campaigns and budgets in the account it was added to. Never give either one **Admin** access.
+**What the service accounts could do.** The code can only read, validate and create one new, paused campaign, but Standard access itself allows any change. If someone could misuse a service account with Standard access, they could change campaigns and budgets in the account it was added to. Never give either one **Admin** access.
 
 ## 6. First runs
-1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `account: test`, and a file name such as `zakat-sadaqah.json`. Read the campaign on the run's page, then approve it. It passed on 31 December 2026 on the earlier Google Cloud project, and **must be repeated** on the current one. Repeat this step after a change to the sign-in, the Google Cloud project or the API version.
-2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**), and add the two live secrets (§4). Raise it to **Standard**, run with `account: live`, then set it back to **Read only** (§5).
+1. **Test account:** Actions → *Google Ads Check* → **Run workflow**, `action: check`, `account: test`, and a file name such as `zakat-sadaqah.json`. Read the campaign on the run's page, then approve it. **Passed on 31 December 2026,** on the earlier Google Cloud project and again on the current one. Repeat this step after a change to the sign-in, the Google Cloud project or the API version.
+2. **Live account, only after step 1 passes:** apply for Explorer access (§3), add the **live** service account to the live Google Ads account (**Admin → Access and security**), and add the two live secrets (§4). Raise it to **Standard**, run with `action: check` and `account: live`, then set it back to **Read only** (§5).
 
 The run refuses to use a live account as the test one, or the other way round.
 
@@ -173,6 +174,30 @@ If keyless sign-in turns out not to work with Google Ads, stop and record it on 
 
 ## 7. Stopping, failures and recovery
 - **Stop all access at once:** remove the service account in Google Ads (**Admin → Access and security**), or run `gcloud iam service-accounts disable <address>` in Cloud Shell. Either works on its own.
-- **A failed or unclear run changes nothing,** so it is always safe to start a new one.
-- **If something looks wrong in the account,** check Google Ads → **Change history**. This tool should never appear there.
+- **A failed or unclear check changes nothing,** so it is always safe to start a new one.
+- **A create run** is different: read its result first.
+
+| The run says | What it means | What to do |
+|---|---|---|
+| `Nothing was changed`, `Nothing was created` or `Google refused to create` | Nothing was made | Fix the cause, then start a new run |
+| `Created in …`, then `reading it back found a problem` | The campaign is in the account | Look at it in Google Ads. If the run says that it may not be paused, pause it first |
+| `Google gave no clear answer` | It may have been created, even if the run didn't find it | Look for it in Google Ads now, and again later the same day, before you start another run |
+| Nothing, because the job was cancelled or ran out of time during the last step | The same: it may have been created | The same |
+
+- **An unwanted campaign:** remove it in Google Ads (select it, then **Edit → Remove**). The tool never removes anything, and creates nothing while a campaign with that name is there.
+- **If something looks wrong in the account,** check Google Ads → **Change history**. This tool should appear there only for a campaign that a create run made.
 - **Moving to a newer API version:** Google retires each version after a while ([sunset dates](https://developers.google.com/google-ads/api/docs/sunset-dates)). The version is set once, as `API_VERSION` in `scripts/lib/ads-client.mjs`. Change it in its own pull request and repeat §6 step 1.
+
+## 8. Creating a campaign (owner)
+1. **Before the live account:** a check of the same file has passed there, and the Treasurer's and CEO's approval of the exact file is recorded. Approval for a test run doesn't cover it. The test account needs neither.
+2. **Access:** raise the live service account to **Standard** and wait (§5).
+3. Actions → *Google Ads Check* → **Run workflow**, `action: create`, the account and the file name.
+4. Read *preview summary* on the run's page. It must say **CREATE**, with the account, the budget and the whole campaign you expect. Then approve it.
+5. Read the result (§7). Set the live service account back to **Read only**.
+6. The run's link, file, commit, account (test or live), result and approver are recorded on #260, without account details, because GitHub deletes run logs after a time.
+
+**What a create run does.** It stops if the account already has a campaign with that name. Otherwise it has Google validate the campaign, sends the same request once to create it, and reads it back. Google creates all of it or none of it.
+
+**What is paused.** The campaign. Its ad groups, keywords and ads are switched on inside it, so nothing runs until the owner switches on the campaign, and then all of it can run.
+
+**Before switching it on:** check the Google Ad Grants rules (§1) and that every linked page works.
