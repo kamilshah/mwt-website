@@ -1,0 +1,198 @@
+{
+  "name": "Causes - Basic",
+  "budget": {
+    "dailyAmount": 129,
+    "currency": "USD"
+  },
+  "bidding": {
+    "strategy": "maximize-clicks"
+  },
+  "searchPartners": false,
+  "languages": [
+    "English"
+  ],
+  "locations": [
+    "United Kingdom"
+  ],
+  "euPoliticalAds": false,
+  "negativeKeywords": [
+    { "text": "calculator", "match": "phrase" },
+    { "text": "meaning", "match": "phrase" },
+    { "text": "definition", "match": "phrase" },
+    { "text": "jobs", "match": "phrase" },
+    { "text": "vacancies", "match": "phrase" },
+    { "text": "volunteer", "match": "phrase" },
+    { "text": "pdf", "match": "phrase" },
+    { "text": "quotes", "match": "phrase" },
+    { "text": "what is", "match": "phrase" }
+  ],
+  "sitelinks": [
+    {
+      "text": "Donate Online",
+      "description1": "Give securely with PayPal",
+      "description2": "Choose the cause you support",
+      "url": "https://mercywelfaretrust.com/donate"
+    },
+    {
+      "text": "Gift Aid Your Donation",
+      "description1": "Boost your gift if you pay UK tax",
+      "description2": "Complete a declaration online",
+      "url": "https://mercywelfaretrust.com/gift-aid-form"
+    },
+    {
+      "text": "Our 100% Donation Policy",
+      "description1": "How we use your donation",
+      "description2": "And how our costs are covered",
+      "url": "https://mercywelfaretrust.com/100-donation-policy"
+    },
+    {
+      "text": "Pay by Bank Transfer",
+      "description1": "See our bank details",
+      "description2": "Or set up a standing order",
+      "url": "https://mercywelfaretrust.com/bank-transfer"
+    }
+  ],
+  "callouts": [
+    "UK Registered Charity",
+    "Serving the Poor",
+    "100% Donation Policy",
+    "Secure PayPal Donations",
+    "Gift Aid Available"
+  ],
+  "adGroups": [
+    {
+      "name": "Orphans and needy children",
+      "keywords": [
+        { "text": "donate to orphans", "match": "phrase" },
+        { "text": "orphan charity uk", "match": "phrase" },
+        { "text": "help orphans donate", "match": "phrase" },
+        { "text": "muslim orphan charity", "match": "phrase" },
+        { "text": "islamic orphan charity", "match": "phrase" },
+        { "text": "orphan donation online", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Donate to Help Orphans",
+            "Support Orphans Online",
+            "Orphans and Needy Children",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Help Feed a Child",
+            "Every Child Matters",
+            "Give to Our Orphans Fund"
+          ],
+          "descriptions": [
+            "Help orphans and needy children with meals, safe housing, clothing and education.",
+            "Give to our Orphans and Needy Children Fund online. Choose your own amount.",
+            "Just a small contribution can help feed a child for a week or cover school fees.",
+            "Donate to a UK registered charity supporting orphans. Pay securely with PayPal."
+          ],
+          "path1": "donate",
+          "path2": "orphans",
+          "url": "https://mercywelfaretrust.com/product/orphans-needy-children-fund"
+        }
+      ]
+    },
+    {
+      "name": "Fidya",
+      "keywords": [
+        { "text": "pay fidya online", "match": "phrase" },
+        { "text": "donate fidya online", "match": "phrase" },
+        { "text": "fidya donation uk", "match": "phrase" },
+        { "text": "fidya payment uk", "match": "phrase" },
+        { "text": "pay fidyah online", "match": "phrase" },
+        { "text": "fidyah donation uk", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Pay Your Fidya Online",
+            "Donate Fidya Online",
+            "Fidya Payments UK",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Pay Fidya by PayPal",
+            "Fidya by Bank Transfer",
+            "Give Your Fidya Today"
+          ],
+          "descriptions": [
+            "Pay your Fidya online to a UK registered charity, securely with PayPal.",
+            "See our daily Fidya rate on the page, then pay online with PayPal or by bank transfer.",
+            "Mercy Welfare Trust is a UK registered charity, serving the poor. Pay your Fidya today.",
+            "Pay your Fidya through our website, or use our bank details to pay by transfer."
+          ],
+          "path1": "donate",
+          "path2": "fidya",
+          "url": "https://mercywelfaretrust.com/product/fidya-6-day"
+        }
+      ]
+    },
+    {
+      "name": "Lillah",
+      "keywords": [
+        { "text": "donate lillah online", "match": "phrase" },
+        { "text": "give lillah online", "match": "phrase" },
+        { "text": "lillah donation uk", "match": "phrase" },
+        { "text": "lillah charity uk", "match": "phrase" },
+        { "text": "lillah donation online", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Donate Lillah Online",
+            "Give Lillah Today",
+            "Lillah Donations UK",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Give Lillah by PayPal",
+            "Choose Your Own Amount",
+            "Lillah by Bank Transfer"
+          ],
+          "descriptions": [
+            "Give Lillah online to a UK registered charity. Choose your own amount and pay by PayPal.",
+            "Support good causes with your Lillah. Donate online today with Mercy Welfare Trust.",
+            "Donate Lillah securely with PayPal, by bank transfer or by monthly standing order.",
+            "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Lillah today."
+          ],
+          "path1": "donate",
+          "path2": "lillah",
+          "url": "https://mercywelfaretrust.com/product/lillah"
+        }
+      ]
+    },
+    {
+      "name": "Ahlul Bayt Fund",
+      "keywords": [
+        { "text": "ahlul bayt fund", "match": "phrase" },
+        { "text": "donate to syed families", "match": "phrase" },
+        { "text": "help syed families", "match": "phrase" },
+        { "text": "syed families charity", "match": "phrase" },
+        { "text": "sadaat families charity", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Ahlul Bayt Fund",
+            "Support Syed Families",
+            "Donate to the Ahlul Bayt Fund",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Help Syed Families in Need",
+            "Give Once or Monthly",
+            "Donate Online by PayPal"
+          ],
+          "descriptions": [
+            "Our dedicated fund supports Syed families in times of extreme hardship. Donate online.",
+            "Support Syed families through our dedicated Ahlul Bayt Fund. Donate online today.",
+            "Make a one-off donation or set up a monthly standing order for the Ahlul Bayt Fund.",
+            "Mercy Welfare Trust is a UK registered charity. Support Syed families in need today."
+          ],
+          "path1": "donate",
+          "path2": "ahlul-bayt",
+          "url": "https://mercywelfaretrust.com/ahlul-bayth-fund"
+        }
+      ]
+    }
+  ]
+}

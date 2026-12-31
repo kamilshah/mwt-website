@@ -1,7 +1,7 @@
 {
   "name": "Zakat and Sadaqah - Basic",
   "budget": {
-    "dailyAmount": 329,
+    "dailyAmount": 200,
     "currency": "USD"
   },
   "bidding": {
@@ -95,6 +95,27 @@
           "path1": "donate",
           "path2": "zakat",
           "url": "https://mercywelfaretrust.com/product/zakat"
+        },
+        {
+          "headlines": [
+            "Donate Your Zakat in the UK",
+            "Give Zakat by PayPal",
+            "Zakat for the Poor and Needy",
+            "Pay Zakat by Bank Transfer",
+            "Pay Zakat to a UK Charity",
+            "Charity Number 1147907",
+            "Mercy Welfare Trust Zakat",
+            "Send Your Zakat Online"
+          ],
+          "descriptions": [
+            "Pay your Zakat to a UK registered charity. Donate online with PayPal today.",
+            "Your Zakat supports the poor and needy. Pay online with Mercy Welfare Trust.",
+            "Prefer your bank? Pay your Zakat by transfer. Our bank details are on our website.",
+            "Choose your amount and pay your Zakat securely through our website."
+          ],
+          "path1": "donate",
+          "path2": "zakat",
+          "url": "https://mercywelfaretrust.com/product/zakat"
         }
       ]
     },
@@ -126,6 +147,27 @@
             "Our 100% Donation Policy means your Sadaqah reaches those in need without deductions.",
             "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Sadaqah today.",
             "Give your Sadaqah online securely with PayPal, or donate by bank transfer."
+          ],
+          "path1": "donate",
+          "path2": "sadaqah",
+          "url": "https://mercywelfaretrust.com/product/sadaqah"
+        },
+        {
+          "headlines": [
+            "Choose Your Sadaqah Amount",
+            "Give Sadaqah by PayPal",
+            "Sadaqah for the Poor",
+            "Sadaqah by Bank Transfer",
+            "Give Sadaqah to a UK Charity",
+            "Charity Number 1147907",
+            "Mercy Welfare Trust Sadaqah",
+            "Send Your Sadaqah Online"
+          ],
+          "descriptions": [
+            "Choose any amount and give your Sadaqah online with PayPal today.",
+            "Give Sadaqah to a UK registered charity serving the poor. Online or by bank transfer.",
+            "Set up a monthly standing order for your Sadaqah, or give once online with PayPal.",
+            "Your Sadaqah helps us serve the poor. Donate securely through our website."
           ],
           "path1": "donate",
           "path2": "sadaqah",
