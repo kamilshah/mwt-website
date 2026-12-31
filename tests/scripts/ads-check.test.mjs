@@ -243,6 +243,11 @@ function fakeGoogle(account = EMPTY, override = () => undefined, after = undefin
     if (step === 'create' && after) account = after;
     const special = await override(step, body);
     if (special) return special;
+    // Google refuses this query, unlike the others, when a field in a condition is not selected too.
+    if (step === 'assets') {
+      const [, selected, conditions] = /^SELECT (.*) FROM \w+ WHERE (.*)$/.exec(body.query);
+      if ([...conditions.matchAll(/[a-z_]+\.[a-z_.]+/g)].some(([field]) => !selected.split(', ').includes(field))) return failure([{ errorCode: { queryError: 'EXPECTED_REFERENCED_FIELD_IN_SELECT_CLAUSE' } }]);
+    }
     if (step === 'identity') return Response.json({ value: 'oidc-token' });
     if (step === 'exchange') return Response.json({ access_token: 'federated-token' });
     if (step === 'impersonate') return Response.json({ accessToken: 'ads-token' });

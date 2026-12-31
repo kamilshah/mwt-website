@@ -1,6 +1,6 @@
 # Google Ads campaigns: check and create, setup and use (T-117, T-119)
 
-**Status:** the check is built, and it passed on a Google Ads **test** account and then on the **live** account on 31 December 2026 (results on #254). **Creating** a campaign (§8) is built, and has not been run on either account yet.
+**Status:** the check is built, and it passed on a Google Ads **test** account and then on the **live** account on 31 December 2026 (results on #254). **Creating** a campaign (§8) worked on the test account the same day: the campaign was created, paused. The step that reads it back then failed on one query. That query is corrected, and has to pass on the test account before a live create run (#260).
 
 ## 1. What it does
 - **Campaign files** live in `integrations/google-ads/campaigns/`, one for each campaign. `npm run ads:check` checks them without any network, and `npm test` does the same for the files in the repository.

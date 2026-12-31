@@ -151,7 +151,7 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 - **Order of proof:** a recorded run on a Google Ads test account comes before the live account is connected (`docs/GOOGLE-ADS-SETUP.md` §6).
 - **Not covered:** creating campaigns (REQ-ADS-002), editing them, Ad Grants rules, reporting, and conversion tracking (`08` §6.4).
 
-### REQ-ADS-002 – Create a checked Google Ads campaign, always paused (owner, 2026-12-31, #260; T-119; built, not yet run on a test or live account)
+### REQ-ADS-002 – Create a checked Google Ads campaign, always paused (owner, 2026-12-31, #260; T-119; built; created a campaign on a test account on 2026-12-31, but the read-back failed and its corrected query has not run yet; not yet run on the live account)
 - **Story:** As the Owner, I want to create a checked campaign in our Google Ads account from its file, always paused, so that I don't have to build it by hand and nothing can run until I switch it on.
 - **Acceptance criteria:**
   - **Choosing.** The workflow of REQ-ADS-001 has a choice of `check` or `create`, `check` by default. A missing or unknown choice stops the run. Every approval, sign-in, public log and privacy rule of REQ-ADS-001 applies to both.
