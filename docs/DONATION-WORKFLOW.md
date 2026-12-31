@@ -193,7 +193,7 @@ Built and tested with a mocked PayPal only. **Not configured:** the functions an
 - **Cloudflare settings (names only; values live in Cloudflare, never in the repository):** `PAYPAL_MODE`, `PAYPAL_LIVE_APPROVED`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` and `TURNSTILE_SECRET_KEY`.
 - **Calls:**
   - OAuth client credentials.
-  - Create order: intent CAPTURE, GBP, one purchase unit with an item per fund (the fund code as SKU) plus the contribution line, `custom_id` set to the work reference, and `PayPal-Request-Id` set to `DW-…-create`.
+  - Create order: intent CAPTURE, GBP, one purchase unit with an item per fund (the fund code as SKU) plus the contribution line, `custom_id` set to the work reference, and `PayPal-Request-Id` set to `DW-…-create`. It says that a donation has no delivery address (`NO_SHIPPING`, T-122, #267); otherwise PayPal uses the one on the payer's account.
   - Get order.
   - Capture: `PayPal-Request-Id` set to `DW-…-capture`, with `Prefer: return=representation`.
   - Webhook signature verification: the event is sent back to PayPal byte for byte.
