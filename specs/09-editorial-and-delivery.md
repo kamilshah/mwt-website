@@ -53,6 +53,8 @@ One build serves both sites, so the build-time switches (`TURNSTILE_SITE_KEY`, `
 - set `PRODUCTION_DEPLOY_ENABLED=true` only with separate written approval.
 
 ## 3. Content publishing flow
+This is the flow for website content. Google Ads campaign files follow §4 and `docs/GOOGLE-ADS-SETUP.md`.
+
 Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code check → CEO approval → merge → deploy → revalidate.
 - Campaign media arrives through Google Drive `Campaigns/<slug>/` with alt text and a consent reference (`06-content-model.md` §5).
 - Periodic refresh: the Zakat pages' silver nisab £ value (612.36g × current silver price) is refreshed **monthly** by workflow *Update nisab* (`.github/workflows/update-nisab.yml`, `scripts/update-nisab.mjs`, T-050): on the 1st it reads the silver spot price (api.gold-api.com, US$ per troy ounce) and the ECB US$→£ rate (api.frankfurter.app), both free and keyless, and opens a pull request changing only the £ value, £ per gram and date in `content/funds.json` and the dated sentence in the Zakat guide; a person checks and merges it. It refuses to update (the run fails, nothing changes) if a source answers oddly, silver is outside £0.30–£10/g, or the value moves more than 30%. The value is always shown with its "as of" date; seasonal funds (Ramadan 2027) are reviewed before each season.
@@ -64,8 +66,8 @@ Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/E
 | Change type | Author | Reviewer | Approver |
 |---|---|---|---|
 | Seasonal campaign (a page on the website) | Volunteer | Treasurer | CEO |
-| Google Ads campaign file (`integrations/google-ads/campaigns/`) | Builder or Owner | Not required | Owner |
-| Policy text (100% donation, Gift Aid, privacy) | IT Director | Treasurer | CEO + Trustees |
+| Google Ads campaign file (`integrations/google-ads/campaigns/`), including its mentions of the policies below | Builder or Owner | Not required | Owner |
+| Policy text (100% donation, Gift Aid, privacy), except mentions in ads | IT Director | Treasurer | CEO + Trustees |
 | Code/infra | | | IT Director |
 
 ## 5. CI checks
