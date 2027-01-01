@@ -14,6 +14,7 @@ export function resendOrderStep(options: {
   store: Pick<TemporaryStore<CheckoutDetails>, 'read'>;
   /** The online payment switch. While it is off no order may be created, so nothing is sent. */
   onlinePayment: boolean;
+  siteOrigin: string;
 }): ProcessorSteps['resendOrder'] {
   const unknown: OrderOutcome = { status: 'unknown' };
   return async (item) => {
@@ -23,7 +24,7 @@ export function resendOrderStep(options: {
     const { lines, contributionPence } = stored.contents.order;
     const totalPence = lines.reduce((sum, l) => sum + l.amountPence, contributionPence);
     if (totalPence !== item.amountPence) return unknown; // not the same request: never send it
-    const reply = await options.paypal.createOrder(item.workRef, { currency: item.currency, lines, contributionPence, totalPence });
+    const reply = await options.paypal.createOrder(item.workRef, { currency: item.currency, lines, contributionPence, totalPence }, options.siteOrigin);
     if (reply.ok) return { status: 'created', orderId: reply.value.orderId };
     return reply.failure === 'rejected' ? { status: 'rejected' } : unknown;
   };
