@@ -1648,11 +1648,16 @@ select[aria-invalid='true'] {
 /* Testimonials (home page): quotes from the previous website, without names. */
 .testimonials {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* An odd last card fills its row. */
+.testimonials li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .testimonials figure {
@@ -1707,6 +1712,12 @@ select[aria-invalid='true'] {
     align-self: start;
     aspect-ratio: 4 / 5;
     margin-bottom: 0;
+  }
+
+  /* A photo with a description and no quote. */
+  .testimonial__photo + figcaption {
+    grid-row: 1 / span 2;
+    align-self: center;
   }
 }
 

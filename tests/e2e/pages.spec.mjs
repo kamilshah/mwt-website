@@ -37,21 +37,24 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
     await page.goto('/');
     const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
     await expect(voices.locator('blockquote')).toHaveCount(2);
-    await expect(voices.locator('.testimonials figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
+    await expect(voices.locator('.testimonials figcaption')).toHaveText(TESTIMONIALS.map((t) => t.caption));
   });
 
-  test('each testimonial has a photo beside its quote, or above it on phones, and no consent details (T-131)', async ({ page, isMobile }) => {
+  test('testimonial photos sit beside their words, or above them on phones, with no consent details (T-131)', async ({ page, isMobile }) => {
     await page.goto('/');
     const cards = page.locator('.testimonials figure');
     await expect(cards).toHaveCount(TESTIMONIALS.length);
     for (const [i, t] of TESTIMONIALS.entries()) {
+      await expect(cards.nth(i).locator('blockquote')).toHaveCount(t.quote ? 1 : 0);
+      await expect(cards.nth(i).getByRole('img')).toHaveCount(t.photo ? 1 : 0);
+      if (!t.photo) continue;
       const img = cards.nth(i).getByRole('img', { name: t.photo.alt });
       await img.scrollIntoViewIfNeeded();
       await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
       const photo = await img.boundingBox();
-      const quote = await cards.nth(i).locator('blockquote').boundingBox();
-      if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(quote.y);
-      else expect(photo.x + photo.width).toBeLessThanOrEqual(quote.x);
+      const words = await cards.nth(i).locator(t.quote ? 'blockquote' : 'figcaption').boundingBox();
+      if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(words.y);
+      else expect(photo.x + photo.width).toBeLessThanOrEqual(words.x);
       expect(await page.content()).not.toContain(t.photo.consentRef);
     }
   });

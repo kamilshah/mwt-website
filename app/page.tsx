@@ -190,9 +190,11 @@ export default function HomePage() {
                         />
                       </div>
                     ) : null}
-                    <blockquote>
-                      <p>{t.quote}</p>
-                    </blockquote>
+                    {t.quote ? (
+                      <blockquote>
+                        <p>{t.quote}</p>
+                      </blockquote>
+                    ) : null}
                     <figcaption>{t.caption}</figcaption>
                   </figure>
                 </li>
