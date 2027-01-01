@@ -166,14 +166,17 @@ export default async function FundPage({ params }: Props) {
           </section>
         ) : null}
 
-        <AddToBasket
-          slug={fund.slug}
-          name={fund.name}
-          dailyRateGbp={fund.dailyRateGbp}
-          suggestedDays={fund.suggestedDays}
-          knownSlugs={FUNDS.map((f) => f.slug)}
-          settings={CHECKOUT_SETTINGS}
-        />
+        {/* A fund description can link here with #give (T-130). */}
+        <div id="give">
+          <AddToBasket
+            slug={fund.slug}
+            name={fund.name}
+            dailyRateGbp={fund.dailyRateGbp}
+            suggestedDays={fund.suggestedDays}
+            knownSlugs={FUNDS.map((f) => f.slug)}
+            settings={CHECKOUT_SETTINGS}
+          />
+        </div>
         <p className="note">
           You can also give by <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
           email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.

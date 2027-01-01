@@ -505,6 +505,9 @@ test.describe('fund descriptions (content/funds)', () => {
     expect(RAMADAN_ITEMS).toBeGreaterThan(0);
     await expect(list).toHaveCount(RAMADAN_ITEMS);
     await expect(page.locator('.fund-copy')).toContainText('The Ramadan 2027 Food Parcel');
+    // T-130: the link near the top of the appeal leads to the donation box.
+    await page.getByRole('link', { name: 'Give to the Ramadan 2027 appeal' }).click();
+    await expect(page.getByRole('heading', { name: 'Give to Ramadan 2027' })).toBeInViewport();
     await expect(page.locator('main')).not.toContainText('2026');
   });
 });
