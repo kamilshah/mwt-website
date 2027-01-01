@@ -110,6 +110,8 @@ export function orderBody(workRef: string, order: OrderToCreate) {
   if (order.contributionPence > 0) items.push({ name: CONTRIBUTION_ITEM_NAME, sku: 'CONTRIBUTION', quantity: '1', category: 'DONATION', unit_amount: money(order.contributionPence) });
   return {
     intent: 'CAPTURE',
+    // A donation has no delivery. Unless told so, PayPal uses the delivery address on the payer's account (T-122, #267).
+    payment_source: { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING' } } },
     purchase_units: [
       {
         reference_id: workRef,

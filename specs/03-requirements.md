@@ -151,18 +151,18 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 - **Order of proof:** a recorded run on a Google Ads test account comes before the live account is connected (`docs/GOOGLE-ADS-SETUP.md` §6).
 - **Not covered:** creating campaigns (REQ-ADS-002), editing them, Ad Grants rules, reporting, and conversion tracking (`08` §6.4).
 
-### REQ-ADS-002 – Create a checked Google Ads campaign, always paused (owner, 2026-12-31, #260; T-119; built; proven on a test account on 2026-12-31: created paused, matches its file, and a second create run refused; not yet run on the live account)
+### REQ-ADS-002 – Create a checked Google Ads campaign, always paused (owner, 2026-12-31, #260; T-119; built; proven on a test account on 2026-12-31: created paused, matches its file, and a second create run refused; then created the first campaign on the live account, paused)
 - **Story:** As the Owner, I want to create a checked campaign in our Google Ads account from its file, always paused, so that I don't have to build it by hand and nothing can run until I switch it on.
 - **Acceptance criteria:**
   - **Choosing.** The workflow of REQ-ADS-001 has a choice of `check` or `create`, `check` by default. A missing or unknown choice stops the run. Every approval, sign-in, public log and privacy rule of REQ-ADS-001 applies to both.
-  - **Approval.** Given a create run, then the page shown before approval says that approving creates this campaign, in which account, paused, and its daily budget.
+  - **Approval.** Given a create run, then the page shown before approval says that approving checks this campaign with Google and then, only if the check passes, creates it, in which account, paused, and its daily budget.
   - **Create only.** Given a campaign with that name in the account, or a validation error, then nothing is sent. Otherwise the validated request is sent once.
   - **Always paused.** The code refuses any request that does more than create one paused campaign with its own unshared budget, targeting, ad groups, keywords, ads, sitelinks and callouts. Each item may hold only the fields that the tool itself sends, with values of the right kind. So it must be a Search campaign, off the content network, with one way of bidding and at least one location and language; a location or language can't be excluded instead of targeted, and an ad group keyword can't be negative. It can't update, switch on or remove anything.
   - **Created.** Given a complete success answer, then the run reads the account again, and succeeds only if exactly one campaign has the name, it is paused, and it matches the file with every part compared.
   - **Refused.** Given a refusal with Google Ads error codes, then the run fails, shows the codes, and says that nothing was created.
   - **Unknown.** Given any other answer, or none, then the request is never repeated. The run fails, says whether the campaign was found, and sends the Owner to Google Ads.
   - After sending, no message says that nothing was changed.
-- **Before the live account:** a create run on the test account, a passing live check, and the Owner's recorded approval of the exact file. Each create run is recorded on #260.
+- **Before the live account:** a create run on the test account, and the Owner's recorded approval of the exact file. A separate live check run is not needed, because every create run has Google validate the whole campaign first (owner, 2027-01-01). Each create run is recorded on #260.
 - **Not covered:** editing, switching on, pausing or removing campaigns, and Ad Grants rules.
 
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
