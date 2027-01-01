@@ -15,7 +15,10 @@ export interface Statement {
 
 export type PageRow = { id: string; slug: string; doc: string; rev: number; live_version: number | null; ai_by: string | null; updated_at: string };
 
-export const MONTHLY_AI_LIMIT = 200;
+// The owner's limit is 200 a month across every environment. Each environment counts its own, so each has a fixed
+// share that no setting can raise: the live site, and one database shared by everything else.
+export const LIVE_AI_LIMIT = 180;
+export const OTHER_AI_LIMIT = 20;
 export const HOURLY_AI_PER_EDITOR = 20;
 
 export const getPage = (db: Db, id: string) => db.prepare('SELECT * FROM staff_pages WHERE id = ?').bind(id).first<PageRow>();

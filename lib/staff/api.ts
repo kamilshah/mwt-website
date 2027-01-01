@@ -1,7 +1,7 @@
 // T-128: the page maker's server side (REQ-CMS-001). Every request is signed in and on the editor list; every
 // publish is checked here again, whatever the screen said. Logs carry fixed labels only.
 import { decide, type Policy } from '../cms/workflow.ts';
-import { CONTACT_EMAIL } from '../site.ts';
+import { CONTACT_EMAIL, SITE_URL } from '../site.ts';
 import { signedEditor, type AccessEnv, type CertFetcher } from './access.ts';
 import { claudeDrafter, type Draft, type Drafter, type Photo } from './ai.ts';
 import { LIMITS, claimsIn, personalDetails, problems, prose, readDoc, toPage, toSlug, mentionsGuidance, type Doc } from './doc.ts';
@@ -18,17 +18,21 @@ export type StaffEnv = AccessEnv & {
   /** Its own key, with a spending limit in the Claude Console. Without it the editor works and AI is off. */
   PAGE_AI_KEY?: string;
   PAGE_AI_MODEL?: string;
-  /** AI requests a month for this environment, at most 200. */
+  /** Lowers this environment's share of the monthly AI requests. It can't raise it. */
   PAGE_AI_MONTHLY_LIMIT?: string;
+  /** "on" lets AI see photos. Off until the owner has checked how Claude handles them: a picture can show names or details. */
+  PAGE_AI_PHOTOS?: string;
 };
 export type Deps = { certs?: CertFetcher; drafter?: Drafter; now?: () => number };
 
 /** Website editors publish ordinary pages themselves (constitution §5, 2027-01-01). */
 export const POLICY: Policy = { editorRoles: ['editor'], publisherRoles: ['editor'], aiSelfApproval: true };
 
-export const monthlyLimit = (env: StaffEnv): number => {
-  const set = Number(env.PAGE_AI_MONTHLY_LIMIT ?? store.MONTHLY_AI_LIMIT);
-  return Number.isInteger(set) && set >= 0 ? Math.min(set, store.MONTHLY_AI_LIMIT) : 0;
+export const monthlyLimit = (env: StaffEnv, host: string): number => {
+  const live = new URL(SITE_URL).hostname;
+  const share = host === live || host === `www.${live}` ? store.LIVE_AI_LIMIT : store.OTHER_AI_LIMIT;
+  const set = Number(env.PAGE_AI_MONTHLY_LIMIT ?? share);
+  return Number.isInteger(set) && set >= 0 ? Math.min(set, share) : 0;
 };
 
 const reply = (status: number, body: Record<string, unknown>) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -105,7 +109,7 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
   // A change must come from the site's own pages.
   if (method !== 'GET' && request.headers.get('Origin') !== url.origin) return fail(403, 'Refused.');
   const at = new Date(now()).toISOString();
-  const ai = { limit: monthlyLimit(env), ready: Boolean(env.PAGE_AI_KEY || deps.drafter) };
+  const ai = { limit: monthlyLimit(env, url.hostname), ready: Boolean(env.PAGE_AI_KEY || deps.drafter), photos: env.PAGE_AI_PHOTOS === 'on' };
 
   try {
     if (method === 'GET' && path === 'me') return reply(200, { ok: true, ai: { ...ai, used: await store.aiUsed(db, now()) } });
@@ -164,7 +168,7 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
         const object = row ? await photos.get(photoId as string) : null;
         if (!row || !object) return fail(400, 'A photo is missing. Add it again.');
         attached.push({ id: photoId as string, alt: '', people: false, consentRef: '', width: row.width, height: row.height });
-        sent.push({ base64: base64(new Uint8Array(await object.arrayBuffer())) });
+        if (ai.photos) sent.push({ base64: base64(new Uint8Array(await object.arrayBuffer())) });
       }
       const draft = await askAi(`There are ${sent.length} photos, attached in order.\n<notes>\n${notes}\n</notes>`, sent);
       if (draft instanceof Response) return draft;

@@ -8,7 +8,7 @@ import { CONTACT_EMAIL, SITE_URL } from '@/lib/site';
 import Editable from './Editable';
 import { call, shrinkPhoto } from './client';
 
-type Me = { ai: { limit: number; used: number; ready: boolean } };
+type Me = { ai: { limit: number; used: number; ready: boolean; photos: boolean } };
 type Listed = { id: string; slug: string; title: string; live: boolean };
 type Saved = { id: string; slug: string; rev: number; live: number | null; doc: Doc; versions: { n: number; published_at: string }[] };
 type Screen = 'loading' | 'closed' | 'home' | 'add' | 'edit' | 'done';
@@ -309,7 +309,7 @@ export default function PageMaker() {
           </div>
           <div>
             <h2>Photos</h2>
-            <p>Up to {LIMITS.photos}. You can leave this out.</p>
+            <p>Up to {LIMITS.photos}. You can leave this out.{!me?.ai.photos && ' Photos aren’t sent to AI, so describe each one yourself on the next screen.'}</p>
             <ul className="staff-photos">
               {photos.map((p, i) => (
                 <li key={p.id}>
@@ -491,7 +491,7 @@ export default function PageMaker() {
             <h2>Publish</h2>
             <label className="field--checkbox">
               <input type="checkbox" checked={doc.noGuidance} onChange={(e) => change({ noGuidance: e.target.checked })} />
-              <span>This page holds no religious guidance, rulings or scripture</span>
+              <span>This page holds no religious guidance, fund details or policy wording</span>
             </label>
             {todo.length > 0 && (
               <ul className="staff-warn">

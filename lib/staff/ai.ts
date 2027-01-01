@@ -81,10 +81,8 @@ export function claudeDrafter(apiKey: string, model = DEFAULT_MODEL, fetcher: ty
         ],
       }),
     };
-    const send = () => fetcher('https://api.anthropic.com/v1/messages', { ...request, signal: AbortSignal.timeout(60_000) });
-    let res = await send();
-    // One more try when the service is busy or briefly failing.
-    if (res.status === 429 || res.status >= 500) res = await send();
+    // Never retried here: each request the editor asks for is one request to the API, and one counted.
+    const res = await fetcher('https://api.anthropic.com/v1/messages', { ...request, signal: AbortSignal.timeout(60_000) });
     if (!res.ok) throw new Error(`draft failed: ${res.status}`);
     const response = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] };
     if (response.stop_reason !== 'end_turn') throw new Error(`draft stopped: ${response.stop_reason}`);

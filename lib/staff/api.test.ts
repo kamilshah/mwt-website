@@ -6,7 +6,7 @@ import { handleStaff, monthlyLimit, type Deps, type StaffEnv } from './api.ts';
 import { claudeDrafter, type Draft } from './ai.ts';
 import { claimsIn, personalDetails, problems, type Doc } from './doc.ts';
 import { cleanJpeg } from './jpeg.ts';
-import { TITLE_TEMPLATE } from '../site.ts';
+import { SITE_URL, TITLE_TEMPLATE } from '../site.ts';
 import { handlePublic, SLOT } from './publicPage.ts';
 import { SHELL } from './shell.ts';
 import { takeAiRequest } from './store.ts';
@@ -121,6 +121,9 @@ describe('publishing', () => {
     ['a real person’s story without consent', { story: true }, /person in the story/],
     ['religious guidance', { blocks: [{ t: 'p', x: 'Here is how much zakat you should pay to our warm packs appeal.' }] }, /religious guidance/],
     ['guidance not confirmed absent', { noGuidance: false }, /holds no religious guidance/],
+    ['bank details', { blocks: [{ t: 'p', x: 'Send your gift by bank transfer and help us pack more warm bags.' }] }, /bank details/],
+    ['fund details', { blocks: [{ t: 'p', x: 'Every gift to the Education Fund helps our neighbours this winter.' }] }, /fund “Education Fund”/],
+    ['policy wording', { blocks: [{ t: 'p', x: 'Our safeguarding policy says every helper works in pairs at all times.' }] }, /policy wording/],
     ['a phone number', { blocks: [{ t: 'p', x: 'Ring the organiser on 07700 900123 if you would like to help us pack.' }] }, /personal details/],
     ['a short summary', { summary: 'Too short.' }, /summary 50 to 160/],
   ])('refuses %s, and changes nothing live', async (_name, patch, reason) => {
@@ -229,10 +232,28 @@ describe('AI', () => {
     expect(results.at(-1)).toBe('hour');
   });
 
-  it('never allows more than 200 a month', () => {
-    expect(monthlyLimit({})).toBe(200);
-    expect(monthlyLimit({ PAGE_AI_MONTHLY_LIMIT: '5000' })).toBe(200);
-    expect(monthlyLimit({ PAGE_AI_MONTHLY_LIMIT: 'lots' })).toBe(0);
+  it('gives the live site and everywhere else fixed shares that add up to 200 and can’t be raised', () => {
+    const live = new URL(SITE_URL).hostname;
+    for (const env of [{}, { PAGE_AI_MONTHLY_LIMIT: '5000' }]) {
+      expect(monthlyLimit(env, live) + monthlyLimit(env, 'test.pages.dev')).toBe(200);
+      expect(monthlyLimit(env, `www.${live}`)).toBe(180);
+    }
+    expect(monthlyLimit({ PAGE_AI_MONTHLY_LIMIT: 'lots' }, live)).toBe(0);
+  });
+
+  it('keeps photos from AI unless that is switched on', async () => {
+    for (const [setting, count] of [[undefined, 0], ['on', 1]] as const) {
+      const { call, drafter } = setup({ PAGE_AI_PHOTOS: setting });
+      const added = (await call('photos', 'POST', fakeJpeg())).body;
+      expect((await call('draft', 'POST', { ...ask, photos: [added.id] })).status).toBe(201);
+      expect((drafter.mock.calls[0] as unknown as [{ photos: unknown[] }])[0].photos).toHaveLength(count);
+    }
+  });
+
+  it('makes one API request for one counted request, even when the service is busy', async () => {
+    const fetcher = vi.fn(async () => new Response('busy', { status: 529 }));
+    await expect(claudeDrafter('test-key', undefined, fetcher as unknown as typeof fetch)({ task: 'notes', photos: [] })).rejects.toThrow();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('asks Claude for structured output with fallbacks, and refuses a refusal', async () => {

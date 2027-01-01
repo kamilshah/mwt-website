@@ -7,7 +7,7 @@ The code is built and **switched off**. Until the steps in §2 are done, `/staff
 - A website editor signs in at `/staff/`, pastes notes or uploads a Word document, adds up to four photos, and either has Claude draft a page or writes it by hand.
 - The editor changes words where they appear, ticks each figure, date, quote and name, adds consent references, and publishes. No pull request, build or release is needed.
 - Published pages are at `/pages/<address>/`, so they can never replace an existing page. They are **not** added to the menu or `sitemap.xml`.
-- The server refuses to publish unticked facts, people or a real person's story without a consent reference, personal details, or religious guidance.
+- The server refuses to publish unticked facts, people or a real person's story without a consent reference, personal details, religious guidance, fund names, bank details, Gift Aid or policy wording. The word checks are cautious, so a passing mention is refused too.
 - "Take off the website" removes a page and its photos from public view. Drafts, old versions and photos stay in storage; there is no delete screen yet.
 
 Code: `lib/staff/` (rules, sign-in, storage, AI), `functions/api/staff/`, `functions/pages/`, `components/staff/`, `app/staff/`, `app/page-shell/`.
@@ -28,14 +28,15 @@ Use separate test and live copies, as in `docs/CMS-SETUP.md` §2.
 | `STAFF_EDITORS` | Secret | Editors' sign-in emails, separated by commas |
 | `PAGE_AI_KEY` | Secret | A Claude API key used for nothing else. Leave unset to keep AI off |
 | `PAGE_AI_MODEL` | Variable, optional | Defaults to `claude-opus-5-6` |
-| `PAGE_AI_MONTHLY_LIMIT` | Variable, optional | AI requests a month for this environment, at most 200 |
+| `PAGE_AI_MONTHLY_LIMIT` | Variable, optional | Lowers this environment’s share of the monthly AI requests |
+| `PAGE_AI_PHOTOS` | Variable, optional | `on` lets AI see photos. Leave unset until §3 is done |
 
-5. **The 200 a month limit** is counted separately in each environment. To keep the total at 200, set the two limits so they add up to it, for example 180 live and 20 test.
+5. **The 200 a month limit** is fixed in the code as 180 for the live address and 20 for any other. This holds only if the preview and test projects share one database, so bind the same test database to both.
 6. **In the Claude Console:** give the key a monthly spending limit and leave automatic top-up off.
 
 ## 3. Before real content
 
-- The Owner checks Claude's commercial terms and data retention. Editors' notes and photos, including photos of people, are sent to Claude.
+- The Owner checks Claude's commercial terms and data retention. Editors' notes are sent to Claude. Photos are not, unless `PAGE_AI_PHOTOS` is `on`: a picture can show names or other details that no check removes.
 - The privacy policy and DPIA cover that, and the stored photos.
 - The request names the server-side fallback option: if Claude's safety check declines a request, the API may retry it on another Claude model.
 

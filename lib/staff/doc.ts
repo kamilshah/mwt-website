@@ -1,5 +1,6 @@
 // T-128: what the page maker's editor works on, and what stops it being published (REQ-CMS-001). The same code
 // runs in the browser (to tell the editor) and on the server (which decides). Relative imports only.
+import funds from '../../content/funds.json' with { type: 'json' };
 import { checkClaims } from '../cms/claims.ts';
 import { checkPage, type Image, type PageContent, type RichNode } from '../cms/page.ts';
 
@@ -112,6 +113,22 @@ export const withoutPersonalDetails = (text: string, publicEmail: string): strin
 const GUIDANCE = /\b(zakat|zakah|zakaat|fidyah?|fidya|kaffarah?|fitrah?|fitrana|qur['’]?an|hadith|sunnah|fatwa|fiqh|nisab|ayah|surah|prophet|halal|haram|shari['’]?ah|allah)\b|ﷺ/i;
 export const mentionsGuidance = (text: string): boolean => GUIDANCE.test(text);
 
+// Fund details and policy wording keep their own approvals (specs/constitution.md §5), so the page maker refuses
+// them outright. Deliberately cautious: it also refuses a passing mention.
+const PROTECTED: readonly [string, RegExp][] = [
+  ['bank details', /\b(sort[ -]code|account (number|no)|iban|bank (details|account|transfer))\b|\b\d{2}-\d{2}-\d{2}\b/i],
+  ['Gift Aid', /\bgift[ -]?aid\b/i],
+  ['policy wording', /\b(policy|policies|terms and conditions|refunds?)\b/i],
+];
+const FUND_NAMES = funds.funds.map((f) => f.name);
+const named = (name: string) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/ /g, '\\s+')}\\b`, 'i');
+
+/** What in this text belongs to content the page maker may not publish. */
+export const protectedTopics = (text: string): string[] => [
+  ...PROTECTED.filter(([, re]) => re.test(text)).map(([topic]) => topic),
+  ...FUND_NAMES.filter((name) => named(name).test(text)).map((name) => `the fund “${name}”`),
+];
+
 export const prose = (doc: Doc): string => [doc.title, doc.summary, ...doc.blocks.map((b) => b.x), ...doc.photos.map((p) => p.alt)].join('\n');
 
 /** Everything that stops this page being published, in words an editor can act on. Empty means ready. */
@@ -133,7 +150,9 @@ export function problems(doc: Doc, publicEmail: string): string[] {
   const details = personalDetails(prose(doc), publicEmail);
   if (details.length) out.push(`Take out personal details: ${details.join(', ')}`);
   if (mentionsGuidance(prose(doc))) out.push('This mentions religious guidance, which the page maker can’t publish. A scholar has to approve it.');
-  else if (!doc.noGuidance) out.push('Confirm that the page holds no religious guidance.');
+  else if (!doc.noGuidance) out.push('Confirm that the page holds no religious guidance, fund details or policy wording.');
+  const topics = protectedTopics(prose(doc));
+  if (topics.length) out.push(`This mentions ${topics.join(', ')}. Fund details and policy wording keep their usual approval, so the page maker can’t publish them.`);
   if (!out.length) {
     const page = checkPage(toPage(doc, toSlug(doc.title)));
     if (!page.ok) out.push(...page.issues.map((i) => `${i.path} ${i.message}`));
