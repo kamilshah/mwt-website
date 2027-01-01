@@ -1,10 +1,10 @@
 # CMS setup: decisions and Cloudflare steps
 
-**Status: paused (owner decision Q-8, 5 December 2026; [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md)).** **Don't create the R2 bucket, D1 databases or Cloudflare Access application below.** The separate CMS infrastructure for MWT (T-063 to T-067) is paused. MWT keeps editing through pull requests, with AI drafts and human approval (`specs/11`, Q-8 note below the task list). This page is kept as history and for the platform's Website Module.
+**Status: the CMS described below (T-063 to T-067) is paused (owner decision Q-8, 5 December 2026; [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md)).** **Don't create the R2 bucket, D1 databases or Cloudflare Access application below.** The separate CMS infrastructure for MWT (T-063 to T-067) is paused. Except for ordinary pages made in the new page maker once it is built, MWT keeps editing through pull requests, with AI drafts and human approval (`specs/11`, Q-8 note below the task list). This page is kept as history and for the platform's Website Module.
 
-**Update, 1 January 2027:** a smaller page maker (T-128) is decided, with Claude as its AI provider (`specs/constitution.md` §5). Don't follow the steps below for it: its setup will be written when it is built.
+**Update, 1 January 2027:** a smaller page maker (T-128) is decided (`specs/constitution.md` §5). It uses Claude, not Gemini, and a website editor may publish an ordinary page made in it without a second person or the CEO's approval of that page. Protected content, such as religious guidance, keeps its reviewer. Nothing on the rest of this page applies to it: its setup will be written when it is built.
 
-The decisions below were made earlier the same day. Q-8 supersedes the approval of the Cloudflare resources; the AI provider, licence and roles decisions are unaffected.
+The decisions below were made earlier the same day. Q-8 supersedes the approval of the Cloudflare resources; the AI provider, licence and roles decisions still stand for the paused CMS. For the page maker, the 1 January 2027 update above replaces the AI provider and who publishes ordinary pages.
 
 ## 1. Decisions (owner, 2026-12-05)
 
