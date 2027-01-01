@@ -5,23 +5,25 @@ The code is built and **switched off**. It needs the page maker's sign-in and da
 ## 1. What it does
 
 1. At `/staff/ads/`, a staff member picks one of the charity's donation pages, writes rough notes and a daily budget, and has Claude draft the ads, or writes them by hand.
-2. They check every line, tick each figure, date, quote and name, confirm that the ads say nothing the page doesn't, and send the ads for approval.
+2. They check every line, tick each figure, date, quote and name, confirm that the ads say nothing the page doesn't and hold no religious guidance or no-fees claim, and send the ads for approval.
 3. An approver reads exactly what will be uploaded. They send it back with a note, or press *Approve and upload to Google Ads*.
 4. Google asks the approver to sign in. The website then has Google check the whole campaign, creates it **paused**, reads it back, and gives the access back to Google.
-5. Someone switches the campaign on in Google Ads. The website can't.
+5. The Owner switches the campaign on in Google Ads. The website can't.
 
 **Who can approve.** The Owner (`ADS_OWNER`) can approve any ads, including their own. Other named approvers (`ADS_APPROVERS`) can't approve ads that they wrote or changed. Everyone must also be in `STAFF_EDITORS`. If neither setting holds anyone, nobody can approve.
 
-**What it refuses.** Text over Google's limits; a budget over USD 329 a day; fewer than two ad groups; one-word search phrases; any claim that all of a donation is passed on; personal details; scripture and rulings; unticked facts; and pages not on the list in `lib/staff/ads/standard.ts`. Fidyah, Kaffarah, Interest Money and the Madinah Project are not on it.
+**What it refuses.** Text over Google's limits; a budget over USD 329 a day; fewer than two ad groups; one-word search phrases; wording that says or suggests all of a donation is passed on; personal details; scripture, rulings and words of obligation; unticked facts; and pages not on the list in `lib/staff/ads/standard.ts`. Fidyah, Kaffarah, Interest Money and the Madinah Project are not on it.
+
+**The word checks can miss some wording.** They know common ways of claiming that there are no fees, or of stating a ruling, but not all of them. So the writer confirms both by hand, and the approver must read every line for them.
 
 **What every campaign shares** (also in `standard.ts`): the United Kingdom, English, Google Search only, the most clicks for the budget, and the links, short lines and blocked words that the Owner approved for earlier campaigns or approves with this page.
 
 ## 2. How Google Ads is protected
 
 - The website stores no Google Ads key or password. Its OAuth client can't reach the account by itself: an approver signs in for each upload.
-- The sign-in works once, for the person who started it, for that version of the ads, within 10 minutes. The access Google gives is used in memory for that upload, then given back. It is never stored, logged or sent to the browser.
+- The sign-in works once, for the person who started it, for that version of the ads, within 10 minutes. The access Google gives is used in memory for that upload, then given back. If an upload is cut off, for example because the page was closed, that access ends by itself within the hour and the ads show as needing a check. It is never stored, logged or sent to the browser.
 - `scripts/lib/ads-client.mjs` decides what may be sent, as for the GitHub tool: searches, a check that changes nothing, or one new paused campaign. It can't edit, switch on or remove anything.
-- The request to create is sent once. If Google's answer isn't clear, the page says so and waits for a person to look in Google Ads.
+- The request to create is sent once. If Google's answer isn't clear, the page says so and waits for an approver to look in Google Ads and say whether it is there and paused.
 - The upload stops if the account isn't of the kind named in `ADS_ACCOUNT`, or a campaign with the same name exists.
 
 ## 3. Switching it on

@@ -54,7 +54,10 @@ export async function exchangeCode(settings: GoogleSettings, redirectUri: string
   const data = (await res.json().catch(() => null)) as { access_token?: unknown; scope?: unknown } | null;
   if (!res.ok || typeof data?.access_token !== 'string') throw new AdsError('Google didn’t complete the sign-in. Try again');
   // Someone can untick the permission on Google's screen.
-  if (typeof data.scope !== 'string' || !data.scope.split(' ').includes(SCOPE)) throw new AdsError('Google Ads access wasn’t ticked on Google’s screen. Try again and allow it');
+  if (typeof data.scope !== 'string' || !data.scope.split(' ').includes(SCOPE)) {
+    await giveBack(data.access_token, fetcher);
+    throw new AdsError('Google Ads access wasn’t ticked on Google’s screen. Try again and allow it');
+  }
   return data.access_token;
 }
 

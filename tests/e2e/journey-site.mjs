@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const root = process.cwd();
 const site = path.join(root, '.next', 'journey-site');
-const PARTS = ['app', 'components', 'content', 'lib', 'public', 'next.config.ts', 'package.json', 'tsconfig.json'];
+const PARTS = ['app', 'components', 'content', 'lib', 'public', 'scripts/lib', 'next.config.ts', 'package.json', 'tsconfig.json'];
 
 fs.rmSync(site, { recursive: true, force: true });
 for (const part of PARTS) fs.cpSync(path.join(root, part), path.join(site, part), { recursive: true, filter: (from) => !/\.test\.tsx?$/.test(from) });

@@ -91,11 +91,13 @@ export async function handleAds(c: Context): Promise<Response> {
   if (action === 'back') {
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     if (!note || note.length > AD_LIMITS.note) return fail(400, `Say what needs changing, in up to ${AD_LIMITS.note} characters.`);
+    if (personalDetails(note, CONTACT_EMAIL).length) return fail(400, 'Take out phone numbers, addresses and email addresses first. Notes are kept.');
     return move('waiting', 'back', 'back', note);
   }
   if (action === 'resolve') {
-    if (typeof body.there !== 'boolean') return fail(400, 'Say whether the campaign is in Google Ads.');
-    return move('unknown', body.there ? 'uploaded' : 'waiting', body.there ? 'found' : 'not-found');
+    // "There" also means the person saw that it is paused. What the upload itself found is kept beside that.
+    if (typeof body.there !== 'boolean') return fail(400, 'Say whether the campaign is in Google Ads, and paused.');
+    return body.there ? move('unknown', 'uploaded', 'found', row.note) : move('unknown', 'waiting', 'not-found');
   }
 
   // Approve: this records nothing yet. It starts a Google sign-in that is good for this person and this version only.
@@ -121,7 +123,7 @@ async function draft(c: Context, body: Record<string, unknown>, view: View): Pro
   const perDay = amount(budget);
   if (perDay === null || perDay > DAILY_LIMIT) return fail(400, `Enter a daily budget above zero and up to ${CURRENCY} ${DAILY_LIMIT}.`);
   const id = `ad_${crypto.randomUUID().replace(/-/g, '')}`;
-  const base = { page: page.slug, budget, ticked: [], compared: false };
+  const base = { page: page.slug, budget, ticked: [], compared: false, noGuidance: false };
   const at = () => new Date(c.now()).toISOString();
 
   if (body.ai !== true) {
@@ -199,7 +201,8 @@ async function upload(c: Context, body: Record<string, unknown>, settings: Googl
       if (token) await giveBack(token, google);
     }
   };
-  // If the person closes the page, the upload still finishes and its result is still recorded.
+  // If the person closes the page, this gives the upload some time to finish. One that is cut off shows as unclear after a few
+  // minutes, and a person then looks in Google Ads.
   const job = work();
   c.deps.waitUntil?.(job);
   return job;

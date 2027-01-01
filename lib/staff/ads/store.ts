@@ -35,12 +35,15 @@ export async function createAd(db: Db, id: string, doc: AdsDoc, action: string, 
 
 /** Saves changed ads. Everyone who has saved them is remembered, because they can't then approve them. False if they have moved on. */
 export async function saveAd(db: Db, row: AdRow, rev: number, doc: AdsDoc, actor: string, at: string): Promise<boolean> {
+  // The list of authors comes from the row that was read, so the save must be for that same version.
+  if (row.rev !== rev) return false;
   const authors = [...new Set([...authorsOf(row), actor])];
-  const result = await db
-    .prepare("UPDATE staff_ads SET doc = ?, authors = ?, rev = rev + 1, updated_at = ?, updated_by = ? WHERE id = ? AND rev = ? AND status IN ('draft', 'back')")
-    .bind(JSON.stringify(doc), JSON.stringify(authors), at, actor, row.id, rev)
-    .run();
-  return result.meta.changes === 1;
+  const open = "id = ? AND rev = ? AND status IN ('draft', 'back')";
+  const results = await db.batch([
+    db.prepare(`INSERT INTO staff_ads_log (ad_id, action, rev, actor, at) SELECT id, 'save', rev + 1, ?, ? FROM staff_ads WHERE ${open}`).bind(actor, at, row.id, rev),
+    db.prepare(`UPDATE staff_ads SET doc = ?, authors = ?, rev = rev + 1, updated_at = ?, updated_by = ? WHERE ${open}`).bind(JSON.stringify(doc), JSON.stringify(authors), at, actor, row.id, rev),
+  ]);
+  return results.at(-1)?.meta.changes === 1;
 }
 
 /** Moves this exact version from one status to another and records who did it. False, with nothing changed, if it has moved on. */

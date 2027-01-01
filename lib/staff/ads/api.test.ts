@@ -6,8 +6,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleStaff, type Deps, type StaffEnv } from '../api.ts';
 import { fakeAccess, fakeDb, testEmail } from '../testing.ts';
 import { claudeAdsDrafter, readAdsDraft } from './ai.ts';
-import { adsClaims, adsProblems, readAds, toCampaign, type AdsDoc } from './doc.ts';
+import { adsClaims, adsProblems, mentionsRuling, readAds, toCampaign, type AdsDoc } from './doc.ts';
 import { PAGES, pageUrl } from './standard.ts';
+import { getAd, saveAd } from './store.ts';
 
 const ORIGIN = 'https://site.test';
 const SCOPE = 'https://www.googleapis.com/auth/adwords';
@@ -22,7 +23,7 @@ const group = (name: string, phrase: string) => ({
   descriptions: ['Give online to help people in need.', 'Choose the cause you support and give today.'],
   keywords: [phrase, `${phrase} online`],
 });
-const ready: AdsDoc = { name: 'Test ads', page: 'sadaqah', budget: '30', groups: [group('Give Sadaqah', 'give sadaqah'), group('Donate Sadaqah', 'donate sadaqah')], ticked: [], compared: true };
+const ready: AdsDoc = { name: 'Test ads', page: 'sadaqah', budget: '30', groups: [group('Give Sadaqah', 'give sadaqah'), group('Donate Sadaqah', 'donate sadaqah')], ticked: [], compared: true, noGuidance: true };
 const withText = (text: string): AdsDoc => ({ ...ready, groups: [{ ...ready.groups[0]!, descriptions: [text, 'Give today.'] }, ready.groups[1]!] });
 
 /** Answers as Google does for an empty test account, and remembers what was sent. `override` can change an answer. */
@@ -110,6 +111,21 @@ describe('the rules for ads', () => {
   ])('stops %s', (_, doc, words) => {
     expect(adsProblems(doc).join(' ')).toMatch(words);
   });
+  it.each(['Every penny goes to the poor.', 'All of your donation goes to them.', 'No fees taken.', 'Zero fees on your gift.', 'Hundred percent goes to the poor.', 'Your full donation is passed on.', 'Nothing is deducted.', 'Your gift goes directly to them.', 'We never take a cut.'])('stops the no-fees claim “%s”', (text) => {
+    expect(adsProblems(withText(text)).join(' ')).toMatch(/passed on\. ?/);
+    expect(adsProblems(withText(text)).join(' ')).toMatch(/suggests/);
+  });
+  it.each(['Every Muslim must pay Zakat.', 'Zakat is mandatory for Muslims.', 'Zakat is a pillar of Islam.', 'Zakat is due on your savings.', 'Quranic teaching on giving.', 'The Koran asks us to give.', 'Authentic hadiths on charity.', 'Pay your Kaffarah here.', 'Give your Fidyah here.'])('stops guidance in ads and in notes for AI: “%s”', (text) => {
+    expect(adsProblems(withText(text)).join(' ')).toMatch(/Take out the religious guidance/);
+    expect(mentionsRuling(text)).toBe(true);
+  });
+  it('leaves ordinary wording and notes alone', () => {
+    for (const text of ['Give your Zakat online with Mercy Welfare Trust.', 'Support orphans and families in need.', 'Donate by bank transfer or PayPal.', 'Gift Aid your donation today.']) expect(adsProblems(withText(text))).toEqual([]);
+    expect(mentionsRuling('The ads must mention our Zakat page and the winter appeal')).toBe(false);
+  });
+  it('asks a person to confirm what the word checks can miss', () => {
+    expect(adsProblems({ ...ready, noGuidance: false }).join(' ')).toMatch(/Confirm that the ads hold no religious guidance/);
+  });
   it('accepts a figure once it is ticked', () => {
     const doc = withText('Give £20 today.');
     expect(adsProblems({ ...doc, ticked: adsClaims(doc).map((c) => c.key) })).toEqual([]);
@@ -127,7 +143,7 @@ describe('AI drafting', () => {
   it('sends the notes as material, and never a budget', async () => {
     const { as, drafter } = setup();
     const { body } = await as('writer')('ads/draft', 'POST', { ai: true, page: 'sadaqah', budget: '25', notes: 'Ads about giving Sadaqah' });
-    expect(body.doc).toMatchObject({ name: 'Drafted', budget: '25', compared: false, ticked: [] });
+    expect(body.doc).toMatchObject({ name: 'Drafted', budget: '25', compared: false, noGuidance: false, ticked: [] });
     expect(drafter).toHaveBeenCalledWith(expect.stringContaining('<notes>\nAds about giving Sadaqah\n</notes>'));
     expect(JSON.stringify(drafter.mock.calls)).not.toContain('25');
   });
@@ -170,6 +186,23 @@ describe('who can do what', () => {
     await as('writer')(`ads/${ad.id}/submit`, 'POST', { rev: saved.rev });
     expect((await as('approver')(`ads/${ad.id}/approve`, 'POST', { rev: saved.rev })).status).toBe(403);
   });
+  it('records each change, with who and when', async () => {
+    const { as, sent } = setup();
+    const ad = await sent();
+    await as('other')(`ads/${ad.id}/withdraw`, 'POST', { rev: ad.rev });
+    const { log } = (await as('other')(`ads/${ad.id}`, 'PUT', { rev: ad.rev, doc: { ...ready, name: 'Changed' } })).body;
+    expect(log.map((e: { action: string; you: boolean }) => [e.action, e.you])).toEqual([['save', true], ['withdraw', true], ['submit', false], ['save', false], ['write', false]]);
+  });
+  it('never drops someone who changed the ads, even when two saves cross', async () => {
+    const { as, sent, env } = setup();
+    const ad = await sent();
+    await as('writer')(`ads/${ad.id}/withdraw`, 'POST', { rev: ad.rev });
+    const stale = (await getAd(env.STAFF_DB!, ad.id))!;
+    await as('approver')(`ads/${ad.id}`, 'PUT', { rev: ad.rev, doc: ready });
+    expect(await saveAd(env.STAFF_DB!, stale, ad.rev + 1, ready, 'u_someone', new Date().toISOString())).toBe(false);
+    await as('writer')(`ads/${ad.id}/submit`, 'POST', { rev: ad.rev + 1 });
+    expect((await as('approver')(`ads/${ad.id}/approve`, 'POST', { rev: ad.rev + 1 })).status).toBe(403);
+  });
   it('gives nobody the right to approve when no approver is set', async () => {
     const { as, sent } = setup({ env: { ADS_OWNER: '', ADS_APPROVERS: undefined } });
     const ad = await sent();
@@ -184,6 +217,7 @@ describe('who can do what', () => {
     const { as, sent } = setup();
     const ad = await sent();
     expect((await as('approver')(`ads/${ad.id}/back`, 'POST', { rev: ad.rev, note: '' })).status).toBe(400);
+    expect((await as('approver')(`ads/${ad.id}/back`, 'POST', { rev: ad.rev, note: `Ask ${testEmail('someone')}` })).status).toBe(400);
     expect((await as('approver')(`ads/${ad.id}/back`, 'POST', { rev: ad.rev, note: 'Shorter please' })).body).toMatchObject({ status: 'back', note: 'Shorter please' });
     expect((await as('writer')(`ads/${ad.id}/submit`, 'POST', { rev: ad.rev - 1 })).status).toBe(409);
     const broken = (await as('writer')(`ads/${ad.id}`, 'PUT', { rev: ad.rev, doc: { ...ready, budget: '999' } })).body;
@@ -277,6 +311,18 @@ describe('uploading', () => {
     expect((await as('approver')(`ads/${ad.id}/approve`, 'POST', { rev: ad.rev })).status).toBe(409);
     expect((await as('approver')(`ads/${ad.id}/resolve`, 'POST', { rev: ad.rev, there: false })).body.status).toBe('waiting');
     expect(google.steps.filter((s) => s === 'create')).toHaveLength(1);
+  });
+  it('keeps a warning about an unclear upload after someone finds the campaign', async () => {
+    const { as, sent, env } = setup();
+    const ad = await sent();
+    await env.STAFF_DB!.prepare("UPDATE staff_ads SET status = 'unknown', note = 'IT MAY NOT BE PAUSED' WHERE id = ?").bind(ad.id).run();
+    const { body } = await as('approver')(`ads/${ad.id}/resolve`, 'POST', { rev: ad.rev, there: true });
+    expect(body).toMatchObject({ status: 'uploaded', note: 'IT MAY NOT BE PAUSED' });
+  });
+  it('gives the access back when the Google Ads permission was unticked', async () => {
+    const { sent, upload, google } = setup({ google: fakeGoogle((s) => (s === 'token' ? Response.json({ access_token: 't', scope: 'openid' }) : undefined)) });
+    await upload('approver', await sent());
+    expect(google.steps).toEqual(['token', 'revoke']);
   });
   it('asks a person to look when an upload never finished', async () => {
     const { as, sent, env, wait } = setup();

@@ -34,6 +34,7 @@ const LISTS: [string, Status[]][] = [
 const HISTORY: Record<string, string> = {
   draft: 'Drafted with AI',
   write: 'Started by hand',
+  save: 'Changed',
   submit: 'Sent for approval',
   withdraw: 'Taken back to change',
   back: 'Sent back',
@@ -42,7 +43,7 @@ const HISTORY: Record<string, string> = {
   refused: 'Not accepted by Google',
   failed: 'Upload stopped',
   unclear: 'Upload result not clear',
-  found: 'Found in Google Ads',
+  found: 'Found in Google Ads, and paused,',
   'not-found': 'Not found in Google Ads',
 };
 const CLAIM_NAMES: Record<string, string> = { money: 'Amount', percentage: 'Percentage', number: 'Number', date: 'Date', quotation: 'Quote', person: 'Name' };
@@ -197,7 +198,7 @@ export default function AdsMaker() {
     setDirty(true);
   };
   /** Changing the words means comparing them with the page again. */
-  const setGroup = (i: number, patch: Partial<AdGroup>) => doc && change({ groups: doc.groups.map((g, j) => (j === i ? { ...g, ...patch } : g)), compared: false });
+  const setGroup = (i: number, patch: Partial<AdGroup>) => doc && change({ groups: doc.groups.map((g, j) => (j === i ? { ...g, ...patch } : g)), compared: false, noGuidance: false });
 
   const open = (id: string) =>
     work('Opening…', async () => {
@@ -372,6 +373,8 @@ export default function AdsMaker() {
 
   if (!ad || !doc) return null;
   const target = pageFor(doc.page);
+  // A person said it was there and paused, rather than the website reading it back.
+  const confirmed = ad.log[0]?.action === 'found';
   const history = (
     <section>
       <h2>History</h2>
@@ -409,7 +412,7 @@ export default function AdsMaker() {
             </div>
             <div className="field">
               <label htmlFor="ad-to">Page the ads lead to</label>
-              <select id="ad-to" value={doc.page} onChange={(e) => change({ page: e.target.value, compared: false })}>
+              <select id="ad-to" value={doc.page} onChange={(e) => change({ page: e.target.value, compared: false, noGuidance: false })}>
                 {PAGES.map((p) => (
                   <option key={p.slug} value={p.slug}>
                     {p.name}
@@ -434,14 +437,14 @@ export default function AdsMaker() {
                 <h3>How it may look</h3>
                 <Preview group={g} page={doc.page} />
                 {doc.groups.length > 1 && (
-                  <button type="button" className="staff-link" onClick={() => change({ groups: doc.groups.filter((_, j) => j !== i), compared: false })}>
+                  <button type="button" className="staff-link" onClick={() => change({ groups: doc.groups.filter((_, j) => j !== i), compared: false, noGuidance: false })}>
                     Remove this ad group
                   </button>
                 )}
               </section>
             ))}
             {doc.groups.length < AD_LIMITS.groups && (
-              <button type="button" className="button button--ghost" onClick={() => change({ groups: [...doc.groups, { name: '', headlines: ['', '', ''], descriptions: ['', ''], keywords: [] }], compared: false })}>
+              <button type="button" className="button button--ghost" onClick={() => change({ groups: [...doc.groups, { name: '', headlines: ['', '', ''], descriptions: ['', ''], keywords: [] }], compared: false, noGuidance: false })}>
                 Add an ad group
               </button>
             )}
@@ -457,6 +460,10 @@ export default function AdsMaker() {
                   </span>
                 </label>
               ))}
+              <label className="field--checkbox">
+                <input type="checkbox" checked={doc.noGuidance} onChange={(e) => change({ noGuidance: e.target.checked })} />
+                <span>The ads hold no scripture, rulings or other religious guidance, and don’t say that all of a donation is passed on</span>
+              </label>
               <label className="field--checkbox">
                 <input type="checkbox" checked={doc.compared} onChange={(e) => change({ compared: e.target.checked })} />
                 <span>
@@ -498,17 +505,24 @@ export default function AdsMaker() {
     <>
       {nav}
       {back}
-      <h1>{ad.status !== 'uploaded' ? doc.name : ad.note ? 'Uploaded, but check it now' : 'Uploaded, and paused'}</h1>
+      <h1>{ad.status !== 'uploaded' ? doc.name : confirmed ? 'In Google Ads' : ad.note ? 'Uploaded, but check it now' : 'Uploaded, and paused'}</h1>
       {status}
       {ad.status === 'uploaded' && (
         <section>
-          {ad.note ? (
+          {confirmed ? (
+            <>
+              <p>
+                Google’s answer to the upload wasn’t clear. An approver then looked, and said that <strong>{doc.name}</strong> was in {list?.upload === 'test' ? 'Google’s test account' : 'Google Ads'} and paused.
+              </p>
+              {ad.note && <p className="staff-warn">What the upload found at the time: {ad.note}</p>}
+            </>
+          ) : ad.note ? (
             <p className="staff-warn">
               <strong>{doc.name}</strong> was sent to {list?.upload === 'test' ? 'Google’s test account' : 'Google Ads'}, but reading it back found something to check. Open Google Ads and make sure it’s there and paused. Found: {ad.note}
             </p>
           ) : (
             <p>
-              <strong>{doc.name}</strong> was added to {list?.upload === 'test' ? 'Google’s test account' : 'Google Ads'}, paused. It isn’t shown to anyone until someone switches it on in Google Ads.
+              <strong>{doc.name}</strong> was added to {list?.upload === 'test' ? 'Google’s test account' : 'Google Ads'}, paused. It isn’t shown to anyone until the Owner switches it on in Google Ads.
             </p>
           )}
           {typeof ad.running === 'number' && (
@@ -527,12 +541,12 @@ export default function AdsMaker() {
       {ad.status === 'unknown' && (
         <section className="staff-warn">
           <h2>Did it arrive?</h2>
-          <p>Google didn’t give a clear answer, so these ads won’t be sent again until someone looks. Open Google Ads and search for a campaign called “{doc.name}”.</p>
+          <p>Google didn’t give a clear answer, so these ads won’t be sent again until someone looks. Open Google Ads and search for a campaign called “{doc.name}”. If it’s there but not paused, pause it first.</p>
           {ad.note && <p>{ad.note}</p>}
           {ad.mayApprove && (
             <div className="button-row">
               <button type="button" className="button" disabled={Boolean(busy)} onClick={() => void act('resolve', 'Saving…', '', { there: true })}>
-                It’s there
+                It’s there, and paused
               </button>
               <button type="button" className="button button--ghost" disabled={Boolean(busy)} onClick={() => void act('resolve', 'Saving…', 'You can approve these ads again.', { there: false })}>
                 It isn’t there

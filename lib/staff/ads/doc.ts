@@ -1,6 +1,6 @@
 // T-129: the ads a staff member works on, and what stops them being sent for approval (REQ-ADS-003). The same code runs in
 // the browser (to tell the person) and on the server (which decides). Relative imports only.
-// cspell:ignore wajib farz
+// cspell:ignore wajib farz ahadith fatawa ayat scriptur obligat kaff arah
 import { adLength, campaignProblems, type Campaign } from '../../../scripts/lib/ads-rules.mjs';
 import { findClaims } from '../../cms/claims.ts';
 import { CONTACT_EMAIL, SITE_URL } from '../../site.ts';
@@ -24,6 +24,8 @@ export type AdsDoc = {
   ticked: string[];
   /** The person has compared the ads with the page they lead to. */
   compared: boolean;
+  /** The person has confirmed that the ads hold no religious guidance and don't say that all of a gift is passed on. */
+  noGuidance: boolean;
 };
 
 const object = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -41,7 +43,7 @@ export function readAds(input: unknown): AdsDoc | null {
     if (!g || !isText(g.name, 200) || !texts(g.headlines, AD_LIMITS.headlines, 200) || !texts(g.descriptions, AD_LIMITS.descriptions, 400) || !texts(g.keywords, AD_LIMITS.keywords, 200)) return null;
     groups.push({ name: g.name, headlines: g.headlines, descriptions: g.descriptions, keywords: g.keywords });
   }
-  return { name: d.name, page: d.page, budget: d.budget, groups, ticked: d.ticked, compared: d.compared === true };
+  return { name: d.name, page: d.page, budget: d.budget, groups, ticked: d.ticked, compared: d.compared === true, noGuidance: d.noGuidance === true };
 }
 
 /** The budget as a number, or null if it isn't a plain amount above zero. */
@@ -72,11 +74,33 @@ export function adsClaims(doc: AdsDoc): { key: string; kind: string; text: strin
   return [...found.values()];
 }
 
-// Naming a cause such as Zakat is fine. Scripture, rulings and what someone must give are not (constitution R5).
-const RULING = /\b(qur['’]?an|hadith|sunnah|fatwa|fiqh|nisab|ayah|surah|prophet|halal|haram|shari['’]?ah|allah|obligatory|compulsory|wajib|fardh?|farz)\b|ﷺ/i;
-export const mentionsRuling = (text: string): boolean => RULING.test(text);
+// Word checks for two things that no ad may say. They can't catch every wording, so a person also confirms both (`noGuidance`
+// below) and the approver reads every line. They refuse too much rather than too little: changing a line is cheap.
+//
+// Naming a cause such as Zakat is fine. Scripture, rulings and what someone must give are not (constitution R5), nor are
+// Fidyah and Kaffarah, which are left out of the pages for the same reason.
+const GUIDANCE =
+  /\b(qur['’]?an\w*|kor?ran\w*|hadiths?|ahadith|sunnah?|fatwas?|fatawa|fiqh|nisab|ayahs?|ayat|surahs?|verses?|scriptur\w*|prophet\w*|halal|haram|shari['’]?ah?|allah\w*|obligat\w*|compulsory|mandatory|wajib|fardh?|farz|pillars?|sin|sins|sinful|rulings?|scholars?|kaff?arah?|fid[iy]+ah?)\b|ﷺ|\b(muslims?|believers?)\b.{0,40}\b(must|should|have to|has to|need to|needs to|required?|expected)\b|\b(zakat|zakah|sadaqah?)\b.{0,20}\b(due|required|owed?|necessary)\b/i;
+/** Notes for AI: what it must not be given to write about. */
+export const mentionsRuling = (text: string): boolean => GUIDANCE.test(text);
+// In an ad itself, any word of obligation is refused. In notes, "the ads must mention…" is ordinary.
+const MUST = /\b(must|have to|has to|required|duty|duties|owe|owed|due)\b/i;
+
 // The Owner's decision of 31 December 2026: the checkout adds a fee, so no ad says that all of a gift is passed on.
-const NO_FEE_CLAIM = /\b100\s?(%|per\s?cent)|without (any )?deductions?|no (admin|deductions?)\b/i;
+const GIFT = String.raw`(donations?|gifts?|money|contributions?|zakat|zakah|sadaqah?|lillah|payments?|amount)`;
+const NO_FEE_CLAIM = new RegExp(
+  [
+    String.raw`\b100\s?(%|per\s?cent)`,
+    String.raw`\bhundred\s+per\s?cent`,
+    String.raw`\b(every|each|the last) (single )?(penny|pence|pound|p)\b`,
+    String.raw`\b(all|whole|full|entire|total)\b( of)?( (your|the|each|every|our))?( \w+)? ${GIFT}\b`,
+    String.raw`\b${GIFT}\b.{0,20}\b(in full|in its entirety|fully|directly|straight)\b`,
+    String.raw`\b(no|zero|without|free of|never|nil|£0|0%)\b.{0,25}\b(fees?|deduct\w*|admin\w*|costs?|charges?|overheads?|cuts?)\b`,
+    String.raw`\b(fee|cost|admin)[- ]free\b`,
+    String.raw`\bnothing (is )?(taken|deducted|kept|lost)\b`,
+  ].join('|'),
+  'i',
+);
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -92,7 +116,6 @@ export function adsProblems(doc: AdsDoc): string[] {
 
   doc.groups.forEach((g, i) => {
     const at = g.name.trim() || `Ad group ${i + 1}`;
-    const before = out.length;
     if (!g.name.trim()) out.push(`Give ad group ${i + 1} a name.`);
     const lines = (list: string[], what: string, min: number, max: number) => {
       if (list.length < min) out.push(`${at}: add ${count(min - list.length, what)}.`);
@@ -112,16 +135,17 @@ export function adsProblems(doc: AdsDoc): string[] {
       const blocked = STANDARD.negativeKeywords.find((n) => ` ${words.join(' ')} `.includes(` ${n.text} `));
       if (blocked) out.push(`${at}: “${k.trim()}” holds “${blocked.text}”, which our ads are never shown for.`);
     }
-    if (out.length === before && [...g.headlines, ...g.descriptions].some((t) => NO_FEE_CLAIM.test(t))) out.push(`${at}: take out the wording that says all of a donation is passed on.`);
+    if ([...g.headlines, ...g.descriptions].some((t) => NO_FEE_CLAIM.test(t))) out.push(`${at}: take out the wording that says, or suggests, that all of a donation is passed on.`);
   });
 
   const all = adsProse(doc);
   const details = personalDetails(all, CONTACT_EMAIL);
   if (details.length) out.push(`Take out personal details: ${details.join(', ')}`);
-  if (mentionsRuling(all)) out.push('Take out the religious guidance. A scholar has to approve it.');
+  if (mentionsRuling(all) || adText(doc).some((t) => MUST.test(t))) out.push('Take out the religious guidance, and words such as “must” or “due”. A scholar has to approve guidance.');
   const unticked = adsClaims(doc).filter((c) => !doc.ticked.includes(c.key)).length;
   if (unticked) out.push(`Check ${count(unticked, 'fact')}.`);
   if (!doc.compared) out.push('Confirm that the ads say nothing the page doesn’t.');
+  if (!doc.noGuidance) out.push('Confirm that the ads hold no religious guidance, and don’t say that all of a donation is passed on.');
   // The same rules as the campaign files, last: anything the messages above missed.
   if (!out.length) out.push(...campaignProblems(toCampaign(doc), SITE_URL));
   return out;

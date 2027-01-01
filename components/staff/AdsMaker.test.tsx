@@ -5,7 +5,7 @@ import type { AdsDoc } from '@/lib/staff/ads/doc';
 import AdsMaker from './AdsMaker';
 
 const group = (name: string) => ({ name, headlines: [`${name} Online`, 'Support Families', 'Mercy Welfare Trust'], descriptions: ['Give online to help people in need.', 'Choose the cause you support.'], keywords: ['give sadaqah'] });
-const doc: AdsDoc = { name: 'Test ads', page: 'sadaqah', budget: '30', groups: [group('Give'), group('Donate')], ticked: [], compared: true };
+const doc: AdsDoc = { name: 'Test ads', page: 'sadaqah', budget: '30', groups: [group('Give'), group('Donate')], ticked: [], compared: true, noGuidance: true };
 const saved = (extra: object = {}) => ({ ok: true, id: 'ad_1', rev: 2, status: 'waiting', note: '', doc, log: [], mayApprove: false, ...extra });
 const calls: { url: string; method: string; body: unknown }[] = [];
 let answers: Record<string, unknown> = {};
@@ -73,6 +73,16 @@ it('never says an upload is paused when reading it back found a problem', async 
   render(<AdsMaker />);
   await open();
   await screen.findByRole('heading', { name: 'Uploaded, but check it now' });
+  expect(screen.getByText(/IT MAY NOT BE PAUSED/)).toBeInTheDocument();
+  expect(screen.queryByText(/isn’t shown to anyone/)).toBeNull();
+});
+
+it('says who confirmed it, and keeps the warning, after an unclear upload was found', async () => {
+  answers['ads/ad_1'] = saved({ status: 'uploaded', note: 'IT MAY NOT BE PAUSED', log: [{ action: 'found', note: '', at: '2027-01-01T12:00:00Z', you: false }] });
+  render(<AdsMaker />);
+  await open();
+  await screen.findByRole('heading', { name: 'In Google Ads' });
+  expect(screen.getByText(/An approver then looked/)).toBeInTheDocument();
   expect(screen.getByText(/IT MAY NOT BE PAUSED/)).toBeInTheDocument();
   expect(screen.queryByText(/isn’t shown to anyone/)).toBeNull();
 });
