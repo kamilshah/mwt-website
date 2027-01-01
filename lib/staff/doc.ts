@@ -1,0 +1,142 @@
+// T-128: what the page maker's editor works on, and what stops it being published (REQ-CMS-001). The same code
+// runs in the browser (to tell the editor) and on the server (which decides). Relative imports only.
+import { checkClaims } from '../cms/claims.ts';
+import { checkPage, type Image, type PageContent, type RichNode } from '../cms/page.ts';
+
+export const LIMITS = { notes: 12_000, ask: 300, photos: 4, blocks: 60, block: 2000 } as const;
+
+export type DocBlock = { t: 'p' | 'h' | 'l'; x: string };
+export type DocPhoto = { id: string; alt: string; people: boolean; consentRef: string; width: number; height: number };
+export type Doc = {
+  title: string;
+  summary: string;
+  blocks: DocBlock[];
+  photos: DocPhoto[];
+  /** The page quotes or describes a real person, so it needs a consent reference. */
+  story: boolean;
+  storyRef: string;
+  /** Facts the editor has ticked, by claimKey. */
+  ticked: string[];
+  /** The editor confirms the page holds no religious guidance: a word check alone can miss it. */
+  noGuidance: boolean;
+};
+
+const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+const object = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+export const PHOTO_ID = /^ph_[a-f0-9]{32}$/;
+
+/** A Doc from untrusted JSON, with unknown fields dropped; null if the shape is wrong or anything is too long. */
+export function readDoc(input: unknown): Doc | null {
+  const d = object(input);
+  if (!d || !isText(d.title, 200) || !isText(d.summary, 400) || !isText(d.storyRef, 64)) return null;
+  if (!Array.isArray(d.blocks) || d.blocks.length > LIMITS.blocks || !Array.isArray(d.photos) || d.photos.length > LIMITS.photos) return null;
+  if (!Array.isArray(d.ticked) || d.ticked.length > 300 || !d.ticked.every((k) => isText(k, 1000))) return null;
+  const blocks: DocBlock[] = [];
+  for (const value of d.blocks) {
+    const b = object(value);
+    if (!b || (b.t !== 'p' && b.t !== 'h' && b.t !== 'l') || !isText(b.x, LIMITS.block)) return null;
+    blocks.push({ t: b.t, x: b.x });
+  }
+  const photos: DocPhoto[] = [];
+  for (const value of d.photos) {
+    const p = object(value);
+    if (!p || !isText(p.id, 40) || !PHOTO_ID.test(p.id) || !isText(p.alt, 300) || !isText(p.consentRef, 64)) return null;
+    if (!Number.isInteger(p.width) || !Number.isInteger(p.height)) return null;
+    photos.push({ id: p.id, alt: p.alt, people: p.people === true, consentRef: p.consentRef, width: p.width as number, height: p.height as number });
+  }
+  return { title: d.title, summary: d.summary, blocks, photos, story: d.story === true, storyRef: d.storyRef, ticked: d.ticked as string[], noGuidance: d.noGuidance === true };
+}
+
+export const toSlug = (title: string): string =>
+  title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'page';
+
+/** The page as the site's CMS renderer takes it (lib/cms/page.ts). Empty blocks are left out. */
+export function toPage(doc: Doc, slug: string): PageContent {
+  const nodes: RichNode[] = [];
+  let items: { text: string }[][] = [];
+  const flush = () => {
+    if (items.length) nodes.push({ kind: 'list', ordered: false, items });
+    items = [];
+  };
+  for (const b of doc.blocks) {
+    const text = b.x.trim();
+    if (!text) continue;
+    if (b.t === 'l') {
+      items.push([{ text }]);
+      continue;
+    }
+    flush();
+    nodes.push(b.t === 'h' ? { kind: 'heading', level: 2, text } : { kind: 'paragraph', content: [{ text }] });
+  }
+  flush();
+  const images: Image[] = doc.photos.map((p) => ({
+    mediaId: p.id,
+    alt: p.alt.trim(),
+    showsPeople: p.people,
+    ...(p.people && p.consentRef.trim() ? { consentRef: p.consentRef.trim() } : {}),
+  }));
+  return {
+    template: 'information',
+    slug,
+    title: doc.title.trim(),
+    description: doc.summary.trim(),
+    blocks: [{ type: 'richText', content: nodes }, ...(images.length ? [{ type: 'gallery' as const, images }] : [])],
+    namesRealPeople: doc.story,
+    ...(doc.story && doc.storyRef.trim() ? { consentRef: doc.storyRef.trim() } : {}),
+  };
+}
+
+export const claimKey = (claim: { kind: string; text: string }): string => `${claim.kind}:${claim.text}`;
+
+/** Each figure, date, quote or titled name once. The site has no list of approved facts yet, so all are ticked by hand. */
+export function claimsIn(doc: Doc): { key: string; kind: string; text: string }[] {
+  const prose = { title: doc.title, description: doc.summary, body: doc.blocks.map((b) => b.x), alts: doc.photos.map((p) => p.alt) };
+  const found = new Map<string, { key: string; kind: string; text: string }>();
+  for (const flag of checkClaims(prose, [], '0000-00-00')) found.set(claimKey(flag), { key: claimKey(flag), kind: flag.kind, text: flag.text });
+  return [...found.values()];
+}
+
+const POSTCODE = /\b[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]?\s*\d[ABD-HJLNP-UW-Z]{2}\b/gi;
+const STREET = /\b\d{1,4}[a-z]?\s+(?:[A-Za-z']+\s+){1,2}(?:street|road|lane|avenue|drive|close|terrace|court|place|crescent|gardens)\b/gi;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PHONE = /(?:\+\d{1,3}[\s-]?|\b0)\d(?:[\s-]?\d){8,10}\b/g;
+
+/** Phone numbers, email and street addresses and postcodes in a text, except the charity's public address. */
+export function personalDetails(text: string, publicEmail: string): string[] {
+  const found = [EMAIL, POSTCODE, STREET, PHONE].flatMap((re) => text.match(re) ?? []);
+  return [...new Set(found.filter((m) => m.toLowerCase() !== publicEmail))];
+}
+export const withoutPersonalDetails = (text: string, publicEmail: string): string =>
+  personalDetails(text, publicEmail).reduce((t, found) => t.split(found).join(''), text);
+
+const GUIDANCE = /\b(zakat|zakah|zakaat|fidyah?|fidya|kaffarah?|fitrah?|fitrana|qur['’]?an|hadith|sunnah|fatwa|fiqh|nisab|ayah|surah|prophet|halal|haram|shari['’]?ah|allah)\b|ﷺ/i;
+export const mentionsGuidance = (text: string): boolean => GUIDANCE.test(text);
+
+export const prose = (doc: Doc): string => [doc.title, doc.summary, ...doc.blocks.map((b) => b.x), ...doc.photos.map((p) => p.alt)].join('\n');
+
+/** Everything that stops this page being published, in words an editor can act on. Empty means ready. */
+export function problems(doc: Doc, publicEmail: string): string[] {
+  const out: string[] = [];
+  const title = doc.title.trim().length;
+  const summary = doc.summary.trim().length;
+  if (title < 3 || title > 60) out.push('Make the title 3 to 60 characters.');
+  if (summary < 50 || summary > 160) out.push(`Make the summary 50 to 160 characters (it has ${summary}).`);
+  if (doc.blocks.map((b) => b.x.trim()).join('').length < 50) out.push('Add a little more text to the page.');
+  doc.photos.forEach((p, i) => {
+    const alt = p.alt.trim();
+    if (alt.length < 5 || alt.length > 150 || /^(image|photo)\b/i.test(alt)) out.push(`Describe photo ${i + 1} in 5 to 150 characters, not starting “photo” or “image”.`);
+    if (p.people && !p.consentRef.trim()) out.push(`Add a consent reference for photo ${i + 1}.`);
+  });
+  if (doc.story && !doc.storyRef.trim()) out.push('Add a consent reference for the person in the story.');
+  const unticked = claimsIn(doc).filter((c) => !doc.ticked.includes(c.key)).length;
+  if (unticked) out.push(`Check ${unticked} ${unticked === 1 ? 'fact' : 'facts'}.`);
+  const details = personalDetails(prose(doc), publicEmail);
+  if (details.length) out.push(`Take out personal details: ${details.join(', ')}`);
+  if (mentionsGuidance(prose(doc))) out.push('This mentions religious guidance, which the page maker can’t publish. A scholar has to approve it.');
+  else if (!doc.noGuidance) out.push('Confirm that the page holds no religious guidance.');
+  if (!out.length) {
+    const page = checkPage(toPage(doc, toSlug(doc.title)));
+    if (!page.ok) out.push(...page.issues.map((i) => `${i.path} ${i.message}`));
+  }
+  return out;
+}
