@@ -1,20 +1,16 @@
 ---
 summary: Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there.
 image:
-  src: /images/projects/housing-project-layyah-2025-1.jpg
-  alt: Four men standing outside a newly built white house with a house completion banner
-  source: Supplied by the charity (2026-12-02); metadata removed
-  focus: 50% 60%
-  showsPeople: true
-  consentRef: Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
+  src: /images/projects/housing-project-layyah-2025-4.jpg
+  alt: A finished white house with red trim and a Mercy Welfare Trust house completion banner
+  focus: 40% 65%
+  source: Supplied by the charity (2027-01-01); metadata removed; no people shown
 gallery:
-  - src: /images/projects/housing-project-layyah-2025-1.jpg
-    alt: Four men standing outside a newly built white house with a house completion banner
+  - src: /images/projects/housing-project-layyah-2025-5.jpg
+    alt: A finished white house with brown trim, red window bars and a blue side door
     caption: A new home completed in 2025 in Layyah, Punjab
-    focus: 50% 60%
-    source: Supplied by the charity (2026-12-02); metadata removed
-    showsPeople: true
-    consentRef: Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
+    focus: 50% 45%
+    source: Supplied by the charity (2027-01-01); metadata removed; no people shown
   - src: /images/projects/housing-project-layyah-2025-2.jpg
     alt: A boy receives an envelope from a man in a white prayer cap at the opening ceremony
     caption: At the opening ceremony for new homes in Layyah, 2025
@@ -29,6 +25,14 @@ gallery:
     source: Supplied by the charity (2026-12-02); metadata removed
     showsPeople: true
     consentRef: Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
+  - src: /images/projects/housing-project-layyah-2025-1.jpg
+    alt: Four men standing outside a newly built white house with a house completion banner
+    caption: A new home completed in 2025 in Layyah, Punjab
+    focus: 50% 60%
+    source: Supplied by the charity (2026-12-02); metadata removed
+    showsPeople: true
+    consentRef: Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
+    published: false
 source: written for the new site; approved by the owner (2026-12-02)
 ---
 
