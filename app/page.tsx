@@ -4,6 +4,7 @@ import { FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
 import { homeVideos } from '@/lib/content/videos';
 import { recentWork } from '@/lib/content/recentWork';
 import { SITE_PHOTOS } from '@/lib/content/sitePhotos';
+import { TESTIMONIALS } from '@/lib/content/testimonials';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { CONTACT_EMAIL } from '@/lib/site';
@@ -175,28 +176,27 @@ export default function HomePage() {
               <VideoTestimonial key={v.id} video={v} />
             ))}
             <ul className="testimonials">
-              <li>
-                <figure>
-                  <blockquote>
-                    <p>
-                      Mercy Welfare Trust helped our community in Gambia by building a mosque and giving us daily essentials
-                      during the month of Ramadan.
-                    </p>
-                  </blockquote>
-                  <figcaption>A community supported in The Gambia</figcaption>
-                </figure>
-              </li>
-              <li>
-                <figure>
-                  <blockquote>
-                    <p>
-                      Mercy Welfare Trust fed me and my children during the peak of COVID-19. It was difficult as a widow with
-                      everything becoming too expensive.
-                    </p>
-                  </blockquote>
-                  <figcaption>A widow supported during COVID-19</figcaption>
-                </figure>
-              </li>
+              {TESTIMONIALS.map((t) => (
+                <li key={t.caption}>
+                  <figure className={t.photo ? 'testimonial--with-photo' : undefined}>
+                    {t.photo ? (
+                      <div className="testimonial__photo">
+                        <Image
+                          src={t.photo.src}
+                          alt={t.photo.alt}
+                          fill
+                          sizes="(max-width: 480px) 100vw, 160px"
+                          style={t.photo.focus ? { objectPosition: t.photo.focus } : undefined}
+                        />
+                      </div>
+                    ) : null}
+                    <blockquote>
+                      <p>{t.quote}</p>
+                    </blockquote>
+                    <figcaption>{t.caption}</figcaption>
+                  </figure>
+                </li>
+              ))}
             </ul>
           </div>
         </div>

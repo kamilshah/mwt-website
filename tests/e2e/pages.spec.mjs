@@ -27,6 +27,7 @@ const variant = (src) => src.replace(/^\/images\//, '/img/').replace(/\.(jpe?g|p
 // Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
 // Zakat and Sadaqah category (lib/content/catalog.ts PROJECT_FUNDS).
 const PROJECT_FUNDS = data.funds.filter((f) => !['zakat', 'sadaqah'].includes(f.slug));
+const TESTIMONIALS = JSON.parse(readFileSync(new URL('../../content/testimonials.json', import.meta.url), 'utf8')).testimonials;
 const RAMADAN_ITEMS = readFileSync(new URL('../../content/funds/ramadan-2027.md', import.meta.url), 'utf8')
   .split('\n')
   .filter((l) => /^[-*] /.test(l)).length;
@@ -37,6 +38,22 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
     const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
     await expect(voices.locator('blockquote')).toHaveCount(2);
     await expect(voices.locator('.testimonials figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
+  });
+
+  test('each testimonial has a photo beside its quote, or above it on phones, and no consent details (T-131)', async ({ page, isMobile }) => {
+    await page.goto('/');
+    const cards = page.locator('.testimonials figure');
+    await expect(cards).toHaveCount(TESTIMONIALS.length);
+    for (const [i, t] of TESTIMONIALS.entries()) {
+      const img = cards.nth(i).getByRole('img', { name: t.photo.alt });
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+      const photo = await img.boundingBox();
+      const quote = await cards.nth(i).locator('blockquote').boundingBox();
+      if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(quote.y);
+      else expect(photo.x + photo.width).toBeLessThanOrEqual(quote.x);
+      expect(await page.content()).not.toContain(t.photo.consentRef);
+    }
   });
 
   test('shows the mission, contact email, charity number and a working local logo', async ({ page }) => {
