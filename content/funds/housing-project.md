@@ -11,6 +11,13 @@ gallery:
     caption: A new home completed in 2025 in Layyah, Punjab
     focus: 50% 45%
     source: Supplied by the charity (2027-01-01); metadata removed; no people shown
+  - src: /images/projects/housing-project-layyah-2025-6.jpg
+    alt: An elderly man with a walking stick and two volunteers outside a finished white and red house
+    caption: At the opening of a new home in Layyah, 2025
+    focus: 50% 60%
+    source: Supplied by the charity (2027-01-01); metadata removed
+    showsPeople: true
+    consentRef: Consent given April 2025, by the people shown; the owner confirmed on 2027-01-01 that it covers this photo (record held by the CEO)
   - src: /images/projects/housing-project-layyah-2025-2.jpg
     alt: A boy receives an envelope from a man in a white prayer cap at the opening ceremony
     caption: At the opening ceremony for new homes in Layyah, 2025
@@ -25,6 +32,7 @@ gallery:
     source: Supplied by the charity (2026-12-02); metadata removed
     showsPeople: true
     consentRef: Consent given 27 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
+    published: false
   - src: /images/projects/housing-project-layyah-2025-1.jpg
     alt: Four men standing outside a newly built white house with a house completion banner
     caption: A new home completed in 2025 in Layyah, Punjab
