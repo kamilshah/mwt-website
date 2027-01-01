@@ -32,8 +32,11 @@ describe('public/_headers', () => {
     const parse = (csp) => new Map(csp.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]));
     const site = parse(header('/*', 'Content-Security-Policy'));
     for (const path of ['/donate/basket', '/donate/basket/']) {
-      // Nothing but the policy changes, and the site-wide one is dropped first (Cloudflare would otherwise join them).
-      assert.deepEqual(rule(path).headers.map(([k]) => k), ['! Content-Security-Policy', 'Content-Security-Policy'], path);
+      // Nothing but these two policies changes, and the site-wide ones are dropped first (Cloudflare would otherwise join them).
+      assert.deepEqual(rule(path).headers.map(([k]) => k), ['! Permissions-Policy', 'Permissions-Policy', '! Content-Security-Policy', 'Content-Security-Policy'], path);
+      // The page itself may open Apple Pay (T-133); a page inside it may not, and no other page may.
+      assert.equal(header(path, 'Permissions-Policy'), header('/*', 'Permissions-Policy').replace('payment=()', 'payment=(self)'), path);
+      assert.match(header('/*', 'Permissions-Policy'), /payment=\(\)/);
       const basket = parse(header(path, 'Content-Security-Policy'));
       assert.deepEqual([...basket.keys()], [...site.keys()], path);
       for (const [directive, sources] of site) {

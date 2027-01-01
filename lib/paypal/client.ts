@@ -33,6 +33,8 @@ export type PayPalEnv = {
   PAYPAL_CLIENT_ID?: string;
   PAYPAL_CLIENT_SECRET?: string;
   PAYPAL_WEBHOOK_ID?: string;
+  /** The owner's switch for Apple Pay (T-133). Anything but exactly "on" means off. */
+  PAYPAL_APPLE_PAY?: string;
 };
 
 export type PayPalFetch = (
@@ -58,6 +60,9 @@ export type PayPalConfig =
   | { ok: false; failure: 'misconfigured'; reason: 'mode' | 'credentials' };
 
 const blank = (v: string | undefined) => v === undefined || v === '';
+
+/** Apple Pay is offered only when the owner has switched it on for this copy of the site (specs/04 §3). */
+export const applePayOn = (env: PayPalEnv): boolean => env.PAYPAL_APPLE_PAY === 'on';
 
 /** Which PayPal environment to use, or why none may be used. Never returns a credential. */
 export function paypalConfig(env: PayPalEnv): PayPalConfig {

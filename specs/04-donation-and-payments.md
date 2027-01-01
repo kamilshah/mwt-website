@@ -16,7 +16,7 @@ Online checkout was designed with the owner on 2026-12-02 (`03` REQ-PAY-001) and
 
 | Channel | Purpose | Reference format | Receipt process |
 |---|---|---|---|
-| PayPal (website) | One-off online gifts to one or more funds (basket); PayPal or card (owner, 2026-12-02, REQ-PAY-001; built, and switched on for the sandbox trial only, T-109) | PayPal capture ID, recorded per fund line in the Donations tab | charity receipt email from its own connected account (§3) plus PayPal's own receipt |
+| PayPal (website) | One-off online gifts to one or more funds (basket); PayPal or card, and Apple Pay once switched on (T-133) (owner, 2026-12-02, REQ-PAY-001; built, and switched on for the sandbox trial only, T-109) | PayPal capture ID, recorded per fund line in the Donations tab | charity receipt email from its own connected account (§3) plus PayPal's own receipt |
 | Bank transfer / standing order (Santander UK) | One-off or monthly giving | fund name as the reference (Treasurer, 2026-12-02); account details on `/bank-transfer/` (`lib/site.ts` `BANK_DETAILS`, approved 2026-12-01) | email `info@mercywelfaretrust.com` |
 | JustGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
 | MuslimGiving | `[TBD – deferred: campaign URLs]` | `[TBD]` | `[TBD]` |
@@ -58,6 +58,9 @@ Decided owner, 2026-12-02 (`03` REQ-PAY-001; steps 1–3 built in T-051 and T-10
   - live mode is on: the Cloudflare **Production** settings `PAYPAL_MODE` is `live` **and** `PAYPAL_LIVE_APPROVED` is `true`. Only the owner sets the second, by hand, after isolated sandbox trial testing has been completed successfully and the owner has then separately recorded the approval. No developer, AI agent, CI job, deployment or the Treasurer sets it (`09` §7).
   - Sandbox and live credentials are separate and never mixed: a credential PayPal refuses for the chosen mode stops the payment, and nothing falls back to the other mode.
   - **Switching online payment off stops new payments, not the checking of earlier ones (owner, 2026-12-28, #161).** While `onlinePayment` is not `true`, no PayPal order is created and no payment is captured. Read-only calls that settle an earlier payment are still allowed: verifying a PayPal webhook's signature and looking up an existing order. They can't take money, and the mode settings above must still be valid.
+- **Apple Pay (owner, 2027-01-01; T-133; built, switched off).** Apple Pay goes through PayPal, for the same order. The server's price, capture check, records, Gift Aid declaration and receipt don't change. The button shows only in a browser with Apple Pay (Safari, and browsers on an iPhone that offer it), beside PayPal's own buttons.
+  - **The switch** is the Cloudflare setting `PAYPAL_APPLE_PAY`, separate for the trial and live sites. Only the owner sets it, and only exactly `on` turns it on. It doesn't replace the two live switches above: Apple Pay is never live unless PayPal is.
+  - **Before it is on for live gifts:** the sandbox test passes, PayPal has enabled Apple Pay on the charity's account and registered the domain, and Apple has approved the charity to take donations ([Apple's rules](https://developer.apple.com/apple-pay/nonprofits), read 2027-01-01), or has confirmed in writing that going through PayPal makes that unnecessary. Steps: `docs/APPLE-PAY-SETUP.md`.
 - Cancel: the basket is kept and the donor returns to checkout. Errors: a plain message with info@mercywelfaretrust.com; nothing is recorded as paid.
 - Recurring: no online subscriptions; monthly giving is by standing order (`/bank-transfer/`).
 - Refunds and disputes: `[TBD – Treasurer]`.

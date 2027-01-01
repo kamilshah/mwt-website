@@ -21,16 +21,35 @@ const PAYPAL_SCRIPT = `window.paypal = { Buttons: (o) => ({
     button('PayPal: cancel', () => o.onCancel());
   },
   close: async () => {},
-}) };`;
+}) };
+if (new URL(document.currentScript.src).searchParams.get('components').includes('applepay')) window.paypal.Applepay = () => ({
+  config: async () => ({ isEligible: true, countryCode: 'GB', merchantCapabilities: ['supports3DS'], supportedNetworks: ['visa'] }),
+  validateMerchant: async () => ({ merchantSession: {} }),
+  confirmOrder: async ({ orderId }) => { await fetch('https://www.paypal.com/approve?id=' + orderId); return { approveApplePayPayment: { status: 'APPROVED' } }; },
+});`;
+// Apple's sheet: the donor agrees at once.
+const APPLE_SHEET = () => {
+  window.ApplePaySession = class {
+    static STATUS_SUCCESS = 0;
+    static STATUS_FAILURE = 1;
+    static canMakePayments = () => true;
+    begin() { this.onvalidatemerchant({ validationURL: 'https://apple.example/' }); }
+    completeMerchantValidation() { this.onpaymentauthorized({ payment: { token: {}, billingContact: {} } }); }
+    completePayment() {}
+    abort() {}
+  };
+};
 // Cloudflare's check: passes at once with a new token, unless \`checkPasses\` is off.
 const CHECK_SCRIPT = `(() => { let n = 0; const widgets = []; const pass = (o) => setTimeout(() => o.callback('TOKEN-' + ++n), 0);
   window.turnstile = { render: (el, o) => { el.textContent = 'Checked: ' + o.action; widgets.push(o); pass(o); return String(widgets.length - 1); }, reset: (id) => pass(widgets[id]), remove: () => {} }; })();`;
 
 /** Starts a journey: the browser's requests go to the real endpoints, which use the stand-ins behind them. */
-export async function startJourney(page) {
+export async function startJourney(page, { applePay = false } = {}) {
+  if (applePay) await page.addInitScript(APPLE_SHEET);
   const w = world();
   const j = { w, page, workRefs: new Set(), checkPasses: true, asked: [], outside: [], tamper: null, down: () => false, logs: [] };
   const env = { ...w.env };
+  if (applePay) env.PAYPAL_APPLE_PAY = 'on';
   delete env.DONATION_RUN_SECRET; // checkout never needs it
   const settings = { ...defaultOrderDeps().settings, onlinePayment: true };
   /** The network as the endpoints see it. \`down(url, op)\` says which requests get no answer. */

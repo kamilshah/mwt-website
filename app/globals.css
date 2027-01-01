@@ -1776,6 +1776,18 @@ select[aria-invalid='true'] {
   }
 }
 
+/* Drawn by Safari itself (T-133). The button is never on the page in a browser without Apple Pay. */
+.checkout__applepay {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: var(--space-3);
+  cursor: pointer;
+  -webkit-appearance: -apple-pay-button;
+  -apple-pay-button-type: donate;
+  -apple-pay-button-style: black;
+}
+
 /* Checkout: the server's totals and the messages about a payment (T-104) */
 .checkout__summary {
   margin: 0;
