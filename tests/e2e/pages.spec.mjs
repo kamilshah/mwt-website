@@ -427,21 +427,21 @@ test.describe('fund photo gallery', () => {
     if (!isMobile) expect(boxes[0][0]).toBeLessThan(400);
   });
 
-  test('the Ramadan 2025 video is in the home testimonials (not on a fund page), landscape on desktop', async ({ page, request, isMobile }) => {
-    await page.goto('/product/ramadan-2027/');
-    await expect(page.locator('video')).toHaveCount(0);
+  test('the Ramadan 2025 video is on the Ramadan 2027 page (not the home page), landscape on desktop (T-130)', async ({ page, request, isMobile }) => {
     await page.goto('/');
-    const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
-    const video = voices.locator('video');
+    await expect(page.locator('video')).toHaveCount(0);
+    await page.goto('/product/ramadan-2027/');
+    const work = page.getByRole('region', { name: 'Your donations at work' });
+    const video = work.locator('video');
     await expect(video).toHaveCount(1);
     await expect(video).toHaveAttribute('preload', 'none');
     await expect(video).toHaveAttribute('aria-label', /^Video: /);
     await expect(video.locator('track[kind="captions"]')).toHaveAttribute('src', /\.en\.vtt$/);
-    const box = await voices.locator('.video-testimonial__frame').boundingBox();
+    const box = await work.locator('.video-testimonial__frame').boundingBox();
     if (isMobile) expect(box.height).toBeGreaterThan(box.width);
     else expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.02);
-    await voices.locator('.video-testimonial summary').click();
-    await expect(voices.locator('.video-testimonial__lines li').first()).toBeVisible();
+    await work.locator('.video-testimonial summary').click();
+    await expect(work.locator('.video-testimonial__lines li').first()).toBeVisible();
     await expect(page.locator('main')).not.toContainText(/consent/i);
     const src = await video.locator('source').getAttribute('src');
     expect(src).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
