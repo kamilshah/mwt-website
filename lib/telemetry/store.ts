@@ -10,7 +10,7 @@
 import { TEST_SUBJECT_PREFIX, isTestHost } from '../contact/environment.ts';
 import { type GmailEnv, type GmailFetch, gmailConfigured } from '../contact/gmail.ts';
 import { createGmailSender } from '../notify/sender.ts';
-import { DEBUG_ID_RE, paypalCode } from '../donation/paypalScript.ts';
+import { DEBUG_ID_RE, paypalCode } from '../donation/paypalCodes.ts';
 import type { PayPalCallFailure } from '../paypal/client.ts';
 import { describeDevice } from './device.ts';
 

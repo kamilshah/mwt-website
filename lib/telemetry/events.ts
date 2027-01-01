@@ -2,7 +2,7 @@
 // and functions/api/telemetry.ts, which accepts nothing else. Anyone can send a made-up report, so every word in one is
 // from a list here: never an error's own text, or anything else that could hold a name. Relative imports only.
 
-import { DEBUG_ID_RE, PAYPAL_ISSUES, paypalCode } from '../donation/paypalScript.ts';
+import { DEBUG_ID_RE, PAYPAL_ISSUES, paypalCode } from '../donation/paypalCodes.ts';
 
 const SCRIPT_CODES = ['config-unreachable', 'config-invalid', 'config-refused', 'script-timeout', 'script-blocked', 'script-empty'];
 const ERROR_TYPES = ['Error', 'TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError', 'AbortError', 'NotAllowedError', 'SecurityError', 'QuotaExceededError', 'NetworkError', 'ChunkLoadError'];
@@ -17,9 +17,9 @@ type Rule = { problem: boolean; codes?: readonly string[]; debugId?: true; workR
 /** Each event a browser may report, whether it is a fault to alert on, and what else it may carry. */
 export const BROWSER_EVENTS = {
   'paypal-script-failed': { problem: true, codes: SCRIPT_CODES },
-  'paypal-opened': { problem: false, workRef: true }, // the donor pressed a PayPal button
+  'paypal-opened': { problem: false, workRef: true }, // the donor left for PayPal's page (T-133)
   'paypal-approved': { problem: false, workRef: true },
-  'paypal-cancelled': { problem: false, workRef: true }, // closed or cancelled. A fault shown inside PayPal's window also ends here
+  'paypal-cancelled': { problem: false, workRef: true }, // PayPal's page sent the donor back without paying
   'paypal-error': { problem: true, codes: PAYPAL_CODES, debugId: true, workRef: true },
   'order-unavailable': { problem: true },
   'capture-unclear': { problem: true, workRef: true }, // the page has stopped asking by itself whether a payment went through

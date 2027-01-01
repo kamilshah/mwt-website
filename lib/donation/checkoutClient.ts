@@ -24,7 +24,8 @@ export type OrderTotals = {
   contributionPence: number;
   totalPence: number;
 };
-export type PlacedOrder = { workRef: string; orderId: string; totals: OrderTotals };
+/** `approveUrl`: PayPal's page for this order. */
+export type PlacedOrder = { workRef: string; orderId: string; approveUrl: string; totals: OrderTotals };
 
 export type OrderResult =
   | { outcome: 'placed'; order: PlacedOrder }
@@ -38,7 +39,8 @@ export type OrderResult =
 export type CaptureResult =
   | 'paid'
   | 'declined'
-  | 'not-completed' // never approved, or closed: nothing was charged
+  | 'not-approved' // the donor hasn't approved it: nothing was charged
+  | 'not-completed' // closed: nothing was charged
   | 'not-found'
   | 'checking';
 
@@ -47,6 +49,10 @@ export const REQUEST_TIMEOUT_MS = 45_000;
 
 const WORK_REF_RE = /^DW-[0-9a-f]{16}$/;
 const isWorkRef = (v: unknown): v is string => typeof v === 'string' && WORK_REF_RE.test(v);
+// cspell:ignore checkoutnow
+/** The donor is only ever sent to PayPal, whatever an answer or this browser's storage says. */
+const APPROVE_URL_RE = /^https:\/\/www\.(sandbox\.)?paypal\.com\/checkoutnow\?token=[A-Z0-9-]{1,64}$/i;
+const isApproveUrl = (v: unknown): v is string => typeof v === 'string' && APPROVE_URL_RE.test(v);
 const isPence = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -85,8 +91,8 @@ export async function placeOrder(submissionId: string, payload: CheckoutPayload,
   const { status, body } = answer;
   if (status === 200) {
     const totals = readTotals(body.totals);
-    if (isWorkRef(body.workRef) && typeof body.orderId === 'string' && body.orderId && totals)
-      return { outcome: 'placed', order: { workRef: body.workRef, orderId: body.orderId, totals } };
+    if (isWorkRef(body.workRef) && typeof body.orderId === 'string' && body.orderId && isApproveUrl(body.approveUrl) && totals)
+      return { outcome: 'placed', order: { workRef: body.workRef, orderId: body.orderId, approveUrl: body.approveUrl, totals } };
     return { outcome: 'unavailable' };
   }
   if (status === 422) return body.code === 'donor' && isRecord(body.errors) ? { outcome: 'details', errors: body.errors as DonorErrors } : { outcome: 'basket' };
@@ -97,12 +103,15 @@ export async function placeOrder(submissionId: string, payload: CheckoutPayload,
   return { outcome: 'unavailable' };
 }
 
-/** Completes a payment the donor approved, or finds out what happened to it. Safe to repeat: it never charges twice. */
-export async function completePayment(workRef: string): Promise<CaptureResult> {
-  const answer = await post('/api/donate/capture', { workRef });
+/**
+ * Completes a payment the donor approved, or finds out what happened to it. Safe to repeat: it never charges twice.
+ * `lookFirst`: the donor may not have approved it, and then the order stays as it was.
+ */
+export async function completePayment(workRef: string, lookFirst = false): Promise<CaptureResult> {
+  const answer = await post('/api/donate/capture', { workRef, ...(lookFirst && { lookFirst }) });
   if (answer?.status === 200 && answer.body.ok === true && answer.body.status === 'captured') return 'paid';
   if (answer?.status === 402) return 'declined';
-  if (answer?.status === 409) return 'not-completed';
+  if (answer?.status === 409) return answer.body.code === 'not-approved' ? 'not-approved' : 'not-completed';
   if (answer?.status === 404 && answer.body.code === 'not-found') return 'not-found';
   return 'checking';
 }
@@ -121,7 +130,14 @@ export const OPEN_ORDER_FOR_MS = 6 * 60 * 60 * 1000;
  * The submission this browser has sent and nobody has paid yet, so that a refresh, the back button or a second tab
  * goes on with it instead of making another order. Saved before the request is sent, and again with the server's order.
  */
-export type OpenOrder = { submissionId: string; at: number; lines: BasketLine[]; order: PlacedOrder | null };
+export type OpenOrder = {
+  submissionId: string;
+  at: number;
+  lines: BasketLine[];
+  order: PlacedOrder | null;
+  /** The donor went to PayPal's page with it and hasn't come back: it may have been paid (T-133). */
+  left?: true;
+};
 
 const SUBMISSION_ID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ORDER_ID_RE = /^[A-Z0-9-]{1,64}$/i;
@@ -138,8 +154,8 @@ export function openOrder(store: Store | null, now: number): OpenOrder | null {
     }
     const o = isRecord(saved.order) ? saved.order : {};
     const totals = readTotals(o.totals);
-    const order = isWorkRef(o.workRef) && typeof o.orderId === 'string' && ORDER_ID_RE.test(o.orderId) && totals ? { workRef: o.workRef, orderId: o.orderId, totals } : null;
-    return { submissionId: saved.submissionId, at: saved.at, lines, order };
+    const order = isWorkRef(o.workRef) && typeof o.orderId === 'string' && ORDER_ID_RE.test(o.orderId) && isApproveUrl(o.approveUrl) && totals ? { workRef: o.workRef, orderId: o.orderId, approveUrl: o.approveUrl, totals } : null;
+    return { submissionId: saved.submissionId, at: saved.at, lines, order, ...(order && saved.left === true && { left: true as const }) };
   } catch {
     return null;
   }
@@ -161,6 +177,13 @@ export function forgetOpenOrder(store: Store | null): void {
   } catch {
     // Nothing to do.
   }
+}
+
+/** Notes that the donor is leaving for PayPal's page with this order, or is back without having paid. */
+export function markLeft(store: Store | null, workRef: string, left: boolean, now: number): void {
+  const open = openOrder(store, now);
+  if (!open?.order || open.order.workRef !== workRef) return;
+  rememberOpenOrder(store, { submissionId: open.submissionId, at: open.at, lines: open.lines, order: open.order, ...(left && { left: true as const }) });
 }
 
 /** The same funds and amounts, in any order. */

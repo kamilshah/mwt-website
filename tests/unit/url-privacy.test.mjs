@@ -41,6 +41,13 @@ describe('form values never reach a URL (T-083)', () => {
     for (const { file, text } of clients) assert.doesNotMatch(text, NAVIGATION, file);
   });
 
+  it('the checkout leaves only for the payment page the server named, and only ever removes things from its own address (T-133)', () => {
+    const calls = sources.flatMap((s) => [...s.text.matchAll(/\bgoTo\(([^)]*)\)/g)].map((m) => `${path.basename(s.file)}: ${m[1]}`));
+    assert.deepEqual(calls, ['useDonation.ts: order.approveUrl']);
+    const helper = readFileSync('lib/donation/pageLoad.ts', 'utf8');
+    assert.deepEqual([...helper.matchAll(/\b(?:location|history)\.\w+\([^)]*\)/g)].map((m) => m[0]), ['location.assign(url)', 'location.reload()', "history.replaceState(window.history.state, '', window.location.pathname)"]);
+  });
+
   it('sends every form submission as a POST body', () => {
     let calls = 0;
     for (const { file, text } of forms) {

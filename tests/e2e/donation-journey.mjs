@@ -13,15 +13,14 @@ import { captureLogs } from '../helpers/fake-paypal.mjs';
 export const SITE = 'http://127.0.0.1:4174';
 export const PERSONAL = [DONOR.firstName, DONOR.surname, DONOR.email, DONOR.phone, DONOR.houseNameOrNumber, DONOR.street, DONOR.town, DONOR.postcode];
 
-// PayPal's script: buttons that ask the page for its order, then tell "PayPal" what the donor did.
-const PAYPAL_SCRIPT = `window.paypal = { Buttons: (o) => ({
-  render: async (el) => {
-    const button = (label, act) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = act; el.append(b); };
-    button('PayPal: approve', async () => { const id = await o.createOrder(); await fetch('https://www.paypal.com/approve?id=' + id); await o.onApprove(); });
-    button('PayPal: cancel', () => o.onCancel());
-  },
-  close: async () => {},
-}) };`;
+// PayPal's own page (T-133): it sends the donor back to the address the order gave, with PayPal's ids added.
+const paypalPage = ({ id, body }) => {
+  const { return_url, cancel_url } = body.payment_source.paypal.experience_context;
+  return `<!doctype html><title>PayPal stand-in</title>
+<button onclick="fetch('/approve?id=${id}').then(() => location.assign('${return_url}&token=${id}&PayerID=SYNTHETIC'))">PayPal: approve</button>
+<button onclick="fetch('/approve?id=${id}').then(() => document.title = 'Approved')">PayPal: approve and stay</button>
+<button onclick="location.assign('${cancel_url}&token=${id}')">PayPal: cancel</button>`;
+};
 // Cloudflare's check: passes at once with a new token, unless \`checkPasses\` is off.
 const CHECK_SCRIPT = `(() => { let n = 0; const widgets = []; const pass = (o) => setTimeout(() => o.callback('TOKEN-' + ++n), 0);
   window.turnstile = { render: (el, o) => { el.textContent = 'Checked: ' + o.action; widgets.push(o); pass(o); return String(widgets.length - 1); }, reset: (id) => pass(widgets[id]), remove: () => {} }; })();`;
@@ -72,10 +71,10 @@ export async function startJourney(page) {
       return route.fulfill({ status: answer.status, contentType: 'application/json', body: answer.text });
     }
     j.outside.push(request.url());
-    if (url.href.startsWith('https://www.paypal.com/sdk/js?')) return route.fulfill({ contentType: 'application/javascript', body: PAYPAL_SCRIPT });
-    if (url.href.startsWith('https://www.paypal.com/approve?')) {
+    if (url.href.startsWith('https://www.sandbox.paypal.com/checkoutnow?')) return route.fulfill({ contentType: 'text/html', body: paypalPage(w.pp.orders.get(url.searchParams.get('token'))) });
+    if (url.href.startsWith('https://www.sandbox.paypal.com/approve?')) {
       w.pp.approve(url.searchParams.get('id'));
-      return route.fulfill({ headers: { 'access-control-allow-origin': SITE }, body: '' });
+      return route.fulfill({ body: '' });
     }
     if (url.href.startsWith('https://challenges.cloudflare.com/turnstile/v0/api.js'))
       return route.fulfill({ contentType: 'application/javascript', body: j.checkPasses ? CHECK_SCRIPT : CHECK_SCRIPT.replace("o.callback('TOKEN-' + ++n)", 'undefined') });
@@ -84,7 +83,7 @@ export async function startJourney(page) {
 
   j.heading = (name) => page.getByRole('heading', { level: 2, name });
   j.notice = (kind) => page.locator(`[data-notice="${kind}"]`);
-  j.press = (name) => page.getByRole('button', { name }).click();
+  j.press = (name) => page.getByRole('button', { name, exact: true }).click();
   j.orders = () => [...w.pp.orders.values()];
   j.charges = () => j.orders().filter((o) => o.capture?.status === 'COMPLETED');
   j.item = (workRef = [...j.workRefs].at(-1)) => w.ledger.get(workRef);
@@ -113,18 +112,30 @@ export async function startJourney(page) {
     await j.press('Continue to payment');
     await expect(j.heading('Check and pay')).toBeVisible();
   };
+  /** From "Check and pay" to PayPal's page, in the same tab, and what the donor does there. */
+  j.atPayPal = async (action) => {
+    await j.press('Continue to PayPal');
+    await j.press(`PayPal: ${action}`);
+  };
   j.pay = async () => {
     await j.toReview();
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
   };
   j.expectPaid = () => expect(j.heading('Thank you. Your donation has been paid.')).toBeVisible({ timeout: 15_000 });
 
+  const tell = async (event_type, resource) => {
+    const signed = Object.fromEntries(['auth-algo', 'cert-url', 'transmission-id', 'transmission-sig', 'transmission-time'].map((h) => [`paypal-${h}`, 'SYNTHETIC']));
+    return (await j.send('webhook', { headers: { 'content-type': 'application/json', ...signed }, body: JSON.stringify({ event_type, resource }) })).status;
+  };
   /** PayPal's own message that it took the payment. */
   j.notify = async () => {
     const [order] = j.charges();
-    const resource = { id: order.capture.id, custom_id: order.workRef, supplementary_data: { related_ids: { order_id: order.id } } };
-    const signed = Object.fromEntries(['auth-algo', 'cert-url', 'transmission-id', 'transmission-sig', 'transmission-time'].map((h) => [`paypal-${h}`, 'SYNTHETIC']));
-    return (await j.send('webhook', { headers: { 'content-type': 'application/json', ...signed }, body: JSON.stringify({ event_type: 'PAYMENT.CAPTURE.COMPLETED', resource }) })).status;
+    return tell('PAYMENT.CAPTURE.COMPLETED', { id: order.capture.id, custom_id: order.workRef, supplementary_data: { related_ids: { order_id: order.id } } });
+  };
+  /** PayPal's own message that the donor approved the payment. */
+  j.notifyApproved = async () => {
+    const [order] = j.orders();
+    return tell('CHECKOUT.ORDER.APPROVED', { id: order.id, purchase_units: [{ custom_id: order.workRef }] });
   };
   /** The scheduled run, for `hours` (0: only what is due now). Every 4 minutes, because old work is tried in a 5-minute slot each hour. */
   j.work = async (hours = 0) => {

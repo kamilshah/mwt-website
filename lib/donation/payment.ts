@@ -35,8 +35,13 @@ export type SettleInput = {
   orderId?: string;
   now: () => number;
   worker: string;
-  /** false for the webhook: it may only reconcile, never start a capture. */
+  /** false: only reconcile, never start a capture (the webhook, except when PayPal says the donor has approved). */
   allowCapture: boolean;
+  /**
+   * Ask PayPal before starting a capture, and change nothing if the donor hasn't approved the order (T-133). For a donor who
+   * went to PayPal's page and is back without PayPal saying how it ended.
+   */
+  lookFirst?: boolean;
 };
 
 export async function settlePayment(input: SettleInput): Promise<SettleOutcome> {
@@ -58,7 +63,7 @@ export async function settlePayment(input: SettleInput): Promise<SettleOutcome> 
 }
 
 async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): Promise<SettleOutcome> {
-  const { ledger, paypal, workRef, now, allowCapture } = input;
+  const { ledger, paypal, workRef, now, allowCapture, lookFirst } = input;
   const expected = { orderId, workRef, amountPence: item.amountPence };
   const record = async (event: WorkflowEvent): Promise<boolean> => {
     try {
@@ -115,6 +120,13 @@ async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): 
     }
     const settled = await apply(assessment, allowCapture && state === 'capture-unknown' ? 'capture' : 'wait');
     if (settled !== null) return settled;
+  }
+
+  if (lookFirst && state === 'order-created') {
+    const order = await paypal.getOrder(orderId);
+    // No capture was ever asked for, so an order PayPal no longer has was never paid (as in functions/api/donate/run.ts).
+    if (!order.ok) return order.notFound ? 'not-approved' : 'pending';
+    if (paypal.assess(order.value, expected).outcome === 'not-approved') return 'not-approved';
   }
 
   // Capture: record the intent first, so a crash or timeout leaves a state that is reconciled, never repeated blindly.

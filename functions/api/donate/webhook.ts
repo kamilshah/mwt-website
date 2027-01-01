@@ -4,23 +4,31 @@
 // 2. PAYMENT.CAPTURE.COMPLETED: the work item named by the capture's custom_id is reconciled with GET order and the
 //    same checks as the capture endpoint (lib/donation/payment.ts). It never starts a capture. Replays are no-ops.
 //    It checks earlier payments even while online payment is switched off (specs/04 §3).
-// 3. Every other event type is acknowledged with 200 and ignored.
+// 3. CHECKOUT.ORDER.APPROVED (T-133): the donor pressed Pay on PayPal's page, and may never come back to ours. The payment is
+//    captured exactly as the capture endpoint would, under the same switches. Whichever comes first, it is taken once.
+// 4. Every other event type is acknowledged with 200 and ignored.
 // Logs carry fixed labels and status codes only: never the event body, headers or PayPal answers.
 
+import checkoutJson from '../../../content/checkout.json' with { type: 'json' };
 import type { DonationScriptEnv } from '../../../lib/donation/appsScriptLedger.ts';
-import { type LedgerFor, connectedLedger, json, logEvent, platformFetch, readJsonBody } from '../../../lib/donation/http.ts';
+import type { StoreEnv } from '../../../lib/donation/d1Store.ts';
+import { type LedgerFor, type StoreFor, connectedLedger, connectedStore, json, logEvent, platformFetch, readJsonBody } from '../../../lib/donation/http.ts';
 import { type SettleOutcome, settlePayment } from '../../../lib/donation/payment.ts';
 import { isWorkRef } from '../../../lib/donation/workflow.ts';
 import { type PayPalEnv, type PayPalFetch, type WebhookHeaders, createPayPalClient } from '../../../lib/paypal/client.ts';
 import { type Observer, type TelemetryEnv, observed } from '../../../lib/telemetry/store.ts';
 
-export type WebhookEnv = PayPalEnv & DonationScriptEnv & TelemetryEnv;
+export type WebhookEnv = PayPalEnv & DonationScriptEnv & StoreEnv & TelemetryEnv;
 
 export type WebhookDeps = {
   fetch: PayPalFetch;
   ledgerFor: LedgerFor<WebhookEnv>;
+  /** Only asked whether it is set up, before a capture: without it the gift couldn't be recorded. */
+  storeFor: StoreFor<WebhookEnv>;
   now: () => number;
   random: () => string;
+  /** The online-payment switch. Off: nothing is captured. */
+  onlinePayment: boolean;
   /** What telemetry is told (T-120). The endpoint works the same without it. */
   observe?: Observer;
 };
@@ -31,8 +39,10 @@ export const MAX_WEBHOOK_BYTES = 64_000;
 export const defaultWebhookDeps = (): WebhookDeps => ({
   fetch: platformFetch,
   ledgerFor: connectedLedger,
+  storeFor: connectedStore,
   now: () => Date.now(),
   random: () => crypto.randomUUID(),
+  onlinePayment: checkoutJson.onlinePayment === true,
 });
 
 function transmission(request: Request): WebhookHeaders | null {
@@ -90,18 +100,24 @@ export async function handleWebhook(request: Request, env: WebhookEnv, overrides
     return json(400, { ok: false });
   }
 
-  if (event.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
+  const approved = event.event_type === 'CHECKOUT.ORDER.APPROVED';
+  if (!approved && event.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
     log('ignored: event type', 200);
     return json(200, { ok: true });
   }
   const resource = rec(event.resource);
-  const workRef = resource?.custom_id;
+  // An approved order names the donation in its purchase unit, a capture in itself.
+  const workRef = approved ? rec(Array.isArray(resource?.purchase_units) ? resource.purchase_units[0] : null)?.custom_id : resource?.custom_id;
   if (!isWorkRef(workRef)) {
     log('ignored: no work reference', 200);
     return json(200, { ok: true });
   }
   deps.observe?.donation(workRef);
-  const related = rec(rec(resource?.supplementary_data)?.related_ids)?.order_id;
+  if (approved && (deps.onlinePayment !== true || !deps.storeFor(env))) {
+    log('ignored: approved, but payment is off', 200);
+    return json(200, { ok: true });
+  }
+  const related = approved ? resource?.id : rec(rec(resource?.supplementary_data)?.related_ids)?.order_id;
 
   let outcome: SettleOutcome;
   try {
@@ -114,7 +130,7 @@ export async function handleWebhook(request: Request, env: WebhookEnv, overrides
         workRef,
         now: deps.now,
         worker: `webhook-${deps.random()}`,
-        allowCapture: false,
+        allowCapture: approved,
       });
   } catch {
     log('ledger error', 503);

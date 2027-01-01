@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DONOR } from '../helpers/donation-fixtures.mjs';
 import { HOUR, MIN } from '../helpers/donation-world.mjs';
-import { startJourney } from './donation-journey.mjs';
+import { SITE, startJourney } from './donation-journey.mjs';
 
 // T-106 (#198, REQ-PAY-001, T-052 to T-055): whole donations, from the basket to the receipt. Each one ends with
 // `expectSettled`: at most one charge, one set of rows, one declaration and one receipt, and nothing left in the store.
@@ -24,7 +24,7 @@ test.describe('payment', () => {
     const summary = page.locator('.checkout__summary');
     for (const text of ['Fidyah', '£70.00', 'Sadaqah', '£25.00', 'processing costs', '£1.90', '£96.90']) await expect(summary).toContainText(text);
     expect(j.charges()).toEqual([]);
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await j.expectPaid();
     await expect(page.getByRole('link', { name: /^Basket \(/ })).toHaveCount(0);
     expect(j.charges()[0].amountPence).toBe(9690);
@@ -55,11 +55,11 @@ test.describe('payment', () => {
     const j = await startJourney(page);
     await j.ready();
     await j.toReview();
-    await j.press('PayPal: cancel');
+    await j.atPayPal('cancel');
     await expect(j.notice('cancelled')).toBeFocused();
     expect(j.charges()).toEqual([]);
     await expect(page.getByRole('link', { name: 'Basket (1)' })).toBeVisible();
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await j.expectPaid();
     expect(j.orders().length).toBe(1);
     await j.work(2);
@@ -72,10 +72,12 @@ test.describe('payment', () => {
     j.w.pp.state.capture = 'decline';
     await j.pay();
     await expect(j.notice('declined')).toBeFocused();
-    await expect(page.getByLabel('First name')).toHaveValue(DONOR.firstName);
+    await expect(page.getByLabel('First name')).toHaveValue(''); // never kept in the browser
+    await expect(page.getByRole('link', { name: 'Basket (1)' })).toBeVisible();
     expect(j.w.declarations()).toEqual([]);
 
     j.w.pp.state.capture = 'complete';
+    await j.fillForm({ giftAid: true });
     await j.pay();
     await j.expectPaid();
     expect(j.workRefs.size).toBe(2);
@@ -123,7 +125,8 @@ test.describe('safety', () => {
     await j.press('Change my basket or details');
     await j.toReview();
     expect(j.orders().length).toBe(1);
-    await page.getByRole('button', { name: 'PayPal: approve' }).dblclick();
+    await page.getByRole('button', { name: 'Continue to PayPal' }).dblclick();
+    await j.press('PayPal: approve');
     await j.expectPaid();
     await j.work(2);
     await j.expectSettled({ lines: 1 });
@@ -149,7 +152,7 @@ test.describe('safety', () => {
     await second.close();
 
     expect([j.orders().length, j.asked.filter((a) => a.name === 'order').length]).toEqual([1, 1]);
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await j.expectPaid();
     await j.work(2);
     await j.expectSettled({ lines: 1 });
@@ -169,7 +172,7 @@ test.describe('safety', () => {
     await j.fillForm();
     await j.toReview();
     expect([j.orders().length, j.workRefs.size]).toEqual([1, 1]);
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await j.expectPaid();
     await j.work(2);
     await j.expectSettled({ lines: 1 });
@@ -210,13 +213,47 @@ test.describe('safety', () => {
     await j.ready();
     j.w.pp.state.capture = 'timeout-after-capture';
     await j.toReview();
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await expect(j.heading('We’re checking your payment')).toBeVisible();
     await page.goto('about:blank');
     j.w.clock.now += 5 * MIN;
     expect(await j.notify()).toBe(200);
     await j.work(2);
     await page.goto(`${new URL('/bank-transfer/', 'http://127.0.0.1:4174')}`);
+    await j.expectSettled({ lines: 1 });
+  });
+
+  test('paid on PayPal’s page and the tab closed there: PayPal’s message takes the payment, and the next visit says so', async ({ page }) => {
+    const j = await startJourney(page);
+    await j.ready({ giftAid: true });
+    await j.toReview();
+    await j.atPayPal('approve and stay');
+    await expect(page).toHaveTitle('Approved');
+    expect(j.charges()).toEqual([]);
+    expect(await j.notifyApproved()).toBe(200);
+    expect(await j.notifyApproved()).toBe(200);
+    await page.goto(new URL('/donate/basket/', SITE).href);
+    await j.expectPaid();
+    expect(j.w.pp.captureCalls().length).toBe(1);
+    await j.work(2);
+    await j.expectSettled({ lines: 1, giftAid: true });
+  });
+
+  test('the back button on PayPal’s page: PayPal is asked, and the same order is offered again', async ({ page }) => {
+    const j = await startJourney(page);
+    await j.ready();
+    await j.toReview();
+    await j.press('Continue to PayPal');
+    await expect(page.getByRole('button', { name: 'PayPal: approve', exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(j.notice('resumed')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue to PayPal' })).toBeEnabled();
+    expect((await j.item()).payment.state).toBe('order-created');
+    await j.atPayPal('approve');
+    await j.expectPaid();
+    await expect(page).toHaveURL(`${SITE}/donate/basket/`);
+    expect([j.orders().length, page.context().pages().length]).toEqual([1, 1]);
+    await j.work(2);
     await j.expectSettled({ lines: 1 });
   });
 
@@ -236,7 +273,7 @@ test.describe('safety', () => {
     j.tamper = (body) => ({ ...body, lines: [{ ...line, amountPence: 3000 }] });
     await j.toReview();
     await expect(page.locator('.checkout__summary')).toContainText('£30.60');
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await j.expectPaid();
     expect(j.charges()[0].amountPence).toBe(3060);
     await j.work(2);
@@ -248,7 +285,7 @@ test.describe('safety', () => {
     await j.ready();
     await j.toReview();
     for (const o of j.orders()) o.amountPence = 100;
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await expect(j.heading('We’re checking your payment')).toBeVisible();
     await j.work(2);
     expect((await j.item()).payment.state).not.toBe('captured');
@@ -350,7 +387,7 @@ test.describe('failure and recovery', () => {
     await j.expectSettled({ unpaid: 1 });
 
     // Coming back to it can't take a payment.
-    await j.press('PayPal: approve');
+    await j.atPayPal('approve');
     await expect(j.notice('not-completed')).toBeVisible();
     expect(j.charges()).toEqual([]);
     j.w.clock.now += HOUR;

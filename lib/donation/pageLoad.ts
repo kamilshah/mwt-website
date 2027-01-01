@@ -1,14 +1,8 @@
-// T-105 (#197): the site moves between pages without loading them afresh, and the browser then keeps the security policy
-// of the page it loaded first. The basket has its own policy (public/_headers), so it needs a load of its own.
+// T-133: the only places where the checkout reads, clears or leaves its address. Here so that tests can replace them, and so
+// that tests/unit/url-privacy.test.mjs can hold them to this: nothing a donor typed is ever put in an address.
 
-const withoutSlash = (path: string) => path.replace(/\/+$/, '');
-
-/** Whether the browser loaded this address itself, rather than moving here from another page of the site. */
-export function loadedHere(): boolean {
-  const [entry] = performance.getEntriesByType('navigation');
-  return !entry || withoutSlash(new URL(entry.name).pathname) === withoutSlash(window.location.pathname);
-}
-
-export const currentPath = () => withoutSlash(window.location.pathname);
-
-export const reloadPage = () => window.location.reload();
+export const goTo = (url: string): void => window.location.assign(url);
+export const reloadPage = (): void => window.location.reload();
+export const addressQuery = (): string => (typeof window === 'undefined' ? '' : window.location.search);
+/** Takes everything after the path out of the address, without loading the page. */
+export const clearAddressQuery = (): void => window.history.replaceState(window.history.state, '', window.location.pathname);
