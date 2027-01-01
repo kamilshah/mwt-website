@@ -111,17 +111,17 @@ describe('the rules for ads', () => {
   ])('stops %s', (_, doc, words) => {
     expect(adsProblems(doc).join(' ')).toMatch(words);
   });
-  it.each(['Every penny goes to the poor.', 'All of your donation goes to them.', 'No fees taken.', 'Zero fees on your gift.', 'Hundred percent goes to the poor.', 'Your full donation is passed on.', 'Nothing is deducted.', 'Your gift goes directly to them.', 'We never take a cut.'])('stops the no-fees claim “%s”', (text) => {
+  it.each(['Every penny goes to the poor.', 'All of your donation goes to them.', 'No fees taken.', 'Zero fees on your gift.', 'Hundred percent goes to the poor.', 'Your full donation is passed on.', 'Nothing is deducted.', 'Your gift goes directly to them.', 'We never take a cut.', 'We take nothing from your gift.', 'Every £1 you give reaches them.', 'Everything you give reaches the poor.', '100pc goes to the poor.'])('stops the no-fees claim “%s”', (text) => {
     expect(adsProblems(withText(text)).join(' ')).toMatch(/passed on\. ?/);
     expect(adsProblems(withText(text)).join(' ')).toMatch(/suggests/);
   });
-  it.each(['Every Muslim must pay Zakat.', 'Zakat is mandatory for Muslims.', 'Zakat is a pillar of Islam.', 'Zakat is due on your savings.', 'Quranic teaching on giving.', 'The Koran asks us to give.', 'Authentic hadiths on charity.', 'Pay your Kaffarah here.', 'Give your Fidyah here.'])('stops guidance in ads and in notes for AI: “%s”', (text) => {
+  it.each(['Every Muslim must pay Zakat.', 'Zakat is mandatory for Muslims.', 'Zakat is a pillar of Islam.', 'Zakat is due on your savings.', 'Quranic teaching on giving.', 'The Koran asks us to give.', 'Authentic hadiths on charity.', 'Pay your Kaffarah here.', 'Give your Fidyah here.', 'Give Zakat Al Fitr before Eid prayer.', 'Zakat must be paid on savings held for a year', 'You have to give Zakat at 2.5% of savings', 'Zakat is one of the five duties', 'Everyone with savings owes Zakat'])('stops guidance in ads and in notes for AI: “%s”', (text) => {
     expect(adsProblems(withText(text)).join(' ')).toMatch(/Take out the religious guidance/);
     expect(mentionsRuling(text)).toBe(true);
   });
   it('leaves ordinary wording and notes alone', () => {
     for (const text of ['Give your Zakat online with Mercy Welfare Trust.', 'Support orphans and families in need.', 'Donate by bank transfer or PayPal.', 'Gift Aid your donation today.']) expect(adsProblems(withText(text))).toEqual([]);
-    expect(mentionsRuling('The ads must mention our Zakat page and the winter appeal')).toBe(false);
+    for (const text of ['The ads must mention our Zakat page and the winter appeal', 'We need to reach people who want to give Zakat online', 'Give Sadaqah to help families this winter']) expect(mentionsRuling(text)).toBe(false);
   });
   it('asks a person to confirm what the word checks can miss', () => {
     expect(adsProblems({ ...ready, noGuidance: false }).join(' ')).toMatch(/Confirm that the ads hold no religious guidance/);

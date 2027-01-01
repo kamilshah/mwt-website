@@ -80,24 +80,37 @@ export function adsClaims(doc: AdsDoc): { key: string; kind: string; text: strin
 // Naming a cause such as Zakat is fine. Scripture, rulings and what someone must give are not (constitution R5), nor are
 // Fidyah and Kaffarah, which are left out of the pages for the same reason.
 const GUIDANCE =
-  /\b(qur['’]?an\w*|kor?ran\w*|hadiths?|ahadith|sunnah?|fatwas?|fatawa|fiqh|nisab|ayahs?|ayat|surahs?|verses?|scriptur\w*|prophet\w*|halal|haram|shari['’]?ah?|allah\w*|obligat\w*|compulsory|mandatory|wajib|fardh?|farz|pillars?|sin|sins|sinful|rulings?|scholars?|kaff?arah?|fid[iy]+ah?)\b|ﷺ|\b(muslims?|believers?)\b.{0,40}\b(must|should|have to|has to|need to|needs to|required?|expected)\b|\b(zakat|zakah|sadaqah?)\b.{0,20}\b(due|required|owed?|necessary)\b/i;
-/** Notes for AI: what it must not be given to write about. */
-export const mentionsRuling = (text: string): boolean => GUIDANCE.test(text);
+  /\b(qur['’]?an\w*|kor?ran\w*|hadiths?|ahadith|sunnah?|fatwas?|fatawa|fiqh|nisab|ayahs?|ayat|surahs?|verses?|scriptur\w*|prophet\w*|halal|haram|shari['’]?ah?|allah\w*|obligat\w*|compulsory|mandatory|wajib|fardh?|farz|pillars?|sin|sins|sinful|rulings?|scholars?|kaff?arah?|fid[iy]+ah?|fitrah?|fitra|eid prayers?)\b|ﷺ|\b(muslims?|believers?)\b.{0,40}\b(must|should|have to|has to|need to|needs to|required?|expected)\b|\b(zakat|zakah|sadaqah?)\b.{0,20}\b(due|required|owed?|necessary)\b/i;
+// What someone must give, in either order: "Zakat must be paid", "you have to give Zakat". "The ads must mention our Zakat page"
+// says nothing about giving, so it passes.
+const CAUSE = String.raw`\b(zakat|zakah|sadaqah?)\b`;
+const OBLIGED = new RegExp(
+  [
+    String.raw`${CAUSE}[^.\n]{0,40}\b(must|should|have to|has to|need to|needs to|ought to|owes?|duty|duties|minimum|at least|2\.5)\b`,
+    String.raw`\b(must|should|have to|has to|need to|needs to|ought to|required to|supposed to)\b[^.\n]{0,20}\b(give|pay|donate|offer|calculate|send)\b[^.\n]{0,40}${CAUSE}`,
+    String.raw`\b(owes?|owed|owing|due|duty|duties)\b[^.\n]{0,40}${CAUSE}`,
+  ].join('|'),
+  'i',
+);
+/** Notes for AI: wording that reads as scripture or a ruling, which it must not be given to write about. */
+export const mentionsRuling = (text: string): boolean => GUIDANCE.test(text) || OBLIGED.test(text);
 // In an ad itself, any word of obligation is refused. In notes, "the ads must mention…" is ordinary.
-const MUST = /\b(must|have to|has to|required|duty|duties|owe|owed|due)\b/i;
+const MUST = /\b(must|have to|has to|required|duty|duties|owes?|owed|due)\b/i;
 
 // The Owner's decision of 31 December 2026: the checkout adds a fee, so no ad says that all of a gift is passed on.
 const GIFT = String.raw`(donations?|gifts?|money|contributions?|zakat|zakah|sadaqah?|lillah|payments?|amount)`;
 const NO_FEE_CLAIM = new RegExp(
   [
-    String.raw`\b100\s?(%|per\s?cent)`,
+    String.raw`\b100\s?(%|per\s?cent|pc\b|pct\b)`,
     String.raw`\bhundred\s+per\s?cent`,
-    String.raw`\b(every|each|the last) (single )?(penny|pence|pound|p)\b`,
+    String.raw`\b(every|each|the last) (single )?(penny|pence|pound|p|£\s?\d+)\b`,
     String.raw`\b(all|whole|full|entire|total)\b( of)?( (your|the|each|every|our))?( \w+)? ${GIFT}\b`,
     String.raw`\b${GIFT}\b.{0,20}\b(in full|in its entirety|fully|directly|straight)\b`,
     String.raw`\b(no|zero|without|free of|never|nil|£0|0%)\b.{0,25}\b(fees?|deduct\w*|admin\w*|costs?|charges?|overheads?|cuts?)\b`,
     String.raw`\b(fee|cost|admin)[- ]free\b`,
     String.raw`\bnothing (is )?(taken|deducted|kept|lost)\b`,
+    String.raw`\b(take|takes|keep|keeps|deduct|deducts) nothing\b`,
+    String.raw`\b(everything|all) (that )?(you|we) (give|donate|receive|raise|collect)\b`,
   ].join('|'),
   'i',
 );

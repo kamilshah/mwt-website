@@ -43,7 +43,7 @@ const HISTORY: Record<string, string> = {
   refused: 'Not accepted by Google',
   failed: 'Upload stopped',
   unclear: 'Upload result not clear',
-  found: 'Found in Google Ads, and paused,',
+  found: 'Confirmed as there and paused',
   'not-found': 'Not found in Google Ads',
 };
 const CLAIM_NAMES: Record<string, string> = { money: 'Amount', percentage: 'Percentage', number: 'Number', date: 'Date', quotation: 'Quote', person: 'Name' };
@@ -344,7 +344,8 @@ export default function AdsMaker() {
         </div>
         <div className="field">
           <label htmlFor="ad-notes">What are the ads about? Rough notes are fine.</label>
-          <textarea id="ad-notes" rows={8} maxLength={AD_LIMITS.notes} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <p id="ad-notes-help">Leave out religious guidance, such as what someone must give. It isn’t for AI to write.</p>
+          <textarea id="ad-notes" aria-describedby="ad-notes-help" rows={8} maxLength={AD_LIMITS.notes} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
         {details.length > 0 && (
           <p className="staff-warn" role="alert">

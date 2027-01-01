@@ -14,7 +14,7 @@ The code is built and **switched off**. It needs the page maker's sign-in and da
 
 **What it refuses.** Text over Google's limits; a budget over USD 329 a day; fewer than two ad groups; one-word search phrases; wording that says or suggests all of a donation is passed on; personal details; scripture, rulings and words of obligation; unticked facts; and pages not on the list in `lib/staff/ads/standard.ts`. Fidyah, Kaffarah, Interest Money and the Madinah Project are not on it.
 
-**The word checks can miss some wording.** They know common ways of claiming that there are no fees, or of stating a ruling, but not all of them. So the writer confirms both by hand, and the approver must read every line for them.
+**The word checks can miss some wording.** They know common ways of claiming that there are no fees, or of stating a ruling, but not all of them. The same is true of the check on notes before AI sees them. So the page asks for notes without guidance, the writer confirms both points about the finished ads by hand, and the approver must read every line for them.
 
 **What every campaign shares** (also in `standard.ts`): the United Kingdom, English, Google Search only, the most clicks for the budget, and the links, short lines and blocked words that the Owner approved for earlier campaigns or approves with this page.
 
