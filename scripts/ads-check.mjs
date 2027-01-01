@@ -293,7 +293,8 @@ export function showFile(env, dir) {
     ...(create
       ? [
           `To be approved: CREATE the campaign in ${name} in the ${account}, paused, with a budget of ${file.budget.currency} ${file.budget.dailyAmount.toFixed(2)} a day.`,
-          'Approving creates everything below. The campaign is paused, so its ads do not run and its budget is not spent until the Owner switches it on in Google Ads.',
+          'Approving runs two steps. Step 1, check: Google is asked whether it accepts the whole campaign. Step 2, create: only if it does, everything below is created.',
+          'If step 1 fails, nothing is created. The campaign is paused, so its ads do not run and its budget is not spent until the Owner switches it on in Google Ads.',
           'If the account already has a campaign with this name, nothing is created or changed.',
         ]
       : [`To be approved: compare ${name} with the ${account}.`, 'Approving changes nothing in the account and publishes nothing. A new campaign is always proposed as paused.']),
@@ -430,7 +431,8 @@ export async function createCampaign(env, options) {
   return {
     ok: true,
     lines: [
-      count,
+      'Step 1, check: Google accepted the whole campaign as valid.',
+      `Step 2, create: ${count}`,
       'Reading it back shows that it is paused and matches the file.',
       '',
       'Its ads do not run until the Owner switches the campaign on in Google Ads.',

@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import Tbd from '@/components/Tbd';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
+import { splitAtSection } from '@/lib/content/copySections';
 import { getFundCopy } from '@/lib/content/fundCopy';
 import { guideForFund } from '@/lib/content/guides';
 import { formatAsOf } from '@/lib/content/nisab';
@@ -16,7 +17,7 @@ import { fundIllustration } from '@/lib/illustrations';
 import VideoTestimonial from '@/components/media/VideoTestimonial';
 import AddToBasket from '@/components/donation/AddToBasket';
 import { CHECKOUT_SETTINGS } from '@/lib/content/checkoutSettings';
-import { pickFundPhotos } from '@/lib/content/fundPhotos';
+import { pickFundPhotos, type FundGalleryPhoto } from '@/lib/content/fundPhotos';
 import { imageSize } from '@/lib/images/dimensions';
 import { videosForFund } from '@/lib/content/videos';
 
@@ -52,6 +53,26 @@ function zakatLabel(value: boolean | null) {
   return <Tbd />;
 }
 
+function FundCopy({ text }: { text: string }) {
+  return (
+    <ReactMarkdown skipHtml disallowedElements={['img', 'h1']}>
+      {text}
+    </ReactMarkdown>
+  );
+}
+
+/** A captioned 4:3 photo, for use inside a <figure>. */
+function FundPhoto({ photo, sizes }: { photo: FundGalleryPhoto; sizes: string }) {
+  return (
+    <>
+      <div className="fund-gallery__media">
+        <Image src={photo.src} alt={photo.alt} fill sizes={sizes} style={photo.focus ? { objectPosition: photo.focus } : undefined} />
+      </div>
+      <figcaption>{photo.caption}</figcaption>
+    </>
+  );
+}
+
 export default async function FundPage({ params }: Props) {
   const fund = getFund((await params).slug);
   if (!fund) notFound();
@@ -63,7 +84,11 @@ export default async function FundPage({ params }: Props) {
     const { width, height } = await imageSize(g.src);
     if (width > height) landscape.add(g.src);
   }
-  const { banner, gallery } = pickFundPhotos(fund, (src) => landscape.has(src));
+  const { banner, gallery: photos } = pickFundPhotos(fund, (src) => landscape.has(src));
+  // One photo may sit beside a section of the description instead of in the gallery (T-130).
+  const beside = photos.find((g) => g.section && copy && splitAtSection(copy, g.section));
+  const split = beside?.section && copy ? splitAtSection(copy, beside.section) : null;
+  const gallery = photos.filter((g) => g !== beside);
   const videos = videosForFund(fund.slug);
 
   return (
@@ -99,9 +124,21 @@ export default async function FundPage({ params }: Props) {
         {fund.summary ? <p className="lead">{fund.summary}</p> : <p>Details: <Tbd /></p>}
         {copy ? (
           <div className="fund-copy">
-            <ReactMarkdown skipHtml disallowedElements={['img', 'h1']}>
-              {copy}
-            </ReactMarkdown>
+            <FundCopy text={split ? split.before : copy} />
+            {split && beside ? (
+              <>
+                <h2>{split.heading}</h2>
+                <div className="fund-copy__split">
+                  <figure>
+                    <FundPhoto photo={beside} sizes="(max-width: 640px) 100vw, 260px" />
+                  </figure>
+                  <div>
+                    <FundCopy text={split.text} />
+                  </div>
+                </div>
+              </>
+            ) : null}
+            {split?.after ? <FundCopy text={split.after} /> : null}
           </div>
         ) : null}
         {gallery.length || videos.length ? (
@@ -112,16 +149,7 @@ export default async function FundPage({ params }: Props) {
                 {gallery.map((g) => (
                   <li key={g.src}>
                     <figure>
-                      <div className="fund-gallery__media">
-                        <Image
-                          src={g.src}
-                          alt={g.alt}
-                          fill
-                          sizes="(max-width: 640px) 50vw, 340px"
-                          style={g.focus ? { objectPosition: g.focus } : undefined}
-                        />
-                      </div>
-                      <figcaption>{g.caption}</figcaption>
+                      <FundPhoto photo={g} sizes="(max-width: 640px) 50vw, 340px" />
                     </figure>
                   </li>
                 ))}
@@ -166,14 +194,17 @@ export default async function FundPage({ params }: Props) {
           </section>
         ) : null}
 
-        <AddToBasket
-          slug={fund.slug}
-          name={fund.name}
-          dailyRateGbp={fund.dailyRateGbp}
-          suggestedDays={fund.suggestedDays}
-          knownSlugs={FUNDS.map((f) => f.slug)}
-          settings={CHECKOUT_SETTINGS}
-        />
+        {/* A fund description can link here with #give (T-130). */}
+        <div id="give">
+          <AddToBasket
+            slug={fund.slug}
+            name={fund.name}
+            dailyRateGbp={fund.dailyRateGbp}
+            suggestedDays={fund.suggestedDays}
+            knownSlugs={FUNDS.map((f) => f.slug)}
+            settings={CHECKOUT_SETTINGS}
+          />
+        </div>
         <p className="note">
           You can also give by <Link href="/bank-transfer/">bank transfer or standing order</Link> (reference: {fund.name}). For help with giving,
           email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.

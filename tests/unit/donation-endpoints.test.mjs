@@ -670,6 +670,78 @@ describe('POST /api/donate/capture', () => {
   });
 });
 
+describe('POST /api/donate/capture, looking first (T-134)', () => {
+  it('an order the donor hasn’t approved stays exactly as it was, and can still be paid', async () => {
+    const w = world();
+    const { workRef, orderId, approveUrl } = await (await w.order()).json();
+    assert.equal(approveUrl, `https://www.sandbox.paypal.com/checkoutnow?token=${orderId}`);
+    const before = await w.ledger.get(workRef);
+    for (let i = 0; i < 2; i++) {
+      const res = await w.capture({ workRef, lookFirst: true });
+      assert.deepEqual([res.status, (await res.json()).code], [409, 'not-approved']);
+    }
+    assert.deepEqual(await w.ledger.get(workRef), before);
+    assert.equal(w.pp.captureCalls().length, 0);
+    w.pp.approve(orderId);
+    assert.equal((await w.capture({ workRef, lookFirst: true })).status, 200);
+    assert.equal(w.pp.captureCalls().length, 1);
+  });
+
+  it('PayPal not answering is unclear, an order it no longer has was never paid, and any other value is refused', async () => {
+    const w = world();
+    const { workRef, orderId } = await (await w.order()).json();
+    const before = await w.ledger.get(workRef);
+    const down = async (url, init) => {
+      if (init.method === 'GET') throw new Error('unreachable');
+      return w.deps.fetch(url, init);
+    };
+    const { result } = await captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, lookFirst: true }), ENV, { ...w.deps, fetch: down }));
+    assert.equal(result.status, 202);
+    for (const lookFirst of [false, 'true', 1]) assert.equal((await w.capture({ workRef, lookFirst })).status, 400);
+    w.pp.orders.delete(orderId);
+    assert.equal((await w.capture({ workRef, lookFirst: true })).status, 409);
+    assert.deepEqual(await w.ledger.get(workRef), before);
+  });
+
+  it('takes a payment only for an order that matches and is approved; one already paid is recorded without another capture (T-134)', async () => {
+    /** One donation the donor has approved, with PayPal's answer about its order changed. */
+    const ask = async (change) => {
+      const w = world();
+      const { workRef, orderId } = await w.approvedOrder();
+      const before = await w.ledger.get(workRef);
+      const altered = async (url, init) => {
+        const res = await w.deps.fetch(url, init);
+        return init.method === 'GET' ? new Response(JSON.stringify(change(await res.json(), workRef)), { status: 200 }) : res;
+      };
+      const { result } = await captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, lookFirst: true }), ENV, { ...w.deps, fetch: altered }));
+      return { status: result.status, item: await w.ledger.get(workRef), before, captures: w.pp.captureCalls().length };
+    };
+    const unit = (o, extra) => ({ ...o, purchase_units: [{ ...o.purchase_units[0], ...extra }] });
+    const captured = (o, workRef, status, value = '35.70') =>
+      unit({ ...o, status: 'COMPLETED' }, { payments: { captures: [{ id: 'CAPTURE0000000001', status, amount: { currency_code: 'GBP', value }, custom_id: workRef }] } });
+    const refused = {
+      'another order': [502, (o) => ({ ...o, id: 'ORDER-OTHER' })],
+      'two purchase units': [502, (o) => ({ ...o, purchase_units: [o.purchase_units[0], o.purchase_units[0]] })],
+      'another donation': [502, (o) => unit(o, { custom_id: 'DW-ffffffffffffffff' })],
+      'another amount': [502, (o, ref) => captured(o, ref, 'COMPLETED', '1.00')],
+      'no purchase unit': [202, (o) => ({ ...o, purchase_units: [] })],
+      'an unknown status': [202, (o) => ({ ...o, status: 'SYNTHETIC' })],
+      'a pending capture': [202, (o, ref) => captured(o, ref, 'PENDING')],
+    };
+    for (const [name, [status, change]] of Object.entries(refused)) {
+      const got = await ask(change);
+      assert.deepEqual([got.status, got.captures], [status, 0], name);
+      assert.deepEqual(got.item, got.before, name);
+    }
+    const voided = await ask((o) => ({ ...o, status: 'VOIDED' }));
+    assert.deepEqual([voided.status, voided.captures, voided.item.payment.state], [402, 0, 'failed']);
+    const paid = await ask((o, ref) => captured(o, ref, 'COMPLETED'));
+    assert.deepEqual([paid.status, paid.captures, paid.item.payment.state], [200, 0, 'captured']);
+    const approved = await ask((o) => o);
+    assert.deepEqual([approved.status, approved.captures, approved.item.payment.state], [200, 1, 'captured']);
+  });
+});
+
 describe('POST /api/donate/webhook', () => {
   const SIGNED = {
     'paypal-auth-algo': 'SHA256withRSA',
@@ -756,11 +828,44 @@ describe('POST /api/donate/webhook', () => {
   it('ignores unknown event types and unknown references with 200', async () => {
     const { w, workRef, orderId } = await uncertain();
     const before = await w.ledger.get(workRef);
-    assert.equal((await w.webhook({ ...completedEvent(workRef, orderId), event_type: 'CHECKOUT.ORDER.APPROVED' }, SIGNED)).status, 200);
+    assert.equal((await w.webhook({ ...completedEvent(workRef, orderId), event_type: 'CHECKOUT.ORDER.VOIDED' }, SIGNED)).status, 200);
     assert.equal((await w.webhook(completedEvent('DW-ffffffffffffffff', orderId), SIGNED)).status, 200);
     assert.equal((await w.webhook(completedEvent('not-a-ref', orderId), SIGNED)).status, 200);
     assert.equal((await w.webhook(completedEvent(workRef, 'ORDER-OTHER'), SIGNED)).status, 200);
     assert.deepEqual(await w.ledger.get(workRef), before);
+  });
+
+  const approvedEvent = (workRef, orderId) => ({ event_type: 'CHECKOUT.ORDER.APPROVED', resource: { id: orderId, status: 'APPROVED', purchase_units: [{ custom_id: workRef }] } });
+
+  it('CHECKOUT.ORDER.APPROVED takes the payment of a donor who never came back, once, whoever asks next (T-134)', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    for (let i = 0; i < 2; i++) assert.equal((await w.webhook(approvedEvent(workRef, orderId), SIGNED)).status, 200);
+    assert.equal((await w.ledger.get(workRef)).payment.state, 'captured');
+    assert.equal((await w.capture({ workRef, lookFirst: true })).status, 200);
+    assert.equal((await w.webhook(completedEvent(workRef, orderId), SIGNED)).status, 200);
+    assert.equal(w.pp.captureCalls().length, 1);
+    assertCleanLogs(w.logs);
+  });
+
+  it('CHECKOUT.ORDER.APPROVED captures nothing without a good signature, for another order, an order PayPal says isn’t approved, or while payment or the store is off (T-134)', async () => {
+    const w = world();
+    const { workRef, orderId } = await w.approvedOrder();
+    const before = await w.ledger.get(workRef);
+    w.pp.state.verify = 'FAILURE';
+    assert.equal((await w.webhook(approvedEvent(workRef, orderId), SIGNED)).status, 400);
+    w.pp.state.verify = 'SUCCESS';
+    assert.equal((await w.webhook(approvedEvent(workRef, 'ORDER-OTHER'), SIGNED)).status, 200);
+    for (const resource of [null, {}, { id: orderId, purchase_units: {} }, { id: orderId, purchase_units: [null] }]) assert.equal((await w.webhook({ event_type: 'CHECKOUT.ORDER.APPROVED', resource }, SIGNED)).status, 200);
+    for (const off of [{ onlinePayment: false }, { storeFor: () => null }]) {
+      const { result } = await captureLogs(() => handleWebhook(post('/api/donate/webhook', approvedEvent(workRef, orderId), { origin: null, headers: SIGNED }), ENV, { ...w.deps, ...off }));
+      assert.equal(result.status, 200);
+    }
+    assert.deepEqual(await w.ledger.get(workRef), before);
+    assert.equal(w.pp.captureCalls().length, 0);
+    w.pp.orders.get(orderId).status = 'CREATED';
+    await w.webhook(approvedEvent(workRef, orderId), SIGNED);
+    assert.equal(w.pp.orders.get(orderId).capture, null);
   });
 
   it('answers 503 (so PayPal retries) when it cannot verify or is not configured', async () => {

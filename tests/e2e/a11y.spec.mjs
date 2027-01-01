@@ -53,13 +53,13 @@ test('the basket link in the header has no serious accessibility issues (T-095)'
 });
 
 test('a focused video shows a 3:1 focus ring around its frame, not over the footage (WCAG 1.4.11, 2.4.7)', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/product/ramadan-2027/');
   let found = false;
   for (let i = 0; i < 100 && !found; i++) {
     await page.keyboard.press('Tab');
     found = await page.evaluate(() => document.activeElement?.tagName === 'VIDEO');
   }
-  expect(found, 'the home page video is reachable by Tab').toBe(true);
+  expect(found, 'the Ramadan page video is reachable by Tab').toBe(true);
   const ring = await page.evaluate(() => {
     const video = document.activeElement;
     const frame = video.closest('.video-testimonial__frame');

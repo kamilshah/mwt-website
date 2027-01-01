@@ -9,6 +9,9 @@ import { ACCESS_TOKEN, CLIENT_SECRET, ENV, SANDBOX, fakePayPal } from '../helper
 import { CONTRIBUTION_ITEM_NAME, LIVE_BASE_URL, SANDBOX_BASE_URL, createPayPalClient, orderBody, paypalConfig } from '../../lib/paypal/client.ts';
 import { assessCapture } from '../../lib/paypal/verify.ts';
 import { paypalRequestId } from '../../lib/donation/workflow.ts';
+import { readReturn } from '../../lib/donation/paypalReturn.ts';
+
+const SITE = 'https://mwt-website-test.pages.dev';
 
 const WORK_REF = 'DW-0123456789abcdef';
 const CREDENTIALS = { PAYPAL_CLIENT_ID: ENV.PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET: ENV.PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID: ENV.PAYPAL_WEBHOOK_ID };
@@ -77,7 +80,7 @@ describe('PayPal environment selection fails closed (#129)', () => {
         return { ok: false, status: 401, json: async () => ({ error: 'invalid_client' }) }; // PayPal's answer to the wrong app
       };
       const client = createPayPalClient({ ...CREDENTIALS, ...flags }, fetchImpl).value;
-      assert.deepEqual(await client.createOrder(WORK_REF, pricedFixture()), { ok: false, failure: 'misconfigured' });
+      assert.deepEqual(await client.createOrder(WORK_REF, pricedFixture(), SITE), { ok: false, failure: 'misconfigured' });
       assert.deepEqual(await client.captureOrder(WORK_REF, 'ORDER1'), { ok: false, failure: 'misconfigured' });
       assert.ok(urls.length > 0 && urls.every((u) => u === `${host}/v1/oauth2/token`), urls.join());
     }
@@ -89,12 +92,12 @@ describe('PayPal client calls', () => {
     const pp = fakePayPal();
     const client = createPayPalClient(CREDENTIALS, pp.fetch).value;
     const order = pricedFixture();
-    const r = await client.createOrder(WORK_REF, order);
+    const r = await client.createOrder(WORK_REF, order, SITE);
     assert.equal(r.ok, true);
     const [call] = pp.createCalls();
     assert.equal(call.headers['PayPal-Request-Id'], paypalRequestId(WORK_REF, 'create'));
     const body = JSON.parse(call.body);
-    assert.deepEqual(body, orderBody(WORK_REF, order));
+    assert.deepEqual(body, orderBody(WORK_REF, order, SITE));
     assert.equal(body.intent, 'CAPTURE');
     const unit = body.purchase_units[0];
     assert.equal(body.purchase_units.length, 1);
@@ -117,15 +120,24 @@ describe('PayPal client calls', () => {
     assert.equal(call.headers.Authorization, `Bearer ${ACCESS_TOKEN}`);
   });
 
-  it('tells PayPal that a donation has no delivery address, in the one place PayPal reads it (T-122, #267)', () => {
-    const body = orderBody(WORK_REF, pricedFixture());
-    assert.deepEqual(body.payment_source, { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING' } } });
+  it('tells PayPal that there is no delivery address (T-122, #267) and where to send the donor back to (T-134), in the one place PayPal reads it', () => {
+    const body = orderBody(WORK_REF, pricedFixture(), SITE);
+    const back = (what) => `${SITE}/donate/basket/?paypal=${what}&donation=${WORK_REF}`;
+    assert.deepEqual(body.payment_source, { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', return_url: back('approved'), cancel_url: back('cancelled') } } });
+    for (const what of ['approved', 'cancelled']) assert.deepEqual(readReturn(new URL(`${back(what)}&token=ORDER1&PayerID=P1`).search), { what, workRef: WORK_REF });
+    for (const bad of ['', '?paypal=approved', `?donation=${WORK_REF}`, `?paypal=paid&donation=${WORK_REF}`, '?paypal=approved&donation=free+text']) assert.equal(readReturn(bad), null);
     assert.ok(!('application_context' in body), 'PayPal refuses an order that sets it in both places');
     assert.ok(!('shipping' in body.purchase_units[0]));
   });
 
+  it('sends the donor to PayPal’s page for the mode in use, and never mixes them (T-134)', () => {
+    const page = (env) => createPayPalClient({ ...CREDENTIALS, ...env }, fakePayPal().fetch).value.approvalUrl('ORDER1');
+    assert.equal(page({}), 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER1');
+    assert.equal(page({ PAYPAL_MODE: 'live', PAYPAL_LIVE_APPROVED: 'true' }), 'https://www.paypal.com/checkoutnow?token=ORDER1');
+  });
+
   it('omits the contribution line when the donor unticked it', () => {
-    const body = orderBody(WORK_REF, pricedFixture({ contribution: false }));
+    const body = orderBody(WORK_REF, pricedFixture({ contribution: false }), SITE);
     assert.deepEqual(body.purchase_units[0].items.map((i) => i.sku), ['SYN-A', 'SYN-B']);
     assert.equal(body.purchase_units[0].amount.value, '35.00');
   });
@@ -133,7 +145,7 @@ describe('PayPal client calls', () => {
   it('captures with the capture PayPal-Request-Id and Prefer: return=representation', async () => {
     const pp = fakePayPal();
     const client = createPayPalClient(CREDENTIALS, pp.fetch).value;
-    const { value } = await client.createOrder(WORK_REF, pricedFixture());
+    const { value } = await client.createOrder(WORK_REF, pricedFixture(), SITE);
     pp.approve(value.orderId);
     const r = await client.captureOrder(WORK_REF, value.orderId);
     assert.equal(r.ok, true);

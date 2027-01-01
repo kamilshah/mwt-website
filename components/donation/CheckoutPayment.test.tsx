@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BASKET_KEY, type CheckoutSettings } from '@/lib/donation/basket';
 import {
   APPROVED_FOR_MS,
@@ -9,18 +9,20 @@ import {
   completePayment,
   forgetApproved,
   forgetOpenOrder,
+  markLeft,
   openOrder,
   placeOrder,
   rememberApproved,
   rememberOpenOrder,
 } from '@/lib/donation/checkoutClient';
 import * as pageLoad from '@/lib/donation/pageLoad';
+import * as telemetry from '@/lib/telemetry/browser';
 import { DECLARATION } from '@/lib/giftaid/declaration';
 import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { installFakeTurnstile } from '../../tests/helpers/fake-turnstile';
 import { ASK_AFTER_MS } from './useDonation';
 
-// T-104 (#196, REQ-PAY-001): paying on the basket page, with the site's endpoints and PayPal's buttons mocked.
+// T-104 (#196, REQ-PAY-001): paying on the basket page, with the site's endpoints and PayPal's page mocked (T-134).
 // Donor values are plain tokens, and the postcode isn't a real one.
 vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'site-key-test');
 const { default: Checkout } = await import('./Checkout');
@@ -34,14 +36,15 @@ const SETTINGS: CheckoutSettings = { suggestedAmountsGbp: null, minimumGiftGbp: 
 const WORK_REF = 'DW-0123456789abcdef';
 // The server's own figures, unlike anything the browser could have worked out.
 const TOTALS = { currency: 'GBP', lines: [{ slug: 'zakat', name: 'Zakat (server)', amountPence: 4001 }], donationPence: 4001, contributionPence: 83, contributionPercent: 2, totalPence: 4084 };
-const PLACED = { ok: true, workRef: WORK_REF, orderId: 'ORDER1', totals: TOTALS };
+const APPROVE_URL = 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER1';
+const PLACED = { ok: true, workRef: WORK_REF, orderId: 'ORDER1', approveUrl: APPROVE_URL, totals: TOTALS };
 
 type Reply = [number, unknown] | 'lost' | 'never';
 let orderReplies: Reply[] = [];
 let captureReplies: Reply[] = [];
 let sent: { url: string; body: Record<string, unknown> }[] = [];
-type PayPalOptions = { createOrder: () => Promise<string>; onApprove: () => Promise<void>; onCancel: () => void; onError: () => void };
-let paypal: PayPalOptions[] = [];
+/** The addresses the page left for. */
+let left: string[] = [];
 
 const orders = () => sent.filter((r) => r.url === '/api/donate/order');
 const captures = () => sent.filter((r) => r.url === '/api/donate/capture');
@@ -55,8 +58,8 @@ beforeEach(() => {
   orderReplies = [[200, PLACED]];
   captureReplies = [[200, { ok: true, status: 'captured', workRef: WORK_REF }]];
   sent = [];
-  paypal = [];
-  vi.spyOn(pageLoad, 'loadedHere').mockReturnValue(true);
+  left = [];
+  vi.spyOn(pageLoad, 'goTo').mockImplementation((url) => void left.push(url));
   vi.spyOn(pageLoad, 'reloadPage').mockImplementation(() => undefined);
   vi.stubGlobal(
     'fetch',
@@ -70,12 +73,6 @@ beforeEach(() => {
       return Promise.resolve(new Response(JSON.stringify(reply[1]), { status: reply[0] }));
     }),
   );
-  (window as { paypal?: unknown }).paypal = {
-    Buttons: (options: PayPalOptions) => {
-      paypal.push(options);
-      return { render: async (el: HTMLElement) => void (el.textContent = 'PayPal buttons'), close: async () => undefined };
-    },
-  };
   installFakeTurnstile();
   // Like the real check, a reset gives a new token.
   const { render: draw } = window.turnstile!;
@@ -93,7 +90,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.localStorage.clear();
-  delete (window as { paypal?: unknown }).paypal;
+  window.history.replaceState(null, '', '/');
   window.turnstile = undefined;
 });
 
@@ -128,9 +125,16 @@ async function toReview() {
   return view;
 }
 const heading = (name: string | RegExp) => screen.getByRole('heading', { name });
+const leave = () => fireEvent.click(button('Continue to PayPal'));
+/** PayPal's page sends the donor back to the site, which loads afresh. PayPal adds its own ids. */
+async function comeBack(what: 'approved' | 'cancelled', workRef = WORK_REF) {
+  cleanup();
+  window.history.replaceState(null, '', `/donate/basket/?paypal=${what}&donation=${workRef}&token=ORDER1&PayerID=PAYER1`);
+  return open();
+}
 async function approve() {
-  await act(async () => void (await paypal.at(-1)!.onApprove()));
-  await flush();
+  leave();
+  return comeBack('approved');
 }
 
 describe('placing the order (T-104)', () => {
@@ -164,7 +168,10 @@ describe('placing the order (T-104)', () => {
     const rows = screen.getAllByRole('term').map((t) => `${t.textContent}: ${t.nextSibling?.textContent}`);
     expect(rows).toEqual(['Zakat (server): £40.01', 'Your contribution to processing costs: £0.83', 'Total: £40.84']);
     expect(document.body.textContent).not.toMatch(/fee/i);
-    expect(await paypal[0].createOrder()).toBe('ORDER1');
+    leave();
+    fireEvent.click(button('Taking you to PayPal…'));
+    expect(left).toEqual([APPROVE_URL]);
+    expect(button('Taking you to PayPal…')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('without the contribution: says so to the server and shows no line for it', async () => {
@@ -237,6 +244,7 @@ describe('placing the order (T-104)', () => {
     ['PayPal hasn’t confirmed the order', [202, { ok: false, code: 'order-unknown', workRef: WORK_REF }], /We could not start your payment/, true],
     ['the site isn’t ready', [503, { ok: false, code: 'unavailable' }], /We could not start your payment/, true],
     ['an unreadable success', [200, { ok: true, workRef: 'free text', orderId: 'ORDER1', totals: TOTALS }], /We could not start your payment/, true],
+    ['an address that isn’t PayPal’s', [200, { ...PLACED, approveUrl: 'https://www.paypal.com.example.org/checkoutnow?token=ORDER1' }], /We could not start your payment/, true],
     ['a success without totals', [200, { ...PLACED, totals: {} }], /We could not start your payment/, true],
     ['the check expired', [403, { ok: false, code: 'verification' }], /The verification check expired/, true],
     ['PayPal refused the order', [502, { ok: false, code: 'unavailable' }], /We could not start that payment/, false],
@@ -253,7 +261,7 @@ describe('placing the order (T-104)', () => {
     const ids = orders().map((o) => o.body.submissionId);
     expect(ids).toHaveLength(2);
     expect(ids[1] === ids[0]).toBe(same);
-    expect(paypal).toHaveLength(0);
+    expect(left).toEqual([]);
   });
 
   it('details the server refuses are shown on their fields', async () => {
@@ -289,8 +297,7 @@ describe('paying (T-104)', () => {
     await toReview();
     expect(window.localStorage.getItem(APPROVED_KEY)).toBeNull();
     await approve();
-    await act(async () => void (await paypal[0].onApprove()));
-    await flush();
+    expect(window.location.search).toBe('');
     expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF }]);
     expect(heading('We’re checking your payment')).toHaveFocus();
     expect(screen.getByText('Please don’t pay again.')).toBeInTheDocument();
@@ -309,33 +316,60 @@ describe('paying (T-104)', () => {
     expect(document.body.textContent).not.toMatch(/receipt (has been|was) sent|have sent/i);
     expect(basket()).toEqual([]);
     expect(window.localStorage.getItem(APPROVED_KEY)).toBeNull();
-    // A late problem inside PayPal's script changes nothing.
-    act(() => paypal[0].onError());
-    act(() => paypal[0].onCancel());
-    expect(heading('Thank you. Your donation has been paid.')).toBeInTheDocument();
   });
 
   it('cancelled: the basket and the same order are kept, and it is announced each time', async () => {
     await toReview();
     for (let i = 0; i < 2; i++) {
-      heading('Check and pay').focus();
-      act(() => paypal[0].onCancel());
+      leave();
+      await comeBack('cancelled');
       expect(screen.getByText(/You cancelled the payment/).closest('div')).toHaveFocus();
+      expect(window.location.search).toBe('');
     }
     expect(basket()).toHaveLength(1);
     expect(captures()).toHaveLength(0);
     expect(orders()).toHaveLength(1);
-    expect(paypal).toHaveLength(1);
     await approve();
+    expect(left).toEqual([APPROVE_URL, APPROVE_URL, APPROVE_URL]);
     expect(heading(/^Thank you/)).toBeInTheDocument();
   });
 
-  it('a problem in PayPal’s script: nothing charged, and bank transfer offered', async () => {
+  it('back in another browser, which knows nothing about the order: the outcome is still found', async () => {
+    window.localStorage.clear();
+    await comeBack('approved');
+    expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF }]);
+    expect(heading(/^Thank you/)).toBeInTheDocument();
+  });
+
+  it('the trial site’s telemetry hears each step, with the work reference only (T-120)', async () => {
+    const report = vi.spyOn(telemetry, 'report');
     await toReview();
-    act(() => paypal[0].onError());
-    const notice = screen.getByText(/PayPal had a problem/);
-    expect(notice).toHaveTextContent('Nothing has been charged');
-    expect(within(notice).getByRole('link')).toHaveAttribute('href', expect.stringContaining('/bank-transfer'));
+    leave();
+    await comeBack('cancelled');
+    await approve();
+    expect(report.mock.calls).toEqual(['opened', 'cancelled', 'opened', 'approved'].map((step) => [`paypal-${step}`, { workRef: WORK_REF }]));
+  });
+
+  it('an address PayPal wasn’t given is ignored', async () => {
+    for (const query of ['?paypal=approved', '?paypal=approved&donation=free+text', `?paypal=paid&donation=${WORK_REF}`]) {
+      window.history.replaceState(null, '', query);
+      const { unmount } = await open();
+      expect(button()).toBeInTheDocument();
+      unmount();
+    }
+    expect(captures()).toHaveLength(0);
+  });
+
+  it('the page shown again as it was left, by the back button, starts afresh', async () => {
+    const reload = vi.mocked(pageLoad.reloadPage);
+    await toReview();
+    const show = (persisted: boolean) => act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+    show(true);
+    leave();
+    show(false);
+    expect(reload).not.toHaveBeenCalled();
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -343,17 +377,15 @@ describe('paying (T-104)', () => {
     [409, 'not-approved', /The payment was not completed\. Nothing has been charged/],
     [409, 'closed', /The payment was not completed\. Nothing has been charged/],
     [404, 'not-found', /Before you try again, please check your PayPal account/],
-  ])('%s %s: says so at the form with everything kept, and the next try is a new submission', async (status, code, message) => {
+  ])('%s %s: says so at the form with the basket kept, and the next try is a new submission', async (status, code, message) => {
     captureReplies = [[status, { ok: false, code }]];
     await toReview();
     await approve();
     expect(screen.getByText(message).closest('div')).toHaveFocus();
     expect(screen.queryAllByText(WORK_REF)).toHaveLength(code === 'not-found' ? 1 : 0);
-    act(() => paypal[0].onError()); // a late report from PayPal's script doesn't replace the outcome
-    expect(screen.getByText(message)).toBeInTheDocument();
-    expect(screen.getByLabelText('First name')).toHaveValue('Token-Alpha');
     expect(basket()).toHaveLength(1);
     expect(window.localStorage.getItem(APPROVED_KEY)).toBeNull();
+    for (const [label, value] of Object.entries(DETAILS)) type(label, value);
     await submit();
     expect(orders()[1].body.submissionId).not.toBe(orders()[0].body.submissionId);
   });
@@ -408,9 +440,8 @@ describe('paying (T-104)', () => {
 describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
   it('recovers the outcome from the reference alone, and offers no form meanwhile', async () => {
     captureReplies = [[202, { ok: false, code: 'pending' }]];
-    const { unmount } = await toReview();
-    await approve();
-    unmount();
+    await toReview();
+    (await approve()).unmount();
     const before = captures().length;
     captureReplies = [[202, { ok: false }], [200, { ok: true, status: 'captured' }]];
     await open();
@@ -452,7 +483,6 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     expect(heading('Check and pay')).toBeInTheDocument();
     expect(resumed()).toHaveTextContent('Nothing has been charged yet');
     expect(screen.getByText('£40.84')).toBeInTheDocument();
-    expect(await paypal.at(-1)!.createOrder()).toBe('ORDER1');
     expect(orders()).toHaveLength(1);
     await approve();
     expect(heading(/^Thank you/)).toBeInTheDocument();
@@ -461,11 +491,96 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     expect(window.localStorage.getItem(OPEN_ORDER_KEY)).toBeNull();
   });
 
+  it('left for PayPal and back with no word from it: PayPal is asked first; not approved means the same order is offered', async () => {
+    await toReview();
+    leave();
+    cleanup();
+    captureReplies = [[409, { ok: false, code: 'not-approved' }]];
+    await open();
+    expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF, lookFirst: true }]);
+    expect(heading('Check and pay')).toBeInTheDocument();
+    expect(resumed()).not.toBeNull();
+    expect([orders().length, window.localStorage.getItem(APPROVED_KEY)]).toEqual([1, null]);
+    // Asked once: a refresh now offers it straight away.
+    cleanup();
+    await open();
+    expect(captures()).toHaveLength(1);
+    await approve();
+    expect(left).toHaveLength(2);
+  });
+
+  it('left for PayPal, paid, and the tab closed before coming back: the next visit says it is paid, even with another basket', async () => {
+    await toReview();
+    leave();
+    cleanup();
+    seed([{ slug: 'fidya', amountPence: 700 }]);
+    captureReplies = ['lost', [200, { ok: true, status: 'captured' }]];
+    await open();
+    expect(screen.getByText(/We’re asking PayPal whether your donation was paid/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Nothing has been charged/);
+    await wait(ASK_AFTER_MS[1]);
+    expect(heading(/^Thank you/)).toBeInTheDocument();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('a browser that won’t keep the order: nothing is sent, and the donor is told (T-134)', async () => {
+    await open();
+    for (const [label, value] of Object.entries(DETAILS)) type(label, value);
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    await submit();
+    expect(screen.getByText(/isn’t letting this site save your place/)).toBeInTheDocument();
+    expect(orders()).toEqual([]);
+    refuse.mockRestore();
+    await submit();
+    expect(heading('Check and pay')).toBeInTheDocument();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it.each(['writing', 'silently', 'reading'])('storage lost once the order is made (%s): the donor is never sent to PayPal (T-134)', async (how) => {
+    await toReview();
+    const refuse =
+      how === 'reading'
+        ? vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+            throw new Error('refused');
+          })
+        : vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            if (how === 'writing') throw new Error('refused');
+          });
+    leave();
+    await flush();
+    expect(screen.getByText(/isn’t letting this site save your place/)).toBeInTheDocument();
+    expect(left).toEqual([]);
+    refuse.mockRestore();
+    leave();
+    expect(left).toEqual([APPROVE_URL]);
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('an order another tab has settled since: PayPal is asked, and the donor isn’t sent to pay it again (T-134)', async () => {
+    await toReview();
+    forgetOpenOrder(window.localStorage);
+    leave();
+    await flush();
+    expect(left).toEqual([]);
+    expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF, lookFirst: true }]);
+    expect(heading(/^Thank you/)).toBeInTheDocument();
+  });
+
+  it('a second tab never sends the donor to PayPal while the first is there: PayPal is asked first', async () => {
+    await toReview();
+    rememberOpenOrder(window.localStorage, { ...openOrder(window.localStorage, Date.now())!, left: true });
+    leave();
+    await flush();
+    expect(left).toEqual([]);
+    expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF, lookFirst: true }]);
+  });
+
   it('a second tab opened before approval shows the same order', async () => {
     await toReview();
     await open();
     expect(screen.getAllByRole('heading', { name: 'Check and pay' })).toHaveLength(2);
-    expect(await paypal[1].createOrder()).toBe(await paypal[0].createOrder());
     expect(orders()).toHaveLength(1);
   });
 
@@ -473,7 +588,7 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     const second = await open();
     fill();
     // The first tab's order, made meanwhile.
-    rememberOpenOrder(window.localStorage, { submissionId: crypto.randomUUID(), at: Date.now(), lines: [{ slug: 'zakat', amountPence: 4000 }], order: { workRef: WORK_REF, orderId: 'ORDER1', totals: TOTALS } });
+    rememberOpenOrder(window.localStorage, { submissionId: crypto.randomUUID(), at: Date.now(), lines: [{ slug: 'zakat', amountPence: 4000 }], order: { workRef: WORK_REF, orderId: 'ORDER1', approveUrl: APPROVE_URL, totals: TOTALS } });
     await submit();
     expect(orders()).toHaveLength(0);
     expect(heading('Check and pay')).toBeInTheDocument();
@@ -563,9 +678,12 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     expect(Object.keys(window.localStorage).sort()).toEqual([OPEN_ORDER_KEY, BASKET_KEY]);
     const kept = JSON.parse(window.localStorage.getItem(OPEN_ORDER_KEY)!) as Record<string, unknown>;
     expect(Object.keys(kept).sort()).toEqual(['at', 'lines', 'order', 'submissionId']);
-    await approve();
+    leave();
     clean();
     unmount();
+    const back = await comeBack('approved');
+    clean();
+    back.unmount();
     clean();
   });
 });
@@ -598,7 +716,7 @@ describe('the saved reference (checkoutClient)', () => {
     }
   });
 
-  it('a browser that refuses storage is no obstacle', () => {
+  it('a browser that refuses storage is never an error, and says it kept nothing', () => {
     const refuses = () => {
       throw new Error('refused');
     };
@@ -606,7 +724,8 @@ describe('the saved reference (checkoutClient)', () => {
       rememberApproved(store, WORK_REF, 1);
       forgetApproved(store);
       expect(approvedPayment(store, 1)).toBeNull();
-      rememberOpenOrder(store, { submissionId: crypto.randomUUID(), at: 1, lines: [], order: null });
+      expect(rememberOpenOrder(store, { submissionId: crypto.randomUUID(), at: 1, lines: [], order: null })).toBe(false);
+      expect(markLeft(store, WORK_REF, true, 1)).toBe('refused');
       forgetOpenOrder(store);
       expect(openOrder(store, 1)).toBeNull();
     }
@@ -614,7 +733,7 @@ describe('the saved reference (checkoutClient)', () => {
 
   it('an unpaid order lasts 6 hours, and anything else in its place is ignored', () => {
     const store = window.localStorage;
-    const good = { submissionId: crypto.randomUUID(), at: 1000, lines: [{ slug: 'zakat', amountPence: 4000 }], order: { workRef: WORK_REF, orderId: 'ORDER1', totals: { lines: TOTALS.lines, donationPence: 4001, contributionPence: 83, totalPence: 4084 } } };
+    const good = { submissionId: crypto.randomUUID(), at: 1000, lines: [{ slug: 'zakat', amountPence: 4000 }], order: { workRef: WORK_REF, orderId: 'ORDER1', approveUrl: APPROVE_URL, totals: { lines: TOTALS.lines, donationPence: 4001, contributionPence: 83, totalPence: 4084 } } };
     rememberOpenOrder(store, good);
     expect(openOrder(store, 1000)).toEqual(good);
     expect(openOrder(store, 1000 + OPEN_ORDER_FOR_MS - 1)).toEqual(good);
@@ -624,7 +743,7 @@ describe('the saved reference (checkoutClient)', () => {
       store.setItem(OPEN_ORDER_KEY, bad);
       expect(openOrder(store, 1000)).toBeNull();
     }
-    for (const order of ['x', { ...good.order, workRef: 'free text' }, { ...good.order, orderId: '<b>' }, { ...good.order, totals: {} }]) {
+    for (const order of ['x', { ...good.order, workRef: 'free text' }, { ...good.order, orderId: '<b>' }, { ...good.order, approveUrl: 'https://example.org/' }, { ...good.order, totals: {} }]) {
       store.setItem(OPEN_ORDER_KEY, JSON.stringify({ ...good, order }));
       expect(openOrder(store, 1000)).toEqual({ ...good, order: null });
     }
