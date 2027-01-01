@@ -1,7 +1,7 @@
 {
   "name": "Causes - Basic",
   "budget": {
-    "dailyAmount": 129,
+    "dailyAmount": 60,
     "currency": "USD"
   },
   "bidding": {
@@ -159,39 +159,6 @@
           "path1": "donate",
           "path2": "lillah",
           "url": "https://mercywelfaretrust.com/product/lillah"
-        }
-      ]
-    },
-    {
-      "name": "Ahlul Bayt Fund",
-      "keywords": [
-        { "text": "ahlul bayt fund", "match": "phrase" },
-        { "text": "donate to syed families", "match": "phrase" },
-        { "text": "help syed families", "match": "phrase" },
-        { "text": "syed families charity", "match": "phrase" },
-        { "text": "sadaat families charity", "match": "phrase" }
-      ],
-      "ads": [
-        {
-          "headlines": [
-            "Ahlul Bayt Fund",
-            "Support Syed Families",
-            "Donate to the Ahlul Bayt Fund",
-            "Mercy Welfare Trust",
-            "UK Registered Charity 1147907",
-            "Help Syed Families in Need",
-            "Choose Your Own Amount",
-            "Donate Online by PayPal"
-          ],
-          "descriptions": [
-            "Our dedicated fund supports Syed families in times of extreme hardship. Donate online.",
-            "Support Syed families through our dedicated Ahlul Bayt Fund. Donate online today.",
-            "Choose your own amount and give to the Ahlul Bayt Fund online with PayPal.",
-            "Mercy Welfare Trust is a UK registered charity. Support Syed families in need today."
-          ],
-          "path1": "donate",
-          "path2": "ahlul-bayt",
-          "url": "https://mercywelfaretrust.com/product/ahlul-bayth-fund"
         }
       ]
     }
