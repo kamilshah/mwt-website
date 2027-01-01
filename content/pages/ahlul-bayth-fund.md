@@ -6,17 +6,17 @@ names_real_people: true
 consent_ref: "Consent given via the CEO, April 2023 (record held by the CEO)"
 ---
 
-As Syed families cannot receive zakat or regular sadaqah, we’ve established a dedicated Ahlul Bayt Fund to support them in times of extreme hardship. This is a unique opportunity to honour and uplift the descendants of the Prophet ﷺ.
+As Syed families cannot receive Zakat or regular Sadaqah, we’ve established a dedicated Ahlul Bayt Fund to support them in times of extreme hardship. This is a unique opportunity to honour and uplift the descendants of the Prophet ﷺ.
 
-## OUR MISSION
+## Our mission
 
-The Messenger of Allah ﷺ said: “I advice you to be kind to my Ahlul-Bayt for verily I will dispute you about them on the day of Judgment, and whoever I dispute him shall enter the Fire.”
+The Messenger of Allah ﷺ said: “I advise you to be kind to my Ahlul-Bayt for verily I will dispute you about them on the day of Judgment, and whoever I dispute him shall enter the Fire.”
 
-## The family of the prophet Muhammad ﷺ
+## The family of the Prophet Muhammad ﷺ
 
-The Prophet Muhammad (Peace and blessings be upon him) placed great importance in respecting and loving the members of his household and their descendants. The ‘Ahlul Bayt’ are forbidden from receiving zakah or sadaqah. Many of them suffer financially but are still unable to receive any support as the majority of the donations that are raised by charities are from the zakat or sadaqa category which they are not eligible to receive. Kindly support this worthy cause by making a one-off donation or by setting up a monthly standing order with Mercy Welfare Trust. Please ensure to reference the standing order as “Ahlul Bayt Fund”.
+The Prophet Muhammad ﷺ placed great importance on respecting and loving the members of his household and their descendants. The ‘Ahlul Bayt’ are forbidden from receiving zakah or sadaqah. Many of them suffer financially but are still unable to receive any support as the majority of the donations that are raised by charities are from the Zakat or Sadaqah category, which they are not eligible to receive. Kindly support this worthy cause by making a one-off donation or by setting up a monthly standing order with Mercy Welfare Trust. Please reference the standing order as “Ahlul Bayt Fund”.
 
-Mercy Welfare Trust has launched the Ahlul Bayt Fund to provide gifts to the descendants of the Prophet ﷺ by allocating funds for the Ahlul Bayt. Members of the Ahlul Bayt have been identified in many developing countries such as Pakistan, India and Algeria who will be provided with monthly support. This is an act of great virtue and something we are confident will be a means of drawing us closer to the Prophet ﷺ in this world and in the hereafter.
+Mercy Welfare Trust has launched the Ahlul Bayt Fund to provide gifts to the descendants of the Prophet ﷺ by allocating funds for the Ahlul Bayt. Members of the Ahlul Bayt have been identified in many developing countries, such as Pakistan, India and Algeria, and will be provided with monthly support. This is an act of great virtue and something we are confident will be a means of drawing us closer to the Prophet ﷺ in this world and in the hereafter.
 
 ## Support Syed Mateen Hussain Shah and His Mother
 

@@ -29,8 +29,8 @@ Legacy WordPress issues to keep out of the new app: the new site never links to,
 | `/product/ramadan-2026` | redirect 308 | `/product/ramadan-2027` | | |
 | `/bank-transfer` | keep | `/bank-transfer` (app page) | old wording; bank details published (constitution decision 2026-12-01) | Treasurer |
 | `/our-projects` | keep | `/our-projects` (app page) | lists every fund except Zakat and Sadaqah (old "Projects" category) | CEO |
-| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | keep | same URL (content pages) | old wording verbatim, formatting only, with the §4 nisab and Fidyah corrections | scholarly reviewer (PR approval) |
-| `/ahlul-bayth-fund` | keep | same URL (content page) | old wording verbatim; names four beneficiaries, so it is published with their consent reference (R6); consent recorded and publication authorised (owner, 2026-12-06) | CEO |
+| `/zakat`, `/sadaqah`, `/fidiyah`, `/kaffarah`, `/lillah` | keep | same URL (content pages) | old wording verbatim, formatting only, with the §4 nisab and Fidyah corrections and the §5d language corrections | scholarly reviewer (PR approval) |
+| `/ahlul-bayth-fund` | keep | same URL (content page) | old wording verbatim, with the §5d language corrections; names four beneficiaries, so it is published with their consent reference (R6); consent recorded and publication authorised (owner, 2026-12-06) | CEO |
 | `/product-category/projects`, `/product-category/donation` | redirect 308 | `/our-projects`, `/donate` | | |
 
 ## 3. Page content template (repeat per page)
@@ -93,6 +93,20 @@ Approved row by row in the "Website copy suggestions for approval" review; owner
 | Ramadan 2027 appeal (T-130) | The 2026 campaign wording supplied by the owner (2026-12-31), moved to 2027, in `content/funds/ramadan-2027.md`. Left out until confirmed: the price of a parcel, the family size, the appeal dates, the Hadith (scholar), and the claims about inflation, lives saved and the number of people helped. |
 | Housing Project | Summary: Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there. Description in `content/funds/housing-project.md`. |
 | Photo captions | Orphans: A family we support in Layyah, Punjab · Another family we support in Layyah · A young person we support in Layyah. Ramadan 2027: Handing out support at our Ramadan 2025 distribution in Layyah · A young boy at our Ramadan 2025 distribution. |
+
+## 5d. Language corrections to the giving guides (T-118)
+Spelling, capitals and grammar only. No figure or eligibility rule changes. One spelling in a quotation changes: "advice" to "advise" in the Hadith on the Ahlul Bayt guide (approved by the owner, 2026-12-31). They take effect when the owner merges them, after the scholarly review in §2.
+
+| Page | Correction |
+|---|---|
+| Ahlul Bayt guide | "great importance on"; "Prophet", "Zakat" and "Sadaqah" capitalised; ﷺ in place of the written-out honorific (CEO decision, 2026-12-02); "Please reference"; heading "Our mission"; the sentence on where families have been identified no longer reads as if the countries receive the support |
+| Fidyah guide | "fulfil", "nutritious"; colon removed from the end of a heading |
+| Lillah guide | "programme" |
+| Ahlul Bayt Fund page | the same sentence on where families have been identified (approved by the owner, 2026-12-31) |
+
+**Flagged for the scholarly reviewer (constitution R5):**
+- The Hadith on the Ahlul Bayt guide has no source reference, so its wording, including the corrected spelling, and its source need checking.
+- "The ‘Ahlul Bayt’ are forbidden from receiving zakah or sadaqah" states a ruling, so it is not changed: its spelling and capitals are as on the old site.
 
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 

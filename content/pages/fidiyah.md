@@ -4,7 +4,7 @@ description: "What Fidyah is, who should give it and how much: £7 per day, or �
 published: true
 ---
 
-Fidyah is a form of compensatory charity in Islam, given when a person is unable to fast during Ramadan due to a valid reason and is unable to make up the missed fasts later, even after Ramadan. It is a merciful provision from Allah (SWT) that ensures individuals who cannot fast due to permanent or long-term conditions can still fulfill their religious obligation through charitable means.
+Fidyah is a form of compensatory charity in Islam, given when a person is unable to fast during Ramadan due to a valid reason and is unable to make up the missed fasts later, even after Ramadan. It is a merciful provision from Allah (SWT) that ensures individuals who cannot fast due to permanent or long-term conditions can still fulfil their religious obligation through charitable means.
 
 ## Who Is Eligible to Give Fidyah?
 
@@ -25,13 +25,13 @@ For example:
 
 The Fidyah payment involves feeding a poor or needy person two meals per missed fast. This is intended to ensure that even when a person is physically unable to fast, they can still support someone in need and earn reward through a form of worship.
 
-The current Fidyah rate is typically £7 per day, though it may vary slightly each year depending on the cost of staple food items in local markets. This amount covers two simple, nutritional meals for one person.
+The current Fidyah rate is typically £7 per day, though it may vary slightly each year depending on the cost of staple food items in local markets. This amount covers two simple, nutritious meals for one person.
 
 So, for example, if a person misses all 30 days of fasting in Ramadan due to a long-term illness and cannot make them up later, their total Fidyah would be: £7 x 30 days = £210
 
 This amount can be paid as a lump sum or distributed throughout the month.
 
-## The Wisdom Behind Fidyah:
+## The Wisdom Behind Fidyah
 
 Fidyah reflects the compassionate and inclusive nature of Islam, which takes into account the diverse circumstances and challenges people may face. The obligation to fast is not intended to cause harm or hardship; Allah (SWT) says in the Qur’an:
 

@@ -81,6 +81,14 @@ describe('giving guides migrated from the old site (specs/02)', () => {
     assert.ok(read('kaffarah').includes('(Qur’an 2:160)'));
     assert.ok(read('lillah').includes('(Sahih Muslim)'));
   });
+  it('keep the T-118 language corrections (Hadith spelling approved by the owner, 2026-12-31)', () => {
+    const guides = ['ahlul-bayth-fund', 'fidiyah', 'lillah'].map(read).join('\n');
+    assert.doesNotMatch(guides, /fulfill|nutritional meals|scholarship program |the prophet Muhammad|importance in respecting|ensure to reference|I advice/);
+    assert.ok(guides.includes('“I advise you to be kind to my Ahlul-Bayt for verily'));
+    const identified = 'have been identified in many developing countries, such as Pakistan, India and Algeria, and will be provided';
+    assert.ok(guides.includes(identified));
+    assert.ok(readFileSync('content/funds/ahlul-bayth-fund.md', 'utf8').includes(identified));
+  });
   it('publish the Ahlul Bayt page (named beneficiaries) only with a consent reference (CEO, 2026-12-02)', () => {
     const page = read('ahlul-bayth-fund');
     assert.match(page, /^names_real_people: true$/m);

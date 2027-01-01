@@ -30,7 +30,7 @@ Examples of Sadaqah Jariyah include:
 - Donating towards the construction of a mosque or school
 - Funding a water well in a drought-stricken area
 - Distributing Islamic books or Qur’ans
-- Supporting a scholarship program for Islamic learning
+- Supporting a scholarship programme for Islamic learning
 - Planting a tree that provides fruit or shade
 
 When someone benefits from these acts—even years later—the donor continues to receive rewards in their grave and beyond. It is an investment in the Hereafter, and a way to leave a legacy that lives on through good deeds.
