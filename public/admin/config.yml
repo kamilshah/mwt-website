@@ -168,6 +168,11 @@ collections:
             name: caption
             widget: string
             hint: Shown under the photo.
+          - label: Beside section
+            name: section
+            widget: string
+            required: false
+            hint: Optional. A heading in the description, e.g. "Thank you". The photo then sits left of that section instead of under "Your donations at work".
           - label: Published
             name: published
             widget: boolean

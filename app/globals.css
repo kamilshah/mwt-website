@@ -1454,6 +1454,30 @@ select[aria-invalid='true'] {
   }
 }
 
+/* A photo to the left of one section of the description (T-130); above it on phones */
+.fund-copy__split {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  margin-top: var(--space-6);
+}
+
+.fund-copy__split figure {
+  margin: 0;
+}
+
+.fund-copy__split h2 {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .fund-copy__split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
 /* Editor-managed content pages and giving guides */
 .content-page {
   max-width: 760px;
@@ -1529,7 +1553,8 @@ select[aria-invalid='true'] {
   object-fit: cover;
 }
 
-.fund-gallery figcaption {
+.fund-gallery figcaption,
+.fund-copy__split figcaption {
   margin-top: var(--space-2);
   font-size: 0.9rem;
   color: var(--color-text-muted);

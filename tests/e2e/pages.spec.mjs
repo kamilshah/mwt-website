@@ -21,7 +21,7 @@ const bannerPhoto = (f) =>
 /** Photos a fund page's gallery shows: published, not the banner photo, at most three (specs/07). */
 const shownGallery = (slug) => {
   const f = data.funds.find((x) => x.slug === slug);
-  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== bannerPhoto(f)?.src).slice(0, 3);
+  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== bannerPhoto(f)?.src).slice(0, 3).filter((g) => !g.section);
 };
 const variant = (src) => src.replace(/^\/images\//, '/img/').replace(/\.(jpe?g|png|webp)$/i, '');
 // Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
@@ -506,6 +506,17 @@ test.describe('fund descriptions (content/funds)', () => {
     await expect(link).toBeInViewport();
     await link.click();
     await expect(page).toHaveURL(/\/product\/ramadan-2027\/$/);
+  });
+
+  test('the Ramadan 2027 photo sits left of the thank you text, above it on phones (T-130)', async ({ page, isMobile }) => {
+    await page.goto('/product/ramadan-2027/');
+    const split = page.locator('.fund-copy__split');
+    await expect(split.getByRole('heading', { name: 'Thank you' })).toBeVisible();
+    await expect(split.locator('figcaption')).toHaveText('A young boy at our Ramadan 2025 distribution');
+    const photo = await split.getByRole('img').boundingBox();
+    const text = await split.getByRole('heading', { name: 'Thank you' }).boundingBox();
+    if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(text.y);
+    else expect(photo.x + photo.width).toBeLessThanOrEqual(text.x);
   });
 
   test('Ramadan 2027 lists the food parcel contents', async ({ page }) => {

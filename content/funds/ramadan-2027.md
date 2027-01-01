@@ -18,6 +18,7 @@ gallery:
   - src: /images/projects/ramadan-distribution-layyah-2025-2.jpg
     alt: A young boy in a cream kurta standing in a large patterned tent
     caption: A young boy at our Ramadan 2025 distribution
+    section: Thank you
     focus: 50% 18%
     source: Supplied by the charity (2026-12-02); metadata removed
     showsPeople: true
