@@ -21,12 +21,29 @@ const FEATURED = ['madinah-project', 'ramadan-2027', 'ahlul-bayth-fund'];
 
 export default function HomePage() {
   const videos = homeVideos();
+  // The current seasonal appeal (T-130): its name and summary come from the fund, so next season's appeal replaces it.
+  const appeal = FUNDS.find((f) => f.availability === 'seasonal' && f.summary);
   const featured = FEATURED.map((slug) => PROJECT_FUNDS.find((f) => f.slug === slug)).filter((f) => f?.summary);
   // No picture appears twice on the page: recent work skips the banner and featured-card photos.
   const recent = recentWork([SITE_PHOTOS.homeHero.src, ...featured.flatMap((f) => (f?.image ? [f.image.src] : []))]);
 
   return (
     <main id="main" className="site-main site-main--flush">
+      {appeal ? (
+        <section className="appeal-banner" aria-label={`${appeal.name} appeal`}>
+          <div className="container appeal-banner__inner">
+            <Illustration name={fundIllustration(appeal.slug)} className="appeal-banner__art" />
+            <div className="appeal-banner__text">
+              <p className="appeal-banner__title">{appeal.name} appeal</p>
+              <p>{appeal.summary}</p>
+            </div>
+            <Link href={fundPath(appeal.slug)} className="button button--large">
+              Support the appeal
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
       <section className="home-hero" aria-labelledby="home-heading">
         <div className="container home-hero__inner">
           <div className="home-hero__photo">
