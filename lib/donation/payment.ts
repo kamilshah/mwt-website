@@ -126,7 +126,9 @@ async function settleHeld(item: WorkItem, orderId: string, input: SettleInput): 
     const order = await paypal.getOrder(orderId);
     // No capture was ever asked for, so an order PayPal no longer has was never paid (as in functions/api/donate/run.ts).
     if (!order.ok) return order.notFound ? 'not-approved' : 'pending';
-    if (paypal.assess(order.value, expected).outcome === 'not-approved') return 'not-approved';
+    // Only an order that matches and is approved goes on to a capture. One already paid is recorded, and anything else takes nothing.
+    const settled = await apply(paypal.assess(order.value, expected), 'capture');
+    if (settled !== null) return settled;
   }
 
   // Capture: record the intent first, so a crash or timeout leaves a state that is reconciled, never repeated blindly.

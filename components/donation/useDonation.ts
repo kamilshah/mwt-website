@@ -8,6 +8,7 @@
 //   or a second tab asks for its outcome instead of offering another payment;
 // - the donor pays on PayPal's page in this tab and comes back (T-134). One who is back without PayPal saying how it ended (the
 //   back button, a closed tab) may have paid, so PayPal is asked before the order is offered again;
+// - so nobody is sent to PayPal unless this browser has kept the order: without it, a donor who had paid would be offered the form;
 // - an unclear outcome is always "checking".
 import { useEffect, useRef, useState } from 'react';
 import { loadBasket } from '@/lib/donation/basket';
@@ -31,7 +32,7 @@ import { type PayPalReturn, readReturn } from '@/lib/donation/paypalReturn';
 import { report } from '@/lib/telemetry/browser';
 
 /** Why the donor is back at the form, or still at the PayPal step. */
-export type NoticeKind = 'verify-again' | 'unavailable' | 'renew' | 'basket' | 'cancelled' | 'declined' | 'not-completed' | 'not-found' | 'resumed';
+export type NoticeKind = 'verify-again' | 'unavailable' | 'renew' | 'basket' | 'cancelled' | 'declined' | 'not-completed' | 'not-found' | 'resumed' | 'not-kept';
 /** A new object each time, so the same message twice is announced twice. */
 export type Notice = { kind: NoticeKind };
 
@@ -129,7 +130,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
         markLeft(storage(), step.workRef, false, Date.now());
         const unpaid = begin(online, funds, null);
         submission.current = unpaid.submission;
-        setNotice(unpaid.notice);
+        setNotice(unpaid.notice ?? { kind: 'not-completed' });
         return setStep(unpaid.step);
       }
       forgetApproved(storage());
@@ -172,9 +173,6 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
       }
     }
 
-    inFlight.current = true;
-    setSending(true);
-    setNotice(null);
     const answers = JSON.stringify(payload);
     const { answers: before, id: known } = submission.current;
     // An id from before a refresh is used again: the server gives back its order, or refuses changed details.
@@ -182,7 +180,10 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     submission.current = { answers, id };
     // Remembered before it is sent, because the server may make the order and this page never hear of it.
     const record = { submissionId: id, at: open?.submissionId === id ? open.at : Date.now(), lines: payload.lines, order: null };
-    rememberOpenOrder(storage(), record);
+    if (!rememberOpenOrder(storage(), record)) return setNotice({ kind: 'not-kept' });
+    inFlight.current = true;
+    setSending(true);
+    setNotice(null);
     const result = await placeOrder(id, payload, token);
     inFlight.current = false;
     if (result.outcome === 'unavailable') report('order-unavailable');
@@ -221,9 +222,12 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
       const waiting = approvedPayment(storage(), Date.now());
       if (waiting) return check(waiting, null);
       if (openOrder(storage(), Date.now())?.left) return check(order.workRef, order, true);
+      const noted = markLeft(storage(), order.workRef, true, Date.now());
+      if (noted === 'refused') return setNotice({ kind: 'not-kept' });
+      // Settled, replaced or out of date since this page showed it: another tab may have paid it.
+      if (noted === 'gone') return check(order.workRef, order, true);
       setNotice(null);
       setLeaving(true);
-      markLeft(storage(), order.workRef, true, Date.now());
       report('paypal-opened', { workRef: order.workRef });
       goTo(order.approveUrl);
     },

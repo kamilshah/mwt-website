@@ -161,13 +161,15 @@ export function openOrder(store: Store | null, now: number): OpenOrder | null {
   }
 }
 
-/** A browser that refuses storage still works until a refresh. */
-export function rememberOpenOrder(store: Store | null, open: OpenOrder): void {
+/** Saves it and reads it back. False: this browser didn't keep it, so the donor must not be sent to PayPal. */
+export function rememberOpenOrder(store: Store | null, open: OpenOrder): boolean {
   const lines = open.lines.map(({ slug, amountPence }) => ({ slug, amountPence }));
+  const text = JSON.stringify({ ...open, lines });
   try {
-    store?.setItem(OPEN_ORDER_KEY, JSON.stringify({ ...open, lines }));
+    store?.setItem(OPEN_ORDER_KEY, text);
+    return store?.getItem(OPEN_ORDER_KEY) === text;
   } catch {
-    // Nothing to do: the page still holds the order.
+    return false;
   }
 }
 
@@ -179,11 +181,21 @@ export function forgetOpenOrder(store: Store | null): void {
   }
 }
 
-/** Notes that the donor is leaving for PayPal's page with this order, or is back without having paid. */
-export function markLeft(store: Store | null, workRef: string, left: boolean, now: number): void {
+/**
+ * Notes that the donor is leaving for PayPal's page with this order, or is back without having paid.
+ * `refused`: the browser didn't keep the note. `gone`: this is no longer the order it remembers (settled, replaced or too old).
+ */
+export function markLeft(store: Store | null, workRef: string, left: boolean, now: number): 'noted' | 'refused' | 'gone' {
+  try {
+    if (!store) return 'refused';
+    store.getItem(OPEN_ORDER_KEY);
+  } catch {
+    return 'refused';
+  }
   const open = openOrder(store, now);
-  if (!open?.order || open.order.workRef !== workRef) return;
-  rememberOpenOrder(store, { submissionId: open.submissionId, at: open.at, lines: open.lines, order: open.order, ...(left && { left: true as const }) });
+  if (!open?.order || open.order.workRef !== workRef) return 'gone';
+  const noted = rememberOpenOrder(store, { submissionId: open.submissionId, at: open.at, lines: open.lines, order: open.order, ...(left && { left: true as const }) });
+  return noted ? 'noted' : 'refused';
 }
 
 /** The same funds and amounts, in any order. */

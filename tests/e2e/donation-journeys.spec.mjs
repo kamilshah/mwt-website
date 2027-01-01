@@ -257,6 +257,56 @@ test.describe('safety', () => {
     await j.expectSettled({ lines: 1 });
   });
 
+  test('paid on PayPal’s page, then the back button: the payment is found, and no second order is made', async ({ page }) => {
+    const j = await startJourney(page);
+    await j.ready();
+    await j.toReview();
+    await j.atPayPal('approve and stay');
+    await expect(page).toHaveTitle('Approved');
+    expect(await j.notifyApproved()).toBe(200);
+    await page.goBack();
+    await j.expectPaid();
+    expect([j.orders().length, j.w.pp.captureCalls().length]).toEqual([1, 1]);
+    await j.work(2);
+    await j.expectSettled({ lines: 1 });
+  });
+
+  for (const how of ['write', 'access'])
+    test(`browser storage refused (${how}): the donor is told, and isn’t sent to PayPal`, async ({ page }) => {
+      const j = await startJourney(page);
+      const refuse = () =>
+        page.evaluate((what) => {
+          const fail = () => {
+            throw new DOMException('refused', 'SecurityError');
+          };
+          if (what === 'access') return void Object.defineProperty(window, 'localStorage', { configurable: true, get: fail });
+          Storage.prototype.setItem = fail;
+        }, how);
+      await j.ready();
+      await refuse();
+      await j.press('Continue to payment');
+      await expect(j.notice('not-kept')).toBeFocused();
+      expect(j.asked.filter((a) => a.name === 'order')).toEqual([]);
+
+      // Refused only once the order is made.
+      await page.reload();
+      await j.fillForm();
+      await j.toReview();
+      await refuse();
+      await j.press('Continue to PayPal');
+      await expect(j.notice('not-kept')).toBeFocused();
+      await expect(page).toHaveURL(`${SITE}/donate/basket/`);
+      expect(j.charges()).toEqual([]);
+
+      // A later visit, with storage working again, goes on with the same order.
+      await page.reload();
+      await j.atPayPal('approve');
+      await j.expectPaid();
+      expect(j.orders().length).toBe(1);
+      await j.work(2);
+      await j.expectSettled({ lines: 1 });
+    });
+
   test('a changed total, amount, fund or currency is refused, and nothing is created', async ({ page }) => {
     const j = await startJourney(page);
     await j.ready();

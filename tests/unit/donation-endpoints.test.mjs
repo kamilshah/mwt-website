@@ -702,6 +702,44 @@ describe('POST /api/donate/capture, looking first (T-134)', () => {
     assert.equal((await w.capture({ workRef, lookFirst: true })).status, 409);
     assert.deepEqual(await w.ledger.get(workRef), before);
   });
+
+  it('takes a payment only for an order that matches and is approved; one already paid is recorded without another capture (T-134)', async () => {
+    /** One donation the donor has approved, with PayPal's answer about its order changed. */
+    const ask = async (change) => {
+      const w = world();
+      const { workRef, orderId } = await w.approvedOrder();
+      const before = await w.ledger.get(workRef);
+      const altered = async (url, init) => {
+        const res = await w.deps.fetch(url, init);
+        return init.method === 'GET' ? new Response(JSON.stringify(change(await res.json(), workRef)), { status: 200 }) : res;
+      };
+      const { result } = await captureLogs(() => handleCapture(post('/api/donate/capture', { workRef, lookFirst: true }), ENV, { ...w.deps, fetch: altered }));
+      return { status: result.status, item: await w.ledger.get(workRef), before, captures: w.pp.captureCalls().length };
+    };
+    const unit = (o, extra) => ({ ...o, purchase_units: [{ ...o.purchase_units[0], ...extra }] });
+    const captured = (o, workRef, status, value = '35.70') =>
+      unit({ ...o, status: 'COMPLETED' }, { payments: { captures: [{ id: 'CAPTURE0000000001', status, amount: { currency_code: 'GBP', value }, custom_id: workRef }] } });
+    const refused = {
+      'another order': [502, (o) => ({ ...o, id: 'ORDER-OTHER' })],
+      'two purchase units': [502, (o) => ({ ...o, purchase_units: [o.purchase_units[0], o.purchase_units[0]] })],
+      'another donation': [502, (o) => unit(o, { custom_id: 'DW-ffffffffffffffff' })],
+      'another amount': [502, (o, ref) => captured(o, ref, 'COMPLETED', '1.00')],
+      'no purchase unit': [202, (o) => ({ ...o, purchase_units: [] })],
+      'an unknown status': [202, (o) => ({ ...o, status: 'SYNTHETIC' })],
+      'a pending capture': [202, (o, ref) => captured(o, ref, 'PENDING')],
+    };
+    for (const [name, [status, change]] of Object.entries(refused)) {
+      const got = await ask(change);
+      assert.deepEqual([got.status, got.captures], [status, 0], name);
+      assert.deepEqual(got.item, got.before, name);
+    }
+    const voided = await ask((o) => ({ ...o, status: 'VOIDED' }));
+    assert.deepEqual([voided.status, voided.captures, voided.item.payment.state], [402, 0, 'failed']);
+    const paid = await ask((o, ref) => captured(o, ref, 'COMPLETED'));
+    assert.deepEqual([paid.status, paid.captures, paid.item.payment.state], [200, 0, 'captured']);
+    const approved = await ask((o) => o);
+    assert.deepEqual([approved.status, approved.captures, approved.item.payment.state], [200, 1, 'captured']);
+  });
 });
 
 describe('POST /api/donate/webhook', () => {

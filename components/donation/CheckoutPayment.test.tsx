@@ -9,6 +9,7 @@ import {
   completePayment,
   forgetApproved,
   forgetOpenOrder,
+  markLeft,
   openOrder,
   placeOrder,
   rememberApproved,
@@ -518,6 +519,51 @@ describe('after a refresh, a closed tab or in a second tab (T-104)', () => {
     expect(orders()).toHaveLength(1);
   });
 
+  it('a browser that won’t keep the order: nothing is sent, and the donor is told (T-134)', async () => {
+    await open();
+    for (const [label, value] of Object.entries(DETAILS)) type(label, value);
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    await submit();
+    expect(screen.getByText(/isn’t letting this site save your place/)).toBeInTheDocument();
+    expect(orders()).toEqual([]);
+    refuse.mockRestore();
+    await submit();
+    expect(heading('Check and pay')).toBeInTheDocument();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it.each(['writing', 'silently', 'reading'])('storage lost once the order is made (%s): the donor is never sent to PayPal (T-134)', async (how) => {
+    await toReview();
+    const refuse =
+      how === 'reading'
+        ? vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+            throw new Error('refused');
+          })
+        : vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            if (how === 'writing') throw new Error('refused');
+          });
+    leave();
+    await flush();
+    expect(screen.getByText(/isn’t letting this site save your place/)).toBeInTheDocument();
+    expect(left).toEqual([]);
+    refuse.mockRestore();
+    leave();
+    expect(left).toEqual([APPROVE_URL]);
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('an order another tab has settled since: PayPal is asked, and the donor isn’t sent to pay it again (T-134)', async () => {
+    await toReview();
+    forgetOpenOrder(window.localStorage);
+    leave();
+    await flush();
+    expect(left).toEqual([]);
+    expect(captures().map((c) => c.body)).toEqual([{ workRef: WORK_REF, lookFirst: true }]);
+    expect(heading(/^Thank you/)).toBeInTheDocument();
+  });
+
   it('a second tab never sends the donor to PayPal while the first is there: PayPal is asked first', async () => {
     await toReview();
     rememberOpenOrder(window.localStorage, { ...openOrder(window.localStorage, Date.now())!, left: true });
@@ -666,7 +712,7 @@ describe('the saved reference (checkoutClient)', () => {
     }
   });
 
-  it('a browser that refuses storage is no obstacle', () => {
+  it('a browser that refuses storage is never an error, and says it kept nothing', () => {
     const refuses = () => {
       throw new Error('refused');
     };
@@ -674,7 +720,8 @@ describe('the saved reference (checkoutClient)', () => {
       rememberApproved(store, WORK_REF, 1);
       forgetApproved(store);
       expect(approvedPayment(store, 1)).toBeNull();
-      rememberOpenOrder(store, { submissionId: crypto.randomUUID(), at: 1, lines: [], order: null });
+      expect(rememberOpenOrder(store, { submissionId: crypto.randomUUID(), at: 1, lines: [], order: null })).toBe(false);
+      expect(markLeft(store, WORK_REF, true, 1)).toBe('refused');
       forgetOpenOrder(store);
       expect(openOrder(store, 1)).toBeNull();
     }

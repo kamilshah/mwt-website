@@ -32,6 +32,12 @@ const NOTICES: Record<NoticeKind, ReactNode> = {
   basket: 'There is a problem with your basket. Nothing has been charged. Please check each amount, then try again.',
   cancelled: 'You cancelled the payment. Nothing has been charged and your basket is still here. You can pay below when you are ready.',
   declined: <>PayPal did not accept the payment. Nothing has been charged. Your basket is still here. To try again with another card or account, please enter your details again, or {BANK}.</>,
+  'not-kept': (
+    <>
+      Your browser isn’t letting this site save your place, so we can’t safely send you to PayPal. Nothing has been charged. Please allow this site to save data in your browser, or use another
+      browser, then try again. You can also {BANK}. For help, email <ContactLink />.
+    </>
+  ),
   'not-completed': 'The payment was not completed. Nothing has been charged. Your basket is still here if you would like to try again.',
   'not-found': (
     <>
