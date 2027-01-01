@@ -7,8 +7,9 @@
 //                         └──────return──► draft ◄──return── approved
 //
 // - Human-written revisions need one authorised approver, who may also be the author.
-// - A revision with any AI-written text needs independent review: the approver must not be the person who asked
-//   for the AI text or who last edited the revision, and it can't be submitted until every claim flag is resolved.
+// - A revision with any AI-written text can't be submitted until every claim flag is resolved. It also needs
+//   independent review (the approver must not be the person who asked for the AI text or who last edited it),
+//   unless the charity's policy turns that off for ordinary pages (constitution §5, 2027-01-01).
 // - Protected content (for example religious guidance) is approved only by its named reviewer role, and AI may
 //   never draft or change it.
 // - AI is never an actor: it can't submit, approve, publish, return or archive anything.
@@ -38,6 +39,8 @@ export type Revision = {
 export type Policy = {
   readonly editorRoles: readonly string[];
   readonly publisherRoles: readonly string[];
+  /** True only if the charity lets a publisher approve AI text they asked for or last edited. Absent means no. */
+  readonly aiSelfApproval?: boolean;
 };
 
 export type Decision = { readonly allowed: true } | { readonly allowed: false; readonly reason: string };
@@ -87,7 +90,8 @@ export function decide(action: Action, revision: Revision, actor: Actor, policy:
       if (revision.protectedReviewer !== undefined) {
         if (!actor.roles.includes(revision.protectedReviewer)) return deny(`protected content needs the ${revision.protectedReviewer} role`);
       } else if (!hasAny(actor, policy.publisherRoles)) return deny('you need a publisher role');
-      if (aiAssisted && (actor.id === revision.aiRequestedBy || actor.id === revision.lastEditedBy)) {
+      // Protected content keeps independent review whatever the policy says.
+      if (aiAssisted && !(policy.aiSelfApproval === true && revision.protectedReviewer === undefined) && (actor.id === revision.aiRequestedBy || actor.id === revision.lastEditedBy)) {
         return deny('AI-assisted text needs review by someone who did not request or last edit it');
       }
       return ALLOWED;

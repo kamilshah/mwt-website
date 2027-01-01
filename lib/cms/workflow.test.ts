@@ -59,6 +59,28 @@ describe('AI-assisted revisions', () => {
   });
 });
 
+describe('a policy that lets the author approve AI text (REQ-CMS-001, constitution §5 2027-01-01)', () => {
+  const own = { editorRoles: ['editor'], publisherRoles: ['publisher', 'editor'], aiSelfApproval: true };
+  const mine = (patch: Partial<Revision> = {}) => rev({ status: 'in_review', aiRequestedBy: 'u-editor', ...patch });
+
+  it('lets the editor who asked for an ordinary page approve and publish it', () => {
+    expect(allowed('approve', mine(), editor, own)).toBe(true);
+    expect(allowed('publish', mine({ status: 'approved' }), editor, own)).toBe(true);
+  });
+
+  it('still needs claims resolved, a role and a person', () => {
+    expect(allowed('submit', mine({ status: 'draft', claimsResolved: false }), editor, own)).toBe(false);
+    expect(allowed('approve', mine(), person('u-x', 'viewer'), own)).toBe(false);
+    expect(allowed('approve', mine(), ai, own)).toBe(false);
+  });
+
+  it('never applies to protected content', () => {
+    const locked = mine({ protectedReviewer: 'faith-reviewer', aiRequestedBy: 'u-rev' });
+    expect(allowed('approve', locked, editor, own)).toBe(false);
+    expect(allowed('approve', locked, reviewer, own)).toBe(false);
+  });
+});
+
 describe('protected content', () => {
   const locked = (patch: Partial<Revision> = {}) => rev({ status: 'in_review', protectedReviewer: 'faith-reviewer', ...patch });
 

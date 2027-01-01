@@ -2,6 +2,8 @@
 
 **Status: paused (owner decision Q-8, 5 December 2026; [charity-platform gap assessment §7.1](https://github.com/kamilshah/charity-platform/blob/main/docs/architecture/PLATFORM-GAP-ASSESSMENT.md)).** **Don't create the R2 bucket, D1 databases or Cloudflare Access application below.** The separate CMS infrastructure for MWT (T-063 to T-067) is paused. MWT keeps editing through pull requests, with AI drafts and human approval (`specs/11`, Q-8 note below the task list). This page is kept as history and for the platform's Website Module.
 
+**Update, 1 January 2027:** a smaller page maker (T-128) is decided, with Claude as its AI provider (`specs/constitution.md` §5). Don't follow the steps below for it: its setup will be written when it is built.
+
 The decisions below were made earlier the same day. Q-8 supersedes the approval of the Cloudflare resources; the AI provider, licence and roles decisions are unaffected.
 
 ## 1. Decisions (owner, 2026-12-05)
