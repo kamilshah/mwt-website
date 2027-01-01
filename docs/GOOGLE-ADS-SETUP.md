@@ -189,14 +189,14 @@ If keyless sign-in turns out not to work with Google Ads, stop and record it on 
 - **Moving to a newer API version:** Google retires each version after a while ([sunset dates](https://developers.google.com/google-ads/api/docs/sunset-dates)). The version is set once, as `API_VERSION` in `scripts/lib/ads-client.mjs`. Change it in its own pull request and repeat §6 step 1.
 
 ## 8. Creating a campaign (owner)
-1. **Before the live account:** a check of the same file has passed there, and the Owner's approval of the exact file for the live account is recorded on #260. Approval for a test run doesn't cover it. The test account needs neither.
+1. **Before the live account:** the Owner's approval of the exact file for the live account is recorded on #260. Approval for a test run doesn't cover it. The test account doesn't need it. A separate check run is not needed, because every create run checks first (Owner, 1 January 2027). Run one when you want to see what Google says before you decide, or to compare a campaign that exists.
 2. **Access:** raise the live service account to **Standard** and wait (§5).
 3. Actions → *Google Ads Check* → **Run workflow**, `action: create`, the account and the file name.
 4. Read *preview summary* on the run's page. It must say **CREATE**, with the account, the budget and the whole campaign you expect. Then approve it.
 5. Read the result (§7). Set the live service account back to **Read only**.
 6. The run's link, file, commit, account (test or live), result and approver are recorded on #260, without account details, because GitHub deletes run logs after a time.
 
-**What a create run does.** It stops if the account already has a campaign with that name. Otherwise it has Google validate the campaign, sends the same request once to create it, and reads it back. Google creates all of it or none of it.
+**What a create run does.** It stops if the account already has a campaign with that name. Otherwise one approval covers both steps: it has Google validate the whole campaign and, only if Google accepts it, sends the same request once to create it. Then it reads the campaign back. Google creates all of it or none of it.
 
 **What is paused.** The campaign. Its ad groups, keywords and ads are switched on inside it, so nothing runs until the owner switches on the campaign, and then all of it can run.
 

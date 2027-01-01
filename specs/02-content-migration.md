@@ -90,6 +90,7 @@ Approved row by row in the "Website copy suggestions for approval" review; owner
 | Bank transfer intro and Gift Aid example | From a UK bank account, you can give by one-off transfer or monthly standing order: · For example, with Gift Aid a £20 donation is worth £25 to us. |
 | 100% Donation Policy, last line | Questions? Email info@mercywelfaretrust.com. |
 | Education, Orphans, General Donation, Ramadan 2027 descriptions | One sentence each, as approved (classroom and "feed a child for a week" claims removed; plainer wording; "MWT" replaced). |
+| Ramadan 2027 appeal (T-130) | The 2026 campaign wording supplied by the owner (2026-12-31), moved to 2027, in `content/funds/ramadan-2027.md`. Left out until confirmed: the price of a parcel, the family size, the appeal dates, the Hadith (scholar), and the claims about inflation, lives saved and the number of people helped. |
 | Housing Project | Summary: Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there. Description in `content/funds/housing-project.md`. |
 | Photo captions | Orphans: A family we support in Layyah, Punjab · Another family we support in Layyah · A young person we support in Layyah. Ramadan 2027: Handing out support at our Ramadan 2025 distribution in Layyah · A young boy at our Ramadan 2025 distribution. |
 

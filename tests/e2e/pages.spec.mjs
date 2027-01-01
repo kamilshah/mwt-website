@@ -21,7 +21,7 @@ const bannerPhoto = (f) =>
 /** Photos a fund page's gallery shows: published, not the banner photo, at most three (specs/07). */
 const shownGallery = (slug) => {
   const f = data.funds.find((x) => x.slug === slug);
-  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== bannerPhoto(f)?.src).slice(0, 3);
+  return (f.gallery ?? []).filter((g) => g.published !== false && g.src !== bannerPhoto(f)?.src).slice(0, 3).filter((g) => !g.section);
 };
 const variant = (src) => src.replace(/^\/images\//, '/img/').replace(/\.(jpe?g|png|webp)$/i, '');
 // Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
@@ -427,21 +427,21 @@ test.describe('fund photo gallery', () => {
     if (!isMobile) expect(boxes[0][0]).toBeLessThan(400);
   });
 
-  test('the Ramadan 2025 video is in the home testimonials (not on a fund page), landscape on desktop', async ({ page, request, isMobile }) => {
-    await page.goto('/product/ramadan-2027/');
-    await expect(page.locator('video')).toHaveCount(0);
+  test('the Ramadan 2025 video is on the Ramadan 2027 page (not the home page), landscape on desktop (T-130)', async ({ page, request, isMobile }) => {
     await page.goto('/');
-    const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
-    const video = voices.locator('video');
+    await expect(page.locator('video')).toHaveCount(0);
+    await page.goto('/product/ramadan-2027/');
+    const work = page.getByRole('region', { name: 'Your donations at work' });
+    const video = work.locator('video');
     await expect(video).toHaveCount(1);
     await expect(video).toHaveAttribute('preload', 'none');
     await expect(video).toHaveAttribute('aria-label', /^Video: /);
     await expect(video.locator('track[kind="captions"]')).toHaveAttribute('src', /\.en\.vtt$/);
-    const box = await voices.locator('.video-testimonial__frame').boundingBox();
+    const box = await work.locator('.video-testimonial__frame').boundingBox();
     if (isMobile) expect(box.height).toBeGreaterThan(box.width);
     else expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.02);
-    await voices.locator('.video-testimonial summary').click();
-    await expect(voices.locator('.video-testimonial__lines li').first()).toBeVisible();
+    await work.locator('.video-testimonial summary').click();
+    await expect(work.locator('.video-testimonial__lines li').first()).toBeVisible();
     await expect(page.locator('main')).not.toContainText(/consent/i);
     const src = await video.locator('source').getAttribute('src');
     expect(src).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
@@ -499,12 +499,36 @@ test.describe('fund descriptions (content/funds)', () => {
     await expect(page.locator('main')).not.toContainText('Details: [To be confirmed]');
   });
 
+  test('the home page opens with the seasonal appeal, which leads to its page (T-130)', async ({ page }) => {
+    await page.goto('/');
+    const banner = page.getByRole('region', { name: 'Ramadan 2027 appeal' });
+    const link = banner.getByRole('link', { name: 'Support the appeal' });
+    await expect(link).toBeInViewport();
+    await link.click();
+    await expect(page).toHaveURL(/\/product\/ramadan-2027\/$/);
+  });
+
+  test('the Ramadan 2027 thank you heading is above its photo and text, with the photo on the left, or on top on phones (T-130)', async ({ page, isMobile }) => {
+    await page.goto('/product/ramadan-2027/');
+    const split = page.locator('.fund-copy__split');
+    await expect(split.locator('figcaption')).toHaveText('A young boy at our Ramadan 2025 distribution');
+    const heading = await page.getByRole('heading', { name: 'Thank you' }).boundingBox();
+    const photo = await split.getByRole('img').boundingBox();
+    const text = await split.getByText('We extend our heartfelt gratitude').boundingBox();
+    expect(heading.y + heading.height).toBeLessThanOrEqual(Math.min(photo.y, text.y));
+    if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(text.y);
+    else expect(photo.x + photo.width).toBeLessThanOrEqual(text.x);
+  });
+
   test('Ramadan 2027 lists the food parcel contents', async ({ page }) => {
     await page.goto('/product/ramadan-2027/');
     const list = page.locator('.fund-copy ul li');
     expect(RAMADAN_ITEMS).toBeGreaterThan(0);
     await expect(list).toHaveCount(RAMADAN_ITEMS);
     await expect(page.locator('.fund-copy')).toContainText('The Ramadan 2027 Food Parcel');
+    // T-130: the link near the top of the appeal leads to the donation box.
+    await page.getByRole('link', { name: 'Give to the Ramadan 2027 appeal' }).click();
+    await expect(page.getByRole('heading', { name: 'Give to Ramadan 2027' })).toBeInViewport();
     await expect(page.locator('main')).not.toContainText('2026');
   });
 });
