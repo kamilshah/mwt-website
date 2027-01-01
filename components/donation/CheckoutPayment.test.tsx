@@ -21,7 +21,7 @@ import { FORM_POSTCODE } from '../../tests/helpers/privacy-samples.mjs';
 import { installFakeTurnstile } from '../../tests/helpers/fake-turnstile';
 import { ASK_AFTER_MS } from './useDonation';
 
-// T-104 (#196, REQ-PAY-001): paying on the basket page, with the site's endpoints and PayPal's page mocked (T-133).
+// T-104 (#196, REQ-PAY-001): paying on the basket page, with the site's endpoints and PayPal's page mocked (T-134).
 // Donor values are plain tokens, and the postcode isn't a real one.
 vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'site-key-test');
 const { default: Checkout } = await import('./Checkout');

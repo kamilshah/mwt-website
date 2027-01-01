@@ -18,7 +18,7 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 | **The page** | Script errors (the kind and the page), content blocked by the security policy, a payment that got no answer |
 | **The kind of browser and device** | One label for each event that comes from a visitor, such as `Safari 19, iOS, phone`: the browser and its main version number, the system, and phone, tablet or computer (T-123) |
 
-**A fault on PayPal's own page can't be seen.** The donor has left the site (T-133), and the site hears only how they came back. If PayPal shows its own error page and the donor gives up, the record is `paypal-opened` with nothing after it, or with `paypal-cancelled`, and the donation's reference and times. Look the reference up in the ledger to find the PayPal order, and check that order in PayPal's own dashboard.
+**A fault on PayPal's own page can't be seen.** The donor has left the site (T-134), and the site hears only how they came back. If PayPal shows its own error page and the donor gives up, the record is `paypal-opened` with nothing after it, or with `paypal-cancelled`, and the donation's reference and times. Look the reference up in the ledger to find the PayPal order, and check that order in PayPal's own dashboard.
 
 **Not recorded:** errors before the page has finished starting up, page views and visitor numbers. This isn't analytics (`specs/08` §6).
 

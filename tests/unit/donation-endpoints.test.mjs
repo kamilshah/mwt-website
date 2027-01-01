@@ -670,7 +670,7 @@ describe('POST /api/donate/capture', () => {
   });
 });
 
-describe('POST /api/donate/capture, looking first (T-133)', () => {
+describe('POST /api/donate/capture, looking first (T-134)', () => {
   it('an order the donor hasn’t approved stays exactly as it was, and can still be paid', async () => {
     const w = world();
     const { workRef, orderId, approveUrl } = await (await w.order()).json();
@@ -799,7 +799,7 @@ describe('POST /api/donate/webhook', () => {
 
   const approvedEvent = (workRef, orderId) => ({ event_type: 'CHECKOUT.ORDER.APPROVED', resource: { id: orderId, status: 'APPROVED', purchase_units: [{ custom_id: workRef }] } });
 
-  it('CHECKOUT.ORDER.APPROVED takes the payment of a donor who never came back, once, whoever asks next (T-133)', async () => {
+  it('CHECKOUT.ORDER.APPROVED takes the payment of a donor who never came back, once, whoever asks next (T-134)', async () => {
     const w = world();
     const { workRef, orderId } = await w.approvedOrder();
     for (let i = 0; i < 2; i++) assert.equal((await w.webhook(approvedEvent(workRef, orderId), SIGNED)).status, 200);
@@ -810,7 +810,7 @@ describe('POST /api/donate/webhook', () => {
     assertCleanLogs(w.logs);
   });
 
-  it('CHECKOUT.ORDER.APPROVED captures nothing without a good signature, for another order, an order PayPal says isn’t approved, or while payment or the store is off (T-133)', async () => {
+  it('CHECKOUT.ORDER.APPROVED captures nothing without a good signature, for another order, an order PayPal says isn’t approved, or while payment or the store is off (T-134)', async () => {
     const w = world();
     const { workRef, orderId } = await w.approvedOrder();
     const before = await w.ledger.get(workRef);

@@ -6,7 +6,7 @@
 //   on with that order instead of making another;
 // - an approved payment is remembered (its opaque reference only) before it is completed, so a refresh, a closed tab
 //   or a second tab asks for its outcome instead of offering another payment;
-// - the donor pays on PayPal's page in this tab and comes back (T-133). One who is back without PayPal saying how it ended (the
+// - the donor pays on PayPal's page in this tab and comes back (T-134). One who is back without PayPal saying how it ended (the
 //   back button, a closed tab) may have paid, so PayPal is asked before the order is offered again;
 // - an unclear outcome is always "checking".
 import { useEffect, useRef, useState } from 'react';

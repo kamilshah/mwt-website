@@ -4,7 +4,7 @@
 // 2. PAYMENT.CAPTURE.COMPLETED: the work item named by the capture's custom_id is reconciled with GET order and the
 //    same checks as the capture endpoint (lib/donation/payment.ts). It never starts a capture. Replays are no-ops.
 //    It checks earlier payments even while online payment is switched off (specs/04 §3).
-// 3. CHECKOUT.ORDER.APPROVED (T-133): the donor pressed Pay on PayPal's page, and may never come back to ours. The payment is
+// 3. CHECKOUT.ORDER.APPROVED (T-134): the donor pressed Pay on PayPal's page, and may never come back to ours. The payment is
 //    captured exactly as the capture endpoint would, under the same switches. Whichever comes first, it is taken once.
 // 4. Every other event type is acknowledged with 200 and ignored.
 // Logs carry fixed labels and status codes only: never the event body, headers or PayPal answers.

@@ -3,7 +3,7 @@
 // T-051: the basket and checkout form (REQ-PAY-001). Name, email and home address are required from every donor
 // (owner, 2026-12-02) for receipts and, unless they opt out, updates and appeals by post. While online payment is off, the
 // form checks the details and explains how to give today, and sends nothing. While it is on (T-104, #196), the details
-// go to the site's own order endpoint, and the next step shows the server's total, then sends the donor to PayPal's page (T-133).
+// go to the site's own order endpoint, and the next step shows the server's total, then sends the donor to PayPal's page (T-134).
 // Personal details stay in this component's memory: never in browser storage or a URL.
 import Link from 'next/link';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';

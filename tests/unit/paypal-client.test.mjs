@@ -119,7 +119,7 @@ describe('PayPal client calls', () => {
     assert.equal(call.headers.Authorization, `Bearer ${ACCESS_TOKEN}`);
   });
 
-  it('tells PayPal that there is no delivery address (T-122, #267) and where to send the donor back to (T-133), in the one place PayPal reads it', () => {
+  it('tells PayPal that there is no delivery address (T-122, #267) and where to send the donor back to (T-134), in the one place PayPal reads it', () => {
     const body = orderBody(WORK_REF, pricedFixture(), SITE);
     const back = (what) => `${SITE}/donate/basket/?paypal=${what}&donation=${WORK_REF}`;
     assert.deepEqual(body.payment_source, { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', return_url: back('approved'), cancel_url: back('cancelled') } } });
@@ -129,7 +129,7 @@ describe('PayPal client calls', () => {
     assert.ok(!('shipping' in body.purchase_units[0]));
   });
 
-  it('sends the donor to PayPal’s page for the mode in use, and never mixes them (T-133)', () => {
+  it('sends the donor to PayPal’s page for the mode in use, and never mixes them (T-134)', () => {
     const page = (env) => createPayPalClient({ ...CREDENTIALS, ...env }, fakePayPal().fetch).value.approvalUrl('ORDER1');
     assert.equal(page({}), 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER1');
     assert.equal(page({ PAYPAL_MODE: 'live', PAYPAL_LIVE_APPROVED: 'true' }), 'https://www.paypal.com/checkoutnow?token=ORDER1');

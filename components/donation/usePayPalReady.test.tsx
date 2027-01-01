@@ -3,7 +3,7 @@ import type { CheckoutSettings } from '@/lib/donation/basket';
 import Checkout from './Checkout';
 import { usePayPalReady } from './usePayPalReady';
 
-// T-105 (#197, REQ-PAY-001), T-133: the page asks its own server whether PayPal is available, only while online payment is on,
+// T-105 (#197, REQ-PAY-001), T-134: the page asks its own server whether PayPal is available, only while online payment is on,
 // and the donor is told when it isn't. PayPal's script is never added to the page.
 const FUNDS = [{ slug: 'zakat', name: 'Zakat', path: '/product/zakat/' }];
 const settings = (onlinePayment: boolean): CheckoutSettings => ({ suggestedAmountsGbp: null, minimumGiftGbp: null, onlinePayment });
@@ -25,7 +25,7 @@ async function open(onlinePayment: boolean) {
   expect(document.querySelector('script[src*="paypal"]')).toBeNull();
 }
 
-describe('whether PayPal is available (T-105, T-133)', () => {
+describe('whether PayPal is available (T-105, T-134)', () => {
   it('while online payment is off: asks for nothing', async () => {
     await open(false);
     expect(fetchMock).not.toHaveBeenCalled();

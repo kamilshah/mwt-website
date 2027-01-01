@@ -13,7 +13,7 @@ import { captureLogs } from '../helpers/fake-paypal.mjs';
 export const SITE = 'http://127.0.0.1:4174';
 export const PERSONAL = [DONOR.firstName, DONOR.surname, DONOR.email, DONOR.phone, DONOR.houseNameOrNumber, DONOR.street, DONOR.town, DONOR.postcode];
 
-// PayPal's own page (T-133): it sends the donor back to the address the order gave, with PayPal's ids added.
+// PayPal's own page (T-134): it sends the donor back to the address the order gave, with PayPal's ids added.
 const paypalPage = ({ id, body }) => {
   const { return_url, cancel_url } = body.payment_source.paypal.experience_context;
   return `<!doctype html><title>PayPal stand-in</title>

@@ -38,7 +38,7 @@ export type SettleInput = {
   /** false: only reconcile, never start a capture (the webhook, except when PayPal says the donor has approved). */
   allowCapture: boolean;
   /**
-   * Ask PayPal before starting a capture, and change nothing if the donor hasn't approved the order (T-133). For a donor who
+   * Ask PayPal before starting a capture, and change nothing if the donor hasn't approved the order (T-134). For a donor who
    * went to PayPal's page and is back without PayPal saying how it ended.
    */
   lookFirst?: boolean;

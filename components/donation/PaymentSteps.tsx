@@ -1,6 +1,6 @@
 'use client';
 
-// T-104 (#196): what the donor sees after the form: the server's totals with the way to PayPal's page (T-133), "we're checking", and
+// T-104 (#196): what the donor sees after the form: the server's totals with the way to PayPal's page (T-134), "we're checking", and
 // "paid". Each heading takes the focus when its step begins, so keyboard and screen-reader users land on it.
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';

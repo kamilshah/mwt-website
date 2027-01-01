@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: POST /api/donate/capture (T-087, #161, REQ-PAY-001).
 // Body: { workRef } and, optionally, { orderId }, which must then match. After a refresh the page has only the work
 // reference (T-104, #196), which finds the stored order. Optionally { lookFirst: true }: nothing changes unless PayPal says the
-// donor approved the order (T-133). Captures the donor-approved PayPal order and verifies it server-side
+// donor approved the order (T-134). Captures the donor-approved PayPal order and verifies it server-side
 // (lib/donation/payment.ts). Idempotent: an already captured item returns the same success with no PayPal call; an
 // uncertain one is reconciled with PayPal before any capture; a timeout returns 202 "pending". Never trusts an
 // amount or success flag from the browser (none is accepted). Logs carry fixed labels and status codes only.

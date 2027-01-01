@@ -17,7 +17,7 @@ type Rule = { problem: boolean; codes?: readonly string[]; debugId?: true; workR
 /** Each event a browser may report, whether it is a fault to alert on, and what else it may carry. */
 export const BROWSER_EVENTS = {
   'paypal-script-failed': { problem: true, codes: SCRIPT_CODES },
-  'paypal-opened': { problem: false, workRef: true }, // the donor left for PayPal's page (T-133)
+  'paypal-opened': { problem: false, workRef: true }, // the donor left for PayPal's page (T-134)
   'paypal-approved': { problem: false, workRef: true },
   'paypal-cancelled': { problem: false, workRef: true }, // PayPal's page sent the donor back without paying
   'paypal-error': { problem: true, codes: PAYPAL_CODES, debugId: true, workRef: true },

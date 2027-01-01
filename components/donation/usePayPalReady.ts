@@ -1,6 +1,6 @@
 'use client';
 
-// T-105 (#197), T-133: whether this site can take a PayPal payment now. The site's own server says so; PayPal isn't contacted.
+// T-105 (#197), T-134: whether this site can take a PayPal payment now. The site's own server says so; PayPal isn't contacted.
 // Off means no request at all.
 import { useEffect, useState } from 'react';
 import { report } from '@/lib/telemetry/browser';

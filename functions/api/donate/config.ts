@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: GET /api/donate/config (T-105, #197, REQ-PAY-001).
-// Tells the basket page whether PayPal payment is available (T-133; the page no longer loads PayPal's script, so it doesn't use the client ID). The client ID is public by design; the
+// Tells the basket page whether PayPal payment is available (T-134; the page no longer loads PayPal's script, so it doesn't use the client ID). The client ID is public by design; the
 // secret, the webhook ID and the mode are never returned. It answers 503 unless online payment is on
 // (content/checkout.json) and PayPal's settings are valid, so the two-switch rule for live payments (specs/04 §3)
 // is decided by paypalConfig alone and a live client ID is never given out under any other combination.

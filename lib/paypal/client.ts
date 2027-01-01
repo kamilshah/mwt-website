@@ -120,7 +120,7 @@ export function orderBody(workRef: string, order: OrderToCreate, siteOrigin: str
   return {
     intent: 'CAPTURE',
     // A donation has no delivery. Unless told so, PayPal uses the delivery address on the payer's account (T-122, #267).
-    // The donor pays on PayPal's page in the same tab and comes back (T-133). PAY_NOW: nothing is left to confirm here.
+    // The donor pays on PayPal's page in the same tab and comes back (T-134). PAY_NOW: nothing is left to confirm here.
     payment_source: { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', ...returnUrls(siteOrigin, workRef) } } },
     purchase_units: [
       {

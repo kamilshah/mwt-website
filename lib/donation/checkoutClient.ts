@@ -135,7 +135,7 @@ export type OpenOrder = {
   at: number;
   lines: BasketLine[];
   order: PlacedOrder | null;
-  /** The donor went to PayPal's page with it and hasn't come back: it may have been paid (T-133). */
+  /** The donor went to PayPal's page with it and hasn't come back: it may have been paid (T-134). */
   left?: true;
 };
 
