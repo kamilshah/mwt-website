@@ -26,9 +26,48 @@ export function assertHarmless(url, body) {
 // The only kinds of item that a new campaign may hold.
 const CREATABLE = ['campaignBudget', 'campaign', 'campaignCriterion', 'adGroup', 'adGroupCriterion', 'adGroupAd', 'asset', 'campaignAsset'];
 
-// The only fields that the campaign and its budget may have, so neither can point at anything else in the account.
-const CAMPAIGN_FIELDS = ['resourceName', 'name', 'status', 'advertisingChannelType', 'campaignBudget', 'networkSettings', 'containsEuPoliticalAdvertising', 'targetSpend', 'maximizeConversions'];
-const BUDGET_FIELDS = ['resourceName', 'amountMicros', 'deliveryMethod', 'explicitlyShared'];
+const MATCHES = ['BROAD', 'PHRASE', 'EXACT'];
+const isText = (v) => typeof v === 'string' && v.trim() !== '';
+/** True when the item is an object with exactly these fields: none missing, none extra. */
+const exactly = (item, ...fields) => isObject(item) && Object.keys(item).sort().join() === fields.sort().join();
+/** The same, but the fields in the second list may be missing. */
+const allowing = (item, fields, optional) => isObject(item) && exactly(item, ...fields, ...optional.filter((field) => field in item));
+const isMicros = (v) => typeof v === 'string' && /^[1-9]\d*$/.test(v);
+const isUrls = (v) => Array.isArray(v) && v.length === 1 && isText(v[0]);
+const isTexts = (v) => Array.isArray(v) && v.length > 0 && v.every((line) => exactly(line, 'text') && isText(line.text));
+
+const isBudget = (b) => exactly(b, 'resourceName', 'amountMicros', 'deliveryMethod', 'explicitlyShared') && isMicros(b.amountMicros) && b.deliveryMethod === 'STANDARD' && b.explicitlyShared === false;
+// Google Search only (search partners are the file's choice), never the content network.
+const isNetworks = (n) => exactly(n, 'targetGoogleSearch', 'targetSearchNetwork', 'targetContentNetwork') && n.targetGoogleSearch === true && typeof n.targetSearchNetwork === 'boolean' && n.targetContentNetwork === false;
+// An exact list of fields again, with one way of bidding, so the campaign can't point at anything else in the account.
+const isCampaign = (c) => {
+  const bidding = ['targetSpend', 'maximizeConversions'].filter((field) => field in c);
+  return (
+    bidding.length === 1 &&
+    exactly(c, 'resourceName', 'name', 'status', 'advertisingChannelType', 'campaignBudget', 'networkSettings', 'containsEuPoliticalAdvertising', ...bidding) &&
+    (exactly(c[bidding[0]]) || (exactly(c.targetSpend, 'cpcBidCeilingMicros') && isMicros(c.targetSpend.cpcBidCeilingMicros))) &&
+    isText(c.name) && c.status === 'PAUSED' && c.advertisingChannelType === 'SEARCH' && isNetworks(c.networkSettings) &&
+    ['CONTAINS_EU_POLITICAL_ADVERTISING', 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING'].includes(c.containsEuPoliticalAdvertising)
+  );
+};
+const isKeyword = (k) => exactly(k, 'text', 'matchType') && isText(k.text) && MATCHES.includes(k.matchType);
+// What each targeting item must look like. An exact list of fields, so a location, language or keyword can't be turned
+// into its opposite with "negative". Google sets "type" itself (it is read-only), so it is refused as well.
+const isTargeting = (c) =>
+  (exactly(c, 'campaign', 'location') && exactly(c.location, 'geoTargetConstant') && /^geoTargetConstants\/\d+$/.test(c.location.geoTargetConstant)) ||
+  (exactly(c, 'campaign', 'language') && exactly(c.language, 'languageConstant') && /^languageConstants\/\d+$/.test(c.language.languageConstant)) ||
+  (exactly(c, 'campaign', 'negative', 'keyword') && c.negative === true && isKeyword(c.keyword));
+const isGroupKeyword = (c) => exactly(c, 'adGroup', 'status', 'keyword') && c.status === 'ENABLED' && isKeyword(c.keyword);
+const isAd = (ad) => {
+  const text = ad?.responsiveSearchAd;
+  return exactly(ad, 'finalUrls', 'responsiveSearchAd') && isUrls(ad.finalUrls) && allowing(text, ['headlines', 'descriptions'], ['path1', 'path2']) && isTexts(text.headlines) && isTexts(text.descriptions) && ['path1', 'path2'].every((path) => !(path in text) || isText(text[path]));
+};
+/** SITELINK or CALLOUT, or undefined for any other asset. */
+const assetType = (a) => {
+  if (exactly(a, 'resourceName', 'finalUrls', 'sitelinkAsset') && isUrls(a.finalUrls) && allowing(a.sitelinkAsset, ['linkText'], ['description1', 'description2']) && Object.values(a.sitelinkAsset).every(isText)) return 'SITELINK';
+  if (exactly(a, 'resourceName', 'calloutAsset') && exactly(a.calloutAsset, 'calloutText') && isText(a.calloutAsset.calloutText)) return 'CALLOUT';
+  return undefined;
+};
 
 /** Refuses everything except a request that creates one paused campaign, and only things that belong to it. */
 export function assertPausedCreate(url, body) {
@@ -57,17 +96,17 @@ export function assertPausedCreate(url, body) {
   const campaigns = names('campaign', 'campaigns');
   const groups = names('adGroup', 'adGroups');
   const assets = names('asset', 'assets');
-  need(budgets.length === 1 && items.campaignBudget[0].explicitlyShared === false);
-  need(campaigns.length === 1 && items.campaign[0].status === 'PAUSED' && items.campaign[0].campaignBudget === budgets[0]);
-  const only = (item, fields) => Object.keys(item).every((field) => fields.includes(field));
-  need(only(items.campaign[0], CAMPAIGN_FIELDS) && only(items.campaignBudget[0], BUDGET_FIELDS));
-  const targeting = (c) => [c.location, c.language, c.negative === true && c.keyword].filter(isObject).length === 1;
-  need(items.campaignCriterion.every((c) => c.campaign === campaigns[0] && targeting(c)));
-  need(items.adGroup.every((g) => g.campaign === campaigns[0]));
-  need(items.adGroupCriterion.every((c) => groups.includes(c.adGroup) && isObject(c.keyword)));
-  need(items.adGroupAd.every((a) => groups.includes(a.adGroup)));
-  need(items.asset.every((a) => [a.sitelinkAsset, a.calloutAsset].filter(isObject).length === 1));
-  need(items.campaignAsset.every((link) => link.campaign === campaigns[0] && assets.includes(link.asset)));
+  need(budgets.length === 1 && isBudget(items.campaignBudget[0]));
+  need(campaigns.length === 1 && isCampaign(items.campaign[0]) && items.campaign[0].campaignBudget === budgets[0]);
+  // Without a location or a language, a campaign is shown everywhere.
+  need(['location', 'language'].every((field) => items.campaignCriterion.some((c) => field in c)));
+  need(items.campaignCriterion.every((c) => c.campaign === campaigns[0] && isTargeting(c)));
+  need(items.adGroup.every((g) => g.campaign === campaigns[0] && exactly(g, 'resourceName', 'campaign', 'name', 'type', 'status') && isText(g.name) && g.type === 'SEARCH_STANDARD' && g.status === 'ENABLED'));
+  need(items.adGroupCriterion.every((c) => groups.includes(c.adGroup) && isGroupKeyword(c)));
+  need(items.adGroupAd.every((a) => groups.includes(a.adGroup) && exactly(a, 'adGroup', 'status', 'ad') && a.status === 'ENABLED' && isAd(a.ad)));
+  const types = new Map(items.asset.map((a) => [a.resourceName, assetType(a)]));
+  need([...types.values()].every(Boolean));
+  need(items.campaignAsset.every((link) => exactly(link, 'campaign', 'asset', 'fieldType') && link.campaign === campaigns[0] && types.has(link.asset) && link.fieldType === types.get(link.asset)));
   need(assets.every((asset) => items.campaignAsset.some((link) => link.asset === asset)));
 }
 

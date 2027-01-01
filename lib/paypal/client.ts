@@ -3,7 +3,8 @@
 //   "live" AND PAYPAL_LIVE_APPROVED is "true" (an owner-only switch). Any other combination of those two settings is
 //   a configuration error, and no call is made to PayPal at all.
 // - Credentials and tokens never leave this module: they are not logged, returned or put in error values.
-// - PayPal's error bodies are never read or passed on: every failure is one of five fixed categories.
+// - Every failure is one of five fixed categories. From PayPal's error body only a listed code is taken (the issue or the
+//   error name and the debug ID), and only `onFailure` gets them (T-120). The rest of the body is dropped.
 // - fetch is injected, so tests run without a network. Relative imports only.
 //
 // PayPal REST API references (read 2026-12-06): OAuth 2.0 client credentials (POST /v1/oauth2/token), Orders v2
@@ -12,6 +13,7 @@
 // capture return the first result instead of acting twice.
 
 import type { OrderToCreate, PaymentProvider, ProviderResult } from '../donation/paymentProvider.ts';
+import { DEBUG_ID_RE, paypalCode } from '../donation/paypalScript.ts';
 import { penceToValue } from '../donation/pricing.ts';
 import { type FailureCategory, isOrderId, paypalRequestId } from '../donation/workflow.ts';
 import { assessCapture } from './verify.ts';
@@ -36,7 +38,18 @@ export type PayPalEnv = {
 export type PayPalFetch = (
   input: string,
   init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
-) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
+) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown>; headers?: { get(name: string): string | null } }>;
+
+/** One failed call to PayPal, for finding the cause (T-120): fixed words and PayPal's own codes. Nothing about a donor. */
+export type PayPalCallFailure = {
+  step: 'token' | 'create order' | 'get order' | 'capture' | 'verify webhook';
+  failure: FailureCategory;
+  /** Null: PayPal didn't answer. */
+  status: number | null;
+  issue: string | null;
+  debugId: string | null;
+};
+export type PayPalClientOptions = { timeoutMs?: number; onFailure?: (failure: PayPalCallFailure) => void };
 
 export type PayPalResult<T> = ProviderResult<T>;
 
@@ -81,6 +94,15 @@ function categorise(status: number): FailureCategory {
   return 'rejected';
 }
 
+/** PayPal's code in an error answer, only as one from the fixed list ('paypal-other' for any other word), and its reference. */
+function errorCodes(body: unknown, header: string | null): Pick<PayPalCallFailure, 'issue' | 'debugId'> {
+  const { name, error, details, debug_id } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const issue = Array.isArray(details) ? (details[0] as { issue?: unknown } | null)?.issue : undefined;
+  const word = [issue, name, error].find((v): v is string => typeof v === 'string' && v !== '');
+  const debugId = [debug_id, header].find((v): v is string => typeof v === 'string' && DEBUG_ID_RE.test(v));
+  return { issue: word === undefined ? null : paypalCode(word), debugId: debugId ?? null };
+}
+
 /** PayPal purchase-unit body: one line per fund (sku = the Treasurer's fund code) plus the contribution line. */
 export function orderBody(workRef: string, order: OrderToCreate) {
   const money = (pence: number) => ({ currency_code: order.currency, value: penceToValue(pence) });
@@ -88,6 +110,8 @@ export function orderBody(workRef: string, order: OrderToCreate) {
   if (order.contributionPence > 0) items.push({ name: CONTRIBUTION_ITEM_NAME, sku: 'CONTRIBUTION', quantity: '1', category: 'DONATION', unit_amount: money(order.contributionPence) });
   return {
     intent: 'CAPTURE',
+    // A donation has no delivery. Unless told so, PayPal uses the delivery address on the payer's account (T-122, #267).
+    payment_source: { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING' } } },
     purchase_units: [
       {
         reference_id: workRef,
@@ -99,34 +123,46 @@ export function orderBody(workRef: string, order: OrderToCreate) {
   };
 }
 
-export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}): PayPalResult<PayPalClient> {
+export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { timeoutMs = DEFAULT_TIMEOUT_MS, onFailure }: PayPalClientOptions = {}): PayPalResult<PayPalClient> {
   const config = paypalConfig(env);
   if (!config.ok) return { ok: false, failure: 'misconfigured' };
   const { baseUrl, mode } = config;
   const basic = btoa(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_CLIENT_SECRET}`);
 
-  async function call(path: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<PayPalResult<unknown>> {
+  async function call(step: PayPalCallFailure['step'], path: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<PayPalResult<unknown>> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let status: number | null = null;
+    let debugHeader: string | null = null;
+    const failed = (failure: FailureCategory, body?: unknown) => {
+      onFailure?.({ step, failure, status, ...errorCodes(body, debugHeader) });
+      return { ok: false as const, failure };
+    };
     try {
       const res = await fetchImpl(`${baseUrl}${path}`, { ...init, signal: controller.signal });
-      if (!res.ok) return { ok: false, failure: categorise(res.status), ...(res.status === 404 && { notFound: true as const }) };
+      status = res.status;
+      debugHeader = res.headers?.get('paypal-debug-id') ?? null;
+      if (!res.ok) {
+        // Read only for the codes, and only when someone wants them. An unreadable body changes nothing.
+        const body = onFailure && res.json ? await res.json().catch(() => undefined) : undefined;
+        return { ...failed(categorise(res.status), body), ...(res.status === 404 && { notFound: true as const }) };
+      }
       try {
         const data = res.json ? await res.json() : undefined;
-        return data && typeof data === 'object' ? { ok: true, value: data } : { ok: false, failure: 'invalid-response' };
+        return data && typeof data === 'object' ? { ok: true, value: data } : failed('invalid-response');
       } catch {
-        return { ok: false, failure: 'invalid-response' };
+        return failed('invalid-response');
       }
     } catch (error) {
       const name = error && typeof error === 'object' && 'name' in error ? (error as { name: unknown }).name : '';
-      return { ok: false, failure: controller.signal.aborted || name === 'AbortError' || name === 'TimeoutError' ? 'timeout' : 'unavailable' };
+      return failed(controller.signal.aborted || name === 'AbortError' || name === 'TimeoutError' ? 'timeout' : 'unavailable');
     } finally {
       clearTimeout(timer);
     }
   }
 
   async function token(): Promise<PayPalResult<string>> {
-    const reply = await call('/v1/oauth2/token', {
+    const reply = await call('token', '/v1/oauth2/token', {
       method: 'POST',
       headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: 'grant_type=client_credentials',
@@ -136,10 +172,10 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
     return typeof access === 'string' && access ? { ok: true, value: access } : { ok: false, failure: 'invalid-response' };
   }
 
-  async function authed(path: string, method: string, extra: Record<string, string>, body?: string): Promise<PayPalResult<unknown>> {
+  async function authed(step: PayPalCallFailure['step'], path: string, method: string, extra: Record<string, string>, body?: string): Promise<PayPalResult<unknown>> {
     const t = await token();
     if (!t.ok) return { ok: false, failure: t.failure };
-    const reply = await call(path, { method, headers: { Authorization: `Bearer ${t.value}`, 'Content-Type': 'application/json', Accept: 'application/json', ...extra }, body });
+    const reply = await call(step, path, { method, headers: { Authorization: `Bearer ${t.value}`, 'Content-Type': 'application/json', Accept: 'application/json', ...extra }, body });
     return reply.ok || method === 'GET' ? reply : { ok: false, failure: reply.failure };
   }
 
@@ -149,7 +185,7 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
       mode,
       assess: assessCapture,
       async createOrder(workRef, order) {
-        const reply = await authed('/v2/checkout/orders', 'POST', { 'PayPal-Request-Id': paypalRequestId(workRef, 'create') }, JSON.stringify(orderBody(workRef, order)));
+        const reply = await authed('create order', '/v2/checkout/orders', 'POST', { 'PayPal-Request-Id': paypalRequestId(workRef, 'create') }, JSON.stringify(orderBody(workRef, order)));
         if (!reply.ok) return reply;
         const { id, status } = reply.value as Record<string, unknown>;
         if (!isOrderId(id) || typeof status !== 'string') return { ok: false, failure: 'invalid-response' };
@@ -157,11 +193,12 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
       },
       async getOrder(orderId) {
         if (!isOrderId(orderId)) return { ok: false, failure: 'rejected' };
-        return authed(`/v2/checkout/orders/${orderId}`, 'GET', {});
+        return authed('get order', `/v2/checkout/orders/${orderId}`, 'GET', {});
       },
       async captureOrder(workRef, orderId) {
         if (!isOrderId(orderId)) return { ok: false, failure: 'rejected' };
         return authed(
+          'capture',
           `/v2/checkout/orders/${orderId}/capture`,
           'POST',
           { 'PayPal-Request-Id': paypalRequestId(workRef, 'capture'), Prefer: 'return=representation' },
@@ -180,7 +217,7 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
           webhook_id: env.PAYPAL_WEBHOOK_ID,
         });
         const body = `${envelope.slice(0, -1)},"webhook_event":${rawEvent}}`;
-        const reply = await authed('/v1/notifications/verify-webhook-signature', 'POST', {}, body);
+        const reply = await authed('verify webhook', '/v1/notifications/verify-webhook-signature', 'POST', {}, body);
         if (!reply.ok) return reply;
         const status = (reply.value as Record<string, unknown>).verification_status;
         if (status !== 'SUCCESS' && status !== 'FAILURE') return { ok: false, failure: 'invalid-response' };

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { currentPath, loadedHere, reloadPage } from '@/lib/donation/pageLoad';
 import { loadPayPalScript } from '@/lib/donation/paypalScript';
+import { report } from '@/lib/telemetry/browser';
 
 export type PayPalState = 'off' | 'loading' | 'ready' | 'failed';
 
@@ -22,7 +23,7 @@ export function usePayPalScript(enabled: boolean, basketSaved = true): PayPalSta
     }
     const basket = currentPath();
     const stop = new AbortController();
-    void loadPayPalScript('/api/donate/config', 'GBP', stop.signal).then((result) => {
+    void loadPayPalScript('/api/donate/config', 'GBP', stop.signal, (code) => report('paypal-script-failed', { code })).then((result) => {
       if (!stop.signal.aborted) setState(result);
     });
     return () => {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { ORIGIN, refusal } from '../trial/trial-site.mjs';
+import { ORIGIN, isFaultReport, refusal } from '../trial/trial-site.mjs';
 import { waitForBuild } from '../trial/wait-for-deploy.mjs';
 
 const specs = readdirSync('tests/trial').filter((f) => f.endsWith('.spec.mjs')).map((f) => [f, readFileSync(`tests/trial/${f}`, 'utf8')]);
@@ -18,6 +18,15 @@ describe('trial site tests read only', () => {
     assert.equal(refusal('HEAD', `${ORIGIN}/`), null);
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.ok(refusal(method, `${ORIGIN}/api/contact`), method);
     for (const url of ['https://mercywelfaretrust.com/', 'https://www.paypal.com/', `${ORIGIN}.example.org/`]) assert.ok(refusal('GET', url), url);
+  });
+
+  it('answer a fault report themselves, only when it has nothing but the fixed fields (T-120)', () => {
+    const report = { event: 'script-error', page: '/donate/', code: 'TypeError' };
+    const url = `${ORIGIN}/api/telemetry`;
+    assert.ok(isFaultReport('POST', url, JSON.stringify(report)));
+    for (const [to, body] of [[`${ORIGIN}/api/contact`, report], ['https://example.org/api/telemetry', report], [url, { ...report, message: 'typed' }], [url, null]])
+      assert.ok(!isFaultReport('POST', to, JSON.stringify(body)), `${to} ${JSON.stringify(body)}`);
+    assert.ok(!isFaultReport('POST', url, 'text'));
   });
 
   it('go through that check in every file, with no way round it', () => {

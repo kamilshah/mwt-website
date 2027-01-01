@@ -116,6 +116,13 @@ describe('PayPal client calls', () => {
     assert.equal(call.headers.Authorization, `Bearer ${ACCESS_TOKEN}`);
   });
 
+  it('tells PayPal that a donation has no delivery address, in the one place PayPal reads it (T-122, #267)', () => {
+    const body = orderBody(WORK_REF, pricedFixture());
+    assert.deepEqual(body.payment_source, { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING' } } });
+    assert.ok(!('application_context' in body), 'PayPal refuses an order that sets it in both places');
+    assert.ok(!('shipping' in body.purchase_units[0]));
+  });
+
   it('omits the contribution line when the donor unticked it', () => {
     const body = orderBody(WORK_REF, pricedFixture({ contribution: false }));
     assert.deepEqual(body.purchase_units[0].items.map((i) => i.sku), ['SYN-A', 'SYN-B']);

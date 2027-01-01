@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import FaultReporter from '@/components/layout/FaultReporter';
 import SiteFooter from '@/components/layout/SiteFooter';
 import SiteHeader from '@/components/layout/SiteHeader';
 import TestSiteBanner from '@/components/layout/TestSiteBanner';
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <JsonLd data={organizationJsonLd()} />
         <TestSiteBanner />
+        <FaultReporter />
         <SiteHeader />
         {children}
         <SiteFooter />
