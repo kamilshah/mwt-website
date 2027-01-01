@@ -166,6 +166,18 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
 - **Before the live account:** a create run on the test account, and the Owner's recorded approval of the exact file. A separate live check run is not needed, because every create run has Google validate the whole campaign first (owner, 2027-01-01). Each create run is recorded on #260.
 - **Not covered:** editing, switching on, pausing or removing campaigns, and Ad Grants rules.
 
+### REQ-ADS-003 – Write, approve and upload Google ads on a staff page (owner, 2027-01-01, #280; T-129; built but switched off until set up, `docs/STAFF-ADS-SETUP.md`)
+- **Story:** As a staff member, I want to draft ads on a private page and have an approver upload them, so that we can prepare ads without GitHub and nothing reaches Google Ads unapproved.
+- **Acceptance criteria:**
+  - **Staff only.** Given no valid Cloudflare Access sign-in, or an email not on the editor list, then every request is refused. With the settings missing, the page is off.
+  - **Drafting.** Given notes, one of the listed donation pages and a daily budget, then Claude drafts two ad groups, or the person starts blank. Personal details and religious guidance are never sent to AI. AI never sets the budget. It shares the page maker's monthly limit.
+  - **Ready to send.** Ads can be sent only if they meet the rules of REQ-ADS-001, have at least two ad groups and no one-word phrases, cost at most USD 329 a day, make no claim that all of a donation is passed on, hold no scripture or rulings, and have every figure, date, quote and name ticked and the comparison with the page confirmed. The server checks all of it again when they are sent, approved and uploaded.
+  - **Who approves.** Only the Owner and the people the Owner names. A named approver can't approve ads they wrote or changed. Ads can't change while they wait.
+  - **Google sign-in.** Given an approval, then the approver signs in to Google. The sign-in is good once, for that person and that version, for 10 minutes. The access is used for one upload, then given back; it is never stored, logged or sent to the browser.
+  - **Upload.** The campaign is created as in REQ-ADS-002: only after Google has validated it, only if the name is free, once, always paused, then read back. If Google's answer is unclear, nothing is sent again until an approver says whether the campaign is there.
+  - **Record.** Each step is kept with its time and a pseudonymous ID of who did it, never an email address.
+- **Not covered:** editing, switching on or removing campaigns; how the ads are doing (a later story).
+
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
 - **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).
 

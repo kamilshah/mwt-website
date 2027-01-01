@@ -26,12 +26,12 @@ Use separate test and live copies, as in `docs/CMS-SETUP.md` §2.
 | `ACCESS_TEAM_DOMAIN` | Variable | The team address, ending `.cloudflareaccess.com` |
 | `ACCESS_AUD` | Variable | The Access application's audience tag |
 | `STAFF_EDITORS` | Secret | Editors' sign-in emails, separated by commas |
-| `PAGE_AI_KEY` | Secret | A Claude API key used for nothing else. Leave unset to keep AI off |
+| `PAGE_AI_KEY` | Secret | A Claude API key used only by the page maker and the staff ads page (T-129). Leave unset to keep AI off |
 | `PAGE_AI_MODEL` | Variable, optional | Defaults to `claude-opus-5-6` |
 | `PAGE_AI_MONTHLY_LIMIT` | Variable, optional | Lowers this environment’s share of the monthly AI requests |
 | `PAGE_AI_PHOTOS` | Variable, optional | `on` lets AI see photos. Leave unset until §3 is done |
 
-5. **The 200 a month limit** is fixed in the code as 180 for the live address and 20 for any other. This holds only if the preview and test projects share one database, so bind the same test database to both.
+5. **The 200 a month limit** is shared with the staff ads page (T-129), and is fixed in the code as 180 for the live address and 20 for any other. This holds only if the preview and test projects share one database, so bind the same test database to both.
 6. **In the Claude Console:** give the key a monthly spending limit and leave automatic top-up off.
 
 ## 3. Before real content
