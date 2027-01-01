@@ -51,12 +51,10 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 ## Switching it on (owner, about 10 minutes)
 In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
 1. **Create the database.** Storage & databases → D1 → Create. Name it `mwt-trial-telemetry`. Don't use the donor details database.
-2. **Create the tables.** Open the database's Console and run everything in `integrations/cloudflare-d1/telemetry/0001_site_events.sql`, then everything in `0002_device.sql` beside it.
+2. **Create the tables.** Open the database's Console and run everything in `integrations/cloudflare-d1/telemetry/0001_site_events.sql`, then every other file beside it, in order. With the token below, *Deploy Trial Site* does this step for you.
 3. **Connect it.** Workers & Pages → `mwt-website-test` → Settings → Bindings → Add → D1 database. Variable name: `TELEMETRY_DB`.
 4. **Choose who gets alerts.** In the same settings, add the variable `TELEMETRY_ALERT_TO` with one address, or up to five separated by commas. Emails are sent from the contact form's mailbox.
 5. **Redeploy** so that the settings apply: run *Deploy Trial Site*.
-
-**Updating a database made before T-123:** run `0002_device.sql` in its Console, once, **before** merging T-123. The site already running isn't affected by it. Without it, the new version can't store any event.
 
 **Check it:**
 1. `https://mwt-website-test.pages.dev/api/health` shows `"telemetry":"ready"` and `"telemetryAlerts":"ready"`. This only shows that the settings are there.
@@ -64,6 +62,19 @@ In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
 3. In GitHub, Actions → *Expire Trial Telemetry* → Run workflow. It passes, and says that telemetry is `on`.
 
 **Switching it off:** delete the database, remove the `TELEMETRY_DB` binding, redeploy, and turn *Expire Trial Telemetry* off in GitHub Actions. If you only remove the binding, the records stay and the clean-up fails until you reconnect it.
+
+## Changing the database
+A change is a new file in `integrations/cloudflare-d1/telemetry/`, numbered after the last one. *Deploy Trial Site* runs the files that the database hasn't had, before the new version goes live (`scripts/migrate-telemetry-db.mjs`, T-124). It notes each one in the table `d1_migrations`, so none runs twice. Files run by hand before this existed are recognised.
+- **A file can only add** a table, an index or a column. The version already running keeps using the database until the new one is live, and going back to an older version still works.
+- **If a file fails,** the deployment stops and the trial site stays as it was.
+- **Don't run a new file by hand** once the token is set. The deployment would then try to add the same thing again, and stop.
+
+**Switching it on (owner, once, about 5 minutes):**
+1. In Cloudflare, My Profile → API Tokens → Create Token → Custom token. Permission: Account → D1 → Edit. Account: only the one that holds the trial site. Set an expiry date.
+2. In GitHub, Settings → Environments → `trial` → Add environment secret. Name: `CLOUDFLARE_TRIAL_D1_TOKEN`. Never paste the token anywhere else.
+3. Run *Deploy Trial Site*. Its step "Update the telemetry database" lists what it did.
+
+Without the token, that step shows a warning and the deployment goes on. New files must then be run by hand in the database's Console **before** merging the change that needs them.
 
 ## Reading it
 In the database's Console. Times are UTC.

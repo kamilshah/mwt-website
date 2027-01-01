@@ -31,13 +31,14 @@ function jobsOf(text) {
     .filter((j) => j.id);
 }
 
-const CF_SECRET_RE = /secrets\.(CLOUDFLARE_[A-Z_]+)/g;
+const CF_SECRET_RE = /secrets\.(CLOUDFLARE_[A-Z0-9_]+)/g;
 const cfSecrets = (text) => [...new Set([...text.matchAll(CF_SECRET_RE)].map((m) => m[1]))];
 
 // Each token lives only in its own environment. The non-production account ID may be repository-level.
 const TOKEN_ENVIRONMENT = {
   CLOUDFLARE_PREVIEW_API_TOKEN: 'preview',
   CLOUDFLARE_TRIAL_API_TOKEN: 'trial',
+  CLOUDFLARE_TRIAL_D1_TOKEN: 'trial', // T-124: updates the telemetry database
   CLOUDFLARE_PRODUCTION_API_TOKEN: 'production',
   CLOUDFLARE_PRODUCTION_ACCOUNT_ID: 'production',
 };
