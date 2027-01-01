@@ -42,6 +42,8 @@ export type Fund = {
     focus?: string;
     /** false = kept for later use (with a person's confirmation) but not shown. */
     published?: boolean;
+    /** A "## " heading in the fund's description: the photo sits left of that section instead of in the gallery. */
+    section?: string;
     showsPeople?: boolean;
     consentRef?: string;
   }[];
