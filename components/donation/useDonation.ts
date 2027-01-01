@@ -6,6 +6,9 @@
 //   on with that order instead of making another;
 // - an approved payment is remembered (its opaque reference only) before it is completed, so a refresh, a closed tab
 //   or a second tab asks for its outcome instead of offering another payment;
+// - the donor pays on PayPal's page in this tab and comes back (T-134). One who is back without PayPal saying how it ended (the
+//   back button, a closed tab) may have paid, so PayPal is asked before the order is offered again;
+// - so nobody is sent to PayPal unless this browser has kept the order: without it, a donor who had paid would be offered the form;
 // - an unclear outcome is always "checking".
 import { useEffect, useRef, useState } from 'react';
 import { donationStep } from '@/lib/analytics/google';
@@ -17,6 +20,7 @@ import {
   completePayment,
   forgetApproved,
   forgetOpenOrder,
+  markLeft,
   openOrder,
   placeOrder,
   rememberApproved,
@@ -24,10 +28,12 @@ import {
   sameBasket,
 } from '@/lib/donation/checkoutClient';
 import type { DonorErrors } from '@/lib/donation/donor';
+import { addressQuery, clearAddressQuery, goTo, reloadPage } from '@/lib/donation/pageLoad';
+import { type PayPalReturn, readReturn } from '@/lib/donation/paypalReturn';
 import { report } from '@/lib/telemetry/browser';
 
 /** Why the donor is back at the form, or still at the PayPal step. */
-export type NoticeKind = 'verify-again' | 'unavailable' | 'renew' | 'basket' | 'cancelled' | 'paypal-problem' | 'declined' | 'not-completed' | 'not-found' | 'resumed';
+export type NoticeKind = 'verify-again' | 'unavailable' | 'renew' | 'basket' | 'cancelled' | 'declined' | 'not-completed' | 'not-found' | 'resumed' | 'not-kept';
 /** A new object each time, so the same message twice is announced twice. */
 export type Notice = { kind: NoticeKind };
 
@@ -35,7 +41,8 @@ export type Step =
   | { name: 'form' }
   | { name: 'review'; order: PlacedOrder }
   /** tries: questions asked so far. The page asks by itself until its waits run out; then the donor can ask. */
-  | { name: 'checking'; workRef: string; order: PlacedOrder | null; tries: number }
+  /** unsure: the donor may not have approved it, so "not approved" means the same order is offered again. */
+  | { name: 'checking'; workRef: string; order: PlacedOrder | null; tries: number; unsure?: true }
   | { name: 'paid'; order: PlacedOrder | null };
 
 /** The wait before each question about one payment. The server settles anything longer without this page. */
@@ -53,23 +60,30 @@ type Submission = { answers: string; id: string };
 const NO_SUBMISSION: Submission = { answers: '', id: '' };
 
 /** Where the page starts: a payment waiting for its outcome, an unpaid order for this same basket, or the form. */
-function begin(online: boolean, funds: readonly string[]): { step: Step; notice: Notice | null; submission: Submission } {
+function begin(online: boolean, funds: readonly string[], back: PayPalReturn | null): { step: Step; notice: Notice | null; submission: Submission } {
   const form = { step: { name: 'form' } as Step, notice: null, submission: NO_SUBMISSION };
   if (typeof window === 'undefined') return form;
-  const workRef = approvedPayment(storage(), Date.now());
-  if (workRef) return { ...form, step: { name: 'checking', workRef, order: null, tries: 0 } };
-  const open = online ? openOrder(storage(), Date.now()) : null;
-  if (!open?.order || !sameBasket(open.lines, loadBasket(storage(), new Set(funds)))) return form;
-  return { step: { name: 'review', order: open.order }, notice: { kind: 'resumed' }, submission: { answers: '', id: open.submissionId } };
+  const saved = openOrder(storage(), Date.now());
+  const workRef = back?.what === 'approved' ? back.workRef : approvedPayment(storage(), Date.now());
+  if (workRef) return { ...form, step: { name: 'checking', workRef, order: saved?.order?.workRef === workRef ? saved.order : null, tries: 0 } };
+  const open = online ? saved : null;
+  const notice: Notice | null = back ? { kind: 'cancelled' } : null;
+  if (!open?.order) return { ...form, notice };
+  const submission = { answers: '', id: open.submissionId };
+  if (open.left && back?.workRef !== open.order.workRef) return { step: { name: 'checking', workRef: open.order.workRef, order: open.order, tries: 0, unsure: true }, notice: null, submission };
+  if (!sameBasket(open.lines, loadBasket(storage(), new Set(funds)))) return { ...form, notice };
+  return { step: { name: 'review', order: open.order }, notice: notice ?? { kind: 'resumed' }, submission };
 }
 
 type Options = { online: boolean; funds: readonly string[]; onPaid: () => void; onDetails: (errors: DonorErrors) => void };
 
 export function useDonation({ online, funds, onPaid, onDetails }: Options) {
-  const [first] = useState(() => begin(online, funds));
+  const [back] = useState(() => readReturn(addressQuery()));
+  const [first] = useState(() => begin(online, funds, back));
   const [step, setStep] = useState<Step>(first.step);
   const [notice, setNotice] = useState<Notice | null>(first.notice);
   const [sending, setSending] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const inFlight = useRef(false);
   /** `answers` is empty for a submission sent before a refresh or by another tab: what was typed isn't known here. */
   const submission = useRef<Submission>(first.submission);
@@ -85,15 +99,41 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     };
   }, []);
 
+  // Back from PayPal's page: remember what it said, and take its references out of the address at once.
+  useEffect(() => {
+    if (!back) return;
+    if (back.what === 'approved') rememberApproved(storage(), back.workRef, Date.now());
+    else markLeft(storage(), back.workRef, false, Date.now());
+    report(back.what === 'approved' ? 'paypal-approved' : 'paypal-cancelled', { workRef: back.workRef });
+    clearAddressQuery();
+  }, [back]);
+
+  // The back button may show this page as it was left, without running it again: start afresh.
+  useEffect(() => {
+    if (!leaving) return;
+    const shown = (e: PageTransitionEvent) => {
+      if (e.persisted) reloadPage();
+    };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, [leaving]);
+
   // While checking: ask, and ask again after a longer wait each time. Also runs for a payment approved before a refresh.
   useEffect(() => {
     if (step.name !== 'checking' || step.tries >= ASK_AFTER_MS.length) return;
     let stopped = false;
     const timer = setTimeout(async () => {
-      const result = await completePayment(step.workRef);
+      const result = await completePayment(step.workRef, step.unsure);
       if (stopped) return;
       if (result === 'checking' && step.tries === ASK_AFTER_MS.length - 1) report('capture-unclear', { workRef: step.workRef });
       if (result === 'checking') return setStep({ ...step, tries: step.tries + 1 });
+      if (result === 'not-approved' && step.unsure) {
+        markLeft(storage(), step.workRef, false, Date.now());
+        const unpaid = begin(online, funds, null);
+        submission.current = unpaid.submission;
+        setNotice(unpaid.notice ?? { kind: 'not-completed' });
+        return setStep(unpaid.step);
+      }
       forgetApproved(storage());
       // Unless another tab has gone on to a different donation.
       const open = openOrder(storage(), Date.now());
@@ -104,18 +144,18 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
         paid.current();
         return setStep({ name: 'paid', order: step.order });
       }
-      setNotice({ kind: result });
+      setNotice({ kind: result === 'not-approved' ? 'not-completed' : result });
       setStep({ name: 'form' });
     }, ASK_AFTER_MS[step.tries]);
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [step]);
+  }, [step, online, funds]);
 
-  const check = (workRef: string, order: PlacedOrder | null) => {
+  const check = (workRef: string, order: PlacedOrder | null, unsure?: true) => {
     setNotice(null);
-    setStep({ name: 'checking', workRef, order, tries: 0 });
+    setStep({ name: 'checking', workRef, order, tries: 0, unsure });
   };
 
   /** Sends the form. `token` is the verification check's, used once. Resolves when the server has answered. */
@@ -128,15 +168,13 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     const open = openOrder(storage(), Date.now());
     if (open && open.submissionId !== submission.current.id) {
       submission.current = { answers: '', id: open.submissionId };
+      if (open.order && open.left) return check(open.order.workRef, open.order, true);
       if (open.order && sameBasket(open.lines, payload.lines)) {
         setNotice({ kind: 'resumed' });
         return setStep({ name: 'review', order: open.order });
       }
     }
 
-    inFlight.current = true;
-    setSending(true);
-    setNotice(null);
     const answers = JSON.stringify(payload);
     const { answers: before, id: known } = submission.current;
     // An id from before a refresh is used again: the server gives back its order, or refuses changed details.
@@ -144,7 +182,10 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     submission.current = { answers, id };
     // Remembered before it is sent, because the server may make the order and this page never hear of it.
     const record = { submissionId: id, at: open?.submissionId === id ? open.at : Date.now(), lines: payload.lines, order: null };
-    rememberOpenOrder(storage(), record);
+    if (!rememberOpenOrder(storage(), record)) return setNotice({ kind: 'not-kept' });
+    inFlight.current = true;
+    setSending(true);
+    setNotice(null);
     const result = await placeOrder(id, payload, token);
     inFlight.current = false;
     if (result.outcome === 'unavailable') report('order-unavailable');
@@ -176,14 +217,24 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     notice,
     sending,
     start,
-    /** The donor approved the payment in PayPal. */
-    approved: (order: PlacedOrder) => {
-      rememberApproved(storage(), order.workRef, Date.now());
-      check(order.workRef, order);
+    leaving,
+    /** Goes to PayPal's page in this tab. */
+    pay: (order: PlacedOrder) => {
+      if (leaving) return;
+      // Another tab may have paid it, or be paying it.
+      const waiting = approvedPayment(storage(), Date.now());
+      if (waiting) return check(waiting, null);
+      if (openOrder(storage(), Date.now())?.left) return check(order.workRef, order, true);
+      const noted = markLeft(storage(), order.workRef, true, Date.now());
+      if (noted === 'refused') return setNotice({ kind: 'not-kept' });
+      // Settled, replaced or out of date since this page showed it: another tab may have paid it.
+      if (noted === 'gone') return check(order.workRef, order, true);
+      setNotice(null);
+      setLeaving(true);
+      report('paypal-opened', { workRef: order.workRef });
+      goTo(order.approveUrl);
     },
-    cancelled: () => setNotice({ kind: 'cancelled' }),
-    paypalProblem: () => setNotice({ kind: 'paypal-problem' }),
-    askNow: (workRef: string, order: PlacedOrder | null) => check(workRef, order),
+    askNow: check,
     backToForm: () => {
       setNotice(null);
       setStep({ name: 'form' });

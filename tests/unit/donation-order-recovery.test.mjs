@@ -44,7 +44,7 @@ async function world(create) {
       w.other.push(name);
       return { status: 'failed', failure: 'unavailable' };
     };
-    const steps = { resendOrder: resendOrderStep({ paypal: client.value, store, onlinePayment }), reconcileCapture: no('reconcileCapture'), detailsHeld: no('detailsHeld'), record: no('record'), recordUnsuccessful: no('recordUnsuccessful'), lookupRecord: no('lookupRecord'), sendReceipt: no('sendReceipt'), lookupReceipt: no('lookupReceipt') };
+    const steps = { resendOrder: resendOrderStep({ paypal: client.value, store, onlinePayment, siteOrigin: 'https://mercywelfaretrust.com' }), reconcileCapture: no('reconcileCapture'), detailsHeld: no('detailsHeld'), record: no('record'), recordUnsuccessful: no('recordUnsuccessful'), lookupRecord: no('lookupRecord'), sendReceipt: no('sendReceipt'), lookupReceipt: no('lookupReceipt') };
     return (await processDue({ ledger, now: at, leaseMs: 60_000, limit: 10, steps })).results.map((r) => r.outcome);
   };
   ({ workRef: w.workRef } = await submissionRefs(body.submissionId, pricedFixture()));
