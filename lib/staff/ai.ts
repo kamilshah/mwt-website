@@ -1,5 +1,4 @@
 // T-128: asks Claude for a draft. It only drafts: the result is checked as data and an editor decides.
-import Anthropic from '@anthropic-ai/sdk';
 import { LIMITS, type DocBlock } from './doc.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-6';
@@ -50,30 +49,47 @@ export function readDraft(value: unknown): Draft | null {
   };
 }
 
-export function claudeDrafter(apiKey: string, model = DEFAULT_MODEL, fetcher?: typeof fetch): Drafter {
-  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000, ...(fetcher ? { fetch: fetcher } : {}) });
+/**
+ * One Messages API request over plain HTTP. The official SDK isn't bundled here because its own documentation
+ * comments hold example email addresses, which the build's privacy scan rightly refuses.
+ */
+export function claudeDrafter(apiKey: string, model = DEFAULT_MODEL, fetcher: typeof fetch = fetch): Drafter {
   return async ({ task, photos }) => {
-    const response = await client.beta.messages.create({
-      model,
-      max_tokens: 8000,
-      system: RULES,
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-      // If the safety check declines a request, the API retries it on another model.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      messages: [
-        {
-          role: 'user',
-          content: [
-            ...photos.map((p) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: p.base64 } })),
-            { type: 'text' as const, text: task },
-          ],
-        },
-      ],
-    } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming);
+    const request = {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        // If the safety check declines a request, the API retries it on another model.
+        'anthropic-beta': 'server-side-fallback-2026-07-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 8000,
+        system: RULES,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+        fallbacks: 'default',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              ...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.base64 } })),
+              { type: 'text', text: task },
+            ],
+          },
+        ],
+      }),
+    };
+    const send = () => fetcher('https://api.anthropic.com/v1/messages', { ...request, signal: AbortSignal.timeout(60_000) });
+    let res = await send();
+    // One more try when the service is busy or briefly failing.
+    if (res.status === 429 || res.status >= 500) res = await send();
+    if (!res.ok) throw new Error(`draft failed: ${res.status}`);
+    const response = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] };
     if (response.stop_reason !== 'end_turn') throw new Error(`draft stopped: ${response.stop_reason}`);
-    const text = response.content.find((b) => b.type === 'text');
-    const draft = text && text.type === 'text' ? readDraft(JSON.parse(text.text)) : null;
+    const text = response.content?.filter((b) => b.type === 'text').at(-1)?.text;
+    const draft = text ? readDraft(JSON.parse(text)) : null;
     if (!draft) throw new Error('draft unreadable');
     return draft;
   };
