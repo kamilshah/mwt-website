@@ -1,7 +1,7 @@
 {
-  "name": "Zakat and Sadaqah - Basic",
+  "name": "Zakat, Sadaqah and Ahlul Bayt",
   "budget": {
-    "dailyAmount": 200,
+    "dailyAmount": 269,
     "currency": "USD"
   },
   "bidding": {
@@ -39,7 +39,54 @@
     { "text": "zakat help", "match": "phrase" },
     { "text": "need help", "match": "phrase" },
     { "text": "salary", "match": "phrase" },
-    { "text": "login", "match": "phrase" }
+    { "text": "login", "match": "phrase" },
+    { "text": "zakat al fitr", "match": "phrase" },
+    { "text": "zakat ul fitr", "match": "phrase" },
+    { "text": "fitrana", "match": "phrase" },
+    { "text": "fitra", "match": "phrase" },
+    { "text": "kaffarah", "match": "phrase" },
+    { "text": "fidya", "match": "phrase" },
+    { "text": "khums", "match": "phrase" },
+    { "text": "aqiqah", "match": "phrase" },
+    { "text": "qurbani", "match": "phrase" },
+    { "text": "jariyah", "match": "phrase" },
+    { "text": "jariya", "match": "phrase" },
+    { "text": "water well", "match": "phrase" },
+    { "text": "nisab", "match": "phrase" },
+    { "text": "how much", "match": "phrase" },
+    { "text": "calculate", "match": "phrase" },
+    { "text": "percentage", "match": "phrase" },
+    { "text": "can i", "match": "phrase" },
+    { "text": "can you", "match": "phrase" },
+    { "text": "who can", "match": "phrase" },
+    { "text": "who is", "match": "phrase" },
+    { "text": "who are", "match": "phrase" },
+    { "text": "hadith", "match": "phrase" },
+    { "text": "quran", "match": "phrase" },
+    { "text": "arabic", "match": "phrase" },
+    { "text": "dua", "match": "phrase" },
+    { "text": "wikipedia", "match": "phrase" },
+    { "text": "images", "match": "phrase" },
+    { "text": "rules", "match": "phrase" },
+    { "text": "apply", "match": "phrase" },
+    { "text": "application", "match": "phrase" },
+    { "text": "grants", "match": "phrase" },
+    { "text": "loan", "match": "phrase" },
+    { "text": "to family", "match": "phrase" },
+    { "text": "to parents", "match": "phrase" },
+    { "text": "to relatives", "match": "phrase" },
+    { "text": "tv", "match": "phrase" },
+    { "text": "channel", "match": "phrase" },
+    { "text": "centre", "match": "phrase" },
+    { "text": "mosque", "match": "phrase" },
+    { "text": "school", "match": "phrase" },
+    { "text": "foundation", "match": "phrase" },
+    { "text": "names", "match": "phrase" },
+    { "text": "books", "match": "phrase" },
+    { "text": "ummah welfare trust", "match": "phrase" },
+    { "text": "islamic help", "match": "phrase" },
+    { "text": "al khair", "match": "phrase" },
+    { "text": "launchgood", "match": "phrase" }
   ],
   "sitelinks": [
     {
@@ -65,6 +112,30 @@
       "description1": "See our bank details",
       "description2": "Or set up a standing order",
       "url": "https://mercywelfaretrust.com/bank-transfer"
+    },
+    {
+      "text": "Give Your Zakat",
+      "description1": "Choose your amount",
+      "description2": "Pay online with PayPal",
+      "url": "https://mercywelfaretrust.com/product/zakat"
+    },
+    {
+      "text": "Give Sadaqah",
+      "description1": "Give any amount online",
+      "description2": "Support the poor and needy",
+      "url": "https://mercywelfaretrust.com/product/sadaqah"
+    },
+    {
+      "text": "Ahlul Bayt Fund",
+      "description1": "Support the Ahlul Bayt",
+      "description2": "Choose your own amount",
+      "url": "https://mercywelfaretrust.com/product/ahlul-bayth-fund"
+    },
+    {
+      "text": "Contact Us",
+      "description1": "Questions about your donation?",
+      "description2": "Get in touch with our team",
+      "url": "https://mercywelfaretrust.com/contact-us"
     }
   ],
   "callouts": [
@@ -80,30 +151,46 @@
       "keywords": [
         { "text": "pay zakat online", "match": "phrase" },
         { "text": "donate zakat online", "match": "phrase" },
-        { "text": "zakat donation uk", "match": "phrase" },
-        { "text": "zakat charity uk", "match": "phrase" },
         { "text": "give zakat online", "match": "phrase" },
         { "text": "pay zakat uk", "match": "phrase" },
-        { "text": "where to pay zakat", "match": "phrase" }
+        { "text": "zakat donation uk", "match": "phrase" },
+        { "text": "zakat charity uk", "match": "phrase" },
+        { "text": "where to pay zakat", "match": "phrase" },
+        { "text": "donate zakat", "match": "phrase" },
+        { "text": "zakat donation", "match": "phrase" },
+        { "text": "pay zakah online", "match": "phrase" },
+        { "text": "donate zakah", "match": "phrase" },
+        { "text": "zakat payment online", "match": "phrase" },
+        { "text": "where to donate zakat", "match": "phrase" },
+        { "text": "where to give zakat", "match": "phrase" },
+        { "text": "give zakat to the poor", "match": "phrase" },
+        { "text": "pay my zakat", "match": "phrase" },
+        { "text": "zakat charities uk", "match": "phrase" }
       ],
       "ads": [
         {
           "headlines": [
-            "Pay Your Zakat Online",
+            "Pay Zakat Online",
             "Donate Zakat Online",
-            "Zakat for Those in Need",
+            "Zakat Donation UK",
+            "Zakat Charity UK",
+            "Give Zakat to the Poor",
+            "Where to Pay Zakat?",
+            "Choose Your Zakat Amount",
             "Mercy Welfare Trust",
             "UK Registered Charity 1147907",
-            "Give Your Zakat Today",
-            "Choose Your Zakat Amount",
+            "Pay by PayPal or Bank Transfer",
             "Support the Poor and Needy",
-            "Donate Zakat Securely"
+            "UK Taxpayer? Add Gift Aid",
+            "Ready to Pay Your Zakat?",
+            "Give Your Zakat Today",
+            "Pay From Your Phone"
           ],
           "descriptions": [
-            "Give your Zakat to help families in need through a UK registered charity.",
             "Support the poor and needy with your Zakat. Choose your amount and give online today.",
+            "Looking for a UK charity for your Zakat? Mercy Welfare Trust is registered, no. 1147907.",
             "Pay your Zakat online securely with PayPal, or donate by bank transfer.",
-            "Mercy Welfare Trust is a UK registered charity, serving the poor. Give your Zakat today."
+            "If you pay UK tax, Gift Aid can add 25p to every £1 you give. The form is on our website."
           ],
           "path1": "donate",
           "path2": "zakat",
@@ -111,20 +198,27 @@
         },
         {
           "headlines": [
+            "Pay Your Zakat Online Today",
+            "Where to Donate Zakat",
+            "Pay Zakah Online",
+            "Zakat Payment Online",
             "Registered UK Zakat Charity",
-            "Give Zakat by PayPal",
             "Zakat for the Poor and Needy",
-            "Pay Zakat by Bank Transfer",
-            "Pay Zakat to a UK Charity",
+            "Pay My Zakat Now",
             "Charity Number 1147907",
             "Mercy Welfare Trust Zakat",
-            "Send Your Zakat Online"
+            "Zakat by Bank Transfer",
+            "Zakat by PayPal",
+            "Enter Your Amount and Donate",
+            "Gift Aid Your Zakat",
+            "Serving the Poor",
+            "Help Those Who Need It Most"
           ],
           "descriptions": [
-            "Pay your Zakat to a UK registered charity. Donate online with PayPal today.",
             "Your Zakat supports the poor and needy. Pay online with Mercy Welfare Trust.",
+            "Know your amount? Enter it on our Zakat page and pay online with PayPal.",
             "Prefer your bank? Pay your Zakat by transfer. Our bank details are on our website.",
-            "Choose your amount and pay your Zakat securely through our website."
+            "We support vulnerable communities in some of the world’s most impoverished regions."
           ],
           "path1": "donate",
           "path2": "zakat",
@@ -140,26 +234,42 @@
         { "text": "sadaqah donation uk", "match": "phrase" },
         { "text": "sadaqah charity uk", "match": "phrase" },
         { "text": "online sadaqah donation", "match": "phrase" },
-        { "text": "sadaqa donation online", "match": "phrase" }
+        { "text": "sadaqa donation online", "match": "phrase" },
+        { "text": "donate sadaqah", "match": "phrase" },
+        { "text": "sadaqah donation", "match": "phrase" },
+        { "text": "give sadaqah", "match": "phrase" },
+        { "text": "sadaqah online", "match": "phrase" },
+        { "text": "donate sadaqa", "match": "phrase" },
+        { "text": "give sadaqa", "match": "phrase" },
+        { "text": "sadaqah for the poor", "match": "phrase" },
+        { "text": "where to give sadaqah", "match": "phrase" },
+        { "text": "sadaqah charity", "match": "phrase" },
+        { "text": "sadaka donation", "match": "phrase" }
       ],
       "ads": [
         {
           "headlines": [
-            "Give Sadaqah Online",
             "Donate Sadaqah Online",
-            "Sadaqah for Those in Need",
+            "Give Sadaqah Online",
+            "Sadaqah Donation UK",
+            "Sadaqah Charity UK",
+            "Sadaqah for the Poor",
+            "Give Any Amount of Sadaqah",
             "Mercy Welfare Trust",
             "UK Registered Charity 1147907",
-            "Give Sadaqah Today",
-            "Give Any Amount of Sadaqah",
+            "Pay by PayPal or Bank Transfer",
+            "Give What You Can",
             "Help Us Serve the Poor",
-            "Donate Sadaqah Securely"
+            "UK Taxpayer? Add Gift Aid",
+            "We Support Food & Healthcare",
+            "Give Sadaqah Today",
+            "Give From Your Phone"
           ],
           "descriptions": [
-            "Give Sadaqah online to help people in need. Choose your amount and donate securely.",
             "Support the poor and needy with your Sadaqah. Choose any amount and give online today.",
-            "Mercy Welfare Trust is a UK registered charity, serving the poor. Give Sadaqah today.",
-            "Give your Sadaqah online securely with PayPal, or donate by bank transfer."
+            "We support people through food, healthcare, education and emergency relief.",
+            "Give your Sadaqah online securely with PayPal, or donate by bank transfer.",
+            "If you pay UK tax, Gift Aid can add 25p to every £1 you give. The form is on our website."
           ],
           "path1": "donate",
           "path2": "sadaqah",
@@ -167,24 +277,150 @@
         },
         {
           "headlines": [
+            "Online Sadaqah Donation",
+            "Sadaqa Donation Online",
+            "Where to Give Sadaqah",
             "Choose Your Sadaqah Amount",
-            "Give Sadaqah by PayPal",
-            "Sadaqah for the Poor",
-            "Sadaqah by Bank Transfer",
-            "Give Sadaqah to a UK Charity",
+            "Small or Large, Give Sadaqah",
             "Charity Number 1147907",
             "Mercy Welfare Trust Sadaqah",
-            "Send Your Sadaqah Online"
+            "Sadaqah by PayPal",
+            "Sadaqah by Bank Transfer",
+            "Gift Aid Your Sadaqah",
+            "Support Vulnerable Communities",
+            "Give to a UK Charity",
+            "Serving the Poor",
+            "Enter Your Amount and Donate",
+            "Help Those Who Need It Most"
           ],
           "descriptions": [
-            "Choose any amount and give your Sadaqah online with PayPal today.",
+            "Your Sadaqah helps us serve the poor. Donate securely through our website.",
+            "We work in some of the world’s most impoverished regions. Give your Sadaqah online today.",
             "Give Sadaqah to a UK registered charity serving the poor. Online or by bank transfer.",
-            "Choose any amount and give Sadaqah online with PayPal to a UK registered charity.",
-            "Your Sadaqah helps us serve the poor. Donate securely through our website."
+            "Large or small, every gift helps. Enter your Sadaqah amount and pay online with PayPal."
           ],
           "path1": "donate",
           "path2": "sadaqah",
           "url": "https://mercywelfaretrust.com/product/sadaqah"
+        }
+      ]
+    },
+    {
+      "name": "Ahlul Bayt Fund",
+      "keywords": [
+        { "text": "ahlul bayt fund", "match": "phrase" },
+        { "text": "ahlul bayth fund", "match": "phrase" },
+        { "text": "ahlul bayt donation", "match": "phrase" },
+        { "text": "ahlul bayt charity", "match": "phrase" },
+        { "text": "donate to ahlul bayt", "match": "phrase" },
+        { "text": "help ahlul bayt", "match": "phrase" },
+        { "text": "support ahlul bayt", "match": "phrase" },
+        { "text": "ahlulbayt charity", "match": "phrase" },
+        { "text": "ahlulbayt donation", "match": "phrase" },
+        { "text": "ahl al bayt charity", "match": "phrase" },
+        { "text": "donate to syed families", "match": "phrase" },
+        { "text": "help syed families", "match": "phrase" },
+        { "text": "syed families charity", "match": "phrase" },
+        { "text": "poor syed families", "match": "phrase" },
+        { "text": "sadaat families charity", "match": "phrase" },
+        { "text": "help sadaat families", "match": "phrase" },
+        { "text": "donate to sayyid families", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Ahlul Bayt Fund",
+            "Donate to Ahlul Bayt",
+            "Ahlul Bayt Charity",
+            "Ahlul Bayt Donation",
+            "Help Syed Families",
+            "Support the Ahlul Bayt",
+            "Mercy Welfare Trust",
+            "UK Registered Charity 1147907",
+            "Choose Your Own Amount",
+            "Donate Online by PayPal",
+            "In Pakistan, India & Algeria",
+            "Syed Families in Hardship",
+            "Give to a Dedicated Fund",
+            "UK Taxpayer? Add Gift Aid",
+            "Honour the Ahlul Bayt"
+          ],
+          "descriptions": [
+            "Our dedicated fund supports Syed families in times of extreme hardship. Donate online.",
+            "The fund is for members of the Ahlul Bayt in places such as Pakistan, India and Algeria.",
+            "Choose your own amount and give to the Ahlul Bayt Fund online with PayPal.",
+            "Mercy Welfare Trust is a UK registered charity. Support Syed families in need today."
+          ],
+          "path1": "donate",
+          "path2": "ahlul-bayt",
+          "url": "https://mercywelfaretrust.com/product/ahlul-bayth-fund"
+        },
+        {
+          "headlines": [
+            "The Ahlul Bayth Fund",
+            "Donate to Syed Families",
+            "Syed Families Charity",
+            "Help Ahlul Bayt Families",
+            "Sadaat Families Charity",
+            "Give Gifts to the Ahlul Bayt",
+            "Charity Number 1147907",
+            "A Fund for Syed Families",
+            "Help Syed Families in Need",
+            "Ahlul Bayt Families Abroad",
+            "Give Once, Any Amount",
+            "Give From Your Phone",
+            "Registered UK Charity",
+            "Stand With Syed Families",
+            "Donate to the Fund Today"
+          ],
+          "descriptions": [
+            "Help provide gifts to members of the Ahlul Bayt through our dedicated fund. Give online.",
+            "Support Syed families through our dedicated Ahlul Bayt Fund. Donate online today.",
+            "Enter your own amount on our Ahlul Bayt Fund page and pay online with PayPal.",
+            "A dedicated fund from Mercy Welfare Trust, UK registered charity 1147907."
+          ],
+          "path1": "donate",
+          "path2": "ahlul-bayt",
+          "url": "https://mercywelfaretrust.com/product/ahlul-bayth-fund"
+        }
+      ]
+    },
+    {
+      "name": "Charity name",
+      "keywords": [
+        { "text": "mercy welfare trust", "match": "phrase" },
+        { "text": "mercy welfare trust donate", "match": "phrase" },
+        { "text": "mercy welfare trust charity", "match": "phrase" },
+        { "text": "mercy welfare charity", "match": "phrase" }
+      ],
+      "ads": [
+        {
+          "headlines": [
+            "Mercy Welfare Trust",
+            "Mercy Welfare Trust Charity",
+            "Donate to Mercy Welfare Trust",
+            "Official Website",
+            "UK Registered Charity 1147907",
+            "Serving the Poor",
+            "Choose a Cause to Support",
+            "Zakat, Sadaqah and Lillah",
+            "Orphans and Needy Children",
+            "Ahlul Bayt Fund",
+            "Donate Online by PayPal",
+            "Donate by Bank Transfer",
+            "UK Taxpayer? Add Gift Aid",
+            "Support Vulnerable Communities",
+            "Give Today"
+          ],
+          "descriptions": [
+            "The official website of Mercy Welfare Trust, UK registered charity 1147907.",
+            "Choose the cause you want to support and donate online with PayPal.",
+            "We support people through food, healthcare, education and emergency relief.",
+            "Give Zakat, Sadaqah or Lillah, or support orphans and the Ahlul Bayt Fund."
+          ],
+          "path1": "donate",
+          "path2": "online",
+          "url": "https://mercywelfaretrust.com/donate-2"
         }
       ]
     }
