@@ -622,6 +622,57 @@ html:has(.basket-link) {
 }
 
 /* Home page */
+/* Seasonal appeal at the top of the home page (T-130) */
+.appeal-banner {
+  padding: var(--space-4) 0;
+  background: var(--color-gold-soft);
+}
+
+.appeal-banner__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.appeal-banner__art {
+  flex: none;
+  width: 150px;
+  height: auto;
+  border-radius: var(--radius-card);
+}
+
+.appeal-banner__text {
+  flex: 1;
+}
+
+.appeal-banner p {
+  margin: 0;
+}
+
+.appeal-banner .appeal-banner__title {
+  font-family: var(--font-heading);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-primary-deep);
+}
+
+@media (max-width: 700px) {
+  .appeal-banner__inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .appeal-banner .appeal-banner__art {
+    display: none;
+  }
+
+  .appeal-banner .button {
+    text-align: center;
+  }
+}
+
 .home-hero {
   position: relative;
   padding: var(--space-8) 0 var(--space-9);

@@ -499,6 +499,15 @@ test.describe('fund descriptions (content/funds)', () => {
     await expect(page.locator('main')).not.toContainText('Details: [To be confirmed]');
   });
 
+  test('the home page opens with the seasonal appeal, which leads to its page (T-130)', async ({ page }) => {
+    await page.goto('/');
+    const banner = page.getByRole('region', { name: 'Ramadan 2027 appeal' });
+    const link = banner.getByRole('link', { name: 'Support the appeal' });
+    await expect(link).toBeInViewport();
+    await link.click();
+    await expect(page).toHaveURL(/\/product\/ramadan-2027\/$/);
+  });
+
   test('Ramadan 2027 lists the food parcel contents', async ({ page }) => {
     await page.goto('/product/ramadan-2027/');
     const list = page.locator('.fund-copy ul li');
