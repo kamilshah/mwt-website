@@ -2,7 +2,7 @@
 // test, and is stopped in the browser before it leaves: every request that isn't a plain read, every other address, and
 // every WebSocket. The one exception is a redirect to another site: Playwright shows it only once it has been followed,
 // so it fails the test but isn't stopped.
-// PayPal's script and Cloudflare's check are replaced by empty stand-ins, so the forms can be opened without either.
+// The answer on whether PayPal is available and Cloudflare's check are stand-ins, so the forms can be opened without either.
 import { expect, test as base } from '@playwright/test';
 import { parseReport } from '../../lib/telemetry/events.ts';
 import { trialOrigin, TRIAL_HOST } from '../../scripts/trial-smoke-test.mjs';
@@ -16,7 +16,6 @@ const SOURCE = rehearsing ? 'http://127.0.0.1:4175' : ORIGIN;
 
 const script = (body) => ({ contentType: 'application/javascript', body });
 const STAND_INS = [
-  [/^https:\/\/www\.paypal\.com\/sdk\/js\?/, script('window.paypal = { Buttons: () => ({ render: async () => {}, close: async () => {} }) };')],
   // It never gives a token, so no form can get past the check.
   [/^https:\/\/challenges\.cloudflare\.com\/turnstile\//, script("window.turnstile = { render: () => 'w', reset() {}, remove() {} };")],
   [`${ORIGIN}/api/donate/config`, { json: { ok: true, clientId: 'trial-tests' } }],
