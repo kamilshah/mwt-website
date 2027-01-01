@@ -685,7 +685,7 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
     assert.deepEqual(sent.mutateOperations, validated.mutateOperations);
     assert.equal(sent.partialFailure, false);
     assert.equal(sent.mutateOperations.find((o) => o.campaignOperation).campaignOperation.create.status, 'PAUSED');
-    for (const expected of [/Created in the live account: campaign "Test campaign", sent as paused, .*\(11 items\)/, /it is paused and matches the file/, /until the Owner switches the campaign on/, /does not mean that Google will approve/]) assert.match(text, expected);
+    for (const expected of [/^Step 1, check: Google accepted the whole campaign as valid\.\nStep 2, create: Created in the live account: campaign "Test campaign", sent as paused, .*\(11 items\)/, /it is paused and matches the file/, /until the Owner switches the campaign on/, /does not mean that Google will approve/]) assert.match(text, expected);
     assert.doesNotMatch(text, NOTHING);
   });
 
@@ -829,7 +829,8 @@ describe('creating a campaign, always paused (REQ-ADS-002)', () => {
       const text = await show({ ...CREATE, ADS_ACCOUNT });
       assert.match(text, new RegExp(`^To be approved: CREATE the campaign in test\\.json in the ${name} Google Ads account, paused, with a budget of USD 10\\.50 a day\\.`));
       assert.doesNotMatch(text, /Approving changes nothing/);
-      assert.doesNotMatch(await show({ ADS_ACTION: 'check', ADS_ACCOUNT }), /CREATE|Approving creates/);
+      assert.match(text, /Step 1, check: [\s\S]*Step 2, create: only if it does[\s\S]*If step 1 fails, nothing is created/);
+      assert.doesNotMatch(await show({ ADS_ACTION: 'check', ADS_ACCOUNT }), /CREATE|Step 2/);
     }
   });
 
