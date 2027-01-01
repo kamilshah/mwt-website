@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { formatPence } from '@/lib/donation/basket';
 import type { OrderTotals, PlacedOrder } from '@/lib/donation/checkoutClient';
 import { CONTACT_EMAIL } from '@/lib/site';
+import ApplePayButton from './ApplePayButton';
 import PayPalButtons from './PayPalButtons';
 import type { Notice, NoticeKind } from './useDonation';
 import type { PayPalState } from './usePayPalScript';
@@ -95,7 +96,10 @@ export function OrderReview({ order, paypal, notice, onApprove, onCancel, onErro
       <Totals totals={order.totals} />
       <PaymentNotice notice={notice} />
       {paypal === 'ready' ? (
-        <PayPalButtons orderId={order.orderId} workRef={order.workRef} onApprove={onApprove} onCancel={onCancel} onError={onError} />
+        <>
+          <ApplePayButton orderId={order.orderId} totalPence={order.totals.totalPence} workRef={order.workRef} onApprove={onApprove} onCancel={onCancel} onError={onError} />
+          <PayPalButtons orderId={order.orderId} workRef={order.workRef} onApprove={onApprove} onCancel={onCancel} onError={onError} />
+        </>
       ) : (
         <p role="status">{paypal === 'failed' ? <PayPalFailed /> : 'Loading PayPal…'}</p>
       )}

@@ -39,6 +39,18 @@ test.describe('payment', () => {
     expect(j.w.emails().map((e) => e.to)).toEqual([DONOR.email, DONOR.email]);
   });
 
+  test('with Apple Pay: the same order, record, declaration and receipt (T-133)', async ({ page }) => {
+    const j = await startJourney(page, { applePay: true });
+    await j.ready({ giftAid: true });
+    await j.toReview();
+    expect(await page.evaluate(() => document.featurePolicy?.allowsFeature('payment') ?? true)).toBe(true);
+    await j.press('Donate with Apple Pay');
+    await j.expectPaid();
+    expect(j.charges()[0].amountPence).toBe(2550);
+    await j.work(2);
+    await j.expectSettled({ lines: 1, giftAid: true });
+  });
+
   test('without Gift Aid or the contribution', async ({ page }) => {
     const j = await startJourney(page);
     await j.ready();

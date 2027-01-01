@@ -21,6 +21,12 @@ describe('GET /api/donate/config (T-105)', () => {
     assert.deepEqual(await ask(ENV, true), { status: 200, body: { ok: true, clientId: ENV.PAYPAL_CLIENT_ID }, cache: 'no-store' });
   });
 
+  it('says that Apple Pay is on only when its switch is exactly "on" (T-133)', async () => {
+    for (const PAYPAL_APPLE_PAY of [undefined, '', 'true', 'On', 'off', 'on'])
+      assert.deepEqual((await ask({ ...ENV, PAYPAL_APPLE_PAY }, true)).body, { ok: true, clientId: ENV.PAYPAL_CLIENT_ID, ...(PAYPAL_APPLE_PAY === 'on' && { applePay: true }) });
+    assert.equal((await ask({ ...ENV, PAYPAL_APPLE_PAY: 'on' }, false)).status, 503);
+  });
+
   it('gives out a live client ID only when both live settings are right', async () => {
     const values = [undefined, '', 'sandbox', 'live', 'Live', 'true', 'TRUE', 'false'];
     for (const PAYPAL_MODE of values) {

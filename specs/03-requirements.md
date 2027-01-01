@@ -194,6 +194,10 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
     - Given the donor cancels, or PayPal declines, then the page says nothing was charged and keeps the basket and details.
     - Given the outcome isn't clear, then the page says "We're checking your payment. Please don't pay again", and never that it failed. After a refresh or in a second tab it finds the outcome from an opaque reference alone.
     - A double press, a refresh, the back button or a second tab never leads to a second order or charge for the same donation. Before payment, the page goes on with the order already made.
+  - **Apple Pay (T-133; built, switched off; `04` §3).**
+    - Given Apple Pay is switched on, and the donor's browser and the charity's PayPal account can use it, then "Donate with Apple Pay" shows above PayPal's buttons, with the same total. Otherwise nothing about Apple Pay shows.
+    - Given the donor approves in Apple's sheet, then the payment is captured, checked, recorded and receipted exactly as for PayPal. The receipt and Gift Aid use the details typed in the form, never Apple's.
+    - Given the donor cancels, or PayPal refuses, then the page says nothing was charged and PayPal's buttons are still there.
   - **Security.** PayPal's script loads only on `/donate/basket/`, and only that page's security policy allows PayPal's domains (`09` §7).
   - **Delivery and recovery (owner, 2026-12-06 and 2026-12-22, #121; built in stages, `docs/DONATION-WORKFLOW.md`).**
     - Payment, recording and receipt are three separate outcomes. Given a payment is captured, when recording or the receipt fails, then the donation stays successful, the failure is visible, and only the failed step is retried.
