@@ -45,13 +45,17 @@ test.describe('form values never reach a URL (T-083)', () => {
     expectNoValuesIn(urls, Object.values(values));
   });
 
-  test('donation basket and checkout, as far as the payment step', async ({ page }) => {
+  test('donation basket and checkout, to PayPal’s page and back', async ({ page }) => {
     const urls = recordUrls(page);
     const j = await startJourney(page);
     await j.ready({ giftAid: true });
     await j.toReview();
     await expect(page).toHaveURL(/\/donate\/basket\/$/);
+    await j.atPayPal('approve');
+    await j.expectPaid();
+    await expect(page).toHaveURL(/\/donate\/basket\/$/);
     expect(urls.some((u) => u.endsWith('/api/donate/order'))).toBe(true);
+    expect(urls.some((u) => u.includes('/donate/basket/?paypal=approved&donation=DW-'))).toBe(true);
     expectNoValuesIn(urls, PERSONAL);
   });
 });

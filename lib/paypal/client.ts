@@ -13,13 +13,20 @@
 // capture return the first result instead of acting twice.
 
 import type { OrderToCreate, PaymentProvider, ProviderResult } from '../donation/paymentProvider.ts';
-import { DEBUG_ID_RE, paypalCode } from '../donation/paypalScript.ts';
+import { DEBUG_ID_RE, paypalCode } from '../donation/paypalCodes.ts';
+import { returnUrls } from '../donation/paypalReturn.ts';
 import { penceToValue } from '../donation/pricing.ts';
 import { type FailureCategory, isOrderId, paypalRequestId } from '../donation/workflow.ts';
 import { assessCapture } from './verify.ts';
 
 export const SANDBOX_BASE_URL = 'https://api-m.sandbox.paypal.com';
 export const LIVE_BASE_URL = 'https://api-m.paypal.com';
+/**
+ * PayPal's page for one order: the address of the `payer-action` link in its answer to a new order (read 2027-01-01). Built here
+ * because a repeated submission finds its order in the ledger, where there is no such answer.
+ */
+export const SANDBOX_APPROVAL_URL = 'https://www.sandbox.paypal.com/checkoutnow?token=';
+export const LIVE_APPROVAL_URL = 'https://www.paypal.com/checkoutnow?token=';
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** Item name for the optional contribution. It is a gift to the charity, never described as PayPal's fee. */
@@ -83,7 +90,9 @@ export type WebhookHeaders = {
 /** The first PaymentProvider (T-108), with what only PayPal's own endpoints need. */
 export type PayPalClient = PaymentProvider & {
   readonly mode: 'sandbox' | 'live';
-  createOrder(workRef: string, order: OrderToCreate): Promise<PayPalResult<{ orderId: string; status: string }>>;
+  createOrder(workRef: string, order: OrderToCreate, siteOrigin: string): Promise<PayPalResult<{ orderId: string; status: string }>>;
+  /** PayPal's page where the donor signs in and pays this order. */
+  approvalUrl(orderId: string): string;
   /** True only when PayPal answers SUCCESS. `rawEvent` is the webhook body exactly as received (verified as-is). */
   verifyWebhook(headers: WebhookHeaders, rawEvent: string): Promise<PayPalResult<boolean>>;
 };
@@ -104,14 +113,15 @@ function errorCodes(body: unknown, header: string | null): Pick<PayPalCallFailur
 }
 
 /** PayPal purchase-unit body: one line per fund (sku = the Treasurer's fund code) plus the contribution line. */
-export function orderBody(workRef: string, order: OrderToCreate) {
+export function orderBody(workRef: string, order: OrderToCreate, siteOrigin: string) {
   const money = (pence: number) => ({ currency_code: order.currency, value: penceToValue(pence) });
   const items = order.lines.map((l) => ({ name: l.name.slice(0, 127), sku: l.code, quantity: '1', category: 'DONATION', unit_amount: money(l.amountPence) }));
   if (order.contributionPence > 0) items.push({ name: CONTRIBUTION_ITEM_NAME, sku: 'CONTRIBUTION', quantity: '1', category: 'DONATION', unit_amount: money(order.contributionPence) });
   return {
     intent: 'CAPTURE',
     // A donation has no delivery. Unless told so, PayPal uses the delivery address on the payer's account (T-122, #267).
-    payment_source: { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING' } } },
+    // The donor pays on PayPal's page in the same tab and comes back (T-134). PAY_NOW: nothing is left to confirm here.
+    payment_source: { paypal: { experience_context: { shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', ...returnUrls(siteOrigin, workRef) } } },
     purchase_units: [
       {
         reference_id: workRef,
@@ -184,8 +194,9 @@ export function createPayPalClient(env: PayPalEnv, fetchImpl: PayPalFetch, { tim
     value: {
       mode,
       assess: assessCapture,
-      async createOrder(workRef, order) {
-        const reply = await authed('create order', '/v2/checkout/orders', 'POST', { 'PayPal-Request-Id': paypalRequestId(workRef, 'create') }, JSON.stringify(orderBody(workRef, order)));
+      approvalUrl: (orderId) => `${mode === 'live' ? LIVE_APPROVAL_URL : SANDBOX_APPROVAL_URL}${encodeURIComponent(orderId)}`,
+      async createOrder(workRef, order, siteOrigin) {
+        const reply = await authed('create order', '/v2/checkout/orders', 'POST', { 'PayPal-Request-Id': paypalRequestId(workRef, 'create') }, JSON.stringify(orderBody(workRef, order, siteOrigin)));
         if (!reply.ok) return reply;
         const { id, status } = reply.value as Record<string, unknown>;
         if (!isOrderId(id) || typeof status !== 'string') return { ok: false, failure: 'invalid-response' };

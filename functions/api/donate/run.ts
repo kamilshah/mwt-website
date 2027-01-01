@@ -119,9 +119,9 @@ function declarationMessage(workRef: string, date: number, { donor, order }: Che
   };
 }
 
-function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv, onlinePayment: boolean, log: (label: string) => void): ProcessorSteps {
+function connectedSteps({ recorder, paypal, store, sender }: Parts, env: RunEnv, { onlinePayment, siteOrigin }: { onlinePayment: boolean; siteOrigin: string }, log: (label: string) => void): ProcessorSteps {
   return {
-    resendOrder: resendOrderStep({ paypal, store, onlinePayment }),
+    resendOrder: resendOrderStep({ paypal, store, onlinePayment, siteOrigin }),
     /** Asks PayPal what happened to the order. Read only. */
     async reconcileCapture(item) {
       const { orderId } = item.payment;
@@ -218,7 +218,7 @@ export async function handleRun(request: Request, env: RunEnv, overrides: Partia
     const { ledger, store } = parts;
     const result = await runOnce({
       ledger,
-      steps: connectedSteps(parts, env, deps.onlinePayment, log),
+      steps: connectedSteps(parts, env, { onlinePayment: deps.onlinePayment, siteOrigin: new URL(request.url).origin }, log),
       removeDetails: async ({ workRef, payloadRef }) =>
         payloadRef !== null && (await removeSettledDetails({ store, ledger, ref: { workRef, payloadRef }, now })).status === 'removed',
       now,

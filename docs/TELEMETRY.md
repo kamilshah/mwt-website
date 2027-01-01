@@ -14,18 +14,18 @@ Cloudflare doesn't store the logs of Pages Functions. They can only be watched l
 |---|---|
 | **Server** | The labels and status codes that the contact, Gift Aid and donation endpoints log, and any crash. The scheduled donation run is included while it is on |
 | **Calls to PayPal that fail** | The step (`token`, `create order`, `get order`, `capture` or `verify webhook`), the status, PayPal's own error code (for example `INSTRUMENT_DECLINED`) and its **debug ID**, which PayPal support asks for |
-| **PayPal in the browser** | The script didn't load (and why), a PayPal button was pressed, PayPal reported an error (its code and debug ID), the payment was approved or cancelled |
+| **PayPal in the browser** | PayPal payment wasn't available (and why), the donor left for PayPal's page, the donor came back having approved or cancelled the payment |
 | **The page** | Script errors (the kind and the page), content blocked by the security policy, a payment that got no answer |
 | **The kind of browser and device** | One label for each event that comes from a visitor, such as `Safari 19, iOS, phone`: the browser and its main version number, the system, and phone, tablet or computer (T-123) |
 
-**A fault shown inside PayPal's own window can't always be seen.** That window belongs to PayPal, and the site hears only what PayPal passes on. If PayPal shows its own error page and the donor closes it, the record is `paypal-opened` then `paypal-cancelled`, with the donation's reference and times. Look the reference up in the ledger to find the PayPal order, and check that order in PayPal's own dashboard.
+**A fault on PayPal's own page can't be seen.** The donor has left the site (T-134), and the site hears only how they came back. If PayPal shows its own error page and the donor gives up, the record is `paypal-opened` with nothing after it, or with `paypal-cancelled`, and the donation's reference and times. Look the reference up in the ledger to find the PayPal order, and check that order in PayPal's own dashboard.
 
 **Not recorded:** errors before the page has finished starting up, page views and visitor numbers. This isn't analytics (`specs/08` §6).
 
 ## Privacy
 - **Never recorded:** names, emails, addresses, amounts, messages, IP addresses, the browser's full description of itself (its User-Agent), or the text of any error, because it could repeat something a visitor typed.
 - **Browser reports use fixed lists.** Each event has its own list of codes and fields (`lib/telemetry/events.ts`), and an address that isn't one of the site's pages is kept as `/other`. The two exceptions are hexadecimal references, checked only for their form: PayPal's debug ID and the donation's reference. Someone set on it could hide digits in one of those.
-- **PayPal's error codes come from a fixed list too** (`lib/donation/paypalScript.ts`), on the server as well as in the browser. Any other is kept as `paypal-other`: use the debug ID to ask PayPal what it was.
+- **PayPal's error codes come from a fixed list too** (`lib/donation/paypalCodes.ts`), on the server as well as in the browser. Any other is kept as `paypal-other`: use the debug ID to ask PayPal what it was.
 - **The kind of browser and device** is worked out on the server from the User-Agent header, which browsers send with every request (`lib/telemetry/device.ts`). Only fixed words and the main version number are kept; the header itself is dropped. No model, screen size, language or identifier is kept, and the page asks the device for nothing.
   - **Why it is needed:** some faults happen on only some browsers, above all in payment windows opened inside another app (`in-app browser`).
   - **It is kept beside the donation's reference,** so it can also be linked to a donor through the donations Sheet. It is never in an alert email.
@@ -58,7 +58,7 @@ In the Cloudflare dashboard, for the trial project `mwt-website-test` only:
 
 **Check it:**
 1. `https://mwt-website-test.pages.dev/api/health` shows `"telemetry":"ready"` and `"telemetryAlerts":"ready"`. This only shows that the settings are there.
-2. On the trial site, start a sandbox donation, press the PayPal button and close PayPal's window. The first query below then shows `paypal-opened` and `paypal-cancelled`. If it shows nothing, check step 2 above.
+2. On the trial site, start a sandbox donation, press "Continue to PayPal" and cancel on PayPal's page. The first query below then shows `paypal-opened` and `paypal-cancelled`. If it shows nothing, check step 2 above.
 3. In GitHub, Actions → *Expire Trial Telemetry* → Run workflow. It passes, and says that telemetry is `on`.
 
 **Switching it off:** delete the database, remove the `TELEMETRY_DB` binding, redeploy, and turn *Expire Trial Telemetry* off in GitHub Actions. If you only remove the binding, the records stay and the clean-up fails until you reconnect it.
