@@ -508,13 +508,14 @@ test.describe('fund descriptions (content/funds)', () => {
     await expect(page).toHaveURL(/\/product\/ramadan-2027\/$/);
   });
 
-  test('the Ramadan 2027 photo sits left of the thank you text, above it on phones (T-130)', async ({ page, isMobile }) => {
+  test('the Ramadan 2027 thank you heading is above its photo and text, with the photo on the left, or on top on phones (T-130)', async ({ page, isMobile }) => {
     await page.goto('/product/ramadan-2027/');
     const split = page.locator('.fund-copy__split');
-    await expect(split.getByRole('heading', { name: 'Thank you' })).toBeVisible();
     await expect(split.locator('figcaption')).toHaveText('A young boy at our Ramadan 2025 distribution');
+    const heading = await page.getByRole('heading', { name: 'Thank you' }).boundingBox();
     const photo = await split.getByRole('img').boundingBox();
-    const text = await split.getByRole('heading', { name: 'Thank you' }).boundingBox();
+    const text = await split.getByText('We extend our heartfelt gratitude').boundingBox();
+    expect(heading.y + heading.height).toBeLessThanOrEqual(Math.min(photo.y, text.y));
     if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(text.y);
     else expect(photo.x + photo.width).toBeLessThanOrEqual(text.x);
   });

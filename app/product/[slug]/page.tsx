@@ -126,14 +126,17 @@ export default async function FundPage({ params }: Props) {
           <div className="fund-copy">
             <FundCopy text={split ? split.before : copy} />
             {split && beside ? (
-              <div className="fund-copy__split">
-                <figure>
-                  <FundPhoto photo={beside} sizes="(max-width: 640px) 100vw, 260px" />
-                </figure>
-                <div>
-                  <FundCopy text={split.section} />
+              <>
+                <h2>{split.heading}</h2>
+                <div className="fund-copy__split">
+                  <figure>
+                    <FundPhoto photo={beside} sizes="(max-width: 640px) 100vw, 260px" />
+                  </figure>
+                  <div>
+                    <FundCopy text={split.text} />
+                  </div>
                 </div>
-              </div>
+              </>
             ) : null}
             {split?.after ? <FundCopy text={split.after} /> : null}
           </div>

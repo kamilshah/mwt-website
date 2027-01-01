@@ -7,8 +7,8 @@ describe('a photo beside a section of a fund description (T-130)', () => {
   const copy = 'Intro\n\n## One\n\nFirst\n\n### Detail\n\nMore\n\n## Two\n\nSecond';
 
   it('splits around the section and keeps all of the text', () => {
-    expect(splitAtSection(copy, 'One')).toEqual({ before: 'Intro', section: '## One\n\nFirst\n\n### Detail\n\nMore', after: '## Two\n\nSecond' });
-    expect(splitAtSection(copy, 'Two')).toMatchObject({ section: '## Two\n\nSecond', after: '' });
+    expect(splitAtSection(copy, 'One')).toEqual({ before: 'Intro', heading: 'One', text: 'First\n\n### Detail\n\nMore', after: '## Two\n\nSecond' });
+    expect(splitAtSection(copy, 'Two')).toMatchObject({ heading: 'Two', text: 'Second', after: '' });
   });
 
   it('finds nothing for a heading that is not there', () => {
