@@ -178,6 +178,13 @@ These stories record the direction agreed on 2026-12-01. They involve personal d
   - **Record.** Each step, including every saved change, is kept with its time and a pseudonymous ID of who did it, never an email address.
 - **Not covered:** editing, switching on or removing campaigns; how the ads are doing (a later story).
 
+### REQ-STAFF-001 – Find the staff pages, and sign out (owner, 2027-01-02, [#295](https://github.com/kamilshah/mwt-website/issues/295); T-136)
+- **Story:** As a member of staff, I want to find where to sign in and out, and land on a page that shows my tools.
+- **Acceptance criteria:**
+  - Given someone signs in, then `/staff/` says which email they signed in with and opens only the tools that are set up. The server tells the browser only that person's own address; it is never logged.
+  - Every staff page has *Staff home* and *Sign out*, also when the server refuses the person. Signing out ends the Cloudflare Access sign-in.
+  - The footer shows *Staff sign in* on test addresses only, until the live site's staff pages are set up.
+
 ### REQ-GA-STORE-001 – Gift Aid declaration storage strategy
 - **Decided 2026-12-01** (T-010): fields, storage, encryption, access, audit, retention and deletion, and cancellations are in `05-gift-aid.md` §3–§7. Still `[TBD]`: HMRC claim export (§6) and mailbox clean-up (§5).
 

@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { DONATION_FUNDS, PROJECT_FUNDS, fundPath } from '@/lib/content/catalog';
+import StaffSignIn from './StaffSignIn';
 import {
   CHARITY_LABEL,
   CHARITY_NUMBER,
@@ -81,6 +82,7 @@ export default function SiteFooter() {
             <li>
               <Link href="/privacy-policy/">Privacy Policy</Link>
             </li>
+            <StaffSignIn />
           </ul>
         </nav>
       </div>

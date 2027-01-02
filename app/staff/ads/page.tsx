@@ -10,11 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function StaffAdsPage() {
-  return (
-    <main id="main" className="site-main">
-      <div className="container staff">
-        <AdsMaker />
-      </div>
-    </main>
-  );
+  return <AdsMaker />;
 }

@@ -113,7 +113,7 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
   const ai = { limit: monthlyLimit(env, url.hostname), ready: Boolean(env.PAGE_AI_KEY || deps.drafter), photos: env.PAGE_AI_PHOTOS === 'on' };
 
   try {
-    if (method === 'GET' && path === 'me') return reply(200, { ok: true, ai: { ...ai, used: await store.aiUsed(db, now()) } });
+    if (method === 'GET' && path === 'me') return reply(200, { ok: true, email: who.email, pageMaker: Boolean(env.STAFF_PHOTOS), ai: { ...ai, used: await store.aiUsed(db, now()) } });
     if (path === 'ads' || path.startsWith('ads/')) {
       return await handleAds({ method, path: path.slice(4), origin: url.origin, body: () => readJson(request), env, deps, db, actor: who.actor, aiLimit: ai.limit, now });
     }
