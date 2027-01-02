@@ -367,7 +367,7 @@ test.describe('fund photos', () => {
   });
 
   test('fund banners use real photos of that fund\'s work, never repeated in its gallery', async ({ page }) => {
-    for (const slug of ['education-fund', 'orphans-needy-children-fund', 'ramadan-2027', 'housing-project', 'general-donation']) {
+    for (const slug of ['education-fund', 'orphans-needy-children-fund', 'ramadan-2027', 'housing-project', 'general-donation', 'zakat']) {
       await page.goto(`/product/${slug}/`);
       const hero = page.locator('.fund-hero img');
       await expect(hero).toHaveCount(1);
