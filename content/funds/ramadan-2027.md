@@ -23,7 +23,7 @@ gallery:
     source: Supplied by the charity (2026-12-02); metadata removed
     showsPeople: true
     consentRef: Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
-source: mercywelfaretrust.com/product/ramadan-2026 (previous website), wording copied verbatim; edited with the owner’s approval (2027-01-01)
+source: mercywelfaretrust.com/product/ramadan-2026 (previous website), wording copied verbatim; edited with the owner’s approval (2027-01-02)
 ---
 
 Mercy Welfare Trust is working with partners on the ground in Pakistan to supply urgently needed food parcels this Ramadan. We are asking for your help to continue our efforts to serve humanity and feed the needy.
@@ -55,6 +55,10 @@ The Ramadan 2027 Food Parcel will consist of the following items:
 - Biscuits – 1 pack
 - Dates – 1kg
 - Soap – 3 bars
+
+## What we have done so far
+
+Food parcels from our donors fed thousands of people in Ramadan: in rural Gambia in 2022, in The Gambia and Pakistan in 2023, and in Pakistan every year since.
 
 ## Thank you
 

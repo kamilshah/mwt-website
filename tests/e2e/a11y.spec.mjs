@@ -8,6 +8,7 @@ const PAGES = [
   '/',
   '/about-us/',
   '/our-projects/',
+  '/our-projects/past/',
   '/donate/',
   '/product/fidya/',
   '/product/zakat/',

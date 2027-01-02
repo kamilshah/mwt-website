@@ -256,6 +256,28 @@ test.describe('pages migrated from the old site', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://mercywelfaretrust.com/bank-transfer/');
   });
 
+  test('past projects are linked from our projects, listed from the data file, and take no donations (T-135)', async ({ page }) => {
+    await page.goto('/our-projects/');
+    await page.locator('main').getByRole('link', { name: 'past projects' }).click();
+    await expect(page).toHaveURL(/\/our-projects\/past\/$/);
+    const { projects } = JSON.parse(readFileSync('content/past-projects.json', 'utf8'));
+    await expect(page.getByRole('list', { name: 'Past projects' }).getByRole('listitem')).toHaveCount(projects.length);
+    for (const p of projects) await expect(page.getByRole('heading', { level: 2, name: p.title, exact: true })).toBeVisible();
+    await expect(page.locator('main a[href^="/donate"], main a[href^="/product/"]')).toHaveCount(0);
+  });
+
+  test('ongoing work says what has been done so far on its own page (T-135)', async ({ page }) => {
+    for (const [path, text] of [
+      ['/product/ramadan-2027/', 'fed thousands of people in Ramadan'],
+      ['/counselling-and-psychotherapy/', 'we supported more than 50 people'],
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 2, name: 'What we have done so far' })).toBeVisible();
+      await expect(page.locator('main')).toContainText(text);
+    }
+    await expect(page.locator('.content-page__hero')).toHaveAttribute('alt', /glasses and a brown jacket/);
+  });
+
   test('our projects lists every fund except Zakat and Sadaqah', async ({ page }) => {
     await page.goto('/our-projects/');
     const cards = page.getByRole('list', { name: 'Projects' }).getByRole('listitem');
@@ -384,6 +406,7 @@ test.describe('illustrations (T-048)', () => {
   const pages = [
     ['/donate/', 'donationBox'],
     ['/our-projects/', 'projects'],
+    ['/our-projects/past/', 'houseHeart'],
     ['/gift-aid-form/', 'giftAid'],
     ['/bank-transfer/', 'bank'],
     ['/contact-us/', 'envelope'],

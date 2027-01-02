@@ -56,6 +56,7 @@
 | `/` | `app/page.tsx` | Hero, mission, featured projects, ways to give, contact band |
 | `/about-us/` | `app/about-us/page.tsx` | Story since 2011, delivery, values, 100% commitment |
 | `/our-projects/` | `app/our-projects/page.tsx` | Every fund except Zakat and Sadaqah (the old "Projects" category) |
+| `/our-projects/past/` | `app/our-projects/past/page.tsx` | Completed work from `content/past-projects.json` (T-135, `02` §5d); linked from `/our-projects/`, no donation links |
 | `/donate/` | `app/donate/page.tsx` | Fund catalogue (`components/donation/FundCatalog.tsx`), giving guides, bank transfer link, link to the basket (online payment is built and switched on for the sandbox trial only, T-109, REQ-PAY-001) |
 | `/donate/basket/` | `app/donate/basket/page.tsx` | Basket and checkout form (`components/donation/Checkout.tsx`, T-051); `noindex`, not in the sitemap |
 | `/product/<slug>/` | `app/product/[slug]/page.tsx` | One page per fund: Treasurer data from `content/funds.json`, summary, photos and description from `content/funds/<slug>.md` (T-037) |
@@ -102,6 +103,7 @@ app/
 ├── product/[slug]/page.tsx           # Fund pages
 ├── about-us/page.tsx
 ├── our-projects/page.tsx
+├── our-projects/past/page.tsx
 ├── donate/page.tsx
 ├── bank-transfer/page.tsx
 ├── gift-aid-form/page.tsx
