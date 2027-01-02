@@ -6,6 +6,7 @@ import { LIMITS, claimsIn, personalDetails, problems, toPage, toSlug, withoutPer
 import { docxText } from '@/lib/staff/docx';
 import { CONTACT_EMAIL, SITE_URL } from '@/lib/site';
 import Editable from './Editable';
+import StaffNav from './StaffNav';
 import { call, shrinkPhoto } from './client';
 
 type Me = { ai: { limit: number; used: number; ready: boolean; photos: boolean } };
@@ -247,6 +248,7 @@ export default function PageMaker() {
   if (screen === 'home')
     return (
       <>
+        <StaffNav here="pages" />
         <div className="staff-row staff-row--ends">
           <h1>Your pages</h1>
           <button type="button" className="button" onClick={() => go('add')}>

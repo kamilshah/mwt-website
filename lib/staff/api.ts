@@ -4,6 +4,7 @@ import { decide, type Policy } from '../cms/workflow.ts';
 import { CONTACT_EMAIL } from '../site.ts';
 import { isLiveHost } from './liveHost.ts';
 import { signedEditor, type AccessEnv, type CertFetcher } from './access.ts';
+import { handleAds, type AdsDeps, type AdsEnv } from './ads/api.ts';
 import { claudeDrafter, type Draft, type Drafter, type Photo } from './ai.ts';
 import { LIMITS, claimsIn, personalDetails, problems, prose, readDoc, toPage, toSlug, type Doc } from './doc.ts';
 import { mentionsGuidance } from './wordChecks.ts';
@@ -14,7 +15,7 @@ export interface Bucket {
   put(key: string, value: Uint8Array): Promise<unknown>;
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
 }
-export type StaffEnv = AccessEnv & {
+export type StaffEnv = AccessEnv & AdsEnv & {
   STAFF_DB?: store.Db;
   STAFF_PHOTOS?: Bucket;
   /** Its own key, with a spending limit in the Claude Console. Without it the editor works and AI is off. */
@@ -25,7 +26,7 @@ export type StaffEnv = AccessEnv & {
   /** "on" lets AI see photos. Off until the owner has checked how Claude handles them: a picture can show names or details. */
   PAGE_AI_PHOTOS?: string;
 };
-export type Deps = { certs?: CertFetcher; drafter?: Drafter; now?: () => number };
+export type Deps = AdsDeps & { certs?: CertFetcher; drafter?: Drafter; now?: () => number };
 
 /** Website editors publish ordinary pages themselves (constitution §5, 2027-01-01). */
 export const POLICY: Policy = { editorRoles: ['editor'], publisherRoles: ['editor'], aiSelfApproval: true };
@@ -99,10 +100,9 @@ const view = async (db: store.Db, page: store.PageRow) => ({
 export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = {}): Promise<Response> {
   const now = deps.now ?? Date.now;
   const who = await signedEditor(request, env, deps.certs, now());
-  if (!who.ok) return fail(who.status, who.status === 503 ? 'The page maker isn’t set up yet.' : who.status === 403 ? 'You aren’t on the list of website editors.' : 'Please sign in again.');
+  if (!who.ok) return fail(who.status, who.status === 503 ? 'The staff pages aren’t set up yet.' : who.status === 403 ? 'You aren’t on the list of website editors.' : 'Please sign in again.');
   const db = env.STAFF_DB;
-  const photos = env.STAFF_PHOTOS;
-  if (!db || !photos) return fail(503, 'The page maker isn’t set up yet.');
+  if (!db) return fail(503, 'The staff pages aren’t set up yet.');
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/staff\/?/, '').replace(/\/$/, '');
@@ -114,6 +114,11 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
 
   try {
     if (method === 'GET' && path === 'me') return reply(200, { ok: true, ai: { ...ai, used: await store.aiUsed(db, now()) } });
+    if (path === 'ads' || path.startsWith('ads/')) {
+      return await handleAds({ method, path: path.slice(4), origin: url.origin, body: () => readJson(request), env, deps, db, actor: who.actor, aiLimit: ai.limit, now });
+    }
+    const photos = env.STAFF_PHOTOS;
+    if (!photos) return fail(503, 'The page maker isn’t set up yet.');
     if (method === 'GET' && path === 'pages') {
       const pages = (await store.listPages(db)).map((p) => ({ id: p.id, slug: p.slug, title: (JSON.parse(p.doc) as Doc).title, live: p.live_version !== null }));
       return reply(200, { ok: true, pages });

@@ -48,3 +48,33 @@ CREATE TABLE IF NOT EXISTS staff_ai_calls (
   actor TEXT NOT NULL,
   at INTEGER NOT NULL
 );
+-- T-129: the staff ads page (docs/STAFF-ADS-SETUP.md). No donor data and no Google token is ever stored here.
+-- status: draft, back (sent back), waiting (for an approver), uploading, uploaded, unknown (Google gave no clear answer).
+CREATE TABLE IF NOT EXISTS staff_ads (
+  id TEXT PRIMARY KEY,
+  doc TEXT NOT NULL,
+  rev INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'draft',
+  authors TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS staff_ads_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ad_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  actor TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL
+);
+-- cspell:ignore signins
+CREATE TABLE IF NOT EXISTS staff_ads_signins (
+  state_hash TEXT PRIMARY KEY,
+  ad_id TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  actor TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

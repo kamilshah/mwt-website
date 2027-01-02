@@ -23,7 +23,8 @@ const fetchCerts: CertFetcher = async (url) => {
 const bytes = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const json = (s: string): Record<string, unknown> => JSON.parse(new TextDecoder().decode(bytes(s))) as Record<string, unknown>;
 
-export const editorsOf = (env: AccessEnv): string[] => (env.STAFF_EDITORS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+export const emailsIn = (list: string | undefined): string[] => (list ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+export const editorsOf = (env: AccessEnv): string[] => emailsIn(env.STAFF_EDITORS);
 
 /** An ID that stands for a person in records, without storing their address. */
 export async function actorId(email: string): Promise<string> {

@@ -49,45 +49,50 @@ export function readDraft(value: unknown): Draft | null {
   };
 }
 
+type Ask = { apiKey: string; model?: string; system: string; schema: object; content: object[] };
+
 /**
- * One Messages API request over plain HTTP. The official SDK isn't bundled here because its own documentation
- * comments hold example email addresses, which the build's privacy scan rightly refuses.
+ * One Messages API request over plain HTTP, answered as JSON. The official SDK isn't bundled here because its own
+ * documentation comments hold example email addresses, which the build's privacy scan rightly refuses.
  */
+export async function askClaude({ apiKey, model = DEFAULT_MODEL, system, schema, content }: Ask, fetcher: typeof fetch = fetch): Promise<unknown> {
+  const request = {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      // If the safety check declines a request, the API retries it on another model.
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 8000,
+      system,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      fallbacks: 'default',
+      messages: [
+        {
+          role: 'user',
+          content,
+        },
+      ],
+    }),
+  };
+  // Never retried here: each request a person asks for is one request to the API, and one counted.
+  const res = await fetcher('https://api.anthropic.com/v1/messages', { ...request, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`draft failed: ${res.status}`);
+  const response = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] };
+  if (response.stop_reason !== 'end_turn') throw new Error(`draft stopped: ${response.stop_reason}`);
+  const text = response.content?.filter((b) => b.type === 'text').at(-1)?.text;
+  if (!text) throw new Error('draft unreadable');
+  return JSON.parse(text);
+}
+
 export function claudeDrafter(apiKey: string, model = DEFAULT_MODEL, fetcher: typeof fetch = fetch): Drafter {
   return async ({ task, photos }) => {
-    const request = {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        // If the safety check declines a request, the API retries it on another model.
-        'anthropic-beta': 'server-side-fallback-2026-07-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 8000,
-        system: RULES,
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-        fallbacks: 'default',
-        messages: [
-          {
-            role: 'user',
-            content: [
-              ...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.base64 } })),
-              { type: 'text', text: task },
-            ],
-          },
-        ],
-      }),
-    };
-    // Never retried here: each request the editor asks for is one request to the API, and one counted.
-    const res = await fetcher('https://api.anthropic.com/v1/messages', { ...request, signal: AbortSignal.timeout(60_000) });
-    if (!res.ok) throw new Error(`draft failed: ${res.status}`);
-    const response = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] };
-    if (response.stop_reason !== 'end_turn') throw new Error(`draft stopped: ${response.stop_reason}`);
-    const text = response.content?.filter((b) => b.type === 'text').at(-1)?.text;
-    const draft = text ? readDraft(JSON.parse(text)) : null;
+    const content = [...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.base64 } })), { type: 'text', text: task }];
+    const draft = readDraft(await askClaude({ apiKey, model, system: RULES, schema: SCHEMA, content }, fetcher));
     if (!draft) throw new Error('draft unreadable');
     return draft;
   };
