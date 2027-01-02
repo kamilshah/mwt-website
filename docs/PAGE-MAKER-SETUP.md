@@ -5,9 +5,11 @@ The code is built and **switched off**. Until the steps in §2 are done, `/staff
 ## 1. What it does
 
 - A website editor signs in at `/staff/`, pastes notes or uploads a Word document, adds up to four photos, and either has Claude draft a page or writes it by hand.
-- The editor changes words where they appear, ticks each figure, date, quote and name, adds consent references, and publishes. No pull request, build or release is needed.
+- The editor changes words where they appear, ticks each figure, date, quote and name, says whether each photo shows people and whether the page is about a real person, adds consent references, and publishes. No pull request, build or release is needed.
 - Published pages are at `/pages/<address>/`, so they can never replace an existing page. They are **not** added to the menu or `sitemap.xml`.
-- The server refuses to publish unticked facts, people or a real person's story without a consent reference, personal details, religious guidance, fund names, bank details, Gift Aid or policy wording. The word checks are cautious, so a passing mention is refused too.
+- Search engines may list them on the live address only: every other address sends `noindex`.
+- The server refuses to publish unticked facts, an unanswered question about people, people or a real person's story without a consent reference, personal details, religious guidance, fund names, bank details, Gift Aid, policy wording or a claim that all of a donation is passed on. The word checks are cautious, so a passing mention is refused too.
+- **Word checks can miss some wording.** They stop the religious guidance and protected content they recognise, before anything is sent to AI and again before publishing. They can't recognise every phrase, so the editor must keep guidance out of their notes, and confirms before publishing that the page has none.
 - "Take off the website" removes a page and its photos from public view. Drafts, old versions and photos stay in storage; there is no delete screen yet.
 
 Code: `lib/staff/` (rules, sign-in, storage, AI), `functions/api/staff/`, `functions/pages/`, `components/staff/`, `app/staff/`, `app/page-shell/`.

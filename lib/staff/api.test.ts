@@ -4,7 +4,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleStaff, monthlyLimit, type Deps, type StaffEnv } from './api.ts';
 import { claudeDrafter, type Draft } from './ai.ts';
-import { claimsIn, personalDetails, problems, type Doc } from './doc.ts';
+import { claimsIn, personalDetails, problems, protectedTopics, readDoc, toPage, type Doc } from './doc.ts';
+import { mentionsGuidance } from './wordChecks.ts';
 import { cleanJpeg } from './jpeg.ts';
 import { SITE_URL, TITLE_TEMPLATE } from '../site.ts';
 import { handlePublic, SLOT } from './publicPage.ts';
@@ -43,13 +44,15 @@ function setup(extra: Partial<StaffEnv> = {}, drafter = vi.fn(async () => draft)
     const res = await handleStaff(request, env, deps);
     return { status: res.status, body: (res.headers.get('Content-Type')?.includes('json') ? await res.json() : null) as Record<string, never> };
   };
-  const visit = (path: string) =>
-    handlePublic(new Request(`${ORIGIN}${path}`), {
+  const visit = (path: string, origin = ORIGIN) =>
+    handlePublic(new Request(`${origin}${path}`), {
       STAFF_DB: env.STAFF_DB,
       STAFF_PHOTOS: env.STAFF_PHOTOS,
       ASSETS: {
         fetch: async (r: Request) =>
-          new Response(new URL(r.url).pathname === '/404.html' ? 'Not found' : SHELL_HTML),
+          new Response(new URL(r.url).pathname === '/404.html' ? 'Not found' : SHELL_HTML, {
+            headers: new URL(r.url).hostname.endsWith('.pages.dev') ? { 'X-Robots-Tag': 'noindex' } : {},
+          }),
       },
     });
   const create = async (doc: Doc = readyDoc) => (await call('pages', 'POST', { doc })).body;
@@ -95,13 +98,32 @@ describe('publishing', () => {
     const page = await create();
     expect((await visit(`/pages/${page.slug}/`)).status).toBe(404);
     expect((await publish(page)).status).toBe(200);
-    const res = await visit(`/pages/${page.slug}/`);
+    const res = await visit(`/pages/${page.slug}/`, SITE_URL);
     const html = await res.text();
     expect(res.status).toBe(200);
     expect(html).toContain('<h1>Winter warm packs</h1>');
     expect(html).toContain('<title>Winter warm packs | ');
     expect(html).not.toContain('noindex');
     expect(html).not.toContain(SHELL.title);
+  });
+
+  it('lets search engines list a published page on the live site only', async () => {
+    const { call, create, publish, visit } = setup();
+    const added = (await call('photos', 'POST', fakeJpeg())).body;
+    const page = await create({ ...readyDoc, photos: [{ id: added.id, alt: 'Bags of warm clothes on a table', people: false, consentRef: '', width: 1, height: 1 }] });
+    expect((await publish(page)).status).toBe(200);
+    for (const path of [`/pages/${page.slug}/`, `/pages/media/${added.id}.jpg`]) {
+      const live = await visit(path, SITE_URL);
+      expect(live.status).toBe(200);
+      expect(live.headers.get('X-Robots-Tag')).toBeNull();
+      for (const host of ['https://site.pages.dev', 'https://branch.site.pages.dev', 'https://preview.example']) {
+        const other = await visit(path, host);
+        expect(other.status).toBe(200);
+        expect(other.headers.get('X-Robots-Tag')).toBe('noindex');
+        if (path.endsWith('/')) expect(await other.text()).not.toContain('index, follow"');
+      }
+    }
+    expect(await (await visit(`/pages/${page.slug}/`, SITE_URL)).text()).toContain('content="index, follow"');
   });
 
   it('keeps a title’s quotes from breaking the page’s scripts', async () => {
@@ -118,6 +140,9 @@ describe('publishing', () => {
   it.each([
     ['an unticked figure', { blocks: [{ t: 'p', x: 'We gave out 120 warm packs to neighbours who asked us for help.' }] }, /Check 1 fact/],
     ['a photo of people without consent', { photos: 'people' }, /consent reference for photo 1/],
+    ['a photo nobody has said shows people or not', { photos: 'unanswered' }, /whether photo 1 shows people/],
+    ['no answer about real people', { story: null }, /whether the page quotes or describes a real person/],
+    ['a claim that all of a gift is passed on', { blocks: [{ t: 'p', x: 'Every penny reaches the poor, so please help us to pack more bags.' }] }, /passed on/],
     ['a real person’s story without consent', { story: true }, /person in the story/],
     ['religious guidance', { blocks: [{ t: 'p', x: 'Here is how much zakat you should pay to our warm packs appeal.' }] }, /religious guidance/],
     ['guidance not confirmed absent', { noGuidance: false }, /holds no religious guidance/],
@@ -129,15 +154,32 @@ describe('publishing', () => {
   ])('refuses %s, and changes nothing live', async (_name, patch, reason) => {
     const { call, create, publish, visit } = setup();
     let doc = { ...readyDoc, ...patch } as Doc;
-    if ((patch as { photos?: string }).photos === 'people') {
+    const shown = (patch as { photos?: string }).photos;
+    if (shown) {
       const added = (await call('photos', 'POST', fakeJpeg())).body;
-      doc = { ...readyDoc, photos: [{ id: added.id, alt: 'People packing bags at a table', people: true, consentRef: '', width: 1, height: 1 }] };
+      doc = { ...readyDoc, photos: [{ id: added.id, alt: 'Three children smiling', people: shown === 'people' ? true : null, consentRef: '', width: 1, height: 1 }] };
     }
     const page = await create(doc);
     const res = await publish(page);
     expect(res.status).toBe(422);
     expect((res.body.problems as unknown as string[]).join(' ')).toMatch(reason);
     expect((await visit(`/pages/${page.slug}/`)).status).toBe(404);
+  });
+
+  it.each(['We pass on 100% of your donation', 'Your donation goes directly to families', 'All of the money goes to families', 'We take no admin fees', 'Nothing is deducted'])('refuses “%s”', (text) => {
+    expect(protectedTopics(text)).toContain('how much of a donation is passed on');
+  });
+
+  it.each(['The event is free of charge', 'Thank you for all your donations', 'We gave out 100% cotton blankets', 'There is no cost to join us', 'Every £10 buys a warm blanket'])('allows “%s”', (text) => {
+    expect(protectedTopics(text)).toEqual([]);
+    expect(mentionsGuidance(text)).toBe(false);
+  });
+
+  it('treats anything but a clear yes or no as unanswered, and an unanswered photo as one of people', () => {
+    const photo = { id: `ph_${'a'.repeat(32)}`, alt: 'Three children smiling', consentRef: '', width: 1, height: 1 };
+    const doc = readDoc({ ...readyDoc, story: undefined, photos: [{ ...photo, people: 'no' }] })!;
+    expect([doc.story, doc.photos[0]!.people]).toEqual([null, null]);
+    expect(JSON.stringify(toPage(doc, 'a-page'))).toContain('"showsPeople":true');
   });
 
   it('needs each claim ticked by name', () => {
@@ -195,7 +237,7 @@ describe('AI', () => {
     const { call, publish } = setup();
     const page = (await call('draft', 'POST', ask)).body;
     expect((await publish(page)).status).toBe(422);
-    const saved = (await call(`pages/${page.id}`, 'PUT', { rev: page.rev, doc: { ...(page.doc as unknown as Doc), noGuidance: true } })).body;
+    const saved = (await call(`pages/${page.id}`, 'PUT', { rev: page.rev, doc: { ...(page.doc as unknown as Doc), story: false, noGuidance: true } })).body;
     expect((await publish(saved)).status).toBe(200);
   });
 
@@ -203,6 +245,12 @@ describe('AI', () => {
     'call 07700 900123 about the bags',
     `write to ${testEmail('someone')} about the bags`,
     'how much zakat should people pay',
+    'Authentic hadiths tell us to give',
+    'The Quranic verse about charity',
+    'The Koran says give to orphans',
+    'Every Muslim must give two and a half percent',
+    'Sadaqah wipes away sins',
+    'Islam teaches us to feed our neighbours',
   ])('never sends “%s”', async (text) => {
     const { call, drafter } = setup();
     expect((await call('draft', 'POST', { text, photos: [] })).status).toBe(400);

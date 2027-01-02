@@ -3,18 +3,20 @@
 import funds from '../../content/funds.json' with { type: 'json' };
 import { checkClaims } from '../cms/claims.ts';
 import { checkPage, type Image, type PageContent, type RichNode } from '../cms/page.ts';
+import { mentionsGuidance } from './wordChecks.ts';
 
 export const LIMITS = { notes: 12_000, ask: 300, photos: 4, blocks: 60, block: 2000 } as const;
 
 export type DocBlock = { t: 'p' | 'h' | 'l'; x: string };
-export type DocPhoto = { id: string; alt: string; people: boolean; consentRef: string; width: number; height: number };
+/** `people` and `story` are questions the editor must answer: null until they do. */
+export type DocPhoto = { id: string; alt: string; people: boolean | null; consentRef: string; width: number; height: number };
 export type Doc = {
   title: string;
   summary: string;
   blocks: DocBlock[];
   photos: DocPhoto[];
   /** The page quotes or describes a real person, so it needs a consent reference. */
-  story: boolean;
+  story: boolean | null;
   storyRef: string;
   /** Facts the editor has ticked, by claimKey. */
   ticked: string[];
@@ -23,6 +25,7 @@ export type Doc = {
 };
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+const answer = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 const object = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 export const PHOTO_ID = /^ph_[a-f0-9]{32}$/;
 
@@ -43,9 +46,9 @@ export function readDoc(input: unknown): Doc | null {
     const p = object(value);
     if (!p || !isText(p.id, 40) || !PHOTO_ID.test(p.id) || !isText(p.alt, 300) || !isText(p.consentRef, 64)) return null;
     if (!Number.isInteger(p.width) || !Number.isInteger(p.height)) return null;
-    photos.push({ id: p.id, alt: p.alt, people: p.people === true, consentRef: p.consentRef, width: p.width as number, height: p.height as number });
+    photos.push({ id: p.id, alt: p.alt, people: answer(p.people), consentRef: p.consentRef, width: p.width as number, height: p.height as number });
   }
-  return { title: d.title, summary: d.summary, blocks, photos, story: d.story === true, storyRef: d.storyRef, ticked: d.ticked as string[], noGuidance: d.noGuidance === true };
+  return { title: d.title, summary: d.summary, blocks, photos, story: answer(d.story), storyRef: d.storyRef, ticked: d.ticked as string[], noGuidance: d.noGuidance === true };
 }
 
 export const toSlug = (title: string): string =>
@@ -73,7 +76,7 @@ export function toPage(doc: Doc, slug: string): PageContent {
   const images: Image[] = doc.photos.map((p) => ({
     mediaId: p.id,
     alt: p.alt.trim(),
-    showsPeople: p.people,
+    showsPeople: p.people !== false,
     ...(p.people && p.consentRef.trim() ? { consentRef: p.consentRef.trim() } : {}),
   }));
   return {
@@ -82,7 +85,7 @@ export function toPage(doc: Doc, slug: string): PageContent {
     title: doc.title.trim(),
     description: doc.summary.trim(),
     blocks: [{ type: 'richText', content: nodes }, ...(images.length ? [{ type: 'gallery' as const, images }] : [])],
-    namesRealPeople: doc.story,
+    namesRealPeople: doc.story !== false,
     ...(doc.story && doc.storyRef.trim() ? { consentRef: doc.storyRef.trim() } : {}),
   };
 }
@@ -110,14 +113,29 @@ export function personalDetails(text: string, publicEmail: string): string[] {
 export const withoutPersonalDetails = (text: string, publicEmail: string): string =>
   personalDetails(text, publicEmail).reduce((t, found) => t.split(found).join(''), text);
 
-const GUIDANCE = /\b(zakat|zakah|zakaat|fidyah?|fidya|kaffarah?|fitrah?|fitrana|qur['’]?an|hadith|sunnah|fatwa|fiqh|nisab|ayah|surah|prophet|halal|haram|shari['’]?ah|allah)\b|ﷺ/i;
-export const mentionsGuidance = (text: string): boolean => GUIDANCE.test(text);
-
+// Claims that all of a gift is passed on. "Free of charge" and "thank you for all your donations" are ordinary, so they pass.
+const GIFT = String.raw`(donations?|gifts?|money|contributions?|payments?|funds raised)`;
+const PASSES = String.raw`(goes?|going|went|reach\w*|pass\w*|spend|spends|spent|used|given|sent)`;
+const PASSED_ON = new RegExp(
+  [
+    String.raw`\b(100\s?(%|per\s?cent)|hundred\s+per\s?cent)[^.\n]{0,60}\b(${GIFT}|${PASSES})\b`,
+    String.raw`\b(${GIFT}|${PASSES})\b[^.\n]{0,60}\b(100\s?(%|per\s?cent)|hundred\s+per\s?cent)`,
+    String.raw`\b(every|each|the last) (single |last )?(penny|pence|pound)\b`,
+    String.raw`\b(all|whole|full|entire|total)\b( of)?( (your|the|each|every|our))?( \w+)? ${GIFT}\b[^.\n]{0,30}\b${PASSES}\b`,
+    String.raw`\b${GIFT}\b[^.\n]{0,40}\b(in full|in its entirety|directly|straight) (to|on)\b`,
+    String.raw`\b(no|zero|without|never|nil|0%)\b.{0,25}\b(deduct\w*|admin\w*|overheads?)\b`,
+    String.raw`\bnothing (is )?(taken|deducted|kept)\b`,
+    String.raw`\b(take|takes|keep|keeps|deduct|deducts) nothing\b`,
+    String.raw`\b(everything|all) (that )?(you|we) (give|donate|receive|raise|collect)\b[^.\n]{0,30}\b${PASSES}\b`,
+  ].join('|'),
+  'i',
+);
 // Fund details and policy wording keep their own approvals (specs/constitution.md §5), so the page maker refuses
 // them outright. Deliberately cautious: it also refuses a passing mention.
 const PROTECTED: readonly [string, RegExp][] = [
   ['bank details', /\b(sort[ -]code|account (number|no)|iban|bank (details|account|transfer))\b|\b\d{2}-\d{2}-\d{2}\b/i],
   ['Gift Aid', /\bgift[ -]?aid\b/i],
+  ['how much of a donation is passed on', PASSED_ON],
   ['policy wording', /\b(policy|policies|terms and conditions|refunds?)\b/i],
 ];
 const FUND_NAMES = funds.funds.map((f) => f.name);
@@ -142,8 +160,10 @@ export function problems(doc: Doc, publicEmail: string): string[] {
   doc.photos.forEach((p, i) => {
     const alt = p.alt.trim();
     if (alt.length < 5 || alt.length > 150 || /^(image|photo)\b/i.test(alt)) out.push(`Describe photo ${i + 1} in 5 to 150 characters, not starting “photo” or “image”.`);
+    if (p.people === null) out.push(`Say whether photo ${i + 1} shows people.`);
     if (p.people && !p.consentRef.trim()) out.push(`Add a consent reference for photo ${i + 1}.`);
   });
+  if (doc.story === null) out.push('Say whether the page quotes or describes a real person.');
   if (doc.story && !doc.storyRef.trim()) out.push('Add a consent reference for the person in the story.');
   const unticked = claimsIn(doc).filter((c) => !doc.ticked.includes(c.key)).length;
   if (unticked) out.push(`Check ${unticked} ${unticked === 1 ? 'fact' : 'facts'}.`);

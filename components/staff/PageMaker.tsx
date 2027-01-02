@@ -1,6 +1,6 @@
 'use client';
 // T-128: list, add, check and publish (REQ-CMS-001). The server repeats every check made here.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import CmsPage from '@/components/cms/CmsPage';
 import { LIMITS, claimsIn, personalDetails, problems, toPage, toSlug, withoutPersonalDetails, type Doc, type DocBlock, type DocPhoto } from '@/lib/staff/doc';
 import { docxText } from '@/lib/staff/docx';
@@ -21,11 +21,27 @@ const emptyDoc = (notes: string, photos: DocPhoto[]): Doc => ({
   summary: '',
   blocks: (notes.trim() ? notes.trim().split(/\n+/) : ['']).slice(0, LIMITS.blocks).map((x) => ({ t: 'p', x: x.slice(0, LIMITS.block) })),
   photos,
-  story: false,
+  story: null,
   storyRef: '',
   ticked: [],
   noGuidance: false,
 });
+
+/** A question with no answer chosen for the editor: the page can't be published until they pick one. */
+function YesNo({ question, value, onAnswer }: { question: string; value: boolean | null; onAnswer: (yes: boolean) => void }) {
+  const name = useId();
+  return (
+    <fieldset>
+      <legend>{question}</legend>
+      {[true, false].map((yes) => (
+        <label className="field--checkbox" key={String(yes)}>
+          <input type="radio" name={name} checked={value === yes} onChange={() => onAnswer(yes)} />
+          <span>{yes ? 'Yes' : 'No'}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 export default function PageMaker() {
   const [screen, setScreen] = useState<Screen>('loading');
@@ -115,7 +131,7 @@ export default function PageMaker() {
         }
         try {
           const added = await call<{ id: string; width: number; height: number }>('photos', 'POST', await shrinkPhoto(file));
-          if (added.ok) next.push({ id: added.id, width: added.width, height: added.height, alt: '', people: false, consentRef: '' });
+          if (added.ok) next.push({ id: added.id, width: added.width, height: added.height, alt: '', people: null, consentRef: '' });
           else note = added.error;
         } catch {
           note = `${file.name} isn’t a photo this page can open.`;
@@ -427,10 +443,7 @@ export default function PageMaker() {
                   <label htmlFor={`alt-${p.id}`}>What it shows, for people who can’t see it</label>
                   <textarea id={`alt-${p.id}`} rows={3} maxLength={150} value={p.alt} onChange={(e) => setPhoto(i, { alt: e.target.value })} />
                 </div>
-                <label className="field--checkbox">
-                  <input type="checkbox" checked={p.people} onChange={(e) => setPhoto(i, { people: e.target.checked })} />
-                  <span>It shows people</span>
-                </label>
+                <YesNo question="Does it show people?" value={p.people} onAnswer={(people) => setPhoto(i, { people })} />
                 {p.people && (
                   <div className="field">
                     <label htmlFor={`ref-${p.id}`}>Consent reference, from the signed form</label>
@@ -451,10 +464,7 @@ export default function PageMaker() {
           </section>
           <section>
             <h2>Real people</h2>
-            <label className="field--checkbox">
-              <input type="checkbox" checked={doc.story} onChange={(e) => change({ story: e.target.checked })} />
-              <span>The page quotes or describes a real person</span>
-            </label>
+            <YesNo question="Does the page quote or describe a real person?" value={doc.story} onAnswer={(story) => change({ story })} />
             {doc.story && (
               <div className="field">
                 <label htmlFor="story-ref">Consent reference, from the signed form</label>
