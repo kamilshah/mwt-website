@@ -44,7 +44,7 @@ The WordPress media library holds **110 files**: 106 images, 2 videos, 1 PDF and
 | Family receiving support (orphans) | Yes, consent 12 June 2023 | — |
 | New house, children on a bench (housing project) | Yes, consent 27 April 2025 | — |
 | Ramadan/Zakat distribution 2025, envelope handover | Yes, consent 26 April 2025 | — |
-| **Zakat distribution 2025: an elderly man with a walking frame receiving an envelope** | No | Owner: confirm it is covered by the April 2025 consent; it would suit the Zakat page |
+| **Zakat distribution 2025: an elderly man with a walking frame receiving an envelope** | No | Owner: confirm it is covered by the April 2025 consent; it would suit the Zakat page. T-132 (1 January 2027) gave the Zakat page other photos of the 2025 distribution, so this one is no longer needed there |
 | **Three elderly people standing together (Ahlul Bayt page screenshot)** | No | Owner: confirm consent (the Ahlul Bayt page consent is "via the CEO, April 2023") |
 | **Two elderly men sitting (Sadaqah page)** | No | Owner: is this the charity's own photo, and is there consent? |
 | Last year's Ramadan appeal and Ramadan distribution graphics | No | Not needed: they advertise last year's appeal (now Ramadan 2027) |
