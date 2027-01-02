@@ -9,10 +9,11 @@
       "text": "The 2022 floods left many families in Pakistan without a home. Our donors paid for 13 houses, which were completed and given to families in Layyah. By our 2024 annual report we had built 30 homes in South Punjab, each with room for a family of up to 10.",
       "source": "Annual reports for the years to 30 June 2023 and 30 June 2024",
       "image": {
-        "src": "/images/projects/flood-damage-pakistan-2022.jpg",
-        "alt": "Mud-brick homes around a flooded yard, with a collapsed wall in front",
-        "caption": "Flood damage in Pakistan, 2022",
-        "source": "The charity's previous website (Pakistan appeal, September 2022); cropped, metadata removed; no people shown"
+        "src": "/images/projects/finished-home-layyah-2023.jpg",
+        "alt": "A newly painted white and blue house with a dark red door, beside an older mud-brick wall",
+        "caption": "One of the finished homes in Layyah, 2023",
+        "focus": "50% 90%",
+        "source": "The charity's own photo (shared Drive folder of older photos; the banner in the full photo reads 2023, Layyah); cropped to leave the banner out, metadata removed; no people shown"
       }
     },
     {
@@ -52,7 +53,12 @@
       "years": "2022 to 2024",
       "text": "We carried out Qurbani in Pakistan each year from 2022 to 2024, and also in The Gambia and Türkiye in 2022. About 3,000 people benefited in 2022, and about 3,000 in 2024.",
       "source": "Annual reports for the years to 30 June 2022, 2023 and 2024",
-      "illustration": "meals"
+      "image": {
+        "src": "/images/projects/qurbani-meat-pakistan-2023.jpg",
+        "alt": "Rows of white and green bags of meat laid out on a patterned carpet",
+        "caption": "Qurbani meat packed for families in Pakistan, 2023",
+        "source": "The charity's own photo (shared Drive folder of older photos; the banner in the full photo reads Qurbani 2023 Pakistan); cropped to leave the banner out, metadata removed; no people shown"
+      }
     },
     {
       "id": "water-azad-kashmir",
