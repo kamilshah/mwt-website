@@ -15,9 +15,9 @@ for (const g of data.funds.flatMap((f) => f.gallery ?? [])) {
   const { width, height } = await sharp(new URL(`../../public${g.src}`, import.meta.url).pathname).metadata();
   if (width > height) LANDSCAPE.add(g.src);
 }
-/** A fund page's banner: another published landscape photo than the card's if there is one, else the card photo. */
+/** A fund page's banner: another published landscape photo than the card's if there is one (never one that sits beside a section, T-130), else the card photo. */
 const bannerPhoto = (f) =>
-  (f.gallery ?? []).find((g) => g.published !== false && g.src !== f.image?.src && LANDSCAPE.has(g.src)) ?? f.image;
+  (f.gallery ?? []).find((g) => g.published !== false && !g.section && g.src !== f.image?.src && LANDSCAPE.has(g.src)) ?? f.image;
 /** Photos a fund page's gallery shows: published, not the banner photo, at most three (specs/07). */
 const shownGallery = (slug) => {
   const f = data.funds.find((x) => x.slug === slug);
@@ -27,6 +27,7 @@ const variant = (src) => src.replace(/^\/images\//, '/img/').replace(/\.(jpe?g|p
 // Counts come from the content, not hard-coded numbers (T-041). "Our projects" is every fund except the
 // Zakat and Sadaqah category (lib/content/catalog.ts PROJECT_FUNDS).
 const PROJECT_FUNDS = data.funds.filter((f) => !['zakat', 'sadaqah'].includes(f.slug));
+const TESTIMONIALS = JSON.parse(readFileSync(new URL('../../content/testimonials.json', import.meta.url), 'utf8')).testimonials;
 const RAMADAN_ITEMS = readFileSync(new URL('../../content/funds/ramadan-2027.md', import.meta.url), 'utf8')
   .split('\n')
   .filter((l) => /^[-*] /.test(l)).length;
@@ -36,7 +37,26 @@ test.describe('home, header and footer (REQ-HOME-001)', () => {
     await page.goto('/');
     const voices = page.getByRole('region', { name: 'Hear from people we have supported' });
     await expect(voices.locator('blockquote')).toHaveCount(2);
-    await expect(voices.locator('.testimonials figcaption')).toHaveText(['A community supported in The Gambia', 'A widow supported during COVID-19']);
+    await expect(voices.locator('.testimonials figcaption')).toHaveText(TESTIMONIALS.map((t) => t.caption));
+  });
+
+  test('testimonial photos sit beside their words, or above them on phones, with no consent details (T-131)', async ({ page, isMobile }) => {
+    await page.goto('/');
+    const cards = page.locator('.testimonials figure');
+    await expect(cards).toHaveCount(TESTIMONIALS.length);
+    for (const [i, t] of TESTIMONIALS.entries()) {
+      await expect(cards.nth(i).locator('blockquote')).toHaveCount(t.quote ? 1 : 0);
+      await expect(cards.nth(i).getByRole('img')).toHaveCount(t.photo ? 1 : 0);
+      if (!t.photo) continue;
+      const img = cards.nth(i).getByRole('img', { name: t.photo.alt });
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+      const photo = await img.boundingBox();
+      const words = await cards.nth(i).locator(t.quote ? 'blockquote' : 'figcaption').boundingBox();
+      if (isMobile) expect(photo.y + photo.height).toBeLessThanOrEqual(words.y);
+      else expect(photo.x + photo.width).toBeLessThanOrEqual(words.x);
+      expect(await page.content()).not.toContain(t.photo.consentRef);
+    }
   });
 
   test('shows the mission, contact email, charity number and a working local logo', async ({ page }) => {
@@ -510,7 +530,7 @@ test.describe('fund descriptions (content/funds)', () => {
 
   test('the Ramadan 2027 thank you heading is above its photo and text, with the photo on the left, or on top on phones (T-130)', async ({ page, isMobile }) => {
     await page.goto('/product/ramadan-2027/');
-    const split = page.locator('.fund-copy__split');
+    const split = page.locator('.fund-copy__split').last();
     await expect(split.locator('figcaption')).toHaveText('A young boy at our Ramadan 2025 distribution');
     const heading = await page.getByRole('heading', { name: 'Thank you' }).boundingBox();
     const photo = await split.getByRole('img').boundingBox();
@@ -529,6 +549,13 @@ test.describe('fund descriptions (content/funds)', () => {
     // T-130: the link near the top of the appeal leads to the donation box.
     await page.getByRole('link', { name: 'Give to the Ramadan 2027 appeal' }).click();
     await expect(page.getByRole('heading', { name: 'Give to Ramadan 2027' })).toBeInViewport();
-    await expect(page.locator('main')).not.toContainText('2026');
+    // T-130: the 2026 food parcels sit beside the list, and 2026 appears nowhere else on the page.
+    const parcels = page.locator('.fund-copy__split').first();
+    await expect(parcels.locator('li')).toHaveCount(RAMADAN_ITEMS);
+    const photo = parcels.getByRole('img', { name: /^Bags of food/ });
+    await photo.scrollIntoViewIfNeeded();
+    await expect.poll(() => photo.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+    await expect(parcels.locator('figcaption')).toHaveText('Food parcels at our Ramadan 2026 distribution in Pakistan');
+    expect((await page.locator('main').innerText()).match(/2026/g)).toHaveLength(1);
   });
 });

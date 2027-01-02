@@ -7,6 +7,7 @@ import { FUNDS, needsMatter } from '../helpers/funds.mjs';
 
 const data = { funds: FUNDS };
 import sitePhotos from '../../content/site-photos.json' with { type: 'json' };
+import voices from '../../content/testimonials.json' with { type: 'json' };
 
 describe('fund photos', needsMatter, () => {
   const withImages = data.funds.filter((f) => f.image);
@@ -30,6 +31,19 @@ describe('fund photos', needsMatter, () => {
       assert.ok(existsSync(`public${photo.src}`), photo.src);
       assert.equal(photo.consentRef, gallery.get(photo.src).consentRef, `${key}: same consent reference as the gallery photo`);
       assert.ok(photo.alt.length >= 10, key);
+    }
+  });
+
+  it('testimonial photos are real files with alt text, a source and a consent reference that is never in the caption (T-131)', () => {
+    assert.ok(voices.testimonials.length > 0);
+    for (const { caption, photo } of voices.testimonials.filter((t) => t.photo)) {
+      assert.match(photo.src, /^\/images\/(projects|uploads)\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/, caption);
+      assert.ok(existsSync(`public${photo.src}`), photo.src);
+      assert.ok(photo.alt.length >= 10 && photo.alt.length <= 150 && !/^(image|photo|picture)\b/i.test(photo.alt), caption);
+      assert.ok(photo.source?.length > 10, caption);
+      assert.equal(photo.showsPeople, true, caption);
+      assert.ok(photo.consentRef?.length > 10, caption);
+      assert.ok(!/consent|agreed/i.test(caption), caption);
     }
   });
 

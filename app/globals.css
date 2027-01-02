@@ -1645,14 +1645,19 @@ select[aria-invalid='true'] {
 }
 
 
-/* Testimonials (home page): anonymous quotes from the previous website. */
+/* Testimonials (home page): quotes from the previous website, without names. */
 .testimonials {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* An odd last card fills its row. */
+.testimonials li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .testimonials figure {
@@ -1679,6 +1684,41 @@ select[aria-invalid='true'] {
 
 .testimonials figcaption {
   color: var(--color-text-muted);
+}
+
+/* With a photo (T-131): the photo beside the quote, or above it on phones. */
+.testimonial__photo {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  margin-bottom: var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+
+.testimonial__photo img {
+  object-fit: cover;
+}
+
+@media (min-width: 481px) {
+  .testimonial--with-photo {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--space-4);
+  }
+
+  .testimonial__photo {
+    grid-row: 1 / span 2;
+    align-self: start;
+    aspect-ratio: 4 / 5;
+    margin-bottom: 0;
+  }
+
+  /* A photo with a description and no quote. */
+  .testimonial__photo + figcaption {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
 }
 
 
