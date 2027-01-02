@@ -44,6 +44,7 @@
  *  - generateRunSecret: creates RUN_SECRET for Cloudflare (DONATION_RUN_SECRET) and shows it once, never in a log.
  *  - "Donation recovery" menu (T-101, #193): shows failing steps to anyone who can open the menu; only the account in
  *    RECOVERY_OWNER can retry a step or settle it by hand. The same rules as lib/donation/recovery.ts (tested).
+ *    "Find a donation" (T-125) in the same menu looks one up and changes nothing.
  *  - generateSecret: creates WEBHOOK_SECRET for Cloudflare (DONATION_LEDGER_SECRET). Shows it once to the signed-in
  *    editor, never in the execution log, and asks before replacing one that exists (T-103).
  *
@@ -921,6 +922,7 @@ var RECOVERY_REFUSED = 'This step can\u2019t be changed now. It may have moved o
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu(RECOVERY_MENU)
+    .addItem('Find a donation', 'findDonation')
     .addItem('Show what needs attention', 'showRecovery')
     .addItem('Retry a step now', 'retryStep')
     .addItem('Settle a step by hand', 'settleStep')
@@ -997,6 +999,98 @@ function showRecovery() {
   var ui = SpreadsheetApp.getUi();
   ui.alert(RECOVERY_MENU, recoveryText_(recoveryList_()) || 'Nothing needs attention.', ui.ButtonSet.OK);
 }
+
+// ---- Find a donation (T-125) --------------------------------------------------------------------------------
+// Looks up and changes nothing. The answer points to the Donations tab's rows; it never shows the donor's details.
+
+var FIND_TITLE = 'Find a donation';
+var PAYMENT_WORDS = { captured: 'paid', failed: 'failed, not charged', cancelled: 'cancelled, not charged' };
+var RECORDING_WORDS = { done: 'done', manual: 'settled by hand' };
+var RECEIPT_WORDS = { done: 'sent', manual: 'settled by hand' };
+
+/** What was typed or stored, as it is compared: capitals, spaces around it and Sheets' apostrophe don't matter. */
+function searchable_(value) {
+  return unquote_(value).trim().toLowerCase();
+}
+
+/**
+ * Every donation with this donation reference, PayPal transaction or order ID, Gift Aid reference or donor email,
+ * newest first: { ref, item, workflowRow, rows }. `item` is null when the Workflow row is missing or can't be read.
+ */
+function findDonations_(typed) {
+  var wanted = searchable_(typed);
+  var inside = /dw-[0-9a-f]{16}/.exec(wanted); // also from "DW-…-receipt", or a sentence copied from an email
+  if (inside) wanted = inside[0];
+  if (!wanted) return [];
+  var found = [];
+  var byRef = {};
+  var workflow = workflowRows_();
+  var donations = donationsTab_().getDataRange().getValues();
+  var entry = function (ref, key) {
+    if (!byRef[key]) {
+      byRef[key] = { ref: ref, item: null, workflowRow: null, rows: [], matched: false };
+      found.push(byRef[key]);
+    }
+    return byRef[key];
+  };
+  var matches = function (values) {
+    return values.some(function (v) {
+      return searchable_(v) === wanted;
+    });
+  };
+  for (var i = 1; i < workflow.length; i++) {
+    var e = entry(String(workflow[i][WF.ref]), searchable_(workflow[i][WF.ref]));
+    e.workflowRow = i + 1;
+    try {
+      e.item = storedRow_(workflow[i]).item;
+    } catch (err) {
+      if (!(err instanceof CorruptRow_)) throw err;
+    }
+    if (matches([e.ref].concat(e.item ? [e.item.payment.captureId, e.item.payment.orderId] : []))) e.matched = true;
+  }
+  for (var j = 1; j < donations.length; j++) {
+    var row = donations[j];
+    var ref = unquote_(row[DN.ref]).trim();
+    var d = entry(ref || 'No donation reference', ref ? searchable_(ref) : 'row ' + (j + 1)); // a gift typed in by hand may have none
+    d.rows.push(j + 1);
+    if (matches([ref, row[DN.captureId], row[DN.orderId], row[DN.giftAidRef], row[DN.email]])) d.matched = true;
+  }
+  return found
+    .filter(function (f) {
+      return f.matched;
+    })
+    .reverse();
+}
+
+function foundText_(found) {
+  var blocks = found.slice(0, MAX_RECOVERY_ROWS).map(function (f) {
+    var lines = [f.ref];
+    if (f.item) {
+      var p = f.item.payment;
+      lines.push('   Payment: ' + (PAYMENT_WORDS[p.state] || 'not finished (' + p.state + ')') + ', \u00a3' + pounds_(f.item.amountPence).toFixed(2) + ', started ' + when_(f.item.createdAt));
+      lines.push('   Record: ' + (RECORDING_WORDS[f.item.recording.state] || 'not done yet (' + f.item.recording.state + ')'));
+      lines.push('   Receipt: ' + (RECEIPT_WORDS[f.item.receipt.state] || 'not sent (' + f.item.receipt.state + ')'));
+      lines.push('   PayPal: ' + (p.captureId || p.orderId || 'none'));
+    } else if (f.workflowRow) {
+      lines.push('   Workflow row ' + f.workflowRow + ' can\u2019t be read.');
+    }
+    lines.push('   Donations tab: ' + (f.rows.length ? (f.rows.length === 1 ? 'row ' : 'rows ') + f.rows.join(', ') : 'no rows'));
+    return lines.join('\n');
+  });
+  if (found.length > MAX_RECOVERY_ROWS) blocks.push('And ' + (found.length - MAX_RECOVERY_ROWS) + ' older.');
+  return blocks.join('\n\n');
+}
+
+/** Menu: looks up a donation. It changes nothing, so anyone who can use the menu may look. */
+function findDonation() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.prompt(FIND_TITLE, 'Type or paste one of these: the donation reference (DW-\u2026), the PayPal transaction ID, the Gift Aid reference (GA-\u2026) or the donor\u2019s email address.', ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  var text = foundText_(findDonations_(answer.getResponseText()));
+  ui.alert(FIND_TITLE, text || 'No donation found. Check for a missing letter or number, or try the donor\u2019s email address. The ID in a donor\u2019s own PayPal account differs from ours: ask for the invoice ID shown there, which is the donation reference.', ui.ButtonSet.OK);
+}
+
+// ---- Recovery menu, continued -------------------------------------------------------------------------------
 
 /** Asks for a number from 1 to `count`. Null when cancelled; anything else typed counts as cancelled, after saying so. */
 function askNumber_(ui, title, text, count) {

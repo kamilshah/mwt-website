@@ -52,7 +52,7 @@ describe('one file per fund', needsMatter, () => {
     const names = fieldNames(funds.fields);
     for (const k of ['summary', 'image', 'gallery', 'body']) assert.ok(names.includes(k), k);
     for (const k of TREASURER_FIELDS.filter((k) => k !== 'name')) assert.ok(!names.includes(k), `editor must not edit "${k}"`);
-    for (const k of names.filter((n) => !['src', 'alt', 'caption', 'focus', 'published', 'showsPeople', 'consentRef', 'body'].includes(n))) {
+    for (const k of names.filter((n) => !['src', 'alt', 'caption', 'section', 'focus', 'published', 'showsPeople', 'consentRef', 'body'].includes(n))) {
       assert.ok(EDITOR_FIELDS.includes(k), `unexpected editor field "${k}"`);
     }
   });

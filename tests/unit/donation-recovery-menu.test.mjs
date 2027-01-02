@@ -186,10 +186,11 @@ describe('who can act (T-101, #193)', () => {
 });
 
 describe('the menu itself (T-101, #193)', () => {
-  it('has three entries, each of which exists', async () => {
+  it('has four entries, each of which exists', async () => {
     const s = await sheet([]);
     s.context.onOpen();
     assert.deepEqual(s.menu, [
+      ['Donation recovery', 'Find a donation', 'findDonation'],
       ['Donation recovery', 'Show what needs attention', 'showRecovery'],
       ['Donation recovery', 'Retry a step now', 'retryStep'],
       ['Donation recovery', 'Settle a step by hand', 'settleStep'],
@@ -325,5 +326,73 @@ describe('the menu itself (T-101, #193)', () => {
     s.answers.push('16');
     s.context.retryStep();
     assert.match(s.dialogs.at(-1).text, /isn’t a number from the list/);
+  });
+});
+
+describe('Find a donation (T-125)', () => {
+  const EMAIL = ['donor', 'example.org'].join('@');
+  /** One Donations row for a line, with only the cells the search reads and one that it must never show. */
+  const row = (s, cells) => s.context.DONATION_HEADERS.map((h) => cells[h] ?? '');
+  async function find(s, typed) {
+    s.answers.push(typed);
+    s.context.findDonation();
+    return s.dialogs.at(-1).text;
+  }
+  async function filled() {
+    const s = await sheet([follow(fresh(1), CASES.finished), follow(fresh(2), [PAID[0]]), failing(3)]);
+    const paid = { 'Donation reference': ref(1), 'PayPal transaction ID': 'SYNTH0CAPTURE09', 'Gift Aid declaration': 'GA-0000d00d', Email: EMAIL, Surname: 'Token-Bravo' };
+    s.sheets.Donations.data.push(row(s, paid), row(s, paid), row(s, { ...paid, 'Donation reference': '', 'PayPal transaction ID': "'123", 'Gift Aid declaration': '' }));
+    s.user.email = OTHER; // looking is allowed
+    return s;
+  }
+
+  it('by reference, however it was copied: payment, record, receipt and the rows to open, and nothing changes', async () => {
+    const s = await filled();
+    const before = plain([s.sheets.Workflow.data, s.sheets.Donations.data]);
+    for (const typed of [ref(1), `  ${ref(1).toUpperCase()} `, `${ref(1)}-receipt`, `Donation reference: ${ref(1)}.`]) {
+      const text = await find(s, typed);
+      for (const part of [ref(1), 'Payment: paid, £15.00', 'Record: done', 'Receipt: sent', 'PayPal: SYNTH0CAPTURE01', 'Donations tab: rows 2, 3']) assert.ok(text.includes(part), `${typed}: ${part}`);
+      assert.ok(!text.includes(ref(2)) && !text.includes(ref(3)));
+    }
+    assert.deepEqual(plain([s.sheets.Workflow.data, s.sheets.Donations.data]), before);
+    assert.deepEqual(s.logged, []);
+  });
+
+  it('by PayPal ID, Gift Aid reference or email, never showing the donor’s details', async () => {
+    const s = await filled();
+    for (const typed of ['synth0capture09', 'GA-0000D00D', EMAIL.toUpperCase()]) {
+      const text = await find(s, typed);
+      assert.ok(text.includes(ref(1)), typed);
+      assert.ok(!text.toLowerCase().includes(EMAIL) && !text.includes('Token-Bravo'));
+    }
+    assert.match(await find(s, EMAIL), /^No donation reference\n {3}Donations tab: row 4\n\nDW-/, 'newest first; a hand-typed gift has no reference');
+    assert.match(await find(s, '123'), /row 4$/);
+    assert.ok((await find(s, 'O-1')).includes(ref(2)), 'the PayPal order ID of an unpaid donation');
+  });
+
+  it('says what is not finished', async () => {
+    const s = await filled();
+    const unpaid = await find(s, ref(2));
+    for (const part of ['Payment: not finished (order-created)', 'Receipt: not sent (not-started)', 'Donations tab: no rows']) assert.ok(unpaid.includes(part), part);
+    assert.ok((await find(s, ref(3))).includes('Receipt: not sent (pending)'));
+  });
+
+  it('nothing typed, something unknown, and a closed box', async () => {
+    const s = await filled();
+    for (const typed of ['', '  ', ref(9), 'DW-', "'"]) assert.match(await find(s, typed), /^No donation found\./, JSON.stringify(typed));
+    const shown = s.dialogs.length;
+    s.answers.push(null);
+    s.context.findDonation();
+    assert.equal(s.dialogs.length, shown + 1, 'only the question');
+  });
+
+  it('a Workflow row that can’t be read is named by its number, and a long list is cut', async () => {
+    const s = await filled();
+    s.sheets.Workflow.data[1][8] = '{"broken":true}';
+    const text = await find(s, ref(1));
+    assert.ok(text.includes('Workflow row 2 can’t be read.') && text.includes('rows 2, 3'));
+    for (let n = 10; n < 30; n++) s.sheets.Donations.data.push(row(s, { 'Donation reference': ref(n), Email: EMAIL }));
+    const many = await find(s, EMAIL);
+    assert.ok(many.startsWith(ref(29)) && many.endsWith('And 7 older.'), many.slice(-20));
   });
 });

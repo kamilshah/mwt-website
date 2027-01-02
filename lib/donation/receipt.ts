@@ -132,10 +132,10 @@ export function renderReceipt(input: ReceiptInput, charity: ReceiptCharity, reso
   const total = formatAmount(totalPence, locale);
 
   const details: [string, string][] = [
+    ['Donation reference', input.workRef],
     ['Date', formatReceiptDate(input.date, charity)],
     [`${charity.paymentProvider} reference`, singleLine(input.captureId)],
     ...(input.giftAidRef ? [['Gift Aid reference', singleLine(input.giftAidRef)] as [string, string]] : []),
-    ['Receipt reference', input.workRef],
   ];
 
   const name = singleLine(input.donorName);

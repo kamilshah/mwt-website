@@ -35,7 +35,8 @@ export type PaymentAssessment =
   | { outcome: 'invalid' };
 
 export interface PaymentProvider {
-  createOrder(workRef: string, order: OrderToCreate): Promise<ProviderResult<{ orderId: string }>>;
+  /** `siteOrigin`: the site the donor comes back to after the provider's own page. */
+  createOrder(workRef: string, order: OrderToCreate, siteOrigin: string): Promise<ProviderResult<{ orderId: string }>>;
   /** Read only. The answer goes to `assess`. */
   getOrder(orderId: string): Promise<ProviderResult<unknown>>;
   /** Takes the approved payment. The answer goes to `assess`. */
