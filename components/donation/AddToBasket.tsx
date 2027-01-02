@@ -4,7 +4,7 @@
 // days; the others take an amount, with suggested amount buttons once the Treasurer has approved the figures.
 import Link from 'next/link';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { donationStep } from '@/lib/analytics/google';
+import { recordStep } from '@/lib/analytics/store';
 import { addLine, type CheckoutSettings, formatPence, parseAmount, toPence } from '@/lib/donation/basket';
 import { useBasket } from './useBasket';
 
@@ -74,7 +74,7 @@ export default function AddToBasket({ slug, name, dailyRateGbp, suggestedDays, k
     }
     setError((e) => ({ ...e, message: '' }));
     update(addLine(lines, { slug, amountPence: pence }));
-    donationStep('basket_add');
+    recordStep('basket_add');
     presses.current += 1;
     setLast({ press: presses.current, before: inBasket?.amountPence ?? null, pence });
   }

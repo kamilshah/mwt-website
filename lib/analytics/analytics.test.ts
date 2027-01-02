@@ -1,7 +1,7 @@
 import settings from '@/content/analytics.json';
-import { CHOICE_DAYS, readChoice, writeChoice } from './choice';
-import { MEASUREMENT_ID, cleanAddress, cleanReferrer, donationStep, isRunning, pageView, startAnalytics, stopAnalytics } from './google';
-import { analyticsId, isStaffPage } from './store';
+import { CHOICE_DAYS, MEASUREMENT_ID, readChoice, writeChoice } from './choice';
+import { cleanAddress, cleanReferrer, donationStep, isRunning, pageView, startAnalytics, stopAnalytics } from './google';
+import { analyticsId, connectSteps, isStaffPage, recordStep } from './store';
 
 // T-126 (#182, REQ-ANALYTICS-001).
 const ID = 'G-SYNTHETIC1';
@@ -111,5 +111,19 @@ describe('what Google may be told', () => {
     donationStep('basket_add');
     expect(sent()).toHaveLength(before);
     expect(stopAnalytics(ID)).toBe(false);
+  });
+});
+
+describe('steps before Google’s code is there', () => {
+  it('are dropped, not kept, for anyone who has not accepted', () => {
+    const got: string[] = [];
+    recordStep('basket_add');
+    connectSteps((s) => got.push(s));
+    expect(got).toEqual([]);
+    recordStep('donation_paid');
+    expect(got).toEqual(['donation_paid']);
+    connectSteps(null);
+    recordStep('donation_paid');
+    expect(got).toEqual(['donation_paid']);
   });
 });

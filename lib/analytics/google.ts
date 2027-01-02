@@ -1,12 +1,8 @@
 // T-126 (#182): the only code that talks to Google Analytics. Nothing here runs until the visitor accepts
 // (lib/analytics/store.ts). What may be sent is fixed: the page's path, campaign tags from a short list, the site a
 // visitor came from, and three donation steps with no details. Never a form value, amount, fund or reference.
-import { CHOICE_DAYS } from './choice.ts';
+import { CHOICE_DAYS, type DonationStep, MEASUREMENT_ID } from './choice.ts';
 
-/** The steps of the donation journey (specs/08 §6.1). None carries a parameter. */
-export type DonationStep = 'basket_add' | 'checkout_review' | 'donation_paid';
-
-export const MEASUREMENT_ID = /^G-[A-Z0-9]{6,14}$/;
 const TAG = 'https://www.googletagmanager.com/gtag/js';
 const CAMPAIGN_TAGS = ['utm_source', 'utm_medium', 'utm_campaign'];
 /** No "@", so an email address in a link can't get through; and no long run of digits, so neither can a phone number. */

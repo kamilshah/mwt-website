@@ -112,7 +112,7 @@ app/
 ├── sitemap.ts
 └── robots.ts
 components/
-├── layout/                           # SiteHeader, SiteNav (client), SiteFooter, CookieBanner and CookieSettingsButton (client, T-126)
+├── layout/                           # SiteHeader, SiteNav (client), SiteFooter, CookieChoice, CookieBanner and CookieSettingsButton (client, T-126)
 ├── donation/                         # FundCard, FundCatalog (client)
 ├── calculators/                      # GiftAidEstimator (client)
 ├── forms/                            # ContactForm, GiftAidForm, TurnstileWidget (client)

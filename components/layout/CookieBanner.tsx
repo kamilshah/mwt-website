@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Choice } from '@/lib/analytics/choice';
-import { pageView, startAnalytics, stopAnalytics } from '@/lib/analytics/google';
-import { type Status, choose, currentId, isSettingsOpen, status, subscribe } from '@/lib/analytics/store';
+import { donationStep, pageView, startAnalytics, stopAnalytics } from '@/lib/analytics/google';
+import { type Status, choose, connectSteps, currentId, isSettingsOpen, status, subscribe } from '@/lib/analytics/store';
 
 const NOW: Record<Choice, string> = {
   accepted: 'You have accepted analytics cookies.',
@@ -27,7 +27,11 @@ export default function CookieBanner() {
     if (current === 'accepted') {
       startAnalytics(id);
       pageView();
-    } else stopAnalytics(id);
+      connectSteps(donationStep);
+    } else {
+      connectSteps(null);
+      stopAnalytics(id);
+    }
   }, [current, pathname]);
 
   // Opened from the footer: take the keyboard and screen reader there. The first time, the page isn't interrupted.

@@ -11,7 +11,7 @@
 // - so nobody is sent to PayPal unless this browser has kept the order: without it, a donor who had paid would be offered the form;
 // - an unclear outcome is always "checking".
 import { useEffect, useRef, useState } from 'react';
-import { donationStep } from '@/lib/analytics/google';
+import { recordStep } from '@/lib/analytics/store';
 import { loadBasket } from '@/lib/donation/basket';
 import {
   type CheckoutPayload,
@@ -140,7 +140,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
       if (!open?.order || open.order.workRef === step.workRef) forgetOpenOrder(storage());
       submission.current = NO_SUBMISSION;
       if (result === 'paid') {
-        donationStep('donation_paid');
+        recordStep('donation_paid');
         paid.current();
         return setStep({ name: 'paid', workRef: step.workRef, order: step.order });
       }
@@ -198,7 +198,7 @@ export function useDonation({ online, funds, onPaid, onDetails }: Options) {
     setSending(false);
     switch (result.outcome) {
       case 'placed':
-        donationStep('checkout_review');
+        recordStep('checkout_review');
         return setStep({ name: 'review', order: result.order });
       case 'started':
         return check(result.workRef, null);

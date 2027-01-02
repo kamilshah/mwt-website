@@ -2,8 +2,7 @@
 // the loader all read this, so they can't disagree.
 import settings from '@/content/analytics.json';
 import { SITE_DOMAIN } from '@/lib/site';
-import { type Choice, CHOICE_KEY, readChoice, writeChoice } from './choice';
-import { MEASUREMENT_ID } from './google';
+import { type Choice, CHOICE_KEY, type DonationStep, MEASUREMENT_ID, readChoice, writeChoice } from './choice';
 
 /** off: no analytics on this address, so nothing is asked. ask: no choice yet. */
 export type Status = 'off' | 'ask' | Choice;
@@ -73,4 +72,23 @@ export function subscribe(onChange: () => void): () => void {
     window.removeEventListener('storage', onChange);
     window.removeEventListener(CHANGED, onChange);
   };
+}
+
+let send: ((step: DonationStep) => void) | null = null;
+let waiting: DonationStep[] = [];
+
+/**
+ * A step of the donation journey. Never throws: measuring must not get in the donor's way. Google's code is loaded
+ * separately, so a step from a visitor who has already accepted waits for it; otherwise it is dropped, and never kept.
+ */
+export function recordStep(step: DonationStep): void {
+  if (send) send(step);
+  else if (status() === 'accepted') waiting.push(step);
+}
+
+/** Where steps go once Analytics is running on this page, or null when it stops. */
+export function connectSteps(to: typeof send): void {
+  send = to;
+  if (to) waiting.forEach(to);
+  waiting = [];
 }
