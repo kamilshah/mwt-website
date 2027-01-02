@@ -82,7 +82,15 @@
       "years": "2021 to 2022",
       "text": "We worked with organisations that offer mentoring and counselling, online and face to face. Together we supported more than 50 people in the year to June 2022.",
       "source": "Annual report for the year to 30 June 2022",
-      "illustration": "conversation"
+      "image": {
+        "src": "/images/projects/counsellor-uk.jpg",
+        "alt": "A smiling man in glasses and a brown jacket, leaning forward on a chair with his hands clasped",
+        "caption": "A counsellor from our counselling service",
+        "focus": "50% 0%",
+        "source": "The counselling page of the charity's previous website (February 2024) and of its current website; the owner pointed to it on 2027-01-02; cropped, metadata removed",
+        "showsPeople": true,
+        "consentRef": "Use approved by the CEO for photos without the previous logo, as the owner confirmed on 2027-01-02 (record held by the CEO)"
+      }
     },
     {
       "id": "mosque-gambia",
