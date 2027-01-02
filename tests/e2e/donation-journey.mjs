@@ -121,7 +121,10 @@ export async function startJourney(page) {
     await j.toReview();
     await j.atPayPal('approve');
   };
-  j.expectPaid = () => expect(j.heading('Thank you. Your donation has been paid.')).toBeVisible({ timeout: 15_000 });
+  j.expectPaid = async () => {
+    await expect(j.heading('Thank you. Your donation has been paid.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/^Your donation reference is DW-[0-9a-f]{16}\./)).toBeVisible();
+  };
 
   const tell = async (event_type, resource) => {
     const signed = Object.fromEntries(['auth-algo', 'cert-url', 'transmission-id', 'transmission-sig', 'transmission-time'].map((h) => [`paypal-${h}`, 'SYNTHETIC']));
