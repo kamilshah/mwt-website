@@ -64,7 +64,7 @@ Name the file in small letters, numbers and dashes, such as `example.json`. Ever
 | `budget` | A daily amount with at most two decimal places, and the account's currency. The run stops if the account uses another currency |
 | `bidding` | `maximize-clicks`, with an optional `maxCpc` (the most to pay for a click), or `maximize-conversions` |
 | `searchPartners` | `true` also shows ads on Google's search partners. Google Search is always used, and the Display Network never |
-| `languages`, `locations` | At least one each. Only English and the United Kingdom are known so far. Others are added in `scripts/lib/ads-campaign.mjs` with Google's number for them |
+| `languages`, `locations` | At least one each. Only English and the United Kingdom are known so far. Others are added in `scripts/lib/ads-rules.mjs` with Google's number for them |
 | `euPoliticalAds` | Google's declaration on EU political advertising: does this campaign contain any? |
 | `negativeKeywords`, `keywords` | `match` is `broad`, `phrase` or `exact`. At most 80 characters and 10 words |
 | `sitelinks` | Text of up to 25 characters. Two descriptions of up to 35 each, or none. The list may be empty |
