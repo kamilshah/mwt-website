@@ -57,15 +57,22 @@ Landing pages, mission alignment, policy links, speed.
 ## 6. Analytics and consent
 **Decision (owner, 2026-12-06, #138; confirmed 2026-12-09):** the website uses **Google Analytics 4 Standard** (free), and only after the visitor agrees. This replaces the 2026-12-05 choice of Cloudflare Web Analytics (W7) and the earlier PostHog plan. The constitution and task register record the change. T-022 to T-025 and T-027 are superseded. **Nothing is switched on yet.**
 
-### 6.1 Approach (planned, #182, after the privacy check T-026)
-- **Consent first:** no analytics script loads, no cookie is set and no request is made until the visitor accepts. Declining or ignoring the choice means none. A visitor can change their mind at any time, and tracking then stops.
-- **What it measures, once accepted:** page views and the steps of the donation journey.
-- **Production only:** on `mercywelfaretrust.com`, never on previews or the trial site.
+### 6.1 Approach (built, T-126, #182; switched off until the privacy check T-026 and the approvals below)
+- **Consent first:** no analytics script loads, no cookie is set and no request is made until the visitor accepts. Declining or ignoring the choice means none. A visitor can change their mind at any time with "Cookie settings" in the footer: sending stops, Google's cookies are removed and the page starts again without Google's tag.
+- **The choice:** "Accept analytics" and "Reject analytics" look the same. It is kept in the visitor's own browser (`mwt-analytics-choice`) for six months and then asked again. Google's cookies end within the same six months. If the browser won't save it, the visitor is asked again on the next page.
+- **What it measures, once accepted:** page views, and three steps of the donation journey with no parameters: `basket_add`, `checkout_review` (the server's total is shown) and `donation_paid`.
+- **What an address may contain:** the page's path, and `utm_source`, `utm_medium` and `utm_campaign` when they are short and plain. Everything else in the query is removed, including Google Ads' own click ID, so Analytics can't tie a visit to one ad click. From another site, only that site's name is sent.
+- **No cost while off:** the banner and Google's code are loaded separately (`components/layout/CookieChoice.tsx`), so pages don't carry them while analytics is off.
+- **Advertising is off:** Google signals, ad storage and ad personalisation are all refused in the code (`lib/analytics/google.ts`).
+- **Production only:** on `mercywelfaretrust.com`, never on previews, the trial site or the editors' screens at `/staff/` (T-128). Decided from the address at run time, because the trial site's build is the one promoted (`09` §2).
+- **The switch:** `content/analytics.json`. Nothing loads, and no banner shows, unless `enabled` is `true` and `measurementId` is valid. The ID is public. Changed only through a pull request the owner approves.
+- **Settings in Google Analytics (owner, before switching on):** in the web stream's enhanced measurement, turn off page changes based on browser history (the site sends its own page views), form interactions, site search and outbound clicks; keep Google signals off; set data retention to the shortest period.
 - **Before switching on (T-026, #182):**
   - check the design against UK PECR and GDPR;
   - name Google as a processor in the privacy policy, with matching wording on cookies and consent (#177, approval needed);
-  - the owner approves the third-party script and the change to the security policy (`public/_headers`), which today allows neither;
-  - build and test the consent controls, then get privacy approval of what was built.
+  - the owner approves the third-party script and the change to the security policy (given for the build, 2026-12-30, #182). `public/_headers` allows `https://www.googletagmanager.com` and `https://*.google-analytics.com`, and none of Google's advertising addresses; the CMS editor's policy allows neither;
+  - build and test the consent controls (done, T-126), then get privacy approval of what was built;
+  - after switching on, check on the live site that Google receives page views and the browser reports nothing blocked. The tests use a stand-in for Google.
 - **No personal data in page URLs:** the contact and Gift Aid forms send what visitors type only in a POST body (`components/forms/ContactForm.tsx`, `components/forms/GiftAidForm.tsx`), and the checkout sends nothing. T-083 checks this automatically: `tests/unit/url-privacy.test.mjs` (every form posts or has no named fields; client code never navigates to or builds a URL; every submission is a POST) and `tests/e2e/url-privacy.spec.mjs` (synthetic values submitted on the built site appear in no page address or request URL).
 - **Google Ads tag and conversion tracking:** deferred (§6.4). Checking campaign files against the Google Ads account and creating paused campaigns from them (T-117 and T-119, `03` REQ-ADS-001 and REQ-ADS-002) is separate: it runs in GitHub, not on the website, and handles no visitor data.
 
@@ -90,7 +97,7 @@ The Google Ads tag is **deferred**: none ships until this table is confirmed. GA
 | gift_aid_submitted | form success | none | `[TBD – deferred]` |
 | contact_submitted | form success | none | `[TBD – deferred]` |
 
-- Consent behaviour: §6.1 (planned, #182).
+- Consent behaviour: §6.1.
 - Prohibited parameters: any PII, address, postcode.
 
 ## 7. Monitoring

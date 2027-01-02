@@ -112,7 +112,7 @@ app/
 ├── sitemap.ts
 └── robots.ts
 components/
-├── layout/                           # SiteHeader, SiteNav (client), SiteFooter
+├── layout/                           # SiteHeader, SiteNav (client), SiteFooter, CookieChoice, CookieBanner and CookieSettingsButton (client, T-126)
 ├── donation/                         # FundCard, FundCatalog (client)
 ├── calculators/                      # GiftAidEstimator (client)
 ├── forms/                            # ContactForm, GiftAidForm, TurnstileWidget (client)
@@ -156,4 +156,4 @@ Planned modules, not built: campaign Markdown (`06` §2), Google Drive media syn
 - **Form, Reconciliation, Analytics & Payment Boundaries:**
   - Never log raw donor, reconciliation, or inquiry personal data (names, emails, phone numbers, Gift Aid addresses) to build logs, client bundles, analytics parameters, or PR/CI reports. Functions log status codes only.
   - PayPal checkout is built and switched on for the sandbox trial only, T-109 (REQ-PAY-001). External fundraising reconciliation and HMRC Gift Aid handling are deferred. All of them stay isolated with consent and privacy notices matching `/privacy-policy` and `/gift-aid-form`.
-- **HTTP Security Headers:** `public/_headers`: CSP (site and Cloudflare Turnstile only; separate policies for `/admin/` and, to allow PayPal, `/donate/basket/`: `09` §7), `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, HSTS, and `noindex` on `*.pages.dev` hosts.
+- **HTTP Security Headers:** `public/_headers`: CSP (site, Cloudflare Turnstile and, for analytics with consent, Google Analytics only: `08` §6.1; separate policies for `/admin/` and, to allow PayPal, `/donate/basket/`: `09` §7), `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, HSTS, and `noindex` on `*.pages.dev` hosts.

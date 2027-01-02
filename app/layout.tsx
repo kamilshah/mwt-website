@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import CookieChoice from '@/components/layout/CookieChoice';
 import FaultReporter from '@/components/layout/FaultReporter';
 import SiteFooter from '@/components/layout/SiteFooter';
 import SiteHeader from '@/components/layout/SiteHeader';
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a className="skip-link" href="#main">
           Skip to content
         </a>
+        <CookieChoice />
         <JsonLd data={organizationJsonLd()} />
         <TestSiteBanner />
         <FaultReporter />

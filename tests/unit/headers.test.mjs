@@ -17,13 +17,22 @@ describe('public/_headers', () => {
     assert.match(header('/*', 'Strict-Transport-Security'), /max-age=\d+/);
   });
 
-  it('has a strict Content Security Policy that only allows the site and Turnstile', () => {
+  it('has a strict Content Security Policy that only allows the site, Turnstile and Google Analytics (T-126, #182)', () => {
     const csp = header('/*', 'Content-Security-Policy');
-    for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "connect-src 'self'", "form-action 'self'"]) {
+    for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) {
       assert.ok(csp.includes(directive), directive);
     }
     const hosts = [...csp.matchAll(/https:\/\/[^\s;]+/g)].map((m) => m[0]);
-    assert.deepEqual([...new Set(hosts)], ['https://challenges.cloudflare.com']);
+    assert.deepEqual([...new Set(hosts)], ['https://challenges.cloudflare.com', 'https://www.googletagmanager.com', 'https://*.google-analytics.com']);
+    // Google may run its tag, and be sent measurements; it gets no frame, style or font, and no advertising address is allowed.
+    const TAG = 'https://www.googletagmanager.com';
+    const MEASURE = 'https://*.google-analytics.com';
+    const sources = new Map(csp.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]));
+    assert.deepEqual(sources.get('script-src'), ["'self'", "'unsafe-inline'", 'https://challenges.cloudflare.com', TAG]);
+    assert.deepEqual(sources.get('img-src'), ["'self'", 'data:', TAG, MEASURE]);
+    assert.deepEqual(sources.get('connect-src'), ["'self'", TAG, MEASURE]);
+    for (const [directive, allowed] of sources) if (!['script-src', 'img-src', 'connect-src'].includes(directive)) assert.ok(!allowed.join().includes('google'), directive);
+    assert.ok(!header('/admin/*', 'Content-Security-Policy').includes('google'), 'the editor has no analytics');
     assert.ok(!csp.includes("'unsafe-eval'"));
   });
 

@@ -84,7 +84,7 @@
 
 ### REQ-SEC-001 – Security headers, spam protection and preview privacy
 - **Acceptance criteria:**
-  - Every page is served with a Content Security Policy (site plus Cloudflare Turnstile only), `nosniff`, Referrer-Policy, Permissions-Policy, `X-Frame-Options: DENY` and HSTS; `/admin/` has its own policy.
+  - Every page is served with a Content Security Policy (site, Cloudflare Turnstile and Google Analytics only; PayPal on the basket page, `09` §7), `nosniff`, Referrer-Policy, Permissions-Policy, `X-Frame-Options: DENY` and HSTS; `/admin/` has its own policy.
   - `*.pages.dev` previews and pre-launch hosts send `X-Robots-Tag: noindex`.
   - **Spam protection is mandatory (T-045):** the contact and Gift Aid functions process nothing until Cloudflare has accepted the form's Turnstile token for that form's action, checked server-side without the visitor's IP.
     - Missing, invalid, expired, reused or other-form tokens get 403 and a fixed "please redo the check" message.
@@ -92,6 +92,16 @@
     - The widget explains when it can't load and offers a retry.
     - Setup: `docs/TURNSTILE-SETUP.md`.
   - **Monitoring (T-035):** server-side failures send a failure event with no personal data. `/api/health` shows readiness only (`specs/08` §7.0).
+
+### REQ-ANALYTICS-001 – Analytics only with consent (owner, 2026-12-06, #138; #182; T-126; built, switched off)
+- **Story:** As a visitor, I want to choose whether analytics run before any non-essential tracking starts, so that the charity can measure the site and donation journey without tracking me without consent.
+- **Acceptance criteria:**
+  - Given a first visit, when a page loads, then no analytics script loads, no analytics cookie is set and no request is made until the visitor accepts. Ignoring the banner is not accepting.
+  - Given the visitor rejects, then the same holds, and they aren't asked again for six months.
+  - Given the visitor accepts, then page views and the donation steps in `08` §6.1 are measured, with no name, email, address, phone number, Gift Aid detail, fund, amount, donation reference or PayPal ID in any parameter or address.
+  - Given the visitor opens "Cookie settings" in the footer and rejects, then sending stops and Google's cookies are removed.
+  - Given a preview or trial address, or the switch in `content/analytics.json` off, then no banner shows and nothing loads.
+- **Before switching on:** `08` §6.1 (privacy check T-026, privacy policy #177, privacy approval of the finished controls).
 
 ## Proposed Requirements (draft – need Treasurer and CEO approval before build)
 These stories record the direction agreed on 2026-12-01. They involve personal data, so each needs approval, and the privacy policy must be updated before any of them goes live. When approved, REQ-DATA-001 replaces the "nothing is stored" criterion in REQ-CONTACT-001 and REQ-CORE-INFO-001.
