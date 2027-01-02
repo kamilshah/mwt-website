@@ -14,7 +14,7 @@ export const MAX_REPORT_BYTES = 1_000;
 
 /** The pages a report may name. Any other address is kept as '/other', so a page an editor adds needs no change here. */
 export const PAGES: ReadonlySet<string> = new Set([
-  '/', '/about-us/', '/donate/', '/donate/basket/', '/gift-aid-form/', '/contact-us/', '/100-donation-policy/', '/privacy-policy/', '/bank-transfer/', '/our-projects/',
+  '/', '/about-us/', '/donate/', '/donate/basket/', '/gift-aid-form/', '/contact-us/', '/100-donation-policy/', '/privacy-policy/', '/bank-transfer/', '/our-projects/', '/our-projects/past/',
   '/zakat/', '/sadaqah/', '/fidiyah/', '/kaffarah/', '/lillah/', '/ahlul-bayth-fund/', '/counselling-and-psychotherapy/',
   ...catalogue.funds.map((f) => `/product/${f.slug}/`),
 ]);

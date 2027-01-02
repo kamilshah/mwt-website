@@ -1002,6 +1002,12 @@ html:has(.basket-link) {
   box-shadow: var(--shadow-raised);
 }
 
+/* A card that links nowhere (past projects, T-135) does not lift on hover */
+.card--static:hover {
+  transform: none;
+  box-shadow: var(--shadow-card);
+}
+
 .card h2,
 .card h3 {
   margin-top: 0;

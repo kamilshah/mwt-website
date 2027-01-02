@@ -1,0 +1,69 @@
+{
+  "_note": "Completed work shown on /our-projects/past/ (T-135, specs/02 §5d). Only work the charity's records show was done, never what an appeal hoped to do. 'source' is kept here and never shown. No names of people helped (constitution R6).",
+  "projects": [
+    {
+      "id": "homes-punjab",
+      "title": "Homes after the 2022 floods",
+      "place": "South Punjab, Pakistan",
+      "years": "2022 to 2024",
+      "text": "The 2022 floods left many families in Pakistan without a home. Our donors paid for 13 houses, which were completed and given to families in Layyah. By our 2024 annual report we had built 30 homes in South Punjab, each with room for a family of up to 10.",
+      "source": "Annual reports for the years to 30 June 2023 and 30 June 2024"
+    },
+    {
+      "id": "turkiye-earthquake",
+      "title": "Türkiye earthquake appeal",
+      "place": "Türkiye",
+      "years": "2023",
+      "text": "After the earthquakes of February 2023 we launched an emergency appeal and raised funds for the people affected.",
+      "source": "Annual report for the year to 30 June 2023"
+    },
+    {
+      "id": "ramadan-food",
+      "title": "Ramadan food parcels",
+      "place": "The Gambia and Pakistan",
+      "years": "2022 to 2024",
+      "text": "Food parcels from our donors fed thousands of people in Ramadan: in rural Gambia in 2022, in The Gambia and Pakistan in 2023, and in Pakistan in 2024. In 2022 we also raised funds for Afghan and Syrian refugees in Istanbul.",
+      "source": "Annual reports for the years to 30 June 2022, 2023 and 2024"
+    },
+    {
+      "id": "qurbani",
+      "title": "Qurbani meat for families in need",
+      "place": "Pakistan, The Gambia and Türkiye",
+      "years": "2022 to 2024",
+      "text": "We carried out Qurbani in Pakistan each year from 2022 to 2024, and also in The Gambia and Türkiye in 2022. About 3,000 people benefited in 2022, and about 3,000 in 2024.",
+      "source": "Annual reports for the years to 30 June 2022, 2023 and 2024"
+    },
+    {
+      "id": "water-azad-kashmir",
+      "title": "Water project",
+      "place": "Azad Kashmir",
+      "years": "2022 to 2023",
+      "text": "We set up a water project in Azad Kashmir.",
+      "source": "Annual report for the year to 30 June 2023"
+    },
+    {
+      "id": "mentoring-uk",
+      "title": "Mentoring and counselling",
+      "place": "United Kingdom",
+      "years": "2021 to 2022",
+      "text": "We worked with organisations that offer mentoring and counselling, online and face to face. Together we supported more than 50 people in the year to June 2022.",
+      "source": "Annual report for the year to 30 June 2022"
+    },
+    {
+      "id": "mosque-gambia",
+      "title": "A mosque for Basori",
+      "place": "Basori, The Gambia",
+      "years": "From 2018",
+      "text": "People in the rural community of Basori were praying in a makeshift mosque, with most of them outside on the ground for congregational prayers. In 2018 we began raising funds for a new mosque, and our donors helped the community to build it.",
+      "source": "The charity's previous website (Gambia mosque page, June 2018, and the community's testimonial, already on the home page)"
+    },
+    {
+      "id": "ambulances",
+      "title": "Two ambulances",
+      "place": "Pakistan",
+      "years": "2014",
+      "text": "In 2014 we bought two ambulances to take sick and elderly people, and those hurt in accidents, to hospital from very remote areas.",
+      "source": "The charity's previous website (Pakistan page)"
+    }
+  ]
+}

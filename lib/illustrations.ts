@@ -7,6 +7,7 @@ import type { IllustrationName } from '@/components/illustrations/Illustration';
 /** Fixed routes, keyed by path. The home and About banners use photos instead (content/site-photos.json). */
 export const PAGE_ILLUSTRATIONS: Record<string, IllustrationName> = {
   '/our-projects/': 'projects',
+  '/our-projects/past/': 'houseHeart',
   '/donate/': 'donationBox',
   '/gift-aid-form/': 'giftAid',
   '/bank-transfer/': 'bank',

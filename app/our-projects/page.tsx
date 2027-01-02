@@ -39,6 +39,9 @@ export default function OurProjectsPage() {
             </li>
           ))}
         </ul>
+        <p>
+          You can also read about the <Link href="/our-projects/past/">past projects</Link> our donors have made possible.
+        </p>
       </div>
     </main>
   );

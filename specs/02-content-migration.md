@@ -94,6 +94,14 @@ Approved row by row in the "Website copy suggestions for approval" review; owner
 | Housing Project | Summary: Building homes for families in need in Layyah, Punjab, Pakistan. In 2025 we completed and opened new homes there. Description in `content/funds/housing-project.md`. |
 | Photo captions | Orphans: A family we support in Layyah, Punjab · Another family we support in Layyah · A young person we support in Layyah. Zakat (T-132): At our 2025 Zakat distribution in Layyah, Punjab · Handing out Zakat in Layyah, 2025 · Receiving Zakat in Layyah, 2025. Housing Project (T-132): A new home completed in 2025 in Layyah, Punjab · At the opening of a new home in Layyah, 2025. Ramadan 2027: Handing out support at our Ramadan 2025 distribution in Layyah · A young boy at our Ramadan 2025 distribution. |
 
+## 5d. Past projects (T-135, owner request 2027-01-02)
+- **Route:** `/our-projects/past/`, from `content/past-projects.json`; linked from `/our-projects/`.
+- **Sources:** the charity's filed annual reports (years to June 2022, 2023 and 2024) and its previous website, which carried the charity's previous name. Each entry records its source.
+- **Rules:** only work the records show was done, never what an appeal hoped to do; no previous name, logo or old bank details; no names of people helped (R6); no donation links, because these projects are not funds. Photos are added only once the charity supplies them, consent is recorded for anyone shown, and no previous branding is visible.
+- **Qurbani** appears here as historic work only. It was removed from the catalogue (§5) and stays removed.
+- **Left out until the charity confirms the outcome:** the Layyah ambulance appeal (2023), the Madinah iftar (Ramadan 2025), the Ben Nevis treks (2023, 2024) and the Quran classes (2013 to 2014).
+- **Sign-off:** CEO, before production.
+
 ## 5a. Policy page drafts (CEO + Trustees approval required before publishing)
 
 Implemented as `app/100-donation-policy/page.tsx` and `app/privacy-policy/page.tsx` from the drafts below. Unconfirmed parts render visibly as "[… to be confirmed]" (`components/Tbd.tsx`) and must be resolved before production.
