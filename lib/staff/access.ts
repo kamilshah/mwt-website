@@ -10,7 +10,7 @@ export type AccessEnv = {
   STAFF_EDITORS?: string;
 };
 
-export type Signed = { ok: true; actor: string } | { ok: false; status: 401 | 403 | 503 };
+export type Signed = { ok: true; actor: string; email: string } | { ok: false; status: 401 | 403 | 503 };
 type Jwk = JsonWebKey & { kid?: string };
 export type CertFetcher = (url: string) => Promise<{ keys: Jwk[] }>;
 
@@ -54,7 +54,7 @@ export async function signedEditor(request: Request, env: AccessEnv, certs: Cert
     if (typeof claims.nbf === 'number' && claims.nbf * 1000 > now + 60_000) return { ok: false, status: 401 };
     const email = typeof claims.email === 'string' ? claims.email.toLowerCase() : '';
     if (!editors.includes(email)) return { ok: false, status: 403 };
-    return { ok: true, actor: await actorId(email) };
+    return { ok: true, actor: await actorId(email), email };
   } catch {
     return { ok: false, status: 401 };
   }

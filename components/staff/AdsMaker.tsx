@@ -6,7 +6,6 @@ import { AD_LIMITS, adsClaims, adsProblems, type AdGroup, type AdsDoc } from '@/
 import { CURRENCY, DAILY_LIMIT, PAGES, STANDARD, pageFor, pageUrl } from '@/lib/staff/ads/standard';
 import { personalDetails } from '@/lib/staff/doc';
 import { CONTACT_EMAIL, SITE_URL } from '@/lib/site';
-import StaffNav from './StaffNav';
 import { call } from './client';
 import { openGoogleSignIn, takeGoogleReply } from './googleSignIn';
 
@@ -254,7 +253,6 @@ export default function AdsMaker() {
       {busy || message}
     </p>
   );
-  const nav = <StaffNav here="ads" />;
   const aiLeft = me ? Math.max(0, me.ai.limit - me.ai.used) : 0;
   const aiReady = Boolean(me?.ai.ready) && aiLeft > 0;
   const aiNote = me?.ai.ready ? `${aiLeft} of ${me.ai.limit} AI requests left this month, shared with the page maker.` : 'AI isn’t set up yet. You can still write ads yourself.';
@@ -271,7 +269,6 @@ export default function AdsMaker() {
   if (screen === 'home')
     return (
       <>
-        {nav}
         <div className="staff-row staff-row--ends">
           <h1>Google ads</h1>
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => { setMessage(''); setScreen('add'); }}>
@@ -327,7 +324,6 @@ export default function AdsMaker() {
     const ready = Boolean(page && budget.trim()) && !busy;
     return (
       <>
-        {nav}
         {back}
         <h1>Make new ads</h1>
         {status}
@@ -396,7 +392,6 @@ export default function AdsMaker() {
     const claims = adsClaims(doc);
     return (
       <>
-        {nav}
         {back}
         <h1>Check your ads</h1>
         {status}
@@ -504,7 +499,6 @@ export default function AdsMaker() {
 
   return (
     <>
-      {nav}
       {back}
       <h1>{ad.status !== 'uploaded' ? doc.name : confirmed ? 'In Google Ads' : ad.note ? 'Uploaded, but check it now' : 'Uploaded, and paused'}</h1>
       {status}

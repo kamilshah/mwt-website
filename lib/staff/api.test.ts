@@ -271,6 +271,13 @@ describe('AI', () => {
     expect((await call('me')).body.ai).toMatchObject({ limit: 2, used: 2 });
   });
 
+  // T-136
+  it('tells the staff home only the person’s own address, and whether the page maker is set up', async () => {
+    const { ok, ai, ...rest } = (await setup().call('me')).body;
+    expect([ok, Boolean(ai), rest]).toEqual([true, true, { email: testEmail('editor'), pageMaker: true }]);
+    expect((await setup({ STAFF_PHOTOS: undefined }).call('me')).body.pageMaker).toBe(false);
+  });
+
   it('holds the limit when requests arrive together, and caps each editor by the hour', async () => {
     const db = fakeDb();
     const together = await Promise.all(Array.from({ length: 5 }, () => takeAiRequest(db, 'u_a', 3, Date.now())));

@@ -1799,7 +1799,7 @@ select[aria-invalid='true'] {
   font-weight: 700;
 }
 
-/* Page maker (T-128): the editors' screens at /staff/. */
+/* Staff pages (T-128, T-129, T-136). */
 .staff {
   padding-block: var(--space-6) var(--space-8);
 }
@@ -1941,18 +1941,15 @@ ul.staff-warn {
 .staff-nav {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
   gap: var(--space-4);
   margin-bottom: var(--space-4);
 }
-.staff-nav a {
+.staff-nav a:not(.button) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-}
-.staff-nav a[aria-current] {
-  color: var(--color-text);
-  font-weight: 700;
-  text-decoration: none;
 }
 /* Staff ads (T-129). */
 .staff-line {

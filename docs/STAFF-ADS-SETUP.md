@@ -58,4 +58,6 @@ On the test copy: write ads as one person, approve them as another, and sign in 
 
 ## 5. Checked so far
 
-Automated tests use made-up content and stand-ins for the database, Claude and Google (`lib/staff/ads/api.test.ts`, `components/staff/AdsMaker.test.tsx`). The screens were also used from start to finish in a browser, at computer and phone sizes, with the same stand-ins. Nothing has run against Cloudflare, the Claude API, Google's sign-in or Google Ads from this page.
+Automated tests use made-up content and stand-ins for the database, Claude and Google (`lib/staff/ads/api.test.ts`, `components/staff/AdsMaker.test.tsx`). The screens were also used from start to finish in a browser, at computer and phone sizes, with the same stand-ins.
+
+On the test site, 2 January 2027: signing in, a draft by Claude, the Owner's approval of their own ads, Google's sign-in and an upload to the test account all worked. The campaign arrived paused and matched. Still to do there: approval by a second person, and cancelling Google's screen. Nothing has run on the live site.
