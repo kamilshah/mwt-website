@@ -1,11 +1,13 @@
 // T-128: the page maker's server side (REQ-CMS-001). Every request is signed in and on the editor list; every
 // publish is checked here again, whatever the screen said. Logs carry fixed labels only.
 import { decide, type Policy } from '../cms/workflow.ts';
-import { CONTACT_EMAIL, SITE_URL } from '../site.ts';
+import { CONTACT_EMAIL } from '../site.ts';
+import { isLiveHost } from './liveHost.ts';
 import { signedEditor, type AccessEnv, type CertFetcher } from './access.ts';
 import { handleAds, type AdsDeps, type AdsEnv } from './ads/api.ts';
 import { claudeDrafter, type Draft, type Drafter, type Photo } from './ai.ts';
-import { LIMITS, claimsIn, personalDetails, problems, prose, readDoc, toPage, toSlug, mentionsGuidance, type Doc } from './doc.ts';
+import { LIMITS, claimsIn, personalDetails, problems, prose, readDoc, toPage, toSlug, type Doc } from './doc.ts';
+import { mentionsGuidance } from './wordChecks.ts';
 import { MAX_PHOTO_BYTES, cleanJpeg } from './jpeg.ts';
 import * as store from './store.ts';
 
@@ -30,8 +32,7 @@ export type Deps = AdsDeps & { certs?: CertFetcher; drafter?: Drafter; now?: () 
 export const POLICY: Policy = { editorRoles: ['editor'], publisherRoles: ['editor'], aiSelfApproval: true };
 
 export const monthlyLimit = (env: StaffEnv, host: string): number => {
-  const live = new URL(SITE_URL).hostname;
-  const share = host === live || host === `www.${live}` ? store.LIVE_AI_LIMIT : store.OTHER_AI_LIMIT;
+  const share = isLiveHost(host) ? store.LIVE_AI_LIMIT : store.OTHER_AI_LIMIT;
   const set = Number(env.PAGE_AI_MONTHLY_LIMIT ?? share);
   return Number.isInteger(set) && set >= 0 ? Math.min(set, share) : 0;
 };
@@ -172,7 +173,7 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
         const row = typeof photoId === 'string' ? await store.getPhoto(db, photoId) : null;
         const object = row ? await photos.get(photoId as string) : null;
         if (!row || !object) return fail(400, 'A photo is missing. Add it again.');
-        attached.push({ id: photoId as string, alt: '', people: false, consentRef: '', width: row.width, height: row.height });
+        attached.push({ id: photoId as string, alt: '', people: null, consentRef: '', width: row.width, height: row.height });
         if (ai.photos) sent.push({ base64: base64(new Uint8Array(await object.arrayBuffer())) });
       }
       const draft = await askAi(`There are ${sent.length} photos, attached in order.\n<notes>\n${notes}\n</notes>`, sent);
@@ -182,7 +183,8 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
         summary: draft.summary,
         blocks: draft.blocks,
         photos: attached.map((p, i) => ({ ...p, alt: draft.alts[i] ?? '' })),
-        story: draft.story,
+        // AI can say there is a real person; only the editor can say there isn't.
+        story: draft.story || null,
         storyRef: '',
         ticked: [],
         noGuidance: false,
@@ -239,7 +241,7 @@ export async function handleStaff(request: Request, env: StaffEnv, deps: Deps = 
         summary: draft.summary,
         blocks: draft.blocks,
         photos: doc.photos.map((p, i) => ({ ...p, alt: draft.alts[i] || p.alt })),
-        story: doc.story || draft.story,
+        story: draft.story || doc.story,
         noGuidance: false,
       };
       if (!(await store.savePage(db, page, page.rev, changed, toSlug(changed.title), who.actor, who.actor, at))) return stale();
