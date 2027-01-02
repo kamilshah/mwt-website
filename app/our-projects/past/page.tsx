@@ -22,7 +22,7 @@ const PROJECTS: PastProject[] = content.projects;
 export const metadata = pageMetadata({
   title: 'Past Projects',
   description:
-    'Work Mercy Welfare Trust donors have already made possible, including a well in Azad Kashmir, earthquake support in Türkiye, ambulances and a mosque.',
+    'Work Mercy Welfare Trust donors have already made possible, including new homes after the Pakistan floods, earthquake support in Türkiye, ambulances and a mosque.',
   path: '/our-projects/past',
 });
 

@@ -266,6 +266,18 @@ test.describe('pages migrated from the old site', () => {
     await expect(page.locator('main a[href^="/donate"], main a[href^="/product/"]')).toHaveCount(0);
   });
 
+  test('ongoing work says what has been done so far on its own page (T-135)', async ({ page }) => {
+    for (const [path, text] of [
+      ['/product/ramadan-2027/', 'fed thousands of people in Ramadan'],
+      ['/counselling-and-psychotherapy/', 'we supported more than 50 people'],
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 2, name: 'What we have done so far' })).toBeVisible();
+      await expect(page.locator('main')).toContainText(text);
+    }
+    await expect(page.locator('.content-page__hero')).toHaveAttribute('alt', /glasses and a brown jacket/);
+  });
+
   test('our projects lists every fund except Zakat and Sadaqah', async ({ page }) => {
     await page.goto('/our-projects/');
     const cards = page.getByRole('list', { name: 'Projects' }).getByRole('listitem');
