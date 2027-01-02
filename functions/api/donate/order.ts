@@ -170,12 +170,12 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   }
   if (item.payment.orderId) {
     log('repeat: same order', 200);
-    return created(workRef, item.payment.orderId, order);
+    return created(workRef, item.payment.orderId, order, client.value.approvalUrl);
   }
 
   // Two copies at the same moment both get here: the PayPal-Request-Id comes from the work reference, so PayPal
   // answers both with one order.
-  const paypal = await client.value.createOrder(workRef, order);
+  const paypal = await client.value.createOrder(workRef, order, new URL(request.url).origin);
   if (!paypal.ok) {
     // No order id reached the browser, so nothing can be approved or charged against it.
     // - No answer, or an unreadable one: PayPal may have made the order. The processor asks again (T-098).
@@ -187,7 +187,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
         const current = await ledger.get(workRef).catch(() => null);
         if (current?.payment.state === 'order-created' && current.payment.orderId) {
           log('repeat: same order', 200);
-          return created(workRef, current.payment.orderId, order);
+          return created(workRef, current.payment.orderId, order, client.value.approvalUrl);
         }
         log('ledger error: order-unknown');
       }
@@ -207,7 +207,7 @@ export async function handleOrder(request: Request, env: DonateEnv, overrides: P
   }
 
   log('order created', 200);
-  return created(workRef, paypal.value.orderId, order);
+  return created(workRef, paypal.value.orderId, order, client.value.approvalUrl);
 }
 
 const NOT_COMPLETED = 'This donation was not completed, and nothing has been charged. Please start again.';
@@ -223,12 +223,13 @@ function checking(workRef: string, log: (event: string, status?: number) => void
   });
 }
 
-/** The answer for a created order: opaque references and the server's own totals. */
-function created(workRef: string, orderId: string, order: PricedOrder): Response {
+/** The answer for a created order: opaque references, PayPal's page for it and the server's own totals. */
+function created(workRef: string, orderId: string, order: PricedOrder, approvalUrl: (orderId: string) => string): Response {
   return json(200, {
     ok: true,
     workRef,
     orderId,
+    approveUrl: approvalUrl(orderId),
     totals: {
       currency: order.currency,
       lines: order.lines.map(({ slug, name, amountPence }) => ({ slug, name, amountPence })),
