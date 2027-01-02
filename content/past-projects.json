@@ -1,5 +1,5 @@
 {
-  "_note": "Completed work shown on /our-projects/past/ (T-135, specs/02 §5d). Only work the charity's records show was done, never what an appeal hoped to do. 'source' is kept here and never shown. No names of people helped (constitution R6).",
+  "_note": "Completed work shown on /our-projects/past/ (T-135, specs/02 §5d). Only work the charity's records show was done, never what an appeal hoped to do. 'source' is kept here and never shown. No names of people helped (constitution R6). 'image' is optional (same rules as fund photos, specs/06); without one the card shows 'illustration'. Photos with the charity's previous branding, or of people without a recorded consent, are not used.",
   "projects": [
     {
       "id": "homes-punjab",
@@ -7,7 +7,13 @@
       "place": "South Punjab, Pakistan",
       "years": "2022 to 2024",
       "text": "The 2022 floods left many families in Pakistan without a home. Our donors paid for 13 houses, which were completed and given to families in Layyah. By our 2024 annual report we had built 30 homes in South Punjab, each with room for a family of up to 10.",
-      "source": "Annual reports for the years to 30 June 2023 and 30 June 2024"
+      "source": "Annual reports for the years to 30 June 2023 and 30 June 2024",
+      "image": {
+        "src": "/images/projects/flood-damage-pakistan-2022.jpg",
+        "alt": "Mud-brick homes around a flooded yard, with a collapsed wall in front",
+        "caption": "Flood damage in Pakistan, 2022",
+        "source": "The charity's previous website (Pakistan appeal, September 2022); cropped, metadata removed; no people shown"
+      }
     },
     {
       "id": "turkiye-earthquake",
@@ -15,7 +21,8 @@
       "place": "Türkiye",
       "years": "2023",
       "text": "After the earthquakes of February 2023 we launched an emergency appeal and raised funds for the people affected.",
-      "source": "Annual report for the year to 30 June 2023"
+      "source": "Annual report for the year to 30 June 2023",
+      "illustration": "handsHeart"
     },
     {
       "id": "ramadan-food",
@@ -23,7 +30,13 @@
       "place": "The Gambia and Pakistan",
       "years": "2022 to 2024",
       "text": "Food parcels from our donors fed thousands of people in Ramadan: in rural Gambia in 2022, in The Gambia and Pakistan in 2023, and in Pakistan in 2024. In 2022 we also raised funds for Afghan and Syrian refugees in Istanbul.",
-      "source": "Annual reports for the years to 30 June 2022, 2023 and 2024"
+      "source": "Annual reports for the years to 30 June 2022, 2023 and 2024",
+      "image": {
+        "src": "/images/projects/ramadan-food-parcel-pakistan-2023.jpg",
+        "alt": "Bags of rice, lentils, sugar, tea and other food laid out on a flowered cloth",
+        "caption": "What went into a food parcel in Pakistan, Ramadan 2023",
+        "source": "The charity's previous website (Pakistan Ramadan page); cropped and turned, metadata removed; no people shown"
+      }
     },
     {
       "id": "qurbani",
@@ -31,7 +44,8 @@
       "place": "Pakistan, The Gambia and Türkiye",
       "years": "2022 to 2024",
       "text": "We carried out Qurbani in Pakistan each year from 2022 to 2024, and also in The Gambia and Türkiye in 2022. About 3,000 people benefited in 2022, and about 3,000 in 2024.",
-      "source": "Annual reports for the years to 30 June 2022, 2023 and 2024"
+      "source": "Annual reports for the years to 30 June 2022, 2023 and 2024",
+      "illustration": "meals"
     },
     {
       "id": "water-azad-kashmir",
@@ -39,7 +53,8 @@
       "place": "Azad Kashmir",
       "years": "2022 to 2023",
       "text": "We set up a water project in Azad Kashmir.",
-      "source": "Annual report for the year to 30 June 2023"
+      "source": "Annual report for the year to 30 June 2023",
+      "illustration": "openHands"
     },
     {
       "id": "mentoring-uk",
@@ -47,7 +62,8 @@
       "place": "United Kingdom",
       "years": "2021 to 2022",
       "text": "We worked with organisations that offer mentoring and counselling, online and face to face. Together we supported more than 50 people in the year to June 2022.",
-      "source": "Annual report for the year to 30 June 2022"
+      "source": "Annual report for the year to 30 June 2022",
+      "illustration": "conversation"
     },
     {
       "id": "mosque-gambia",
@@ -55,7 +71,15 @@
       "place": "Basori, The Gambia",
       "years": "From 2018",
       "text": "People in the rural community of Basori were praying in a makeshift mosque, with most of them outside on the ground for congregational prayers. In 2018 we began raising funds for a new mosque, and our donors helped the community to build it.",
-      "source": "The charity's previous website (Gambia mosque page, June 2018, and the community's testimonial, already on the home page)"
+      "source": "The charity's previous website (Gambia mosque page, June 2018, and the community's testimonial, already on the home page)",
+      "image": {
+        "src": "/images/projects/worshippers-basori-gambia-2018.jpg",
+        "alt": "Men in prayer caps and robes sitting together on woven mats in the shade of a large tree",
+        "caption": "Worshippers in Basori, The Gambia",
+        "source": "The charity's previous website (Gambia mosque page, June 2018); cropped, metadata removed",
+        "showsPeople": true,
+        "consentRef": "Use approved by the CEO for photos without the previous logo, as the owner confirmed on 2027-01-02 (record held by the CEO)"
+      }
     },
     {
       "id": "ambulances",
@@ -63,7 +87,14 @@
       "place": "Pakistan",
       "years": "2014",
       "text": "In 2014 we bought two ambulances to take sick and elderly people, and those hurt in accidents, to hospital from very remote areas.",
-      "source": "The charity's previous website (Pakistan page)"
+      "source": "The charity's previous website (Pakistan page)",
+      "image": {
+        "src": "/images/projects/ambulance-azad-kashmir-front.jpg",
+        "alt": "A white ambulance van parked outside a building, with its front doors open",
+        "caption": "An ambulance our donors helped fund in Azad Kashmir",
+        "focus": "50% 33%",
+        "source": "Already on the General Donation page; number plate, phone number and windscreen text blurred"
+      }
     }
   ]
 }
