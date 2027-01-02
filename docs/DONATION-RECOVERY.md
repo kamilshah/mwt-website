@@ -41,6 +41,7 @@ It is at the top of the restricted ledger Sheet, for people who can edit that Sh
 
 | Menu item | What it does | Who |
 |---|---|---|
+| **Find a donation** (T-125) | Looks up donations by donation reference, PayPal transaction or order ID, Gift Aid reference or donor email, newest first. It shows whether each was paid, recorded and receipted, its PayPal ID, and its rows in the `Donations` tab, but never the donor's details. It changes nothing. | Anyone who can open the menu |
 | **Show what needs attention** | Lists each failing step, and each PayPal order that was never confirmed, oldest donation first, with the details under "Triage" below, the time of its last change and its PayPal reference. It changes nothing. | Anyone who can open the menu |
 | **Retry a step now** | Makes one failed step due at the next run instead of at its next scheduled time. Use it once the cause is fixed. A PayPal order isn't listed here: asking again could create a second one. | The owner |
 | **Settle a step by hand** | Closes one step because you dealt with it yourself. The system won't try that step again, and this can't be undone. For a PayPal order that was never confirmed, it closes the payment (see ["Closing an unresolved order"](#closing-an-unresolved-order)). | The owner |
