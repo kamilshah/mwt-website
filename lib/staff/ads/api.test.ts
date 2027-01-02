@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleStaff, type Deps, type StaffEnv } from '../api.ts';
 import { fakeAccess, fakeDb, testEmail } from '../testing.ts';
 import { claudeAdsDrafter, readAdsDraft } from './ai.ts';
-import { adsClaims, adsProblems, mentionsRuling, readAds, toCampaign, type AdsDoc } from './doc.ts';
+import { adsClaims, adsProblems, readAds, toCampaign, type AdsDoc } from './doc.ts';
+import { mentionsRuling } from '../wordChecks.ts';
 import { PAGES, pageUrl } from './standard.ts';
 import { getAd, saveAd } from './store.ts';
 

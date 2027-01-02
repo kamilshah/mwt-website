@@ -1,10 +1,10 @@
 // T-129: the ads a staff member works on, and what stops them being sent for approval (REQ-ADS-003). The same code runs in
 // the browser (to tell the person) and on the server (which decides). Relative imports only.
-// cspell:ignore wajib farz ahadith fatawa ayat scriptur obligat kaff arah
 import { adLength, campaignProblems, type Campaign } from '../../../scripts/lib/ads-rules.mjs';
 import { findClaims } from '../../cms/claims.ts';
 import { CONTACT_EMAIL, SITE_URL } from '../../site.ts';
 import { claimKey, personalDetails } from '../doc.ts';
+import { mentionsRuling } from '../wordChecks.ts';
 import { CURRENCY, DAILY_LIMIT, STANDARD, pageFor, pageUrl } from './standard.ts';
 
 /** Google's own limits for a headline and a description, and this page's limits on how much one campaign holds. */
@@ -77,23 +77,9 @@ export function adsClaims(doc: AdsDoc): { key: string; kind: string; text: strin
 // Word checks for two things that no ad may say. They can't catch every wording, so a person also confirms both (`noGuidance`
 // below) and the approver reads every line. They refuse too much rather than too little: changing a line is cheap.
 //
-// Naming a cause such as Zakat is fine. Scripture, rulings and what someone must give are not (constitution R5), nor are
-// Fidyah and Kaffarah, which are left out of the pages for the same reason.
-const GUIDANCE =
-  /\b(qur['’]?an\w*|kor?ran\w*|hadiths?|ahadith|sunnah?|fatwas?|fatawa|fiqh|nisab|ayahs?|ayat|surahs?|verses?|scriptur\w*|prophet\w*|halal|haram|shari['’]?ah?|allah\w*|obligat\w*|compulsory|mandatory|wajib|fardh?|farz|pillars?|sin|sins|sinful|rulings?|scholars?|kaff?arah?|fid[iy]+ah?|fitrah?|fitra|eid prayers?)\b|ﷺ|\b(muslims?|believers?)\b.{0,40}\b(must|should|have to|has to|need to|needs to|required?|expected)\b|\b(zakat|zakah|sadaqah?)\b.{0,20}\b(due|required|owed?|necessary)\b/i;
-// What someone must give, in either order: "Zakat must be paid", "you have to give Zakat". "The ads must mention our Zakat page"
-// says nothing about giving, so it passes.
-const CAUSE = String.raw`\b(zakat|zakah|sadaqah?)\b`;
-const OBLIGED = new RegExp(
-  [
-    String.raw`${CAUSE}[^.\n]{0,40}\b(must|should|have to|has to|need to|needs to|ought to|owes?|duty|duties|minimum|at least|2\.5)\b`,
-    String.raw`\b(must|should|have to|has to|need to|needs to|ought to|required to|supposed to)\b[^.\n]{0,20}\b(give|pay|donate|offer|calculate|send)\b[^.\n]{0,40}${CAUSE}`,
-    String.raw`\b(owes?|owed|owing|due|duty|duties)\b[^.\n]{0,40}${CAUSE}`,
-  ].join('|'),
-  'i',
-);
-/** Notes for AI: wording that reads as scripture or a ruling, which it must not be given to write about. */
-export const mentionsRuling = (text: string): boolean => GUIDANCE.test(text) || OBLIGED.test(text);
+// Naming a cause such as Zakat is fine. Scripture, rulings and what someone must give are not (constitution R5, `mentionsRuling`),
+// nor are Fidyah and Kaffarah, which are left out of the pages for the same reason.
+//
 // In an ad itself, any word of obligation is refused. In notes, "the ads must mention…" is ordinary.
 const MUST = /\b(must|have to|has to|required|duty|duties|owes?|owed|due)\b/i;
 
