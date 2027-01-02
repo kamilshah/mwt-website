@@ -14,7 +14,7 @@ This verse beautifully captures the essence of Zakat: it purifies both the wealt
 
 ## The Obligation of Zakat
 
-Zakat is compulsory (fardh) upon every adult Muslim whose wealth exceeds a minimum threshold known as the nisab, which is equivalent to the value of 87.48 grams of gold or 612.36 grams of silver. As of 30 November 2026, the nisab based on the silver standard was approximately £651.55. Once a full lunar year has passed and the nisab threshold is maintained, a Muslim must pay 2.5% of their qualifying wealth—this includes cash, savings, gold, silver, business assets, and more.
+Zakat is compulsory (fardh) upon every adult Muslim whose wealth exceeds a minimum threshold known as the nisab, which is equivalent to the value of 87.48 grams of gold or 612.36 grams of silver. As of 1 January 2027, the nisab based on the silver standard was approximately £655.23. Once a full lunar year has passed and the nisab threshold is maintained, a Muslim must pay 2.5% of their qualifying wealth—this includes cash, savings, gold, silver, business assets, and more.
 
 ## The Profound Benefits of Zakat
 

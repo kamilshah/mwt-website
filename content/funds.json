@@ -119,9 +119,9 @@
       "nisab": {
         "silverGrams": 612.36,
         "goldGrams": 87.48,
-        "approxGbp": 651.55,
-        "silverGbpPerGram": 1.064,
-        "asOf": "2026-11-30",
+        "approxGbp": 655.23,
+        "silverGbpPerGram": 1.07,
+        "asOf": "2027-01-01",
         "note": "The £ value changes with the silver price. Check today's silver price before calculating; this figure is refreshed periodically."
       }
     }
