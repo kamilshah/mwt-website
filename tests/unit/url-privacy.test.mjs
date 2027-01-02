@@ -41,8 +41,8 @@ describe('form values never reach a URL (T-083)', () => {
     for (const { file, text } of clients) assert.doesNotMatch(text, NAVIGATION, file);
   });
 
-  // T-129: the one exception. It is staff only, goes to Google's own address, and is given nothing that was typed.
-  it('only the staff ads page opens an address, and only Google’s sign-in', () => {
+  // T-129: an exception. It is staff only, goes to Google's own address, and is given nothing that was typed.
+  it('apart from the checkout, only the staff ads page opens an address, and only Google’s sign-in', () => {
     const file = path.join('components', 'staff', 'googleSignIn.ts');
     const openers = sources.filter((s) => /\blocation\.(href|assign|replace)\b|\bhistory\.(pushState|replaceState)\b|\bwindow\.open\(/.test(s.text)).map((s) => s.file);
     assert.deepEqual(openers, [file]);
@@ -53,6 +53,13 @@ describe('form values never reach a URL (T-083)', () => {
     const users = sources.filter((s) => s.text.includes('./googleSignIn')).map((s) => s.file);
     assert.deepEqual(users, [path.join('components', 'staff', 'AdsMaker.tsx')]);
     assert.match(sources.find((s) => s.file === users[0]).text, /openGoogleSignIn\(reply\.url\)/);
+  });
+
+  it('the checkout leaves only for the payment page the server named, and only ever removes things from its own address (T-134)', () => {
+    const calls = sources.flatMap((s) => [...s.text.matchAll(/\bgoTo\(([^)]*)\)/g)].map((m) => `${path.basename(s.file)}: ${m[1]}`));
+    assert.deepEqual(calls, ['useDonation.ts: order.approveUrl']);
+    const helper = readFileSync('lib/donation/pageLoad.ts', 'utf8');
+    assert.deepEqual([...helper.matchAll(/\b(?:location|history)\.\w+\([^)]*\)/g)].map((m) => m[0]), ['location.assign(url)', 'location.reload()', "history.replaceState(window.history.state, '', window.location.pathname)"]);
   });
 
   it('sends every form submission as a POST body', () => {

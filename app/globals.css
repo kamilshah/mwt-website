@@ -622,6 +622,57 @@ html:has(.basket-link) {
 }
 
 /* Home page */
+/* Seasonal appeal at the top of the home page (T-130) */
+.appeal-banner {
+  padding: var(--space-4) 0;
+  background: var(--color-gold-soft);
+}
+
+.appeal-banner__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.appeal-banner__art {
+  flex: none;
+  width: 150px;
+  height: auto;
+  border-radius: var(--radius-card);
+}
+
+.appeal-banner__text {
+  flex: 1;
+}
+
+.appeal-banner p {
+  margin: 0;
+}
+
+.appeal-banner .appeal-banner__title {
+  font-family: var(--font-heading);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-primary-deep);
+}
+
+@media (max-width: 700px) {
+  .appeal-banner__inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .appeal-banner .appeal-banner__art {
+    display: none;
+  }
+
+  .appeal-banner .button {
+    text-align: center;
+  }
+}
+
 .home-hero {
   position: relative;
   padding: var(--space-8) 0 var(--space-9);
@@ -1403,6 +1454,29 @@ select[aria-invalid='true'] {
   }
 }
 
+/* A photo to the left of one section's text (T-130), under its heading; above the text on phones */
+.fund-copy__split {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.fund-copy__split figure {
+  margin: 0;
+}
+
+.fund-copy__split p:first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .fund-copy__split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
 /* Editor-managed content pages and giving guides */
 .content-page {
   max-width: 760px;
@@ -1478,7 +1552,8 @@ select[aria-invalid='true'] {
   object-fit: cover;
 }
 
-.fund-gallery figcaption {
+.fund-gallery figcaption,
+.fund-copy__split figcaption {
   margin-top: var(--space-2);
   font-size: 0.9rem;
   color: var(--color-text-muted);

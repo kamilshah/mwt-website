@@ -1,17 +1,23 @@
 'use client';
 
-// T-104 (#196): what the donor sees after the form: the server's totals with PayPal's buttons, "we're checking", and
+// T-104 (#196): what the donor sees after the form: the server's totals with the way to PayPal's page (T-134), "we're checking", and
 // "paid". Each heading takes the focus when its step begins, so keyboard and screen-reader users land on it.
 import Link from 'next/link';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { formatPence } from '@/lib/donation/basket';
 import type { OrderTotals, PlacedOrder } from '@/lib/donation/checkoutClient';
 import { CONTACT_EMAIL } from '@/lib/site';
-import PayPalButtons from './PayPalButtons';
 import type { Notice, NoticeKind } from './useDonation';
-import type { PayPalState } from './usePayPalScript';
+import type { PayPalState } from './usePayPalReady';
 
 export const ContactLink = () => <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
+
+/** The reference the charity can find this donation by (T-125): the receipt, PayPal and the donations Sheet hold it too. */
+const DonationReference = ({ workRef }: { workRef: string }) => (
+  <p>
+    Your donation reference is <strong>{workRef}</strong>. Please quote it if you contact us about this donation.
+  </p>
+);
 
 const BANK = (
   <>
@@ -32,8 +38,13 @@ const NOTICES: Record<NoticeKind, ReactNode> = {
   renew: 'We could not start that payment. Nothing has been charged. Your basket and details are still here: please press “Continue to payment” to try again.',
   basket: 'There is a problem with your basket. Nothing has been charged. Please check each amount, then try again.',
   cancelled: 'You cancelled the payment. Nothing has been charged and your basket is still here. You can pay below when you are ready.',
-  'paypal-problem': <>PayPal had a problem. Nothing has been charged. Please try again below, or {BANK}.</>,
-  declined: <>PayPal did not accept the payment. Nothing has been charged. Your basket is still here: you can try again with another card or account, or {BANK}.</>,
+  declined: <>PayPal did not accept the payment. Nothing has been charged. Your basket is still here. To try again with another card or account, please enter your details again, or {BANK}.</>,
+  'not-kept': (
+    <>
+      Your browser isn’t letting this site save your place, so we can’t safely send you to PayPal. Nothing has been charged. Please allow this site to save data in your browser, or use another
+      browser, then try again. You can also {BANK}. For help, email <ContactLink />.
+    </>
+  ),
   'not-completed': 'The payment was not completed. Nothing has been charged. Your basket is still here if you would like to try again.',
   'not-found': (
     <>
@@ -48,6 +59,7 @@ export function PaymentNotice({ notice }: { notice: Notice | null }) {
   return notice ? (
     <div ref={box} tabIndex={-1} className="note checkout__notice" data-notice={notice.kind}>
       <p>{NOTICES[notice.kind]}</p>
+      {notice.kind === 'not-found' && notice.workRef ? <DonationReference workRef={notice.workRef} /> : null}
     </div>
   ) : null;
 }
@@ -83,10 +95,12 @@ function Totals({ totals }: { totals: OrderTotals }) {
   );
 }
 
-type ReviewProps = { order: PlacedOrder; paypal: PayPalState; notice: Notice | null; onApprove: () => void; onCancel: () => void; onError: () => void; onBack: () => void };
+type ReviewProps = { order: PlacedOrder; paypal: PayPalState; notice: Notice | null; leaving: boolean; onPay: () => void; onBack: () => void };
 
-export function OrderReview({ order, paypal, notice, onApprove, onCancel, onError, onBack }: ReviewProps) {
-  const heading = useFocus<HTMLHeadingElement>(order.workRef);
+export function OrderReview({ order, paypal, notice, leaving, onPay, onBack }: ReviewProps) {
+  // A donor back from PayPal without paying is told so first: the message takes the focus, not the heading.
+  const [fromTop] = useState(notice?.kind !== 'cancelled');
+  const heading = useFocus<HTMLHeadingElement>(fromTop && order.workRef);
   return (
     <section className="card checkout" aria-labelledby="review-heading">
       <h2 id="review-heading" ref={heading} tabIndex={-1}>
@@ -95,9 +109,16 @@ export function OrderReview({ order, paypal, notice, onApprove, onCancel, onErro
       <Totals totals={order.totals} />
       <PaymentNotice notice={notice} />
       {paypal === 'ready' ? (
-        <PayPalButtons orderId={order.orderId} workRef={order.workRef} onApprove={onApprove} onCancel={onCancel} onError={onError} />
+        <>
+          <p>Next, this page will change to PayPal’s website, where you pay. PayPal then brings you back here.</p>
+          <p>
+            <button type="button" className="button button--large" aria-disabled={leaving} onClick={onPay}>
+              {leaving ? 'Taking you to PayPal…' : 'Continue to PayPal'}
+            </button>
+          </p>
+        </>
       ) : (
-        <p role="status">{paypal === 'failed' ? <PayPalFailed /> : 'Loading PayPal…'}</p>
+        <p role="status">{paypal === 'failed' ? <PayPalFailed /> : 'Please wait…'}</p>
       )}
       <p>
         <button type="button" className="basket__remove" onClick={onBack}>
@@ -118,7 +139,7 @@ export function PayPalFailed() {
   );
 }
 
-export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () => void }) {
+export function PaymentChecking({ workRef, asking, unsure, onAsk }: { workRef: string; asking: boolean; unsure?: boolean; onAsk: () => void }) {
   const heading = useFocus<HTMLHeadingElement>(true);
   return (
     <section className="card checkout" aria-labelledby="checking-heading">
@@ -126,7 +147,7 @@ export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () 
         We’re checking your payment
       </h2>
       <p>
-        <strong>Please don’t pay again.</strong> PayPal is confirming your donation. This can take a few minutes. You can close this page
+        <strong>Please don’t pay again.</strong> {unsure ? 'We’re asking PayPal whether your donation was paid.' : 'PayPal is confirming your donation.'} This can take a few minutes. You can close this page
         and come back to it later in this browser.
       </p>
       <p role="status">{asking ? 'Checking with PayPal…' : 'We don’t have an answer yet.'}</p>
@@ -137,6 +158,7 @@ export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () 
           </button>
         </p>
       )}
+      <DonationReference workRef={workRef} />
       <p className="note">
         For help, email <ContactLink />.
       </p>
@@ -144,7 +166,7 @@ export function PaymentChecking({ asking, onAsk }: { asking: boolean; onAsk: () 
   );
 }
 
-export function PaymentPaid({ order }: { order: PlacedOrder | null }) {
+export function PaymentPaid({ workRef, order }: { workRef: string; order: PlacedOrder | null }) {
   const heading = useFocus<HTMLHeadingElement>(true);
   return (
     <section className="card checkout" aria-labelledby="paid-heading">
@@ -152,6 +174,7 @@ export function PaymentPaid({ order }: { order: PlacedOrder | null }) {
         Thank you. Your donation has been paid.
       </h2>
       {order ? <Totals totals={order.totals} /> : null}
+      <DonationReference workRef={workRef} />
       <p>We will email your receipt to you. If it doesn’t arrive, email <ContactLink />.</p>
       <p>
         <Link href="/donate/">Back to our funds</Link>
