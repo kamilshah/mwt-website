@@ -15,6 +15,12 @@ gallery:
     source: Supplied by the charity (2026-12-02); metadata removed
     showsPeople: true
     consentRef: Consent given 26 April 2025, by the people shown and by a parent or guardian for children (record held by the CEO)
+  - src: /images/projects/ramadan-food-parcels-pakistan-2026.jpg
+    alt: Bags of food in front of a truck with a Mercy Welfare Trust banner that reads Pakistan Ramadan Distribution 2026
+    caption: Food parcels at our Ramadan 2026 distribution in Pakistan
+    section: What your donation provides
+    source: Supplied by the charity (its photo folder, February 2026), chosen by the owner (2027-01-02); cropped so that no people can be recognised; metadata removed
+    showsPeople: false
   - src: /images/projects/ramadan-distribution-layyah-2025-2.jpg
     alt: A young boy in a cream kurta standing in a large patterned tent
     caption: A young boy at our Ramadan 2025 distribution

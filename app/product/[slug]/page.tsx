@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Fragment } from 'react';
 import Tbd from '@/components/Tbd';
 import JsonLd, { breadcrumbJsonLd } from '@/components/seo/JsonLd';
 import { FUNDS, fundPath, getFund } from '@/lib/content/catalog';
-import { splitAtSection } from '@/lib/content/copySections';
+import { placePhotos } from '@/lib/content/copySections';
 import { getFundCopy } from '@/lib/content/fundCopy';
 import { guideForFund } from '@/lib/content/guides';
 import { formatAsOf } from '@/lib/content/nisab';
@@ -85,10 +86,9 @@ export default async function FundPage({ params }: Props) {
     if (width > height) landscape.add(g.src);
   }
   const { banner, gallery: photos } = pickFundPhotos(fund, (src) => landscape.has(src));
-  // One photo may sit beside a section of the description instead of in the gallery (T-130).
-  const beside = photos.find((g) => g.section && copy && splitAtSection(copy, g.section));
-  const split = beside?.section && copy ? splitAtSection(copy, beside.section) : null;
-  const gallery = photos.filter((g) => g !== beside);
+  // Photos that name a section of the description sit beside it instead of in the gallery (T-130).
+  const copyParts = copy ? placePhotos(copy, photos) : [];
+  const gallery = photos.filter((g) => !copyParts.some((part) => part.photo === g));
   const videos = videosForFund(fund.slug);
 
   return (
@@ -124,21 +124,23 @@ export default async function FundPage({ params }: Props) {
         {fund.summary ? <p className="lead">{fund.summary}</p> : <p>Details: <Tbd /></p>}
         {copy ? (
           <div className="fund-copy">
-            <FundCopy text={split ? split.before : copy} />
-            {split && beside ? (
-              <>
-                <h2>{split.heading}</h2>
-                <div className="fund-copy__split">
-                  <figure>
-                    <FundPhoto photo={beside} sizes="(max-width: 640px) 100vw, 260px" />
-                  </figure>
-                  <div>
-                    <FundCopy text={split.text} />
+            {copyParts.map((part) =>
+              part.photo ? (
+                <Fragment key={part.heading}>
+                  <h2>{part.heading}</h2>
+                  <div className="fund-copy__split">
+                    <figure>
+                      <FundPhoto photo={part.photo} sizes="(max-width: 640px) 100vw, 260px" />
+                    </figure>
+                    <div>
+                      <FundCopy text={part.text} />
+                    </div>
                   </div>
-                </div>
-              </>
-            ) : null}
-            {split?.after ? <FundCopy text={split.after} /> : null}
+                </Fragment>
+              ) : (
+                <FundCopy key={part.text} text={part.text} />
+              ),
+            )}
           </div>
         ) : null}
         {gallery.length || videos.length ? (

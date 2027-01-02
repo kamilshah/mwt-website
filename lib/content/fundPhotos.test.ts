@@ -40,6 +40,12 @@ describe('pickFundPhotos (specs/07 §6)', () => {
     expect(gallery.map((g) => g.src)).toEqual(['/images/projects/tall.jpg']);
   });
 
+  it('never takes a photo that belongs beside a section for the banner (T-130)', () => {
+    const { banner, gallery } = pickFundPhotos({ image: card, gallery: [photo('wide', { section: 'Thank you' })] }, isLandscape);
+    expect(banner?.src).toBe(card.src);
+    expect(gallery.map((g) => g.src)).toEqual(['/images/projects/wide.jpg']);
+  });
+
   it('has no banner photo when the fund has no photos', () => {
     expect(pickFundPhotos({}, isLandscape)).toEqual({ banner: null, gallery: [] });
   });
