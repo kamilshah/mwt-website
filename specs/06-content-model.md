@@ -106,7 +106,7 @@ Pages created in the CMS are **data, not files in this repository**: editing and
   - **Consent:** a consent reference is required when an image shows people or the page names real people (§4a, constitution R6). The reference is a record ID, never a name.
   - **Schedule:** required for campaigns (start and end) and appeals (start).
   - **Optional:** a review date.
-- **Protected content** (`protected: { reason, reviewer }`): for pages AI must never draft or change, such as religious guidance (AGENTS.md rule 5). Publishing them needs the named reviewer role. The approval rules enforcing this are planned (T-066).
+- **Protected content** (`protected: { reason, reviewer }`): for pages AI must never draft or change, such as religious guidance (AGENTS.md rule 5). Publishing them needs the named reviewer role. The approval rules are built (`lib/cms/workflow.ts`); connecting them to sign-in and storage is planned (T-128).
 - **Rendering** (`components/cms/CmsPage.tsx`):
   - **Headings:** the page title is the only h1. Block headings are h2. Card titles are h3, or h2 when the list has no heading.
   - **FAQs:** native `<details>`, with no JavaScript.
