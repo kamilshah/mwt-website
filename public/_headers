@@ -37,3 +37,8 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
+
+# Page maker (T-128): never indexed or kept in a cache.
+/staff/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
