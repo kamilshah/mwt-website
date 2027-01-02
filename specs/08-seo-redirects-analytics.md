@@ -63,7 +63,7 @@ Landing pages, mission alignment, policy links, speed.
 - **What it measures, once accepted:** page views, and three steps of the donation journey with no parameters: `basket_add`, `checkout_review` (the server's total is shown) and `donation_paid`.
 - **What an address may contain:** the page's path, and `utm_source`, `utm_medium` and `utm_campaign` when they are short and plain. Everything else in the query is removed, including Google Ads' own click ID, so Analytics can't tie a visit to one ad click. From another site, only that site's name is sent.
 - **Advertising is off:** Google signals, ad storage and ad personalisation are all refused in the code (`lib/analytics/google.ts`).
-- **Production only:** on `mercywelfaretrust.com`, never on previews or the trial site. Decided from the address at run time, because the trial site's build is the one promoted (`09` §2).
+- **Production only:** on `mercywelfaretrust.com`, never on previews, the trial site or the editors' screens at `/staff/` (T-128). Decided from the address at run time, because the trial site's build is the one promoted (`09` §2).
 - **The switch:** `content/analytics.json`. Nothing loads, and no banner shows, unless `enabled` is `true` and `measurementId` is valid. The ID is public. Changed only through a pull request the owner approves.
 - **Settings in Google Analytics (owner, before switching on):** in the web stream's enhanced measurement, turn off page changes based on browser history (the site sends its own page views), form interactions, site search and outbound clicks; keep Google signals off; set data retention to the shortest period.
 - **Before switching on (T-026, #182):**

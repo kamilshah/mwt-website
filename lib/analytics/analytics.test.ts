@@ -1,7 +1,7 @@
 import settings from '@/content/analytics.json';
 import { CHOICE_DAYS, readChoice, writeChoice } from './choice';
 import { MEASUREMENT_ID, cleanAddress, cleanReferrer, donationStep, isRunning, pageView, startAnalytics, stopAnalytics } from './google';
-import { analyticsId } from './store';
+import { analyticsId, isStaffPage } from './store';
 
 // T-126 (#182, REQ-ANALYTICS-001).
 const ID = 'G-SYNTHETIC1';
@@ -32,6 +32,11 @@ describe('where analytics may be offered', () => {
       expect(analyticsId(on, host), host).toBeNull();
     expect(analyticsId({ ...on, enabled: false }, 'mercywelfaretrust.com')).toBeNull();
     for (const measurementId of [null, '', 'UA-1234-1', 'G-1', "G-ABCDEF1');"]) expect(analyticsId({ enabled: true, measurementId }, 'mercywelfaretrust.com')).toBeNull();
+  });
+
+  it('never covers the editors’ screens (T-128)', () => {
+    for (const path of ['/staff', '/staff/']) expect(isStaffPage(path), path).toBe(true);
+    for (const path of ['/', '/staffing/', '/pages/staff/']) expect(isStaffPage(path), path).toBe(false);
   });
 });
 

@@ -16,8 +16,12 @@ export function analyticsId({ enabled, measurementId }: Settings, hostname: stri
   return hostname.toLowerCase() === SITE_DOMAIN ? measurementId : null;
 }
 
+/** The website editors' own screens (T-128) are never measured. */
+export const isStaffPage = (path: string) => /^\/staff(\/|$)/.test(path);
+
 /** Decided from the address at run time: the build tested on the trial site is the one promoted (specs/09 §2). */
-export const currentId = () => analyticsId(settings as Settings, window.location.hostname);
+export const currentId = () =>
+  isStaffPage(window.location.pathname) ? null : analyticsId(settings as Settings, window.location.hostname);
 
 const CHANGED = 'mwt-analytics-changed';
 /** The choice on this page when the browser refuses to save it. It is asked for again on the next page load. */

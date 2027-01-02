@@ -171,8 +171,8 @@ export default function Checkout({ funds, settings }: { funds: FundRef[]; settin
         onBack={donation.backToForm}
       />
     );
-  if (step.name === 'checking') return <PaymentChecking unsure={step.unsure} asking={step.tries < ASK_AFTER_MS.length} onAsk={() => donation.askNow(step.workRef, step.order, step.unsure)} />;
-  if (step.name === 'paid') return <PaymentPaid order={step.order} />;
+  if (step.name === 'checking') return <PaymentChecking workRef={step.workRef} unsure={step.unsure} asking={step.tries < ASK_AFTER_MS.length} onAsk={() => donation.askNow(step.workRef, step.order, step.unsure)} />;
+  if (step.name === 'paid') return <PaymentPaid workRef={step.workRef} order={step.order} />;
 
   const errorList = Object.entries(errors) as [DonorField | 'basket', string][];
   const describe = (key: DonorField) => (errors[key] ? `checkout-${key}-error` : undefined);

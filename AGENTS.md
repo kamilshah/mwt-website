@@ -55,7 +55,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 
 - App Router under `app/`; shared UI in `components/`; content in `content/` (`funds.json`, `funds/`, `pages/`); helpers in `lib/` (`lib/seo/metadata.ts`, `lib/content/catalog.ts`, `lib/contact/`, `lib/giftaid/`); server code in `functions/` (Cloudflare Pages Functions); the queries and Gift Aid Sheet scripts in `integrations/google-sheet/`; privacy rules in `scripts/lib/privacy-patterns.mjs`. Campaign Markdown and reconciliation helpers are planned, not built.
 - **Keep the docs true.** When behaviour, files or decisions change, update the specs in the same PR. `npm test` runs spec lint (`scripts/spec-lint.mjs`): paths named in specs, AGENTS.md, skills and docs must exist, retired facts may not reappear, and the `04` fund table must match `content/funds.json`. Mark unbuilt work "planned" or `[TBD]`.
-- **Server Components by default.** Add `'use client'` only for the donation catalogue/basket, Gift Aid form, contact form, and the header navigation (`components/layout/SiteNav.tsx`: dropdowns and mobile menu).
+- **Server Components by default.** Add `'use client'` only for the donation catalogue/basket, Gift Aid form, contact form, and the header navigation (`components/layout/SiteNav.tsx`: dropdowns and mobile menu) and the page maker's screens (`components/staff/`).
 - Every route exports metadata with a unique title, description, and `alternates.canonical` under `https://mercywelfaretrust.com`.
 - Use `next/image` with local or explicitly allow-listed assets (including synced campaign media from Google Drive once approved); every image needs alt text.
 - **Exception:** CMS components in `components/cms/` use plain `<img>` with width and height, and no `next/*` imports, so they render outside Next.js (REQ-CMS-001, `specs/06-content-model.md` §9).
@@ -70,6 +70,7 @@ Node.js 22.18 or later. Run `npm run check` before every PR. The Node tests load
 - **One task per branch and PR.** Title: `T-### short description` (a bug without a task ID: `Bug #N short description`, `docs/engineering/MWT-WORKFLOW.md` §5). Link the spec section(s) and the task ID where there is one; a bug without a task ID links its bug issue (`Refs #N`) and the requirement, spec section or documented behaviour it restores.
 - Every PR must have a green CI run and a preview URL.
 - Content and campaign changes need review by the Treasurer (fund codes) and approval by the CEO before merge to production.
+- **Ordinary pages made in the page maker are an exception** (T-128, off until set up; `specs/constitution.md` §5, 1 January 2027): a website editor publishes them. Religious guidance, fund details, policy text and every page in this repository keep their approvals.
 - **Google Ads campaign files are the exception:** their budget, keywords, wording and links need only the Owner's approval of the exact file (`specs/constitution.md` §5, 31 December 2026). The pages they link to keep the approvals above, and §3 still applies in full.
 - Do not push to `main`. Do not change CI, security headers, or the privacy scanner unless the task says so.
 - Add or update tests with each change; map them to requirement IDs in `specs/10-test-plan.md`. Test layout (`specs/10-test-plan.md` §1): component tests next to the code, `tests/unit/`, `tests/scripts/` (tooling, sensitive), `tests/e2e/` and `tests/trial/` (the deployed trial site, read only); no `.only`, no silent skips, counts from the data.
@@ -161,7 +162,7 @@ This repository follows the [Shared Engineering Operating Model](docs/engineerin
   - **T2** (features, UI, content structure) needs one Checker review of the final head.
   - **T3** (docs-only, test-only) needs green checks.
   - Unclear means T1.
-  - Content and campaign changes still need the Treasurer's review (fund codes) and the CEO's approval before production, except Google Ads campaign files, which need only the Owner's (§6).
+  - Content and campaign changes still need the Treasurer's review (fund codes) and the CEO's approval before production, except Google Ads campaign files, which need only the Owner's, and ordinary pages published in the page maker (§6).
 - **Evidence.** Every PR description has the evidence block from the PR template. Never claim a check passed unless you ran it and inspected the result.
 - **Review findings.**
   - Act only on findings from the Owner (@kamilshah), the Checker the Owner arranged, or the configured CI reviewers.

@@ -91,6 +91,19 @@ test.describe('analytics only with consent (T-126)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 
+  test('never on the editors’ screens, even after accepting (T-128)', async ({ page }) => {
+    const seen = await open(page);
+    await page.goto(`${LIVE}/`);
+    await banner(page).getByRole('button', { name: 'Accept analytics' }).click();
+    await expect.poll(() => events(seen)).toEqual(['page_view']);
+    const before = seen.google.length;
+    await page.goto(`${LIVE}/staff/`);
+    await expect(page.locator('main.staff, .staff').first()).toBeVisible();
+    await expect(banner(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cookie settings' })).toHaveCount(0);
+    expect(seen.google).toHaveLength(before);
+  });
+
   test('never on the trial site', async ({ page }) => {
     const trial = 'https://mwt-website-test.pages.dev';
     const seen = await open(page, trial);

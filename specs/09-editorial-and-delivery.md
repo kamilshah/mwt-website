@@ -62,10 +62,13 @@ Draft → AI-assisted Markdown → PR → preview URL → Treasurer fund-code ch
 
 Non-technical editing: staff use the website editor at `/admin/` (guide: `docs/EDITING.md`). Each saved page is a pull request ("draft" → "ready") that runs the checks above and gets a preview link; the CEO approves by merging.
 
+**Page maker (T-128, switched off until set up):** ordinary pages made in it don't follow the flow above. A website editor checks the draft, resolves every flagged fact and consent, and publishes; no pull request or release is needed. Religious guidance, fund details and policy text can't be published this way.
+
 ## 4. Approval matrix
 | Change type | Author | Reviewer | Approver |
 |---|---|---|---|
 | Seasonal campaign (a page on the website) | Volunteer | Treasurer | CEO |
+| Ordinary page made in the page maker (T-128, not yet switched on) | Website editor, with AI drafting | Not required | The same website editor |
 | Google Ads campaign file (`integrations/google-ads/campaigns/`), including its mentions of the policies below | Builder or Owner | Not required | Owner |
 | Policy text (100% donation, Gift Aid, privacy), except mentions in ads | IT Director | Treasurer | CEO + Trustees |
 | Code/infra | | | IT Director |
