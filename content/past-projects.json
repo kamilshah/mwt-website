@@ -16,20 +16,28 @@
       }
     },
     {
-      "id": "turkiye-earthquake",
-      "title": "Türkiye earthquake appeal",
+      "id": "turkiye",
+      "title": "Support in Türkiye",
       "place": "Türkiye",
-      "years": "2023",
-      "text": "After the earthquakes of February 2023 we launched an emergency appeal and raised funds for the people affected.",
-      "source": "Annual report for the year to 30 June 2023",
-      "illustration": "handsHeart"
+      "years": "2022 to 2023",
+      "text": "In Ramadan 2022 we raised funds for Afghan and Syrian refugees in Istanbul, and a local charity there delivered the help. After the earthquakes of February 2023 we launched an emergency appeal and raised funds for the people affected.",
+      "source": "Annual reports for the years to 30 June 2022 and 30 June 2023",
+      "image": {
+        "src": "/images/projects/ramadan-support-turkiye-2022.jpg",
+        "alt": "A woman in a flowered headscarf and a face mask standing in the doorway of a home",
+        "caption": "A woman who received a Ramadan food pack in Türkiye, 2022",
+        "focus": "50% 25%",
+        "source": "The charity's previous website (June 2022); the charity's own video of June 2022 shows the same woman receiving a Ramadan food pack marked with Turkish flags; cropped, metadata removed",
+        "showsPeople": true,
+        "consentRef": "Use approved by the CEO for photos without the previous logo, as the owner confirmed on 2027-01-02 (record held by the CEO)"
+      }
     },
     {
       "id": "ramadan-food",
       "title": "Ramadan food parcels",
       "place": "The Gambia and Pakistan",
       "years": "2022 to 2024",
-      "text": "Food parcels from our donors fed thousands of people in Ramadan: in rural Gambia in 2022, in The Gambia and Pakistan in 2023, and in Pakistan in 2024. In 2022 we also raised funds for Afghan and Syrian refugees in Istanbul.",
+      "text": "Food parcels from our donors fed thousands of people in Ramadan: in rural Gambia in 2022, in The Gambia and Pakistan in 2023, and in Pakistan in 2024.",
       "source": "Annual reports for the years to 30 June 2022, 2023 and 2024",
       "image": {
         "src": "/images/projects/ramadan-food-parcel-pakistan-2023.jpg",
